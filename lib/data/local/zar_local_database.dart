@@ -219,7 +219,11 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
       keyStore: keyStore,
       forcePlaintext: forcePlaintext,
     );
-    return ZarLocalDatabase(executor);
+    final db = ZarLocalDatabase(executor);
+    // First touch creates the on-disk file; then optional QA diag can probe it.
+    await db.customSelect('SELECT 1').get();
+    await zarMaybeWriteEncryptionDiagForDevice(forcePlaintext: forcePlaintext);
+    return db;
   }
 
   static const currentSchemaVersion = 9;

@@ -114,3 +114,67 @@ Future<QueryExecutor> openZarLocalQueryExecutor({
     ),
   );
 }
+
+/// Device-QA helper: when `--dart-define=ZAR_ENCRYPT_DIAG=true`, write a
+/// non-secret status file under the app external files dir (adb-readable on
+/// many devices) proving the on-disk header is not plaintext SQLite.
+///
+/// Call after the first Drift touch so the encrypted file exists.
+Future<void> zarMaybeWriteEncryptionDiagForDevice({
+  bool forcePlaintext = false,
+}) async {
+  const enabled = bool.fromEnvironment('ZAR_ENCRYPT_DIAG');
+  if (!enabled || !Platform.isAndroid) {
+    return;
+  }
+  try {
+    final docs = await getApplicationDocumentsDirectory();
+    final sep = Platform.pathSeparator;
+    final plaintextPath = '${docs.path}${sep}zar_plus_local.sqlite';
+    final encryptedPath = '${docs.path}${sep}zar_plus_local_enc.sqlite';
+    final useEncryption = !forcePlaintext && !kDebugMode;
+    final mode = useEncryption ? 'encrypted' : 'plaintext';
+    final dbPath = useEncryption ? encryptedPath : plaintextPath;
+
+    final ext = await getExternalStorageDirectory();
+    if (ext == null) {
+      return;
+    }
+    final db = File(dbPath);
+    final plain = File(plaintextPath);
+    final exists = await db.exists();
+    var headerHex = '';
+    var looksPlainSqlite = false;
+    if (exists) {
+      final raf = await db.open();
+      try {
+        final bytes = await raf.read(16);
+        headerHex = bytes
+            .map((b) => b.toRadixString(16).padLeft(2, '0'))
+            .join();
+        looksPlainSqlite =
+            bytes.length >= 15 &&
+            String.fromCharCodes(bytes.take(15)) == 'SQLite format 3';
+      } finally {
+        await raf.close();
+      }
+    }
+    final out = File(
+      '${ext.path}${sep}zar_local_db_enc_diag.txt',
+    );
+    await out.writeAsString(
+      [
+        'mode=$mode',
+        'dbExists=$exists',
+        'dbPath=$dbPath',
+        'plaintextRemains=${await plain.exists()}',
+        'headerHex=$headerHex',
+        'looksPlainSqlite=$looksPlainSqlite',
+        'utc=${DateTime.now().toUtc().toIso8601String()}',
+      ].join('\n'),
+      flush: true,
+    );
+  } catch (_) {
+    // Diagnostics must never block DB open.
+  }
+}
