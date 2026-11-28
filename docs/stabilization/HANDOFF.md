@@ -6,6 +6,7 @@ Change freeze for feature work remains; release/update loop follows `RELEASE-RUN
 
 ## 0. Post-handoff action log
 
+- 2026-11-29 — Device label editor on BackupScreen (Option B attribution UX follow-up).
 - 2026-11-29 — Device QA APK **20090** (local-first encryption): Samsung proves `zar_plus_local_enc.sqlite` non-plaintext header + cold-start reopen. Evidence: `DEVICE-QA-APK-20090-ENCRYPTION-EVIDENCE-2026-11-28.md`.
 - 2026-11-28 — Local DB encryption spike (Option A / sqlite3mc + Keystore key + migration test). Evidence: `LOCAL-DB-ENCRYPTION-SPIKE-EVIDENCE-2026-11-28.md`.
 - 2026-11-28 — Device QA APK **20089** built (attribution + signup UI); installed on moto e13; Samsung USB not attached. Evidence: `DEVICE-QA-APK-20089-EVIDENCE-2026-11-28.md`.

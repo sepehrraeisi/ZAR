@@ -12,7 +12,7 @@
 - Backup codec V8+ optional encode/decode.
 - Server: shape validate + `createdFromDevice` immutable on update; terminal
   freeze includes the field for deals/settlements.
-- Client/docs only for label editor UI (follow-up: BackupScreen تنظیمات).
+- Device label editor on BackupScreen (`این دستگاه` / ویرایش نام دستگاه).
 
 ## Out of scope here
 

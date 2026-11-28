@@ -6,8 +6,27 @@ import 'package:flutter_app/application/zar_legacy_presentation_bridge.dart';
 import 'package:flutter_app/application/zar_phase_a2_store.dart';
 import 'package:flutter_app/data/zar_domain_backup_codec.dart';
 import 'package:flutter_app/data/zar_domain_repository.dart';
+import 'package:flutter_app/features/auth/zar_device_attribution_store.dart';
+import 'package:flutter_app/features/auth/zar_token_store.dart';
 import 'package:flutter_app/features/backup/backup_file_service.dart';
 import 'package:flutter_app/features/backup/backup_screen.dart';
+
+class _MemoryTokens implements ZarTokenStore {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
 
 void main() {
   late _RecordingBackupFileService files;
@@ -33,6 +52,7 @@ void main() {
   Future<void> pumpScreen(
     WidgetTester tester, {
     ZarAccountSection? account,
+    ZarDeviceAttributionStore? deviceAttribution,
     VoidCallback? onOpenCoinCatalog,
     VoidCallback? onOpenCurrencyCatalog,
   }) async {
@@ -42,11 +62,14 @@ void main() {
           manager: manager,
           files: files,
           account: account,
+          deviceAttribution: deviceAttribution,
           onOpenCoinCatalog: onOpenCoinCatalog,
           onOpenCurrencyCatalog: onOpenCurrencyCatalog,
         ),
       ),
     );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
   }
 
   testWidgets('save export writes JSON and shows success snackbar', (
@@ -159,6 +182,29 @@ void main() {
       find.text('فایل نسخه پشتیبان معتبر نیست یا اطلاعات ضروری آن ناقص است.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('device label card edits and persists label', (tester) async {
+    final store = ZarDeviceAttributionStore(tokenStore: _MemoryTokens());
+    await store.writeLabel('موتور');
+    await pumpScreen(tester, deviceAttribution: store);
+
+    expect(find.text('این دستگاه'), findsOneWidget);
+    expect(find.text('موتور'), findsOneWidget);
+
+    await tester.tap(find.text('ویرایش نام دستگاه'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('نام این دستگاه'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'ویترین');
+    await tester.tap(find.widgetWithText(FilledButton, 'ذخیره'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('ویترین'), findsOneWidget);
+    expect(find.text('نام این دستگاه ذخیره شد.'), findsOneWidget);
+    expect((await store.current()).label, 'ویترین');
   });
 }
 
