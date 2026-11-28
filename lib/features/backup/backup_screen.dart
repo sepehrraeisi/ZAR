@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
@@ -5,6 +7,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../application/zar_backup_manager.dart';
 import '../../app_core.dart' show formatJalaliDate, toPersianDigits;
 import '../../data/zar_domain_repository.dart';
+import '../auth/zar_device_attribution_store.dart';
 import 'backup_file_service.dart';
 
 /// Signed-in cloud account shown as a section on the settings screen.
@@ -33,6 +36,7 @@ class BackupScreen extends StatefulWidget {
     this.onOpenCoinCatalog,
     this.onOpenCurrencyCatalog,
     this.account,
+    this.deviceAttribution,
   });
 
   final ZarBackupManager manager;
@@ -41,6 +45,9 @@ class BackupScreen extends StatefulWidget {
   final VoidCallback? onOpenCurrencyCatalog;
   final ZarAccountSection? account;
 
+  /// When set, settings show an editable device label for Option B stamps.
+  final ZarDeviceAttributionStore? deviceAttribution;
+
   @override
   State<BackupScreen> createState() => _BackupScreenState();
 }
@@ -48,6 +55,29 @@ class BackupScreen extends StatefulWidget {
 class _BackupScreenState extends State<BackupScreen> {
   bool _busy = false;
   ZarBackupPreview? _lastExport;
+  String? _deviceLabel;
+  String? _deviceInstallationId;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDeviceAttribution());
+  }
+
+  Future<void> _loadDeviceAttribution() async {
+    final store = widget.deviceAttribution;
+    if (store == null) return;
+    try {
+      final ref = await store.current().timeout(const Duration(milliseconds: 800));
+      if (!mounted) return;
+      setState(() {
+        _deviceLabel = ref.label;
+        _deviceInstallationId = ref.installationId;
+      });
+    } catch (_) {
+      // Keystore / test hosts may time out; section stays hidden until ready.
+    }
+  }
 
   String _fileName(DateTime createdAt) {
     final value = createdAt.toUtc().toIso8601String().replaceAll(':', '-');
@@ -188,6 +218,21 @@ class _BackupScreenState extends State<BackupScreen> {
             _AccountCard(account: widget.account!),
             const Divider(height: 40),
           ],
+          if (widget.deviceAttribution != null &&
+              _deviceLabel != null &&
+              _deviceInstallationId != null) ...[
+            _DeviceLabelCard(
+              label: _deviceLabel!,
+              installationId: _deviceInstallationId!,
+              onSave: (next) async {
+                await widget.deviceAttribution!.writeLabel(next);
+                if (!mounted) return;
+                setState(() => _deviceLabel = next);
+                _message('نام این دستگاه ذخیره شد.');
+              },
+            ),
+            const Divider(height: 40),
+          ],
           Text(
             'نسخه پشتیبان کامل',
             style: Theme.of(context).textTheme.titleLarge,
@@ -323,6 +368,124 @@ class _RestorePasswordDialogState extends State<_RestorePasswordDialog> {
       FilledButton(onPressed: _confirm, child: const Text('تأیید و بازیابی')),
     ],
   );
+}
+
+class _DeviceLabelEditDialog extends StatefulWidget {
+  const _DeviceLabelEditDialog({required this.initialLabel});
+
+  final String initialLabel;
+
+  @override
+  State<_DeviceLabelEditDialog> createState() => _DeviceLabelEditDialogState();
+}
+
+class _DeviceLabelEditDialogState extends State<_DeviceLabelEditDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialLabel);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('نام این دستگاه'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 80,
+        textInputAction: TextInputAction.done,
+        decoration: const InputDecoration(
+          labelText: 'برچسب دستگاه',
+          helperText:
+              'مثلاً ویترین یا انبار — روی ردپای چنددستگاهی دیده می‌شود.',
+        ),
+        onSubmitted: (value) => Navigator.pop(context, value.trim()),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('انصراف'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('ذخیره'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeviceLabelCard extends StatelessWidget {
+  const _DeviceLabelCard({
+    required this.label,
+    required this.installationId,
+    required this.onSave,
+  });
+
+  final String label;
+  final String installationId;
+  final Future<void> Function(String label) onSave;
+
+  Future<void> _edit(BuildContext context) async {
+    final next = await showDialog<String>(
+      context: context,
+      builder: (context) => _DeviceLabelEditDialog(initialLabel: label),
+    );
+    if (next == null || next.isEmpty || next == label) return;
+    await onSave(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('این دستگاه', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'برچسب برای تشخیص ردپای این گوشی در فضای کاری مشترک.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          Text(label, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 2),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(
+              installationId,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: () => _edit(context),
+            icon: const Icon(CupertinoIcons.pencil),
+            label: const Text('ویرایش نام دستگاه'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _AccountCard extends StatelessWidget {

@@ -1253,6 +1253,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           onOpenCoinCatalog: _openCoinCatalog,
           onOpenCurrencyCatalog: _openCurrencyCatalog,
           account: widget.account,
+          deviceAttribution: _deviceAttribution,
         ),
       ),
     );
