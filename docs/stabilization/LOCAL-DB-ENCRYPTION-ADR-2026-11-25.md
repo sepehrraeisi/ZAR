@@ -51,4 +51,6 @@ Prefer **A** after owner accepts:
 - [x] Spike branch: Drift + SQLite3MultipleCiphers hooks, Keystore passphrase,
   plaintext→encrypted migration test — evidence
   `LOCAL-DB-ENCRYPTION-SPIKE-EVIDENCE-2026-11-28.md`.
-- [ ] Merge spike → device QA release APK proving on-device encrypted file.
+- [x] Device QA APK **20090** (local-first + `ZAR_ENCRYPT_DIAG`): on-device
+  `zar_plus_local_enc.sqlite` header non-plaintext — evidence
+  `DEVICE-QA-APK-20090-ENCRYPTION-EVIDENCE-2026-11-28.md`.

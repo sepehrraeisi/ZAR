@@ -23,3 +23,8 @@ Future<QueryExecutor> openZarLocalQueryExecutor({
 }) async {
   return driftDatabase(name: 'zar_plus_local');
 }
+
+/// Web/stub: no-op diagnostics.
+Future<void> zarMaybeWriteEncryptionDiagForDevice({
+  bool forcePlaintext = false,
+}) async {}
