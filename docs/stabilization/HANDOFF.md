@@ -6,6 +6,7 @@ Change freeze for feature work remains; release/update loop follows `RELEASE-RUN
 
 ## 0. Post-handoff action log
 
+- 2026-11-29 — Dual-USB attribution create smoke on APK 20091: Samsung→`AttrSmoke015030` stamped `createdFromDevice.label=Samsung`; visible on moto after sync. Evidence updated in `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Device QA APK **20091** cloud on Samsung + moto as `shahab@zarplus.cloud`; distinct labels Samsung / moto-e13. Evidence: `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`. Backlog noted: workspace owner/admin membership (add/revoke users) — not in this APK.
 - 2026-11-29 — Device label editor on BackupScreen (Option B attribution UX follow-up).
 - 2026-11-29 — Device QA APK **20090** (local-first encryption): Samsung proves `zar_plus_local_enc.sqlite` non-plaintext header + cold-start reopen. Evidence: `DEVICE-QA-APK-20090-ENCRYPTION-EVIDENCE-2026-11-28.md`.
