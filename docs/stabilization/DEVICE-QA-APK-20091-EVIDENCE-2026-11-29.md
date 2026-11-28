@@ -29,6 +29,11 @@
 
 1. Both phones: home loads (گالری طلای مهر workspace visible).
 2. Settings shows account card + device label section; labels distinct per phone.
+3. Dual-device attribution create (2026-11-29 ~01:52 +03:30):
+   - Samsung created person `AttrSmoke015030`.
+   - Cloud `zar_people` row: `createdFromDevice.label=Samsung`,
+     `installationId=c2522d90a9e65638` (matches Samsung settings id).
+   - moto e13 people list showed the same person after sync (scroll).
 
 ## Note (product backlog, not this APK)
 
