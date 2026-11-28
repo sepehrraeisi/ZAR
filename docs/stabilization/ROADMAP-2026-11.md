@@ -56,11 +56,14 @@
 - [x] Device QA APK 20087 built + installed both phones (catalog CAS conflict reload؛ `DEVICE-QA-APK-20087-EVIDENCE-2026-11-28.md`)
 - [x] Device QA APK 20088 built + installed both phones (cashbox CAS conflict reload؛ `DEVICE-QA-APK-20088-EVIDENCE-2026-11-28.md`)
 - [x] multi-device CAS soak + cross-session epoch/snapshot parity (`MULTI-DEVICE-CAS-SOAK-EVIDENCE-2026-11-23.md`)
-- [x] physical multi-device soak sync/lifecycle/airplane (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`) — remaining for advertise: device-attribution ADR #80 owner decision
+- [x] physical multi-device soak sync/lifecycle/airplane (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`)
+- [x] device-attribution ADR #80 Accepted + Option B + label UI (APK ≥20091; `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`)
+- [ ] **backlog (post-launch product):** workspace owner/admin membership — add/invite users, manage, revoke when a shop assistant leaves (device labels ≠ access control)
+- [ ] advertise cloud multi-device after owner product sign-off
 
 ## فاز ۳ — آمادگی انتشار (هفته ۵-۶)
 
-- [ ] تکمیل runbooks (release, incident, backup) و اجرای دوباره توسط اپراتور دوم — checklist در `RESTORE-RUNBOOK.md` + `RELEASE-RUNBOOK.md` §۷ + `INCIDENT-RUNBOOK.md`؛ مانده: اجرای واقعی اپراتور دوم + تصمیم ADR رمزنگاری DB
+- [ ] تکمیل runbooks (release, incident, backup) و اجرای دوباره توسط اپراتور دوم — checklist در `RESTORE-RUNBOOK.md` + `RELEASE-RUNBOOK.md` §۷ + `INCIDENT-RUNBOOK.md`؛ مانده: اجرای واقعی اپراتور دوم (رمزنگاری DB ADR Accepted + spike/device QA landed)
 - [ ] Release Candidate + soak ۷-۱۴ روزه بدون P0/P1 — پنجره شروع شد (SOAK-RC2-START-2026-11-25.md)
 - [x] سیاست ثبت‌نام: بسته تا لانچ (§10.4؛ `SIGNUP-POLICY-CLOSED-EVIDENCE-2026-11-23.md`؛ prod 2026-11-23)
 - [x] ضد-abuse/rate-limit evidence برای لانچ (`SIGNUP-LAUNCH-ABUSE-EVIDENCE-2026-11-25.md`؛ suite `pocketbase_signup_launch_abuse_test.py`) — مانده: تصمیم مالک + migration رو به جلو برای reopen

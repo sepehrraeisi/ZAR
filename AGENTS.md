@@ -119,12 +119,13 @@ stamp (evidence `CREATE-TIME-ACTOR-STAMP-EVIDENCE-2026-11-24.md`). Restore
 amount structural share (evidence `RESTORE-DOMAIN-AMOUNT-SHARE-EVIDENCE-2026-11-24.md`).
 Signup reopen **deployed** (`1793604704`; evidence
 `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`). Device-attribution ADR #80
-**Accepted** + Option B hooks deployed (PR #93); advertise multi-device waits
-APK ≥20089 + device QA. Open: period lock + reversal-only correction
-(accountant); local DB encryption ADR **Accepted** Option A
-(post-attribution spike — `LOCAL-DB-ENCRYPTION-ADR-2026-11-25.md`). Physical
-sync/lifecycle soak Pass (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`).
-Transitional `local-user` cloud create allowance removed after APK 20083.
+**Accepted** + Option B hooks + label UI (APK ≥**20091**). Local DB encryption
+ADR **Accepted** Option A (spike + APK 20090 enc QA). Advertise multi-device
+still waits owner product sign-off. Open: period lock + reversal-only
+correction (accountant); **workspace owner/admin membership** (add/revoke
+shop users — backlog, not device labels). Physical sync/lifecycle soak Pass
+(`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`). Transitional
+`local-user` cloud create allowance removed after APK 20083.
 
 ## 4. Production server (owner's VPS)
 
