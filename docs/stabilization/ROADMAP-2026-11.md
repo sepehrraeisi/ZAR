@@ -28,7 +28,7 @@
 - [x] مانیتورینگ: on-VPS `zar-health-check.timer` + owner-PC `zar_external_probe.ps1` (`MONITORING-EVIDENCE-2026-11-06.md`)
 - [x] پروب بیرونی deep: TLS expiry (>14d) + عمر بکاپ آف‌سایت (<50h) (`EXTERNAL-PROBE-DEEP-CHECKS-EVIDENCE-2026-11-25.md`)
 - [x] انتقال توکن اندروید به Keystore-backed storage (`ZarSecureTokenStore` / `flutter_secure_storage`)
-- [x] Android backup/data-extraction deny (`allowBackup=false` + XML rules؛ `ANDROID-BACKUP-DENY-EVIDENCE-2026-11-25.md`) — مانده: local DB encryption
+- [x] Android backup/data-extraction deny (`allowBackup=false` + XML rules؛ `ANDROID-BACKUP-DENY-EVIDENCE-2026-11-25.md`) + local DB encryption Option A (spike + APK 20090 enc QA)
 - [x] enforce HTTPS در release + timeout صریح REST (`RELEASE-HTTPS-CLIENT-TIMEOUT-EVIDENCE-2026-11-25.md`)
 - [x] supply chain: secret/dependency scanning، SBOM، pinned Actions (`supply_chain.yml` / GitGuardian)
 - [x] cloud invariants: CAS/idempotency برای writeهای حساس people/deals/settlements (اسلایس ۱؛ evidence `CLOUD-WRITE-CAS-EVIDENCE-2026-11-23.md`؛ **production deploy 2026-11-23**)
@@ -59,15 +59,16 @@
 - [x] physical multi-device soak sync/lifecycle/airplane (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`)
 - [x] device-attribution ADR #80 Accepted + Option B + label UI (APK ≥20091; `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`)
 - [ ] **backlog (post-launch product):** workspace owner/admin membership — add/invite users, manage, revoke when a shop assistant leaves (device labels ≠ access control)
-- [ ] advertise cloud multi-device after owner product sign-off
+- [x] multi-device **technical** advertise gates (physical soak + ADR #80 + APK 20091 dual-USB stamp) — owner Pass 2026-11-29
+- [ ] public advertise cloud multi-device (waits RC2 calendar soak close ≥2026-12-02 UTC)
 
 ## فاز ۳ — آمادگی انتشار (هفته ۵-۶)
 
 - [ ] تکمیل runbooks (release, incident, backup) و اجرای دوباره توسط اپراتور دوم — checklist در `RESTORE-RUNBOOK.md` + `RELEASE-RUNBOOK.md` §۷ + `INCIDENT-RUNBOOK.md`؛ مانده: اجرای واقعی اپراتور دوم (رمزنگاری DB ADR Accepted + spike/device QA landed)
 - [ ] Release Candidate + soak ۷-۱۴ روزه بدون P0/P1 — پنجره شروع شد (SOAK-RC2-START-2026-11-25.md)
 - [x] سیاست ثبت‌نام: بسته تا لانچ (§10.4؛ `SIGNUP-POLICY-CLOSED-EVIDENCE-2026-11-23.md`؛ prod 2026-11-23)
-- [x] ضد-abuse/rate-limit evidence برای لانچ (`SIGNUP-LAUNCH-ABUSE-EVIDENCE-2026-11-25.md`؛ suite `pocketbase_signup_launch_abuse_test.py`) — مانده: تصمیم مالک + migration رو به جلو برای reopen
-- [ ] sign-off: مالک محصول، امنیت، عملیات (LAUNCH-SIGNOFF-CHECKLIST-2026-11-25.md)
+- [x] ضد-abuse/rate-limit evidence برای لانچ (`SIGNUP-LAUNCH-ABUSE-EVIDENCE-2026-11-25.md`) + signup reopen deployed (`1793604704`؛ `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`)
+- [ ] sign-off: مالک محصول، امنیت، عملیات (LAUNCH-SIGNOFF-CHECKLIST-2026-11-25.md) — technical multi-device Pass; public advertise + ops2 + soak close open
 - [x] ADR دوره/برگشت پیشنهادی (PERIOD-LOCK-REVERSAL-ADR-2026-11-25.md) — مانده: تأیید حسابدار
 - [x] tracker drill اپراتور دوم (OPERATORS-DRILL-TRACKER-2026-11-25.md)
 

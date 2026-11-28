@@ -35,9 +35,10 @@ In-sheet settlement یادداشت refresh (PR #81) verified on both devices aft
 - No silent last-write-wins observed in exercised paths; conflicts remain CAS-visible.
 - No duplicate people/settlements from airplane/resume.
 - No P0/P1 attributable to ZAR+ in the window.
-- **Advertising cloud multi-device reliability:** still gated on owner decision for
-  device attribution (ADR #80) so conflict/resume UX can name which phone wrote —
-  engineering soak of sync/lifecycle/airplane is otherwise green on 20085.
+- **Advertising cloud multi-device reliability:** engineering soak of
+  sync/lifecycle/airplane green on 20085; device attribution (ADR #80 Option B)
+  + APK 20091 dual-USB stamp smoke later **Pass** (2026-11-29). Public advertise
+  still waits RC2 calendar soak close (see `SOAK-RC2-START-2026-11-25.md`).
 
 ## Artifacts
 

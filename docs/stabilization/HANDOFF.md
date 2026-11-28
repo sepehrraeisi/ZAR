@@ -1,11 +1,12 @@
 ﻿# ZAR+ Stabilization Handoff
 
-Last updated: 2026-11-28 (Asia/Tehran)
-Status: **v1.0.0 shipped. Public signup open on production (`1793604704`). Device attribution Option B hooks deployed; advertise multi-device waits APK ≥20089 + device QA. Physical dual-USB soak Pass on APK 20085. RC2 calendar soak in progress.**
+Last updated: 2026-11-29 (Asia/Tehran)
+Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091 (dual-USB stamp smoke Pass). Owner: multi-device *technical* advertise gates Pass; public advertise still waits RC2 calendar soak close (≥7d from 2026-11-25 → earliest 2026-12-02 UTC). Ops2 drills + period lock + membership backlog remain open.**
 Change freeze for feature work remains; release/update loop follows `RELEASE-RUNBOOK.md`.
 
 ## 0. Post-handoff action log
 
+- 2026-11-29 — Owner product decision: multi-device **technical** advertise prerequisites Pass (physical soak + ADR #80 Option B + APK 20091 dual-USB attribution smoke). Public advertise deferred until RC2 soak close (≥7d). Docs hygiene in ROADMAP / LAUNCH / SOAK-RC2 / FINDINGS.
 - 2026-11-29 — Dual-USB attribution create smoke on APK 20091: Samsung→`AttrSmoke015030` stamped `createdFromDevice.label=Samsung`; visible on moto after sync. Evidence updated in `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Device QA APK **20091** cloud on Samsung + moto as `shahab@zarplus.cloud`; distinct labels Samsung / moto-e13. Evidence: `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`. Backlog noted: workspace owner/admin membership (add/revoke users) — not in this APK.
 - 2026-11-29 — Device label editor on BackupScreen (Option B attribution UX follow-up).

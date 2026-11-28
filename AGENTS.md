@@ -119,11 +119,12 @@ stamp (evidence `CREATE-TIME-ACTOR-STAMP-EVIDENCE-2026-11-24.md`). Restore
 amount structural share (evidence `RESTORE-DOMAIN-AMOUNT-SHARE-EVIDENCE-2026-11-24.md`).
 Signup reopen **deployed** (`1793604704`; evidence
 `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`). Device-attribution ADR #80
-**Accepted** + Option B hooks + label UI (APK ≥**20091**). Local DB encryption
-ADR **Accepted** Option A (spike + APK 20090 enc QA). Advertise multi-device
-still waits owner product sign-off. Open: period lock + reversal-only
-correction (accountant); **workspace owner/admin membership** (add/revoke
-shop users — backlog, not device labels). Physical sync/lifecycle soak Pass
+**Accepted** + Option B hooks + label UI (APK ≥**20091**; dual-USB stamp smoke
+Pass). Local DB encryption ADR **Accepted** Option A (spike + APK 20090 enc
+QA). Multi-device **technical** advertise gates Pass (owner 2026-11-29);
+public advertise waits RC2 soak close (≥2026-12-02 UTC). Open: period lock
+(accountant); ops2 drills; **workspace owner/admin membership** (backlog).
+Physical sync/lifecycle soak Pass
 (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`). Transitional
 `local-user` cloud create allowance removed after APK 20083.
 
@@ -148,25 +149,23 @@ shop users — backlog, not device labels). Physical sync/lifecycle soak Pass
   the original `test@zarplus.cloud`. A stray Persian-email user
   (`سپهر@zarplus.cloud`) is pending cleanup.
 
-## 5. Current project state (as of 2026-11-27)
+## 5. Current project state (as of 2026-11-29)
 
 - **v1.0.0** tagged + published as a GitHub release (post RC1 soak). Device QA
-  APK **20088** on Samsung + moto e13 (build-number 18088) — cashbox CAS
-  conflict reload: `DEVICE-QA-APK-20088-EVIDENCE-2026-11-28.md`. Prior
-  **20087** (catalog conflict): `DEVICE-QA-APK-20087-EVIDENCE-2026-11-28.md`.
-  RC2 soak window started 2026-11-25 (`SOAK-RC2-START-2026-11-25.md`).
+  APK **20091** on Samsung + moto e13 (cloud + labels + dual-USB attribution
+  smoke). Encryption local-first APK **20090**. RC2 soak window started
+  2026-11-25 (`SOAK-RC2-START-2026-11-25.md`) — day ~4; earliest close
+  2026-12-02 UTC.
 - Phase 0/1/2 of `docs/stabilization/ROADMAP-2026-11.md` are complete
   (integrity locks, rate limiting 13 rules, monitoring, off-site backup,
   transactional restore, Keystore token storage, supply-chain CI).
-- Physical dual-USB soak sync/terminal/cancel/airplane/resume **Pass**
-  (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`); advertising still
-  waits on device-attribution owner answers (ADR #80).
-- Remaining known work: signup reopen only at launch (owner + forward
-  migration; draft #77); period lock (accountant); local DB encryption
-  (owner); second-operator drills; RC2 calendar soak; launch sign-off.
-  §10.5 write CAS + §10.4 closed signup deployed. Consistent snapshot read
-  (`1793604703` + `/api/zar/read/snapshot`) closes ZAR-DATA-006.
-- Android phone for device QA: Samsung + moto e13, versionCode ≥ **20088**
+- Physical dual-USB soak + device attribution Option B **Pass**; public
+  advertise waits RC2 calendar soak close.
+- Remaining known work: period lock (accountant); second-operator drills;
+  RC2 calendar soak close; public advertise + launch sign-off; workspace
+  membership admin (post-launch backlog). Signup reopen + encryption +
+  attribution shipped. §10.5 write CAS + consistent snapshot read in prod.
+- Android phone for device QA: Samsung + moto e13, versionCode ≥ **20091**
   (installed versionCode = build-number + 2000), release-signed with the
   owner's keystore (cert pinned in `RELEASE-SIGNING-EVIDENCE`). adb notes:
   `input text` cannot type Persian; screencap+Read for verification;

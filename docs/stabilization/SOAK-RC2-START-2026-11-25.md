@@ -6,10 +6,11 @@
 ## Build under soak
 
 - Started on APK versionCode **20084** (SHA-256 `6464fa70…d909`, cert
-  `d19ad112…2667`); upgraded mid-window through **20088** (cashbox conflict
-  UX; `DEVICE-QA-APK-20088-EVIDENCE-2026-11-28.md`)
+  `d19ad112…2667`); upgraded mid-window through **20091** (labels +
+  attribution dual-USB smoke; `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`)
 - Master tip at soak start: after PR #75 (`77d8520` era; confirm at close)
-- Server: signup still **closed**; CAS + epoch/SSE + Caddy flush already in prod
+- Server: signup **reopened** 2026-11-28 (`1793604704`); CAS + epoch/SSE +
+  Caddy flush + attribution hooks in prod
 
 ## Daily watch (owner / ops)
 
@@ -17,17 +18,27 @@
 - No unexplained `zar-server` restart loops
 - Off-site backup pull continues nightly
 
-## Gates still outside this soak
+## Mid-window (2026-11-29, day ~4)
+
+- No P0/P1 attributed to ZAR+ in HANDOFF since soak start
+- Technical multi-device advertise prerequisites **Pass** (owner); public
+  advertise still gated on this soak’s close criteria
+
+## Gates closed during this soak
 
 - Physical **two-device** soak — **Pass** 2026-11-27
-  (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`); advertise still waits
-  on device-attribution owner answers (ADR #80)
-- Signup reopen (owner)
+- Device-attribution ADR #80 Option B + APK 20091 dual-USB stamp — **Pass**
+- Signup reopen — **deployed** 2026-11-28
+- Local DB encryption Option A — spike + APK 20090 enc QA
+
+## Gates still outside this soak
+
 - Period lock (accountant)
-- Local DB encryption (owner ADR)
+- Second-operator drills (separate human)
+- Workspace owner/admin membership (post-launch backlog)
 
 ## Close criteria
 
-- ≥7 days, zero P0/P1 attributed to ZAR+
+- ≥7 days, zero P0/P1 attributed to ZAR+ (earliest close **2026-12-02** UTC)
 - HANDOFF §0 line with Pass + end UTC
-- Optional: extend to 14 days before advertising
+- Optional: extend to 14 days before public advertising
