@@ -19,7 +19,8 @@
 - Drift local column persistence of device stamps (cloud JSON is source of
   truth; local cache may drop the fields until a later Drift migration).
 - Android `Build.model` default (uses `Android` until label UI / device_info).
-- Production advertise of multi-device (wait APK + device QA).
+- Public advertise of multi-device (technical gates Pass 2026-11-29; waits
+  RC2 soak close — see `SOAK-RC2-START-2026-11-25.md`).
 
 ## Tests
 
@@ -34,4 +35,5 @@
   (`04d9bf90…cf1818`); rollback
   `/var/tmp/zar-signup-attr-rollback-20261128T1437Z`.
 - Postflight shared with `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`.
-- Client APK ≥ **20089** still required before advertising multi-device.
+- Client APK ≥ **20091** dual-USB stamp smoke completed
+  (`DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`).
