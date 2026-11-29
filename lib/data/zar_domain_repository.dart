@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
 import '../domain/zar_cash_entry.dart';
+import '../domain/zar_cashbox.dart';
 import '../application/zar_cash_projector.dart';
 
 class ZarDomainSnapshot {
@@ -13,6 +14,7 @@ class ZarDomainSnapshot {
     required this.settlements,
     this.coinTypes = const [],
     this.currencyTypes = const [],
+    this.cashboxes = const [],
     this.paymentAllocations = const [],
     this.cashEntries = const [],
   });
@@ -22,6 +24,7 @@ class ZarDomainSnapshot {
   final List<ZarSettlement> settlements;
   final List<ZarCoinType> coinTypes;
   final List<ZarCurrencyType> currencyTypes;
+  final List<ZarCashbox> cashboxes;
   final List<ZarPaymentAllocation> paymentAllocations;
   final List<ZarCashEntry> cashEntries;
 }
@@ -275,11 +278,19 @@ abstract interface class ZarCurrencyCatalogRepository {
   Future<void> restoreCurrencyType(ZarCurrencyType currencyType);
 }
 
+abstract interface class ZarCashboxCatalogRepository {
+  Future<List<ZarCashbox>> loadCashboxes({bool includeArchived = false});
+  Future<void> saveCashbox(ZarCashbox cashbox);
+  Future<void> archiveCashbox(ZarCashbox cashbox);
+  Future<void> restoreCashbox(ZarCashbox cashbox);
+}
+
 class InMemoryZarDomainRepository
     implements
         ZarDomainRepository,
         ZarCoinCatalogRepository,
         ZarCurrencyCatalogRepository,
+        ZarCashboxCatalogRepository,
         ZarPaymentAllocationRepository,
         ZarCashRepository {
   InMemoryZarDomainRepository({
@@ -301,6 +312,10 @@ class InMemoryZarDomainRepository
              in currencyTypes ??
                  zarInitialCurrencyTypes(now: DateTime.utc(2026)))
            item.id: item,
+       },
+       _cashboxes = {
+         for (final item in zarInitialCashboxes(now: DateTime.utc(2026)))
+           item.id: item,
        };
 
   final Map<String, ZarPerson> _people;
@@ -308,6 +323,7 @@ class InMemoryZarDomainRepository
   final Map<String, ZarSettlement> _settlements;
   final Map<String, ZarCoinType> _coinTypes;
   final Map<String, ZarCurrencyType> _currencyTypes;
+  final Map<String, ZarCashbox> _cashboxes;
   final List<Map<String, Object?>> auditEvents = [];
   List<ZarPaymentAllocation> _paymentAllocations = [];
   final Map<String, ZarCashEntry> _cashEntries = {};
@@ -364,6 +380,7 @@ class InMemoryZarDomainRepository
     settlements: List.unmodifiable(_settlements.values),
     coinTypes: List.unmodifiable(_coinTypes.values),
     currencyTypes: List.unmodifiable(_currencyTypes.values),
+    cashboxes: List.unmodifiable(_cashboxes.values),
     paymentAllocations: List.unmodifiable(_paymentAllocations),
     cashEntries: List.unmodifiable(_cashEntries.values),
   );
@@ -392,6 +409,7 @@ class InMemoryZarDomainRepository
     final currencyTypes = {
       for (final item in snapshot.currencyTypes) item.id: item,
     };
+    final cashboxes = {for (final item in snapshot.cashboxes) item.id: item};
     _people
       ..clear()
       ..addAll(people);
@@ -422,6 +440,16 @@ class InMemoryZarDomainRepository
                   item.id: item,
               }
             : currencyTypes,
+      );
+    _cashboxes
+      ..clear()
+      ..addAll(
+        cashboxes.isEmpty
+            ? {
+                for (final item in zarInitialCashboxes(now: DateTime.utc(2026)))
+                  item.id: item,
+              }
+            : cashboxes,
       );
     _audit('complete-backup', 'business', 'restore_replace');
     _paymentAllocations = List.unmodifiable(snapshot.paymentAllocations);
@@ -633,6 +661,31 @@ class InMemoryZarDomainRepository
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+
+  @override
+  Future<List<ZarCashbox>> loadCashboxes({bool includeArchived = false}) async {
+    final result =
+        _cashboxes.values
+            .where((item) => includeArchived || !item.archived)
+            .toList(growable: false)
+          ..sort((a, b) => a.name.compareTo(b.name));
+    return result;
+  }
+
+  @override
+  Future<void> saveCashbox(ZarCashbox cashbox) async {
+    _cashboxes[cashbox.id] = cashbox;
+  }
+
+  @override
+  Future<void> archiveCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: true, updatedAt: DateTime.now().toUtc()),
+  );
+
+  @override
+  Future<void> restoreCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: false, updatedAt: DateTime.now().toUtc()),
+  );
 
   @override
   Future<void> archivePerson(ZarPerson person) async {

@@ -5,6 +5,7 @@ import 'dart:math';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../../domain/zar_cash_entry.dart';
+import '../../domain/zar_cashbox.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
@@ -25,6 +26,7 @@ class ZarPocketBaseRepository
         ZarWorkspaceEpochSource,
         ZarCoinCatalogRepository,
         ZarCurrencyCatalogRepository,
+        ZarCashboxCatalogRepository,
         ZarPaymentAllocationRepository,
         ZarCashRepository {
   ZarPocketBaseRepository({
@@ -73,6 +75,7 @@ class ZarPocketBaseRepository
   static const _settlements = 'zar_settlements';
   static const _coinTypes = 'zar_coin_types';
   static const _currencyTypes = 'zar_currency_types';
+  static const _cashboxes = 'zar_cashboxes';
   static const _allocations = 'zar_allocations';
   static const _cash = 'zar_cash_entries';
   static const _casCollections = {
@@ -81,6 +84,7 @@ class ZarPocketBaseRepository
     _settlements,
     _coinTypes,
     _currencyTypes,
+    _cashboxes,
   };
 
   @override
@@ -341,6 +345,7 @@ class ZarPocketBaseRepository
     final settlements = rows('settlements');
     final coinTypes = rows('coinTypes');
     final currencyTypes = rows('currencyTypes');
+    final cashboxes = rows('cashboxes');
     final allocations = rows('allocations');
     final cashEntries = rows('cashEntries');
     _ingestRevisions(_people, people);
@@ -348,6 +353,7 @@ class ZarPocketBaseRepository
     _ingestRevisions(_settlements, settlements);
     _ingestRevisions(_coinTypes, coinTypes);
     _ingestRevisions(_currencyTypes, currencyTypes);
+    _ingestRevisions(_cashboxes, cashboxes);
     return ZarDomainSnapshot(
       cashEntries: cashEntries
           .map((row) => ZarCashEntry.fromMap(_data(row)))
@@ -366,6 +372,9 @@ class ZarPocketBaseRepository
           .toList(growable: false),
       currencyTypes: currencyTypes
           .map((row) => ZarCurrencyType.fromMap(_data(row)))
+          .toList(growable: false),
+      cashboxes: cashboxes
+          .map((row) => ZarCashbox.fromMap(_data(row)))
           .toList(growable: false),
       paymentAllocations: allocations
           .map((row) => ZarPaymentAllocation.fromMap(_data(row)))
@@ -522,6 +531,10 @@ class ZarPocketBaseRepository
       for (final type in snapshot.currencyTypes)
         _restoreRow(type.id, type.toMap()),
     ],
+    'cashboxes': [
+      for (final cashbox in snapshot.cashboxes)
+        _restoreRow(cashbox.id, cashbox.toMap()),
+    ],
     'paymentAllocations': [
       for (final allocation in snapshot.paymentAllocations)
         _restoreRow(_allocationId(allocation), allocation.toMap()),
@@ -539,6 +552,7 @@ class ZarPocketBaseRepository
       'settlements': snapshot.settlements.length,
       'coinTypes': snapshot.coinTypes.length,
       'currencyTypes': snapshot.currencyTypes.length,
+      'cashboxes': snapshot.cashboxes.length,
       'paymentAllocations': snapshot.paymentAllocations.length,
       'cashEntries': snapshot.cashEntries.length,
     };
@@ -734,6 +748,26 @@ class ZarPocketBaseRepository
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+
+  @override
+  Future<List<ZarCashbox>> loadCashboxes({bool includeArchived = false}) async =>
+      (await loadCompleteSnapshot()).cashboxes
+          .where((item) => includeArchived || !item.archived)
+          .toList(growable: false);
+
+  @override
+  Future<void> saveCashbox(ZarCashbox cashbox) =>
+      _casUpsert(_cashboxes, id: cashbox.id, data: cashbox.toMap());
+
+  @override
+  Future<void> archiveCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: true, updatedAt: DateTime.now().toUtc()),
+  );
+
+  @override
+  Future<void> restoreCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: false, updatedAt: DateTime.now().toUtc()),
+  );
 
   @override
   Future<void> savePaymentAllocations(

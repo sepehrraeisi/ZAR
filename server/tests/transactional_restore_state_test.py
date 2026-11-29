@@ -23,6 +23,7 @@ DOMAIN_TABLES = (
     "zar_settlements",
     "zar_coin_types",
     "zar_currency_types",
+    "zar_cashboxes",
     "zar_allocations",
     "zar_cash_entries",
 )
@@ -139,6 +140,12 @@ def _create_data_database(path: Path) -> None:
               created TEXT NOT NULL
             );
             CREATE TABLE zar_currency_types (
+              id TEXT PRIMARY KEY,
+              workspace TEXT NOT NULL,
+              data TEXT NOT NULL,
+              created TEXT NOT NULL
+            );
+            CREATE TABLE zar_cashboxes (
               id TEXT PRIMARY KEY,
               workspace TEXT NOT NULL,
               data TEXT NOT NULL,

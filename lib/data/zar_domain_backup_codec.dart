@@ -4,6 +4,7 @@ import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
 import '../domain/zar_reminder_plan.dart';
 import '../domain/zar_cash_entry.dart';
+import '../domain/zar_cashbox.dart';
 
 /// Lossless backup format for production business data.
 ///
@@ -19,8 +20,9 @@ class ZarDomainBackupBundle {
     required this.settlements,
     this.coinTypes = const [],
     this.currencyTypes = const [],
-    this.exportVersion = 8,
+    this.exportVersion = 9,
     this.cashEntries = const [],
+    this.cashboxes = const [],
     this.paymentAllocations = const [],
   });
 
@@ -33,14 +35,15 @@ class ZarDomainBackupBundle {
   final List<ZarSettlement> settlements;
   final List<ZarCoinType> coinTypes;
   final List<ZarCurrencyType> currencyTypes;
+  final List<ZarCashbox> cashboxes;
   final List<ZarPaymentAllocation> paymentAllocations;
 }
 
 class ZarDomainBackupCodec {
   const ZarDomainBackupCodec();
 
-  static const supportedVersion = 8;
-  static const supportedImportVersions = {2, 3, 4, 5, 6, 7, 8};
+  static const supportedVersion = 9;
+  static const supportedImportVersions = {2, 3, 4, 5, 6, 7, 8, 9};
 
   String encodeJson(ZarDomainBackupBundle bundle) {
     validateCashEntries(entries: bundle.cashEntries, deals: bundle.deals, settlements: bundle.settlements);
@@ -56,6 +59,12 @@ class ZarDomainBackupCodec {
       deals: bundle.deals,
       settlements: bundle.settlements,
       allocations: bundle.paymentAllocations,
+    );
+    _validateCashboxReferences(
+      cashboxes: bundle.cashboxes,
+      cashEntries: bundle.cashEntries,
+      deals: bundle.deals,
+      settlements: bundle.settlements,
     );
 
     final payload = <String, Object?>{
@@ -77,6 +86,9 @@ class ZarDomainBackupCodec {
           .map((item) => item.toMap())
           .toList(growable: false),
       'currencyTypes': bundle.currencyTypes
+          .map((item) => item.toMap())
+          .toList(growable: false),
+      'cashboxes': bundle.cashboxes
           .map((item) => item.toMap())
           .toList(growable: false),
     };
@@ -147,7 +159,16 @@ class ZarDomainBackupCodec {
     final cashEntries = version >= 8
         ? _requiredCollection(raw['cashEntries'], 'cashEntries', ZarCashEntry.fromMap)
         : const <ZarCashEntry>[];
+    final cashboxes = version >= 9
+        ? _requiredCollection(raw['cashboxes'], 'cashboxes', ZarCashbox.fromMap)
+        : zarInitialCashboxes();
     validateCashEntries(entries: cashEntries, deals: deals, settlements: settlements);
+  _validateCashboxReferences(
+      cashboxes: cashboxes,
+      cashEntries: cashEntries,
+      deals: deals,
+      settlements: settlements,
+    );
     return ZarDomainBackupBundle(
       cashEntries: cashEntries,
       exportVersion: version,
@@ -159,6 +180,7 @@ class ZarDomainBackupCodec {
       settlements: settlements,
       coinTypes: coinTypes,
       currencyTypes: currencyTypes,
+      cashboxes: cashboxes,
     );
   }
 
@@ -242,6 +264,7 @@ class ZarDomainBackupCodec {
       'createdFromDevice': deal.createdFromDevice!.toMap(),
     if (deal.updatedFromDevice != null)
       'updatedFromDevice': deal.updatedFromDevice!.toMap(),
+    if (deal.cashboxId != null) 'cashboxId': deal.cashboxId,
   };
 
   ZarDeal _dealFromMap(Map<String, Object?> map, String businessId) {
@@ -300,6 +323,7 @@ class ZarDomainBackupCodec {
       updatedAt: _date(map['updatedAt'], 'deal.updatedAt'),
       createdFromDevice: _optionalDevice(map['createdFromDevice'], 'deal'),
       updatedFromDevice: _optionalDevice(map['updatedFromDevice'], 'deal'),
+      cashboxId: map['cashboxId'] as String?,
     );
   }
 
@@ -324,6 +348,7 @@ class ZarDomainBackupCodec {
       'createdFromDevice': settlement.createdFromDevice!.toMap(),
     if (settlement.updatedFromDevice != null)
       'updatedFromDevice': settlement.updatedFromDevice!.toMap(),
+    if (settlement.cashboxId != null) 'cashboxId': settlement.cashboxId,
   };
 
   ZarSettlement _settlementFromMap(
@@ -365,7 +390,40 @@ class ZarDomainBackupCodec {
     updatedAt: _date(map['updatedAt'], 'settlement.updatedAt'),
     createdFromDevice: _optionalDevice(map['createdFromDevice'], 'settlement'),
     updatedFromDevice: _optionalDevice(map['updatedFromDevice'], 'settlement'),
+    cashboxId: map['cashboxId'] as String?,
   );
+
+  void _validateCashboxReferences({
+    required List<ZarCashbox> cashboxes,
+    required List<ZarCashEntry> cashEntries,
+    required List<ZarDeal> deals,
+    required List<ZarSettlement> settlements,
+  }) {
+    final cashboxIds = cashboxes.map((c) => c.id).toSet();
+    if (cashboxIds.length != cashboxes.length) {
+      throw const FormatException('Backup contains duplicate cashbox ids.');
+    }
+    for (final entry in cashEntries) {
+      if (!cashboxIds.contains(entry.cashboxId)) {
+        throw FormatException(
+          'Cash entry ${entry.id} references an unknown cashbox.',
+        );
+      }
+    }
+    for (final deal in deals) {
+      if (deal.cashboxId != null && !cashboxIds.contains(deal.cashboxId)) {
+        throw FormatException('Deal ${deal.id} references an unknown cashbox.');
+      }
+    }
+    for (final settlement in settlements) {
+      if (settlement.cashboxId != null &&
+          !cashboxIds.contains(settlement.cashboxId)) {
+        throw FormatException(
+          'Settlement ${settlement.id} references an unknown cashbox.',
+        );
+      }
+    }
+  }
 
   ZarDeviceRef? _optionalDevice(Object? raw, String prefix) {
     if (raw == null) return null;

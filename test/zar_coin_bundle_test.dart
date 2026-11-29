@@ -203,7 +203,7 @@ void main() {
       coinTypes: catalog,
     );
     final restored = codec.decodeJson(codec.encodeJson(source));
-    expect(restored.exportVersion, 8);
+    expect(restored.exportVersion, 9);
     expect(restored.coinTypes, hasLength(7));
     expect(
       (restored.deals.single.amount as ZarCoinBundleAmount)
@@ -234,11 +234,12 @@ void main() {
     expect(restored.coinTypes, isEmpty);
   });
 
-  test('schema 5 upgrades additively to coin and currency schema 8', () async {
+  test('schema 5 upgrades additively to coin, currency, and cashbox schema 11', () async {
     final directory = await Directory.systemTemp.createTemp('zar-v5-coin-');
     final file = File('${directory.path}${Platform.pathSeparator}zar.sqlite');
+    ZarLocalDatabase? db;
     try {
-      final db = ZarLocalDatabase(
+      db = ZarLocalDatabase(
         NativeDatabase(
           file,
           setup: (raw) {
@@ -252,9 +253,9 @@ void main() {
           },
         ),
       );
-      final repo = ZarLocalRepository(db);
+      final repo = ZarLocalRepository(db!);
       await repo.ensureReady();
-      final tables = await db
+      final tables = await db!
           .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
           .get();
       final names = tables.map((row) => row.read<String>('name')).toSet();
@@ -265,12 +266,13 @@ void main() {
           'zar_deal_coin_lines',
           'zar_settlement_coin_lines',
           'zar_currency_types',
+          'zar_cashboxes',
         ]),
       );
       expect(await repo.loadCoinTypes(includeArchived: true), hasLength(7));
       expect(await repo.loadCurrencyTypes(includeArchived: true), hasLength(8));
-      await repo.close();
     } finally {
+      await db?.close();
       await directory.delete(recursive: true);
     }
   });

@@ -19,6 +19,7 @@ TABLES = (
     "zar_settlements",
     "zar_coin_types",
     "zar_currency_types",
+    "zar_cashboxes",
     "zar_allocations",
     "zar_cash_entries",
 )

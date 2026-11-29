@@ -7,6 +7,7 @@ const ZAR_WRITE_COLLECTIONS = {
   zar_settlements: true,
   zar_coin_types: true,
   zar_currency_types: true,
+  zar_cashboxes: true,
 };
 
 const ZAR_WRITE_ID_PATTERN = /^[A-Za-z0-9_-]{2,255}$/;
@@ -400,8 +401,17 @@ function zarWriteValidateUpsertData(
     return;
   }
 
-  if (collection === 'zar_coin_types' || collection === 'zar_currency_types') {
-    const label = collection === 'zar_coin_types' ? 'coin type' : 'currency type';
+  if (
+    collection === 'zar_coin_types' ||
+    collection === 'zar_currency_types' ||
+    collection === 'zar_cashboxes'
+  ) {
+  const label =
+    collection === 'zar_coin_types'
+      ? 'coin type'
+      : collection === 'zar_currency_types'
+        ? 'currency type'
+        : 'cashbox';
     zarWriteRequiredString(data.name, label + ' name');
     zarWriteRequireBoolean(data.archived, label + ' archived');
     zarWriteRequireIsoDate(data.createdAt, label + ' createdAt');
@@ -938,6 +948,12 @@ function zarWriteNormalizeCashData(workspaceId, id, raw) {
   }
   if (!zarWriteIsObject(raw.amount)) {
     throw new BadRequestError('Cash entry amount is required.');
+  }
+  if (
+    typeof raw.cashboxId !== 'string' ||
+    !ZAR_WRITE_ID_PATTERN.test(raw.cashboxId)
+  ) {
+    throw new BadRequestError('Cash entry cashboxId is invalid.');
   }
   return raw;
 }

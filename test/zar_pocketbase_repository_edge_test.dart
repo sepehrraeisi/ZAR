@@ -24,6 +24,7 @@ Map<String, Object?> _emptySnapshot({List<Object?> cashEntries = const []}) => {
   'settlements': <Object?>[],
   'coinTypes': <Object?>[],
   'currencyTypes': <Object?>[],
+  'cashboxes': <Object?>[],
   'allocations': <Object?>[],
   'cashEntries': cashEntries,
 };
@@ -35,6 +36,7 @@ ZarCashEntry _cash({
 }) => ZarCashEntry(
   id: id,
   businessId: 'w1',
+  cashboxId: 'cashbox-main',
   kind: ZarCashEntryKind.contribution,
   direction: ZarSettlementDirection.receive,
   amount: ZarCurrencyAssetAmount(

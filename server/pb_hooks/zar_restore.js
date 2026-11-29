@@ -20,6 +20,7 @@ const ZAR_RESTORE_COLLECTIONS = [
   { key: 'settlements', name: 'zar_settlements', dataId: true },
   { key: 'coinTypes', name: 'zar_coin_types', dataId: true },
   { key: 'currencyTypes', name: 'zar_currency_types', dataId: true },
+  { key: 'cashboxes', name: 'zar_cashboxes', dataId: true },
   { key: 'paymentAllocations', name: 'zar_allocations', dataId: false },
   { key: 'cashEntries', name: 'zar_cash_entries', dataId: true },
 ];
@@ -437,6 +438,23 @@ function zarRestoreValidateFineness(value, field) {
     throw new BadRequestError('Restore ' + field + ' is invalid.');
   }
   return normalized;
+}
+
+const ZAR_DEFAULT_CASHBOX_ID = 'cashbox-main';
+
+function zarRestoreParseCashboxCatalog(rows) {
+  const result = Object.create(null);
+  for (const row of rows) {
+    const data = row.data;
+    zarRestoreRequiredString(data.name, 'cashbox name');
+    if (typeof data.archived !== 'boolean') {
+      throw new BadRequestError('Restore cashbox archive flag is invalid.');
+    }
+    zarRestoreDate(data.createdAt, 'cashbox createdAt');
+    zarRestoreDate(data.updatedAt, 'cashbox updatedAt');
+    result[row.id] = data;
+  }
+  return result;
 }
 
 function zarRestoreParseCoinCatalog(rows) {
@@ -996,7 +1014,7 @@ function zarRestoreQuantityMapsEqual(left, right) {
   ));
 }
 
-function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes) {
+function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes, cashboxes) {
   const result = Object.create(null);
   const settlementIds = Object.create(null);
   for (const settlementId of Object.keys(settlements)) {
@@ -1036,6 +1054,12 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes) {
     if ((kind === 'withdrawal' || kind === 'expense') && direction !== 'deliver') {
       throw new BadRequestError('Restore outgoing cash direction is invalid.');
     }
+    const cashboxId = data.cashboxId === null || data.cashboxId === undefined
+      ? ZAR_DEFAULT_CASHBOX_ID
+      : zarRestoreRequiredString(data.cashboxId, 'cash cashbox id');
+    if (!cashboxes[cashboxId]) {
+      throw new BadRequestError('Restore cash entry references an unknown cashbox.');
+    }
     const amount = zarRestoreParseAssetAmount(data.amount, coinTypes, 'cash');
     if (amount.quantities === null) {
       throw new BadRequestError('Restore cash amount unit is unsupported.');
@@ -1068,6 +1092,7 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes) {
       note: zarRestoreRequiredString(data.note, 'cash note'),
       countedValue,
       expectedValue,
+      cashboxId: cashboxId,
     };
   }
 
@@ -1077,10 +1102,11 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes) {
     const entry = result[id];
     if (entry.kind === 'opening') {
       for (const key of Object.keys(entry.amount.quantities)) {
-        if (openings[key]) {
+        const openingKey = entry.cashboxId + ':' + key;
+        if (openings[openingKey]) {
           throw new BadRequestError('Restore has duplicate opening cash entries.');
         }
-        openings[key] = true;
+        openings[openingKey] = true;
       }
     }
     if (entry.reversesId !== null) {
@@ -1175,6 +1201,7 @@ function zarRestoreValidateAccounting(snapshot, workspaceId) {
   const people = zarRestoreValidatePeople(snapshot.people);
   const coinTypes = zarRestoreParseCoinCatalog(snapshot.coinTypes);
   zarRestoreValidateCurrencyCatalog(snapshot.currencyTypes);
+  const cashboxes = zarRestoreParseCashboxCatalog(snapshot.cashboxes);
   const deals = zarRestoreParseDeals(snapshot.deals, people, coinTypes);
   const settlements = zarRestoreParseSettlements(
     snapshot.settlements,
@@ -1189,6 +1216,7 @@ function zarRestoreValidateAccounting(snapshot, workspaceId) {
     deals,
     settlements,
     coinTypes,
+    cashboxes,
   );
 }
 

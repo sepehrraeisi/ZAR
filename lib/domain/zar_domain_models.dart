@@ -1260,7 +1260,9 @@ class ZarDeal {
     required this.updatedAt,
     this.createdFromDevice,
     this.updatedFromDevice,
-  }) : note = _trimOrNull(note) {
+    String? cashboxId,
+  }) : note = _trimOrNull(note),
+       cashboxId = _trimOrNull(cashboxId) {
     _validateTimestamp(dealAt, 'dealAt');
     final dealPricing = pricing;
     final dealAmount = amount;
@@ -1312,6 +1314,7 @@ class ZarDeal {
   final DateTime updatedAt;
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
+  final String? cashboxId;
 }
 
 class ZarSettlement {
@@ -1335,9 +1338,11 @@ class ZarSettlement {
     required this.updatedAt,
     this.createdFromDevice,
     this.updatedFromDevice,
+    String? cashboxId,
   }) : dealId = _trimOrNull(dealId),
        completedBy = _trimOrNull(completedBy),
-       note = _trimOrNull(note) {
+       note = _trimOrNull(note),
+       cashboxId = _trimOrNull(cashboxId) {
     _validateTimestamp(scheduledAt, 'scheduledAt');
     if (status == ZarSettlementStatus.completed && completedAt == null) {
       throw const FormatException('Completed settlement requires completedAt.');
@@ -1385,6 +1390,7 @@ class ZarSettlement {
   final DateTime updatedAt;
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
+  final String? cashboxId;
 
   bool get isOpen => status == ZarSettlementStatus.open;
 }

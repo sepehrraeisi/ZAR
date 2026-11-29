@@ -11,6 +11,7 @@ import 'package:flutter_app/data/local/zar_local_database.dart';
 import 'package:flutter_app/data/local/zar_local_repository.dart';
 import 'package:flutter_app/data/zar_domain_backup_codec.dart';
 import 'package:flutter_app/domain/zar_cash_entry.dart';
+import 'package:flutter_app/domain/zar_cashbox.dart';
 import 'package:flutter_app/domain/zar_domain_models.dart';
 import 'package:flutter_app/domain/zar_payment_allocation.dart';
 import 'package:flutter_app/features/inventory/cashbox_screen.dart';
@@ -27,8 +28,18 @@ ZarSettlement payment(String id, int value, {String? dealId}) => ZarSettlement(i
   status: ZarSettlementStatus.completed, completedAt: at, createdBy: 'u', createdAt: at, updatedAt: at);
 ZarCashEntry entry(String id, ZarAssetAmount amount, {ZarCashEntryKind kind = ZarCashEntryKind.contribution,
   String? dealId, DateTime? time, ZarSettlementDirection direction = ZarSettlementDirection.receive, String? reversesId}) =>
-  ZarCashEntry(id: id, businessId: 'b', kind: kind, amount: amount, direction: direction,
-    occurredAt: time ?? at, note: 'آزمایش', dealId: dealId, reversesId: reversesId);
+  ZarCashEntry(
+    id: id,
+    businessId: 'b',
+    cashboxId: zarDefaultCashboxId,
+    kind: kind,
+    amount: amount,
+    direction: direction,
+    occurredAt: time ?? at,
+    note: 'آزمایش',
+    dealId: dealId,
+    reversesId: reversesId,
+  );
 
 void main() {
   test('physical delivery only, partial fulfilment and over-delivery rejection', () {
@@ -100,12 +111,25 @@ void main() {
       final snapshot = await repo.loadCompleteSnapshot();
       expect(snapshot.cashEntries.length, 1);
       const codec = ZarDomainBackupCodec();
-      final restored = codec.decodeJson(codec.encodeJson(ZarDomainBackupBundle(businessId: 'b', generatedAt: at,
-        people: snapshot.people, deals: snapshot.deals, settlements: snapshot.settlements,
-        coinTypes: snapshot.coinTypes, currencyTypes: snapshot.currencyTypes, cashEntries: snapshot.cashEntries)));
+      final restored = codec.decodeJson(codec.encodeJson(ZarDomainBackupBundle(
+        businessId: 'b',
+        generatedAt: at,
+        people: snapshot.people,
+        deals: snapshot.deals,
+        settlements: snapshot.settlements,
+        coinTypes: snapshot.coinTypes,
+        currencyTypes: snapshot.currencyTypes,
+        cashboxes: snapshot.cashboxes,
+        cashEntries: snapshot.cashEntries,
+      )));
       expect(restored.cashEntries.single.toMap(), e.toMap());
-      await repo.replaceCompleteSnapshot(ZarDomainSnapshot(people: restored.people, deals: restored.deals,
-        settlements: restored.settlements, cashEntries: restored.cashEntries));
+      await repo.replaceCompleteSnapshot(ZarDomainSnapshot(
+        people: restored.people,
+        deals: restored.deals,
+        settlements: restored.settlements,
+        cashboxes: restored.cashboxes,
+        cashEntries: restored.cashEntries,
+      ));
       expect((await repo.loadCompleteSnapshot()).cashEntries.single.toMap(), e.toMap());
     } finally { await repo.close(); await dir.delete(recursive: true); }
   });

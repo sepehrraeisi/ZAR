@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../domain/zar_cash_entry.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../local/zar_local_database.dart';
@@ -22,6 +23,7 @@ class ZarCloudOfflineRepository
         ZarPaymentAllocationRepository,
         ZarCoinCatalogRepository,
         ZarCurrencyCatalogRepository,
+        ZarCashboxCatalogRepository,
         ZarWorkspaceEpochSource {
   ZarCloudOfflineRepository({
     required ZarPocketBaseRepository remote,
@@ -44,6 +46,7 @@ class ZarCloudOfflineRepository
   static const settlements = 'zar_settlements';
   static const coinTypes = 'zar_coin_types';
   static const currencyTypes = 'zar_currency_types';
+  static const cashboxes = 'zar_cashboxes';
   static const cashEntries = 'zar_cash_entries';
   static const allocationCollection = 'zar_allocations';
 
@@ -155,6 +158,9 @@ class ZarCloudOfflineRepository
         c.id,
       );
     }
+    for (final c in snapshot.cashboxes) {
+      rebuilt['$cashboxes:${c.id}'] = _remote.readRevision(cashboxes, c.id);
+    }
     await _local.database
         .into(_local.database.zarLocalMetadata)
         .insertOnConflictUpdate(
@@ -206,6 +212,9 @@ class ZarCloudOfflineRepository
         (await _local.loadCurrencyTypes(includeArchived: true))
             .map((row) => row.id)
             .toSet();
+    final priorCashboxIds = (await _local.loadCashboxes(includeArchived: true))
+        .map((row) => row.id)
+        .toSet();
     await _local.ensureReady();
     if (!pushRemote || isOffline) return;
     for (final seed in zarInitialCoinTypes()) {
@@ -215,6 +224,10 @@ class ZarCloudOfflineRepository
     for (final seed in zarInitialCurrencyTypes()) {
       if (priorCurrencyIds.contains(seed.id)) continue;
       await saveCurrencyType(seed);
+    }
+    for (final seed in zarInitialCashboxes()) {
+      if (priorCashboxIds.contains(seed.id)) continue;
+      await saveCashbox(seed);
     }
   }
 
@@ -544,6 +557,29 @@ class ZarCloudOfflineRepository
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+
+  @override
+  Future<List<ZarCashbox>> loadCashboxes({bool includeArchived = false}) =>
+      _local.loadCashboxes(includeArchived: includeArchived);
+
+  @override
+  Future<void> saveCashbox(ZarCashbox cashbox) => _saveCas(
+    collection: cashboxes,
+    id: cashbox.id,
+    data: cashbox.toMap(),
+    localWrite: () => _local.saveCashbox(cashbox),
+    remoteWrite: () => _remote.saveCashbox(cashbox),
+  );
+
+  @override
+  Future<void> archiveCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: true, updatedAt: DateTime.now().toUtc()),
+  );
+
+  @override
+  Future<void> restoreCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: false, updatedAt: DateTime.now().toUtc()),
+  );
 }
 
 enum ZarCloudSyncStatus { online, offline, degraded }

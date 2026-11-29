@@ -8,6 +8,7 @@ import 'customer_position_projector.dart';
 import '../domain/zar_payment_allocation.dart';
 import 'customer_operational_balance_projector.dart';
 import '../domain/zar_cash_entry.dart';
+import '../domain/zar_cashbox.dart';
 
 /// Repository-backed presentation store for the current Phase A.2 widgets.
 ///
@@ -46,6 +47,7 @@ class ZarPhaseA2Store extends ChangeNotifier {
   List<ZarDeal> get deals => List.unmodifiable(_domainDeals.values);
   List<ZarCoinType> _coinTypes = const [];
   List<ZarCurrencyType> _currencyTypes = const [];
+  List<ZarCashbox> _cashboxes = const [];
   List<ZarPaymentAllocation> _allocations = const [];
   List<ZarCashEntry> _cashEntries = const [];
   List<ZarCashEntry> get cashEntries => List.unmodifiable(_cashEntries);
@@ -103,6 +105,7 @@ class ZarPhaseA2Store extends ChangeNotifier {
 
   List<ZarCoinType> get coinTypes => List.unmodifiable(_coinTypes);
   List<ZarCurrencyType> get currencyTypes => List.unmodifiable(_currencyTypes);
+  List<ZarCashbox> get cashboxes => List.unmodifiable(_cashboxes);
 
   List<AppPerson> get people =>
       List.unmodifiable(_domainPeople.values.map(_bridge.personToUi));
@@ -147,6 +150,9 @@ class ZarPhaseA2Store extends ChangeNotifier {
       _currencyTypes = currencyTypes.isEmpty
           ? zarInitialCurrencyTypes()
           : currencyTypes;
+      _cashboxes = snapshot.cashboxes.isEmpty
+          ? zarInitialCashboxes()
+          : snapshot.cashboxes;
       _allocations = snapshot.paymentAllocations;
       _cashEntries = snapshot.cashEntries;
       notifyListeners();

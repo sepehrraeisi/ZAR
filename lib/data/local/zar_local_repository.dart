@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'dart:convert';
 import '../../domain/zar_cash_entry.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../application/zar_cash_projector.dart';
 
 import '../../domain/zar_domain_models.dart';
@@ -14,6 +15,7 @@ class ZarLocalRepository
         ZarDomainRepository,
         ZarCoinCatalogRepository,
         ZarCurrencyCatalogRepository,
+        ZarCashboxCatalogRepository,
         ZarPaymentAllocationRepository,
         ZarCashRepository {
   ZarLocalRepository(this.database);
@@ -61,6 +63,7 @@ class ZarLocalRepository
     await database.ensureReady();
     await _seedMissingCoinTypes();
     await _seedMissingCurrencyTypes();
+    await _seedMissingCashboxes();
   }
 
   Future<void> close() => database.close();
@@ -136,6 +139,7 @@ class ZarLocalRepository
       final currencyTypes = await database
           .select(database.zarCurrencyTypes)
           .get();
+      final cashboxes = await database.select(database.zarCashboxes).get();
       return ZarDomainSnapshot(
         cashEntries:
             (await database
@@ -166,6 +170,7 @@ class ZarLocalRepository
         currencyTypes: currencyTypes
             .map(_currencyTypeFromRow)
             .toList(growable: false),
+        cashboxes: cashboxes.map(_cashboxFromRow).toList(growable: false),
         paymentAllocations:
             (await database.select(database.zarPaymentAllocations).get())
                 .map(
@@ -216,6 +221,7 @@ class ZarLocalRepository
       await database.delete(database.zarPeople).go();
       await database.delete(database.zarCoinTypes).go();
       await database.delete(database.zarCurrencyTypes).go();
+      await database.delete(database.zarCashboxes).go();
       for (final person in snapshot.people) {
         await database.into(database.zarPeople).insert(_personToRow(person));
       }
@@ -241,6 +247,12 @@ class ZarLocalRepository
         await database
             .into(database.zarCurrencyTypes)
             .insert(_currencyTypeToRow(currencyType));
+      }
+      final cashboxCatalog = snapshot.cashboxes.isEmpty
+          ? zarInitialCashboxes()
+          : snapshot.cashboxes;
+      for (final cashbox in cashboxCatalog) {
+        await database.into(database.zarCashboxes).insert(_cashboxToRow(cashbox));
       }
     });
   }
@@ -451,6 +463,29 @@ class ZarLocalRepository
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+
+  @override
+  Future<List<ZarCashbox>> loadCashboxes({bool includeArchived = false}) async {
+    final query = database.select(database.zarCashboxes);
+    if (!includeArchived) query.where((row) => row.archived.equals(false));
+    query.orderBy([(row) => OrderingTerm.asc(row.name)]);
+    return (await query.get()).map(_cashboxFromRow).toList(growable: false);
+  }
+
+  @override
+  Future<void> saveCashbox(ZarCashbox cashbox) => database
+      .into(database.zarCashboxes)
+      .insertOnConflictUpdate(_cashboxToRow(cashbox));
+
+  @override
+  Future<void> archiveCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: true, updatedAt: DateTime.now().toUtc()),
+  );
+
+  @override
+  Future<void> restoreCashbox(ZarCashbox cashbox) => saveCashbox(
+    cashbox.copyWith(archived: false, updatedAt: DateTime.now().toUtc()),
+  );
 
   @override
   Future<void> archivePerson(ZarPerson person) =>
@@ -716,6 +751,36 @@ class ZarLocalRepository
     }
   }
 
+  Future<void> _seedMissingCashboxes() async {
+    final existing = (await database.select(database.zarCashboxes).get())
+        .map((e) => e.id)
+        .toSet();
+    for (final seed in zarInitialCashboxes()) {
+      if (!existing.contains(seed.id)) {
+        await database.into(database.zarCashboxes).insert(_cashboxToRow(seed));
+      }
+    }
+  }
+
+  ZarCashbox _cashboxFromRow(LocalCashboxRow row) => ZarCashbox(
+    id: row.id,
+    name: row.name,
+    archived: row.archived,
+    createdAt: _date(row.createdAtMicros),
+    updatedAt: _date(row.updatedAtMicros),
+    createdBy: row.createdBy,
+  );
+
+  ZarCashboxesCompanion _cashboxToRow(ZarCashbox value) =>
+      ZarCashboxesCompanion.insert(
+        id: value.id,
+        name: value.name,
+        archived: Value(value.archived),
+        createdAtMicros: _micros(value.createdAt),
+        updatedAtMicros: _micros(value.updatedAt),
+        createdBy: Value(value.createdBy),
+      );
+
   Future<void> _insertReminderRules(ZarSettlement settlement) async {
     for (final (position, rule) in settlement.reminderPlan.rules.indexed) {
       await database
@@ -799,6 +864,7 @@ class ZarLocalRepository
     createdBy: row.createdBy,
     createdAt: _date(row.createdAtMicros),
     updatedAt: _date(row.updatedAtMicros),
+    cashboxId: row.cashboxId,
   );
 
   ZarSettlement _settlementFromRow(
@@ -854,6 +920,7 @@ class ZarLocalRepository
       createdBy: row.createdBy,
       createdAt: _date(row.createdAtMicros),
       updatedAt: _date(row.updatedAtMicros),
+      cashboxId: row.cashboxId,
     );
   }
 
@@ -938,6 +1005,7 @@ class ZarLocalRepository
       createdBy: deal.createdBy,
       createdAtMicros: _micros(deal.createdAt),
       updatedAtMicros: _micros(deal.updatedAt),
+      cashboxId: Value(deal.cashboxId),
     );
   }
 
@@ -1017,6 +1085,7 @@ class ZarLocalRepository
       createdBy: settlement.createdBy,
       createdAtMicros: _micros(settlement.createdAt),
       updatedAtMicros: _micros(settlement.updatedAt),
+      cashboxId: Value(settlement.cashboxId),
     );
   }
 
