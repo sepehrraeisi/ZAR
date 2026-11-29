@@ -119,13 +119,13 @@ class ZarCloudOfflineRepository
       await _persistRevisionMap();
       await ensureDefaultCatalogs(pushRemote: true);
       unawaited(drainOutbox());
-      return _local.loadCompleteSnapshot();
+      return await _local.loadCompleteSnapshot();
     } catch (error) {
       if (_isTransport(error)) {
         _markOffline();
         await _restoreRevisionMap();
         await ensureDefaultCatalogs(pushRemote: false);
-        return _local.loadCompleteSnapshot();
+        return await _local.loadCompleteSnapshot();
       }
       rethrow;
     }
