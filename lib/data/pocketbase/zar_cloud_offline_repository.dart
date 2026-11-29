@@ -42,6 +42,14 @@ class ZarCloudOfflineRepository
   static const people = 'zar_people';
   static const deals = 'zar_deals';
   static const settlements = 'zar_settlements';
+  static const coinTypes = 'zar_coin_types';
+  static const currencyTypes = 'zar_currency_types';
+  static const cashEntries = 'zar_cash_entries';
+  static const allocationCollection = 'zar_allocations';
+
+  static const opUpsert = 'upsert';
+  static const opCashAppend = 'cash_append';
+  static const opAllocReplace = 'alloc_replace';
 
   bool get isOffline => syncStatus.value == ZarCloudSyncStatus.offline;
 
@@ -136,6 +144,15 @@ class ZarCloudOfflineRepository
         s.id,
       );
     }
+    for (final c in snapshot.coinTypes) {
+      rebuilt['$coinTypes:${c.id}'] = _remote.readRevision(coinTypes, c.id);
+    }
+    for (final c in snapshot.currencyTypes) {
+      rebuilt['$currencyTypes:${c.id}'] = _remote.readRevision(
+        currencyTypes,
+        c.id,
+      );
+    }
     await _local.database
         .into(_local.database.zarLocalMetadata)
         .insertOnConflictUpdate(
@@ -179,13 +196,41 @@ class ZarCloudOfflineRepository
         final payload = Map<String, Object?>.from(
           jsonDecode(entry.payloadJson) as Map,
         );
-        await _remote.syncCasUpsert(
-          collection: entry.entityType,
-          id: entry.entityId,
-          data: payload,
-          idempotencyKey: entry.id,
-          expectedRevision: entry.baseRevision,
-        );
+        switch (entry.op) {
+          case opCashAppend:
+            await _remote.syncCashAppend(
+              entry: ZarCashEntry.fromMap(payload),
+              idempotencyKey: entry.id,
+            );
+          case opAllocReplace:
+            final rawAllocs = payload['allocations'];
+            final rawBefore = payload['expectedBefore'];
+            if (rawAllocs is! List || rawBefore is! List) {
+              throw const FormatException('Invalid allocation outbox payload.');
+            }
+            await _remote.syncAllocationsReplace(
+              settlementId: entry.entityId,
+              allocations: [
+                for (final row in rawAllocs)
+                  ZarPaymentAllocation.fromMap(
+                    Map<String, Object?>.from(row as Map),
+                  ),
+              ],
+              expectedBefore: [
+                for (final row in rawBefore)
+                  Map<String, Object?>.from(row as Map),
+              ],
+              idempotencyKey: entry.id,
+            );
+          default:
+            await _remote.syncCasUpsert(
+              collection: entry.entityType,
+              id: entry.entityId,
+              data: payload,
+              idempotencyKey: entry.id,
+              expectedRevision: entry.baseRevision,
+            );
+        }
         await _outbox.remove(entry.id);
         await _persistRevisionMap();
         _markOnline();
@@ -209,13 +254,15 @@ class ZarCloudOfflineRepository
     required String id,
     required Map<String, Object?> data,
     required Future<void> Function() localWrite,
+    String op = opUpsert,
+    int? baseRevision,
   }) async {
-    final base = _remote.readRevision(collection, id);
+    final base = baseRevision ?? _remote.readRevision(collection, id);
     await localWrite();
     await _outbox.enqueue(
       entityType: collection,
       entityId: id,
-      op: 'upsert',
+      op: op,
       payload: data,
       baseRevision: base,
     );
@@ -307,10 +354,17 @@ class ZarCloudOfflineRepository
       await _remote.appendCashEntry(entry);
       _markOnline();
       await _local.appendCashEntry(entry);
+      unawaited(drainOutbox());
     } catch (error) {
       if (_isTransport(error)) {
-        await _local.appendCashEntry(entry);
-        _markOffline();
+        await _enqueueAndLocal(
+          collection: cashEntries,
+          id: entry.id,
+          data: entry.toMap(),
+          op: opCashAppend,
+          baseRevision: 0,
+          localWrite: () => _local.appendCashEntry(entry),
+        );
         return;
       }
       rethrow;
@@ -326,10 +380,36 @@ class ZarCloudOfflineRepository
       await _remote.savePaymentAllocations(settlementId, allocations);
       _markOnline();
       await _local.savePaymentAllocations(settlementId, allocations);
+      unawaited(drainOutbox());
     } catch (error) {
       if (_isTransport(error)) {
-        await _local.savePaymentAllocations(settlementId, allocations);
-        _markOffline();
+        final snapshot = await _local.loadCompleteSnapshot();
+        final prior = snapshot.paymentAllocations
+            .where((row) => row.settlementId == settlementId)
+            .toList(growable: false);
+        final expectedBefore = [
+          for (final row in prior)
+            {
+              'id': _remote.allocationRecordId(row),
+              'data': row.toMap(),
+            },
+        ]..sort(
+          (a, b) => (a['id']! as String).compareTo(b['id']! as String),
+        );
+        await _enqueueAndLocal(
+          collection: allocationCollection,
+          id: settlementId,
+          op: opAllocReplace,
+          baseRevision: 0,
+          data: {
+            'expectedBefore': expectedBefore,
+            'allocations': [
+              for (final row in allocations) row.toMap(),
+            ],
+          },
+          localWrite: () =>
+              _local.savePaymentAllocations(settlementId, allocations),
+        );
         return;
       }
       rethrow;
@@ -386,20 +466,13 @@ class ZarCloudOfflineRepository
       _local.loadCoinTypes(includeArchived: includeArchived);
 
   @override
-  Future<void> saveCoinType(ZarCoinType coinType) async {
-    try {
-      await _remote.saveCoinType(coinType);
-      await _local.saveCoinType(coinType);
-      _markOnline();
-    } catch (error) {
-      if (_isTransport(error)) {
-        await _local.saveCoinType(coinType);
-        _markOffline();
-        return;
-      }
-      rethrow;
-    }
-  }
+  Future<void> saveCoinType(ZarCoinType coinType) => _saveCas(
+    collection: coinTypes,
+    id: coinType.id,
+    data: coinType.toMap(),
+    localWrite: () => _local.saveCoinType(coinType),
+    remoteWrite: () => _remote.saveCoinType(coinType),
+  );
 
   @override
   Future<void> archiveCoinType(ZarCoinType coinType) => saveCoinType(
@@ -417,20 +490,13 @@ class ZarCloudOfflineRepository
   }) => _local.loadCurrencyTypes(includeArchived: includeArchived);
 
   @override
-  Future<void> saveCurrencyType(ZarCurrencyType currencyType) async {
-    try {
-      await _remote.saveCurrencyType(currencyType);
-      await _local.saveCurrencyType(currencyType);
-      _markOnline();
-    } catch (error) {
-      if (_isTransport(error)) {
-        await _local.saveCurrencyType(currencyType);
-        _markOffline();
-        return;
-      }
-      rethrow;
-    }
-  }
+  Future<void> saveCurrencyType(ZarCurrencyType currencyType) => _saveCas(
+    collection: currencyTypes,
+    id: currencyType.id,
+    data: currencyType.toMap(),
+    localWrite: () => _local.saveCurrencyType(currencyType),
+    remoteWrite: () => _remote.saveCurrencyType(currencyType),
+  );
 
   @override
   Future<void> archiveCurrencyType(ZarCurrencyType currencyType) =>

@@ -7,6 +7,7 @@ import 'package:flutter_app/data/local/zar_sync_outbox.dart';
 import 'package:flutter_app/data/pocketbase/zar_cloud_offline_repository.dart';
 import 'package:flutter_app/data/pocketbase/zar_pocketbase_client.dart';
 import 'package:flutter_app/data/pocketbase/zar_pocketbase_repository.dart';
+import 'package:flutter_app/domain/zar_cash_entry.dart';
 import 'package:flutter_app/domain/zar_domain_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -217,5 +218,131 @@ void main() {
     expect(upsertBodies.single['idempotencyKey'], 'drain-1');
     expect(upsertBodies.single['expectedRevision'], 1);
     expect(repo.syncStatus.value, ZarCloudSyncStatus.online);
+  });
+
+  test('saveCoinType enqueues CAS upsert when offline', () async {
+    final remote = ZarPocketBaseRepository(
+      client: ZarPocketBaseClient(
+        baseUrl: 'http://pb.local',
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      ),
+      workspaceId: 'w1',
+      businessId: 'w1',
+    );
+    final repo = ZarCloudOfflineRepository(
+      remote: remote,
+      local: local,
+      outbox: outbox,
+    );
+    final now = DateTime.utc(2024, 1, 1);
+    await repo.saveCoinType(
+      ZarCoinType(
+        id: 'coin-1',
+        name: 'بهار آزادی',
+        category: ZarCoinCategory.official,
+        defaultPricingMethod: ZarCoinPricingMethod.perPiece,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    expect(await outbox.pendingCount(), 1);
+    final pending = await outbox.pending();
+    expect(pending.single.entityType, 'zar_coin_types');
+    expect(pending.single.op, ZarCloudOfflineRepository.opUpsert);
+    expect(repo.syncStatus.value, ZarCloudSyncStatus.offline);
+  });
+
+  test('appendCashEntry enqueues cash_append when offline', () async {
+    final remote = ZarPocketBaseRepository(
+      client: ZarPocketBaseClient(
+        baseUrl: 'http://pb.local',
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      ),
+      workspaceId: 'w1',
+      businessId: 'w1',
+    );
+    final repo = ZarCloudOfflineRepository(
+      remote: remote,
+      local: local,
+      outbox: outbox,
+    );
+    final entry = ZarCashEntry(
+      id: 'cash-1',
+      businessId: 'w1',
+      kind: ZarCashEntryKind.contribution,
+      direction: ZarSettlementDirection.receive,
+      amount: ZarCurrencyAssetAmount(
+        ZarCurrencyAmount(code: 'TOMAN', minorUnits: 100, minorUnitScale: 0),
+      ),
+      occurredAt: DateTime.utc(2024, 1, 1),
+      note: 'آورده آفلاین',
+    );
+
+    await repo.appendCashEntry(entry);
+
+    expect(await outbox.pendingCount(), 1);
+    final pending = await outbox.pending();
+    expect(pending.single.op, ZarCloudOfflineRepository.opCashAppend);
+    expect(pending.single.entityType, 'zar_cash_entries');
+  });
+
+  test('drainOutbox replays cash_append', () async {
+    final bodies = <Map<String, Object?>>[];
+    final remote = ZarPocketBaseRepository(
+      client: ZarPocketBaseClient(
+        baseUrl: 'http://pb.local',
+        client: MockClient((request) async {
+          if (request.url.path == '/api/zar/write/cash/append') {
+            bodies.add(
+              Map<String, Object?>.from(jsonDecode(request.body) as Map),
+            );
+            return _json({'ok': true});
+          }
+          return _json({'message': 'unexpected'}, status: 500);
+        }),
+      ),
+      workspaceId: 'w1',
+      businessId: 'w1',
+    );
+    final repo = ZarCloudOfflineRepository(
+      remote: remote,
+      local: local,
+      outbox: outbox,
+    );
+
+    await outbox.enqueue(
+      entityType: 'zar_cash_entries',
+      entityId: 'cash-1',
+      op: ZarCloudOfflineRepository.opCashAppend,
+      payload: {
+        'id': 'cash-1',
+        'businessId': 'w1',
+        'kind': 'contribution',
+        'direction': 'receive',
+        'amount': {
+          'assetType': 'currency',
+          'currency': {
+            'code': 'TOMAN',
+            'minorUnits': 50,
+            'minorUnitScale': 0,
+          },
+        },
+        'occurredAt': '2024-01-01T00:00:00.000Z',
+        'note': 'آورده',
+        'dealId': null,
+        'reversesId': null,
+        'countedQuantity': null,
+        'expectedQuantity': null,
+      },
+      baseRevision: 0,
+      idempotencyKey: 'cash-key-1',
+    );
+
+    await repo.drainOutbox();
+
+    expect(await outbox.pendingCount(), 0);
+    expect(bodies.single['idempotencyKey'], 'cash-key-1');
+    expect(bodies.single['id'], 'cash-1');
   });
 }
