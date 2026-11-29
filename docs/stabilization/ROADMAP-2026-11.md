@@ -84,14 +84,15 @@
 
 ## فاز ۵ — backlog محصول پس از RC2 (مالک ۲۰۲۶-۱۱-۳۰)
 
-مرجع کامل + تحقیق اولیه: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`
+مرجع: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`  
+ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 
-- [ ] آفلاین: cold-start بدون اینترنت + صف همگام بعد از آنلاین (P0)
+- [ ] آفلاین: cold-start + outbox writes (`OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`)
 - [ ] کاتالوگ پیش‌فرض سکه/ارز (seed ایران؛ بدون overwrite دستی کاربر)
-- [ ] نقره به‌عنوان دارایی دامنه (ADR قبل از کد)
-- [ ] چندصندوق نام‌دار + انتقال append-only (ADR قبل از کد)
-- [ ] membership ادمین workspace (از قبل؛ device label ≠ ACL)
-- [ ] خروجی/share حرفه‌ای (Excel/CSV + صورت‌حساب خوانا؛ PDF اختیاری بعدی)
+- [ ] نقره وزنی/عیار (`SILVER-ASSET-ADR-2026-11-30.md`) — بدون جواهر ساخته
+- [ ] چندصندوق نام‌دار + attribution سند (`MULTI-CASHBOX-ADR-2026-11-30.md`) — transfer بعداً
+- [ ] membership ادمین workspace (device label ≠ ACL)
+- [ ] Excel گزارش‌های بلند + PDF RTL طراحی‌شده برای شیر معامله/صورت‌حساب
 - [ ] بستن RC2 + تبلیغ عمومی multi-device (≥2026-12-02)
 - [ ] period lock — فقط حسابدار
 

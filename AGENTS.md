@@ -125,9 +125,10 @@ QA). Multi-device **technical** advertise gates Pass (owner 2026-11-29);
 public advertise waits RC2 soak close (≥2026-12-02 UTC). Ops2 drills Pass
 (APK **20092**; `OPS2-DRILLS-EVIDENCE-2026-11-29.md`). Open: period lock
 (accountant); RC2 close ≥2026-12-02 then public advertise. Post-RC2
-product backlog (owner 2026-11-30): offline cold-start, multi-cashbox,
-silver, default catalogs, professional export, workspace membership —
-`PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / ROADMAP فاز ۵. Physical
+product backlog (owner 2026-11-30): offline outbox, multi-cashbox,
+silver weight metal, default catalogs, Excel+PDF export, membership —
+`PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / ROADMAP فاز ۵; ADRs
+`OFFLINE-COLD-START-OUTBOX`, `MULTI-CASHBOX`, `SILVER-ASSET`. Physical
 sync/lifecycle soak Pass
 (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`). Transitional
 `local-user` cloud create allowance removed after APK 20083.
