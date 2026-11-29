@@ -76,12 +76,15 @@ void main() {
     final remote = ZarPocketBaseRepository(
       client: ZarPocketBaseClient(
         baseUrl: 'http://pb.local',
-        client: MockClient(
-          (_) async => _json({
+        client: MockClient((request) async {
+          if (request.url.path == '/api/zar/write/upsert') {
+            return _json({'revision': 1, 'ok': true});
+          }
+          return _json({
             ..._emptySnapshot(),
             'people': [_personRow('p1', 'مشتری')],
-          }),
-        ),
+          });
+        }),
       ),
       workspaceId: 'w1',
       businessId: 'w1',
@@ -95,6 +98,14 @@ void main() {
     final snapshot = await repo.loadCompleteSnapshot();
     expect(snapshot.people.single.displayName, 'مشتری');
     expect(repo.syncStatus.value, ZarCloudSyncStatus.online);
+    expect(
+      snapshot.coinTypes.any((row) => row.id == 'coin-emami'),
+      isTrue,
+    );
+    expect(
+      snapshot.currencyTypes.any((row) => row.code == 'TOMAN'),
+      isTrue,
+    );
 
     final localPeople = await local.loadActivePeople();
     expect(localPeople.single.id, 'p1');
@@ -104,12 +115,15 @@ void main() {
     final seedRemote = ZarPocketBaseRepository(
       client: ZarPocketBaseClient(
         baseUrl: 'http://pb.local',
-        client: MockClient(
-          (_) async => _json({
+        client: MockClient((request) async {
+          if (request.url.path == '/api/zar/write/upsert') {
+            return _json({'revision': 1, 'ok': true});
+          }
+          return _json({
             ..._emptySnapshot(),
             'people': [_personRow('p1', 'محلی', revision: 4)],
-          }),
-        ),
+          });
+        }),
       ),
       workspaceId: 'w1',
       businessId: 'w1',

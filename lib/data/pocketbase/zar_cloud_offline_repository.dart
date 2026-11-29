@@ -117,13 +117,15 @@ class ZarCloudOfflineRepository
       _markOnline();
       await _local.replaceCompleteSnapshot(remote);
       await _persistRevisionMap();
+      await ensureDefaultCatalogs(pushRemote: true);
       unawaited(drainOutbox());
-      return remote;
+      return await _local.loadCompleteSnapshot();
     } catch (error) {
       if (_isTransport(error)) {
         _markOffline();
         await _restoreRevisionMap();
-        return _local.loadCompleteSnapshot();
+        await ensureDefaultCatalogs(pushRemote: false);
+        return await _local.loadCompleteSnapshot();
       }
       rethrow;
     }
@@ -187,7 +189,34 @@ class ZarCloudOfflineRepository
   }
 
   /// Call once after construction when opening from a cold offline start.
-  Future<void> prepareOfflineSession() => _restoreRevisionMap();
+  Future<void> prepareOfflineSession() async {
+    await _restoreRevisionMap();
+    await ensureDefaultCatalogs(pushRemote: false);
+  }
+
+  /// Inserts missing default coin/currency rows without overwriting user edits.
+  ///
+  /// When [pushRemote] is true (online path), ids that were absent before the
+  /// local seed pass are upserted to the server (fresh workspace / gaps only).
+  Future<void> ensureDefaultCatalogs({bool pushRemote = true}) async {
+    final priorCoinIds = (await _local.loadCoinTypes(includeArchived: true))
+        .map((row) => row.id)
+        .toSet();
+    final priorCurrencyIds =
+        (await _local.loadCurrencyTypes(includeArchived: true))
+            .map((row) => row.id)
+            .toSet();
+    await _local.ensureReady();
+    if (!pushRemote || isOffline) return;
+    for (final seed in zarInitialCoinTypes()) {
+      if (priorCoinIds.contains(seed.id)) continue;
+      await saveCoinType(seed);
+    }
+    for (final seed in zarInitialCurrencyTypes()) {
+      if (priorCurrencyIds.contains(seed.id)) continue;
+      await saveCurrencyType(seed);
+    }
+  }
 
   Future<void> drainOutbox() async {
     final pending = await _outbox.pending();

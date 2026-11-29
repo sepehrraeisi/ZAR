@@ -268,7 +268,7 @@ void main() {
         ]),
       );
       expect(await repo.loadCoinTypes(includeArchived: true), hasLength(7));
-      expect(await repo.loadCurrencyTypes(includeArchived: true), hasLength(7));
+      expect(await repo.loadCurrencyTypes(includeArchived: true), hasLength(8));
       await repo.close();
     } finally {
       await directory.delete(recursive: true);

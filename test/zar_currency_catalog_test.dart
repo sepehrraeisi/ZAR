@@ -106,7 +106,7 @@ void main() {
     final repository = ZarLocalRepository(database);
     await repository.ensureReady();
     final seeded = await repository.loadCurrencyTypes();
-    expect(seeded, hasLength(7));
+    expect(seeded, hasLength(8));
 
     final edited = seeded.first.copyWith(name: 'نام ویرایش‌شده');
     await repository.saveCurrencyType(edited);
