@@ -82,6 +82,19 @@
 4. tag نسخه + به‌روزرسانی `HANDOFF.md`
 5. PocketBase فقط patch (بدون minor upgrade در حین workstream فعال)
 
+## فاز ۵ — backlog محصول پس از RC2 (مالک ۲۰۲۶-۱۱-۳۰)
+
+مرجع کامل + تحقیق اولیه: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`
+
+- [ ] آفلاین: cold-start بدون اینترنت + صف همگام بعد از آنلاین (P0)
+- [ ] کاتالوگ پیش‌فرض سکه/ارز (seed ایران؛ بدون overwrite دستی کاربر)
+- [ ] نقره به‌عنوان دارایی دامنه (ADR قبل از کد)
+- [ ] چندصندوق نام‌دار + انتقال append-only (ADR قبل از کد)
+- [ ] membership ادمین workspace (از قبل؛ device label ≠ ACL)
+- [ ] خروجی/share حرفه‌ای (Excel/CSV + صورت‌حساب خوانا؛ PDF اختیاری بعدی)
+- [ ] بستن RC2 + تبلیغ عمومی multi-device (≥2026-12-02)
+- [ ] period lock — فقط حسابدار
+
 ## قواعد ثابت
 
 - هیچ secret/داده‌ی خصوصی در Git، PR، issue یا doc

@@ -1,11 +1,12 @@
 ﻿# ZAR+ Stabilization Handoff
 
-Last updated: 2026-11-29 (Asia/Tehran)
-Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091 (dual-USB stamp smoke Pass). Owner: multi-device *technical* advertise gates Pass; public advertise still waits RC2 calendar soak close (≥7d from 2026-11-25 → earliest 2026-12-02 UTC). Ops2 restore/release/incident drills Pass (APK 20092). Period lock (accountant) + membership backlog remain open.**
-Change freeze for feature work remains; release/update loop follows `RELEASE-RUNBOOK.md`.
+Last updated: 2026-11-30 (Asia/Tehran)
+Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091; ops2 Pass (APK 20092). Multi-device *technical* advertise Pass; public advertise waits RC2 close (≥2026-12-02 UTC). Owner 2026-11-30 accepted post-RC2 product backlog (offline, multi-cashbox, silver, default catalogs, professional export, membership) — see `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` + ROADMAP فاز ۵. Period lock still accountant-only.**
+Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 — Owner product backlog packet recorded: offline cold-start, named multi-cashbox, silver asset, default coin/currency seed, professional export/share, workspace membership admin. Research notes + ordered plan in `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`; ROADMAP فاز ۵ linked. Implementation prefers after RC2 close except P0 offline reliability.
 - 2026-11-29 — RC2 mid-window day ~5–6: health/probe OK; APK 20092 dual-phone reopen Pass; full disposable PocketBase invariant suite Pass (authz/CAS/soak/restore/signup). Evidence: `SOAK-RC2-MIDWINDOW-2026-11-29.md`. Close checklist ready: `SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md` (≥2026-12-02 UTC).
 - 2026-11-29 — Second-operator restore drill: Pass; snapshot `zar-20261129T030019Z` SHA-256 `bdef4f11…123b25`; `verify_recovery_set.py` status=pass (PB 0.40.4 + hooks); operator=owner-authorized agent. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Second-operator incident drill: Pass; manual `zar-health-check` exit 0; NRestarts=0; listener loopback; external probe OK (tlsDays=55, offsite age≈17.4h). Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
