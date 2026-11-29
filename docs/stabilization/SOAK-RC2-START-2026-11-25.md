@@ -18,7 +18,7 @@
 - No unexplained `zar-server` restart loops
 - Off-site backup pull continues nightly
 
-## Mid-window (2026-11-29, day ~5)
+## Mid-window (2026-11-29, day ~5–6)
 
 - No P0/P1 attributed to ZAR+ in HANDOFF since soak start
 - Technical multi-device advertise prerequisites **Pass** (owner); public
@@ -27,6 +27,9 @@
   `OPS2-DRILLS-EVIDENCE-2026-11-29.md`)
 - External probe OK; on-VPS health-check exit 0; off-site
   `zar-20261129T030019Z`
+- Full disposable PB invariant suite Pass + dual-phone 20092 reopen
+  (`SOAK-RC2-MIDWINDOW-2026-11-29.md`); close checklist
+  `SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md`
 
 ## Gates closed during this soak
 

@@ -1,0 +1,30 @@
+# RC2 soak — close checklist (earliest 2026-12-02 UTC)
+
+Do **not** close before `2026-12-02T00:00:00Z`. Optional extend to 14d.
+
+## Pre-close gates (must all be true)
+
+- [ ] Calendar ≥7d since 2026-11-25 UTC start
+- [ ] No P0/P1 attributed to ZAR+ in HANDOFF §0 during the window
+- [ ] `zar-health-check` exit 0; `NRestarts=0`; listener loopback-only
+- [ ] External probe OK (health 200, TLS >14d, offsite age <50h)
+- [ ] Fresh off-site pull SUCCESS for latest `zar-*`
+- [ ] Dual-phone APK ≥20092: cold start / force-stop reopen home loads
+- [ ] PocketBase invariant suites green on disposable PB 0.40.4
+  (authz, hard-delete, lineage, transactional restore, multi-device CAS soak
+  at minimum)
+
+## Close actions
+
+1. Add HANDOFF §0 line:
+   `YYYY-MM-DD — RC2 soak close: Pass; start 2026-11-25; end <UTC>; APK ≥20092; no P0/P1.`
+2. Mark `SOAK-RC2-START-2026-11-25.md` closed with end UTC + Pass
+3. Check LAUNCH row «RC soak ≥7d no P0/P1»
+4. Owner may then check «public advertise cloud multi-device»
+5. Leave period lock open until accountant accept/defer
+
+## Explicitly not required for close
+
+- Period lock implementation
+- Workspace membership admin (backlog)
+- Second-operator drills (already Pass 2026-11-29)

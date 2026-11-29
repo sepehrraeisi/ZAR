@@ -65,7 +65,7 @@
 ## فاز ۳ — آمادگی انتشار (هفته ۵-۶)
 
 - [x] تکمیل runbooks + اجرای اپراتور دوم (restore/release/incident) — Pass 2026-11-29 (`OPS2-DRILLS-EVIDENCE-2026-11-29.md`)
-- [ ] Release Candidate + soak ۷-۱۴ روزه بدون P0/P1 — پنجره شروع شد (SOAK-RC2-START-2026-11-25.md)
+- [ ] Release Candidate + soak ۷-۱۴ روزه بدون P0/P1 — پنجره شروع شد؛ mid-window Pass (`SOAK-RC2-MIDWINDOW-2026-11-29.md`); بستن با `SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md` (≥2026-12-02 UTC)
 - [x] سیاست ثبت‌نام: بسته تا لانچ (§10.4؛ `SIGNUP-POLICY-CLOSED-EVIDENCE-2026-11-23.md`؛ prod 2026-11-23)
 - [x] ضد-abuse/rate-limit evidence برای لانچ (`SIGNUP-LAUNCH-ABUSE-EVIDENCE-2026-11-25.md`) + signup reopen deployed (`1793604704`؛ `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`)
 - [ ] sign-off: مالک محصول، امنیت، عملیات (LAUNCH-SIGNOFF-CHECKLIST-2026-11-25.md) — technical multi-device + ops2 Pass; public advertise + soak close + period lock open

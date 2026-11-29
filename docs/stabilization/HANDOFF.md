@@ -6,6 +6,7 @@ Change freeze for feature work remains; release/update loop follows `RELEASE-RUN
 
 ## 0. Post-handoff action log
 
+- 2026-11-29 — RC2 mid-window day ~5–6: health/probe OK; APK 20092 dual-phone reopen Pass; full disposable PocketBase invariant suite Pass (authz/CAS/soak/restore/signup). Evidence: `SOAK-RC2-MIDWINDOW-2026-11-29.md`. Close checklist ready: `SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md` (≥2026-12-02 UTC).
 - 2026-11-29 — Second-operator restore drill: Pass; snapshot `zar-20261129T030019Z` SHA-256 `bdef4f11…123b25`; `verify_recovery_set.py` status=pass (PB 0.40.4 + hooks); operator=owner-authorized agent. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Second-operator incident drill: Pass; manual `zar-health-check` exit 0; NRestarts=0; listener loopback; external probe OK (tlsDays=55, offsite age≈17.4h). Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Second-operator release drill: Pass; APK **20092** SHA-256 `19D69DB2…391A3`, cert `d19ad112…2667`; install Samsung+moto; force-stop/reopen; person `Ops2Rel20092` created. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
