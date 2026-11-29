@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 — Owner answers locked: offline = writes+outbox (not read-only); multi-cashbox names + document attribution without day-1 transfer; silver = weight/purity metal (base 925, no jewelry SKU); export = Excel for bulk reports + designed RTL PDF for deal/invoice share. ADRs Accepted: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`, `MULTI-CASHBOX-ADR-2026-11-30.md`, `SILVER-ASSET-ADR-2026-11-30.md`. Backlog refreshed in `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`.
 - 2026-11-30 — Owner product backlog packet recorded: offline cold-start, named multi-cashbox, silver asset, default coin/currency seed, professional export/share, workspace membership admin. Research notes + ordered plan in `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`; ROADMAP فاز ۵ linked. Implementation prefers after RC2 close except P0 offline reliability.
 - 2026-11-29 — RC2 mid-window day ~5–6: health/probe OK; APK 20092 dual-phone reopen Pass; full disposable PocketBase invariant suite Pass (authz/CAS/soak/restore/signup). Evidence: `SOAK-RC2-MIDWINDOW-2026-11-29.md`. Close checklist ready: `SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md` (≥2026-12-02 UTC).
 - 2026-11-29 — Second-operator restore drill: Pass; snapshot `zar-20261129T030019Z` SHA-256 `bdef4f11…123b25`; `verify_recovery_set.py` status=pass (PB 0.40.4 + hooks); operator=owner-authorized agent. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
