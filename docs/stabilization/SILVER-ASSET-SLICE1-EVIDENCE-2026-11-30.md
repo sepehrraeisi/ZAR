@@ -12,8 +12,8 @@ Parallel silver handling across projectors, cash, legacy bridge, Firestore/local
 | Check | Result |
 |-------|--------|
 | `flutter analyze --no-fatal-infos` | Clean (pre-existing `_emptySnapshot` info only) |
-| `flutter test test/test/zar_silver_asset_test.dart` | Pass |
-| `server/pb_hooks/zar_domain_validate.js` silver amount + pricing | Already accepts `assetType: silver` and `kind: silver` (no hook change this slice) |
+| `flutter test test/zar_silver_asset_test.dart` | Pass |
+| `server/pb_hooks/zar_domain_validate.js` | Accepts `assetType: silver` + `kind: silver` pricing |
 
 ## Notes
 

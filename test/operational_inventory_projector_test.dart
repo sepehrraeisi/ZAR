@@ -303,7 +303,9 @@ void main() {
       expect(find.text('موجودی واقعی'), findsOneWidget);
       expect(find.text('موجودی فعلی'), findsNothing);
       expect(find.text('USD'), findsWidgets);
-      expect(find.textContaining('دریافت از علی'), findsWidgets);
+      // Pending cards lead with the counterparty; actual cards keep the verb.
+      expect(find.text('علی'), findsWidgets);
+      expect(find.textContaining('آخرین فعالیت'), findsWidgets);
       expect(find.text('فعالیت اخیر'), findsNothing);
       expect(
         tester.getTopLeft(find.text('تعهدهای در انتظار')).dy,

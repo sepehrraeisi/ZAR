@@ -90,11 +90,12 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 ---
 
-### P2 — نقره وزنی — ADR Accepted
+### P2 — نقره وزنی — ADR Accepted · slice 1 in PR
 
 `ZarAssetType.silver`؛ وزن+عیار؛ جدا از طلا؛ بدون SKU جواهر.
 
-جزئیات: `SILVER-ASSET-ADR-2026-11-30.md`
+جزئیات: `SILVER-ASSET-ADR-2026-11-30.md`  
+شواهد: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`
 
 ---
 
