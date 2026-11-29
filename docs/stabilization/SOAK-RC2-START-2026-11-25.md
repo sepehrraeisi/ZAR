@@ -18,11 +18,15 @@
 - No unexplained `zar-server` restart loops
 - Off-site backup pull continues nightly
 
-## Mid-window (2026-11-29, day ~4)
+## Mid-window (2026-11-29, day ~5)
 
 - No P0/P1 attributed to ZAR+ in HANDOFF since soak start
 - Technical multi-device advertise prerequisites **Pass** (owner); public
   advertise still gated on this soak’s close criteria
+- Ops2 restore/release/incident drills **Pass** (APK 20092;
+  `OPS2-DRILLS-EVIDENCE-2026-11-29.md`)
+- External probe OK; on-VPS health-check exit 0; off-site
+  `zar-20261129T030019Z`
 
 ## Gates closed during this soak
 
@@ -30,11 +34,11 @@
 - Device-attribution ADR #80 Option B + APK 20091 dual-USB stamp — **Pass**
 - Signup reopen — **deployed** 2026-11-28
 - Local DB encryption Option A — spike + APK 20090 enc QA
+- Second-operator drills — **Pass** 2026-11-29
 
 ## Gates still outside this soak
 
 - Period lock (accountant)
-- Second-operator drills (separate human)
 - Workspace owner/admin membership (post-launch backlog)
 
 ## Close criteria

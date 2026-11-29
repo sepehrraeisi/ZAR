@@ -228,7 +228,9 @@ guarded scripts.
   operator** to repeat the pull + clone restore drill independently.
 - Backup-at-rest encryption and restore-alert delivery still need owner decisions.
 - RPO, RTO, legal retention and data-residency requirements need owner decisions.
-- A second operator has not yet repeated the restore drill end-to-end.
+- Second-operator restore drill logged Pass 2026-11-29
+  (`OPS2-DRILLS-EVIDENCE-2026-11-29.md`; off-site
+  `zar-20261129T030019Z` + `verify_recovery_set.py`).
 - Android signing-key recovery drill (keystore backup path) needs a timed
   verification note (keystore lives under `Documents\ZAR-Signing` + `ZAR-Ops`).
 - File-storage recovery must be added if future PocketBase collections introduce uploaded files.

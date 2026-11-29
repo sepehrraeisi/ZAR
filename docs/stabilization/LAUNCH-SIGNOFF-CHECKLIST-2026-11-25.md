@@ -8,9 +8,9 @@
 | Product: public advertise cloud multi-device | مالک محصول | [ ] (deferred to RC2 soak close ≥2026-12-02 UTC; optional 14d) |
 | Product: approve signup reopen packet | مالک محصول | [x] 2026-11-28 (deployed `1793604704`) |
 | Security: review backup-deny + HTTPS + encryption ADR decision | امنیت | [x] encryption ADR Accepted + APK 20090 enc QA |
-| Operations: second-operator restore + release + incident drills logged | عملیات | [ ] (needs second human; see OPERATORS-DRILL-TRACKER) |
+| Operations: second-operator restore + release + incident drills logged | عملیات | [x] 2026-11-29 (`OPS2-DRILLS-EVIDENCE-2026-11-29.md`; APK 20092) |
 | Accounting: period lock / reversal ADR accept or defer | حسابدار | [ ] |
-| RC soak ≥7d no P0/P1 | مالک + ops | [ ] (window open 2026-11-25; day ~4 as of 2026-11-29) |
+| RC soak ≥7d no P0/P1 | مالک + ops | [ ] (window open 2026-11-25; day ~5 as of 2026-11-29; earliest close 2026-12-02 UTC) |
 
 Reference packets: `SIGNUP-REOPEN-LAUNCH-PACKET`, `PERIOD-LOCK-REVERSAL-ADR`,
 `LOCAL-DB-ENCRYPTION-ADR`, `OPERATORS-DRILL-TRACKER`, `SOAK-RC2-START`,
