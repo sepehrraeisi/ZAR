@@ -1,11 +1,14 @@
 ﻿# ZAR+ Stabilization Handoff
 
 Last updated: 2026-11-29 (Asia/Tehran)
-Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091 (dual-USB stamp smoke Pass). Owner: multi-device *technical* advertise gates Pass; public advertise still waits RC2 calendar soak close (≥7d from 2026-11-25 → earliest 2026-12-02 UTC). Ops2 drills + period lock + membership backlog remain open.**
+Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091 (dual-USB stamp smoke Pass). Owner: multi-device *technical* advertise gates Pass; public advertise still waits RC2 calendar soak close (≥7d from 2026-11-25 → earliest 2026-12-02 UTC). Ops2 restore/release/incident drills Pass (APK 20092). Period lock (accountant) + membership backlog remain open.**
 Change freeze for feature work remains; release/update loop follows `RELEASE-RUNBOOK.md`.
 
 ## 0. Post-handoff action log
 
+- 2026-11-29 — Second-operator restore drill: Pass; snapshot `zar-20261129T030019Z` SHA-256 `bdef4f11…123b25`; `verify_recovery_set.py` status=pass (PB 0.40.4 + hooks); operator=owner-authorized agent. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
+- 2026-11-29 — Second-operator incident drill: Pass; manual `zar-health-check` exit 0; NRestarts=0; listener loopback; external probe OK (tlsDays=55, offsite age≈17.4h). Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
+- 2026-11-29 — Second-operator release drill: Pass; APK **20092** SHA-256 `19D69DB2…391A3`, cert `d19ad112…2667`; install Samsung+moto; force-stop/reopen; person `Ops2Rel20092` created. Evidence: `OPS2-DRILLS-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Owner product decision: multi-device **technical** advertise prerequisites Pass (physical soak + ADR #80 Option B + APK 20091 dual-USB attribution smoke). Public advertise deferred until RC2 soak close (≥7d). Docs hygiene in ROADMAP / LAUNCH / SOAK-RC2 / FINDINGS.
 - 2026-11-29 — Dual-USB attribution create smoke on APK 20091: Samsung→`AttrSmoke015030` stamped `createdFromDevice.label=Samsung`; visible on moto after sync. Evidence updated in `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`.
 - 2026-11-29 — Device QA APK **20091** cloud on Samsung + moto as `shahab@zarplus.cloud`; distinct labels Samsung / moto-e13. Evidence: `DEVICE-QA-APK-20091-EVIDENCE-2026-11-29.md`. Backlog noted: workspace owner/admin membership (add/revoke users) — not in this APK.

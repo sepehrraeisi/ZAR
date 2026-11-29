@@ -122,8 +122,9 @@ Signup reopen **deployed** (`1793604704`; evidence
 **Accepted** + Option B hooks + label UI (APK ≥**20091**; dual-USB stamp smoke
 Pass). Local DB encryption ADR **Accepted** Option A (spike + APK 20090 enc
 QA). Multi-device **technical** advertise gates Pass (owner 2026-11-29);
-public advertise waits RC2 soak close (≥2026-12-02 UTC). Open: period lock
-(accountant); ops2 drills; **workspace owner/admin membership** (backlog).
+public advertise waits RC2 soak close (≥2026-12-02 UTC). Ops2 drills Pass
+(APK **20092**; `OPS2-DRILLS-EVIDENCE-2026-11-29.md`). Open: period lock
+(accountant); **workspace owner/admin membership** (backlog).
 Physical sync/lifecycle soak Pass
 (`MULTI-DEVICE-PHYSICAL-SOAK-EVIDENCE-2026-11-27.md`). Transitional
 `local-user` cloud create allowance removed after APK 20083.
@@ -161,11 +162,12 @@ Physical sync/lifecycle soak Pass
   transactional restore, Keystore token storage, supply-chain CI).
 - Physical dual-USB soak + device attribution Option B **Pass**; public
   advertise waits RC2 calendar soak close.
-- Remaining known work: period lock (accountant); second-operator drills;
-  RC2 calendar soak close; public advertise + launch sign-off; workspace
+- Remaining known work: period lock (accountant); RC2 calendar soak close
+  (≥2026-12-02 UTC); public advertise + launch sign-off; workspace
   membership admin (post-launch backlog). Signup reopen + encryption +
-  attribution shipped. §10.5 write CAS + consistent snapshot read in prod.
-- Android phone for device QA: Samsung + moto e13, versionCode ≥ **20091**
+  attribution + ops2 drills shipped. §10.5 write CAS + consistent snapshot
+  read in prod.
+- Android phone for device QA: Samsung + moto e13, versionCode ≥ **20092**
   (installed versionCode = build-number + 2000), release-signed with the
   owner's keystore (cert pinned in `RELEASE-SIGNING-EVIDENCE`). adb notes:
   `input text` cannot type Persian; screencap+Read for verification;

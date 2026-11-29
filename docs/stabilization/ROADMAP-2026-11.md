@@ -64,11 +64,11 @@
 
 ## فاز ۳ — آمادگی انتشار (هفته ۵-۶)
 
-- [ ] تکمیل runbooks (release, incident, backup) و اجرای دوباره توسط اپراتور دوم — checklist در `RESTORE-RUNBOOK.md` + `RELEASE-RUNBOOK.md` §۷ + `INCIDENT-RUNBOOK.md`؛ مانده: اجرای واقعی اپراتور دوم (رمزنگاری DB ADR Accepted + spike/device QA landed)
+- [x] تکمیل runbooks + اجرای اپراتور دوم (restore/release/incident) — Pass 2026-11-29 (`OPS2-DRILLS-EVIDENCE-2026-11-29.md`)
 - [ ] Release Candidate + soak ۷-۱۴ روزه بدون P0/P1 — پنجره شروع شد (SOAK-RC2-START-2026-11-25.md)
 - [x] سیاست ثبت‌نام: بسته تا لانچ (§10.4؛ `SIGNUP-POLICY-CLOSED-EVIDENCE-2026-11-23.md`؛ prod 2026-11-23)
 - [x] ضد-abuse/rate-limit evidence برای لانچ (`SIGNUP-LAUNCH-ABUSE-EVIDENCE-2026-11-25.md`) + signup reopen deployed (`1793604704`؛ `SIGNUP-REOPEN-DEPLOY-EVIDENCE-2026-11-28.md`)
-- [ ] sign-off: مالک محصول، امنیت، عملیات (LAUNCH-SIGNOFF-CHECKLIST-2026-11-25.md) — technical multi-device Pass; public advertise + ops2 + soak close open
+- [ ] sign-off: مالک محصول، امنیت، عملیات (LAUNCH-SIGNOFF-CHECKLIST-2026-11-25.md) — technical multi-device + ops2 Pass; public advertise + soak close + period lock open
 - [x] ADR دوره/برگشت پیشنهادی (PERIOD-LOCK-REVERSAL-ADR-2026-11-25.md) — مانده: تأیید حسابدار
 - [x] tracker drill اپراتور دوم (OPERATORS-DRILL-TRACKER-2026-11-25.md)
 
