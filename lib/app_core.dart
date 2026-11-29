@@ -1565,6 +1565,7 @@ class PersonDetailScreen extends StatelessWidget {
       amount: amount,
       currencyCode: bucket.currencyCode,
       goldFineness: bucket.goldFineness,
+      silverFineness: bucket.silverFineness,
       coinIdentity: bucket.coinIdentity,
       displayName: bucket.displayName,
     );
@@ -1578,6 +1579,7 @@ class PersonDetailScreen extends StatelessWidget {
       amount: posting.amount,
       currencyCode: posting.currencyCode,
       goldFineness: posting.goldFineness,
+      silverFineness: posting.silverFineness,
       coinIdentity: posting.coinIdentity,
       displayName: posting.displayName,
     );
@@ -1594,6 +1596,7 @@ class PersonDetailScreen extends StatelessWidget {
         unit: bucket.isToman ? 'تومان' : bucket.currencyCode ?? 'ارز',
       ),
       ZarAssetType.gold => (amount: formatted, unit: 'گرم طلا'),
+      ZarAssetType.silver => (amount: formatted, unit: 'گرم نقره'),
       ZarAssetType.coin => (amount: formatted, unit: 'عدد'),
     };
   }
@@ -1606,6 +1609,10 @@ class PersonDetailScreen extends StatelessWidget {
         bucket.goldFineness == null
             ? 'طلای عیار نامشخص'
             : 'طلای عیار ${toPersianNumberText(bucket.goldFineness!)}',
+      ZarAssetType.silver =>
+        bucket.silverFineness == null
+            ? 'نقره عیار نامشخص'
+            : 'نقره عیار ${toPersianNumberText(bucket.silverFineness ?? zarDefaultSilverFineness)}',
       ZarAssetType.coin => bucket.displayName ?? 'سکه',
     };
   }
@@ -1853,6 +1860,10 @@ class PersonDetailScreen extends StatelessWidget {
       ZarCustomerGoldPosition(:final fineness, :final grams) => Text(
         '${_formatPositionDecimal(grams)} گرم طلای ${fineness == null ? 'عیار نامشخص' : 'عیار ${toPersianDigits(fineness)}'}',
         style: const TextStyle(color: gold, fontWeight: FontWeight.w600),
+      ),
+      ZarCustomerSilverPosition(:final fineness, :final grams) => Text(
+        '${_formatPositionDecimal(grams)} گرم نقره ${fineness == null ? 'عیار نامشخص' : 'عیار ${toPersianDigits(fineness)}'}',
+        style: const TextStyle(color: Color(0xFF5C6670), fontWeight: FontWeight.w600),
       ),
       ZarCustomerCurrencyPosition(:final code, :final decimalAmount) =>
         Directionality(
@@ -3805,6 +3816,8 @@ String _shareBucketLine(ZarCustomerBalanceAssetBucket bucket) {
           : '${bucket.currencyCode ?? ''} $amount',
     ZarAssetType.gold =>
       'گرم طلا $amount — ${bucket.goldFineness == null ? 'عیار نامشخص' : 'عیار ${toPersianNumberText(bucket.goldFineness!)}'}',
+    ZarAssetType.silver =>
+      'گرم نقره $amount — عیار ${toPersianNumberText(bucket.silverFineness ?? zarDefaultSilverFineness)}',
     ZarAssetType.coin => 'عدد $amount — ${bucket.displayName ?? 'سکه'}',
   };
 }
@@ -3822,6 +3835,7 @@ String _shareLedgerPostingLine(ZarCustomerLedgerPosting posting) {
     amount: posting.amount,
     currencyCode: posting.currencyCode,
     goldFineness: posting.goldFineness,
+    silverFineness: posting.silverFineness,
     coinIdentity: posting.coinIdentity,
     displayName: posting.displayName,
   );

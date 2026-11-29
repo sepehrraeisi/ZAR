@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 — Silver asset slice 1: `ZarAssetType.silver` exhaustiveness across projectors/mappers/UI labels; `silver:{fineness}` buckets; tests `test/test/zar_silver_asset_test.dart`. Evidence: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 — Default catalog seed: official coin weights/fineness, TOMAN currency, cloud `ensureDefaultCatalogs` push for missing ids only. Evidence: `DEFAULT-CATALOG-SEED-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 — Offline outbox slice 3 merged (#106): catalog coin/currency CAS enqueue, cash `cash_append`, allocation `alloc_replace`. Evidence: `OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`. Remaining offline: device QA airplane (ADR slice 4).
 - 2026-11-30 — Offline cold-start + outbox slice 1–2 merged (#105): workspace pin + auth hydrate, Drift mirror + schema v10 outbox, hybrid `ZarCloudOfflineRepository`, sync banner, people/deals/settlements enqueue+drain via CAS. Evidence: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`.

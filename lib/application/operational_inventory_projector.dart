@@ -47,6 +47,18 @@ class ZarGoldInventoryItem extends ZarOperationalInventoryItem {
   final String grams;
 }
 
+class ZarSilverInventoryItem extends ZarOperationalInventoryItem {
+  const ZarSilverInventoryItem({
+    required super.identity,
+    required this.fineness,
+    required this.grams,
+    required super.movements,
+  });
+
+  final String? fineness;
+  final String grams;
+}
+
 class ZarCoinInventoryItem extends ZarOperationalInventoryItem {
   const ZarCoinInventoryItem({
     required super.identity,
@@ -74,6 +86,7 @@ class ZarCurrencyInventoryItem extends ZarOperationalInventoryItem {
 class ZarOperationalInventoryProjection {
   const ZarOperationalInventoryProjection({
     required this.goldInventory,
+    required this.silverInventory,
     required this.coinInventory,
     required this.currencyInventory,
     required this.cashInventory,
@@ -82,6 +95,7 @@ class ZarOperationalInventoryProjection {
   });
 
   final List<ZarGoldInventoryItem> goldInventory;
+  final List<ZarSilverInventoryItem> silverInventory;
   final List<ZarCoinInventoryItem> coinInventory;
   final List<ZarCurrencyInventoryItem> currencyInventory;
   final List<ZarCurrencyInventoryItem> cashInventory;
@@ -183,6 +197,7 @@ class ZarOperationalInventoryProjector {
     final actualItems = actual.items;
     return ZarOperationalInventoryProjection(
       goldInventory: actualItems.whereType<ZarGoldInventoryItem>().toList(),
+      silverInventory: actualItems.whereType<ZarSilverInventoryItem>().toList(),
       coinInventory: actualItems.whereType<ZarCoinInventoryItem>().toList(),
       currencyInventory: actualItems
           .whereType<ZarCurrencyInventoryItem>()
@@ -200,6 +215,9 @@ class ZarOperationalInventoryProjector {
 
 Set<String> _assetIdentities(ZarAssetAmount amount) => switch (amount) {
   ZarGoldAssetAmount(:final value) => {'gold:${value.purity ?? 'unknown'}'},
+  ZarSilverAssetAmount(:final value) => {
+    'silver:${value.purity ?? zarDefaultSilverFineness}',
+  },
   ZarCurrencyAssetAmount(:final value) => {'currency:${value.code}'},
   ZarCoinBundleAmount(:final lines) => {
     for (final line in lines)
@@ -209,6 +227,7 @@ Set<String> _assetIdentities(ZarAssetAmount amount) => switch (amount) {
 
 class _InventoryAccumulator {
   final Map<String?, _DecimalAccumulator> _gold = {};
+  final Map<String?, _DecimalAccumulator> _silver = {};
   final Map<String, _DecimalAccumulator> _currencies = {};
   final Map<String, _CoinAccumulator> _coins = {};
   final Map<String, List<ZarInventoryMovement>> _movements = {};
@@ -264,6 +283,13 @@ class _InventoryAccumulator {
             .putIfAbsent(value.purity, _DecimalAccumulator.new)
             .add(grams, sign);
         _addMovement(key, movementFor('$grams گرم'));
+      case ZarSilverAssetAmount(:final value):
+        final fineness = value.purity ?? zarDefaultSilverFineness;
+        final key = 'silver:$fineness';
+        if (excludedIdentities.contains(key)) return;
+        final grams = zarGoldWeightInGrams(value.decimal, value.unit);
+        _silver.putIfAbsent(fineness, _DecimalAccumulator.new).add(grams, sign);
+        _addMovement(key, movementFor('$grams گرم نقره'));
       case ZarCurrencyAssetAmount(:final value):
         final key = 'currency:${value.code}';
         if (excludedIdentities.contains(key)) return;
@@ -306,6 +332,15 @@ class _InventoryAccumulator {
       ..._gold.entries.where((entry) => !entry.value.isZero).map((entry) {
         final key = 'gold:${entry.key ?? 'unknown'}';
         return ZarGoldInventoryItem(
+          identity: key,
+          fineness: entry.key,
+          grams: entry.value.decimal,
+          movements: _sortedMovements(key),
+        );
+      }),
+      ..._silver.entries.where((entry) => !entry.value.isZero).map((entry) {
+        final key = 'silver:${entry.key ?? zarDefaultSilverFineness}';
+        return ZarSilverInventoryItem(
           identity: key,
           fineness: entry.key,
           grams: entry.value.decimal,

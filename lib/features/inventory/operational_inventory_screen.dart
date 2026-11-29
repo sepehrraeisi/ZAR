@@ -120,6 +120,12 @@ class _OperationalInventoryScreenState
           ),
           _section(
             context,
+            'نقره',
+            projection.silverInventory,
+            const Color(0xFF5C6670),
+          ),
+          _section(
+            context,
             'سکه',
             projection.coinInventory,
             const Color(0xFF8A641E),
@@ -371,6 +377,7 @@ class _OperationalInventoryScreenState
     final projection = _projection;
     final all = <ZarOperationalInventoryItem>[
       ...projection.goldInventory,
+      ...projection.silverInventory,
       ...projection.coinInventory,
       ...projection.currencyInventory,
       ...projection.cashInventory,
@@ -608,6 +615,11 @@ class _InventoryDisclosureChevron extends StatelessWidget {
     unit: 'گرم',
     negative: grams.startsWith('-'),
   ),
+  ZarSilverInventoryItem(:final grams) => (
+    amount: _formatGoldDecimal(grams),
+    unit: 'گرم نقره',
+    negative: grams.startsWith('-'),
+  ),
   ZarCoinInventoryItem(:final quantity) => (
     amount: _formatInteger(quantity.abs()),
     unit: 'عدد',
@@ -659,6 +671,8 @@ String _title(ZarOperationalInventoryItem item) => switch (item) {
     fineness == null
         ? 'طلای عیار نامشخص'
         : 'طلای عیار ${toPersianDigits(fineness)}',
+  ZarSilverInventoryItem(:final fineness) =>
+    'نقره عیار ${toPersianDigits(fineness ?? zarDefaultSilverFineness)}',
   ZarCoinInventoryItem(:final displayName) => toPersianDigits(displayName),
   ZarCurrencyInventoryItem(:final code) => code == 'TOMAN' ? 'وجه نقد' : code,
 };
@@ -742,6 +756,14 @@ ZarOperationalInventoryItem _emptyItem(String identity) {
     return ZarGoldInventoryItem(
       identity: identity,
       fineness: identity == 'gold:unknown' ? null : identity.substring(5),
+      grams: '0',
+      movements: const [],
+    );
+  }
+  if (identity.startsWith('silver:')) {
+    return ZarSilverInventoryItem(
+      identity: identity,
+      fineness: identity.substring(7),
       grams: '0',
       movements: const [],
     );

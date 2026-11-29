@@ -925,6 +925,8 @@ class ZarLocalRepository
       tomanRateDecimal: Value(switch (pricing) {
         ZarGoldDealPricing() =>
           pricing.pricePerUnitToman.wholeTomans.toString(),
+        ZarSilverDealPricing() =>
+          pricing.pricePerUnitToman.wholeTomans.toString(),
         ZarCurrencyDealPricing() => pricing.tomanPerUnit,
         ZarCoinDealPricing() => null,
         null => null,
@@ -1066,6 +1068,18 @@ class ZarLocalRepository
         ),
       );
     }
+    if (type == ZarAssetType.silver) {
+      if (goldDecimal == null || goldUnit == null) {
+        throw const FormatException('Invalid persisted silver amount.');
+      }
+      return ZarSilverAssetAmount(
+        ZarSilverQuantity(
+          decimal: goldDecimal,
+          unit: ZarGoldUnit.values.byName(goldUnit),
+          purity: goldPurity,
+        ),
+      );
+    }
     if (currencyCode == null ||
         currencyMinorUnits == null ||
         currencyMinorUnitScale == null) {
@@ -1086,6 +1100,11 @@ class ZarLocalRepository
         goldDecimal: value.decimal,
         goldUnit: value.unit.name,
         goldPurity: value.purity,
+      ),
+      ZarSilverAssetAmount(:final value) => _AmountColumns(
+        goldDecimal: value.decimal,
+        goldUnit: value.unit.name,
+        goldPurity: value.purity ?? zarDefaultSilverFineness,
       ),
       ZarCurrencyAssetAmount(:final value) => _AmountColumns(
         currencyCode: value.code,

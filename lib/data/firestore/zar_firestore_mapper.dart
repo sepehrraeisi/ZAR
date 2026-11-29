@@ -164,6 +164,12 @@ class ZarFirestoreMapper {
           'goldUnit': value.unit.name,
           'goldPurity': value.purity,
         };
+      case ZarSilverAssetAmount(:final value):
+        return {
+          'silverWeightDecimal': value.decimal,
+          'silverUnit': value.unit.name,
+          'silverPurity': value.purity,
+        };
       case ZarCurrencyAssetAmount(:final value):
         return {
           'currencyCode': value.code,
@@ -188,6 +194,14 @@ class ZarFirestoreMapper {
             decimal: map['goldWeightDecimal']! as String,
             unit: ZarGoldUnit.values.byName(map['goldUnit']! as String),
             purity: map['goldPurity'] as String?,
+          ),
+        );
+      case ZarAssetType.silver:
+        return ZarSilverAssetAmount(
+          ZarSilverQuantity(
+            decimal: map['silverWeightDecimal']! as String,
+            unit: ZarGoldUnit.values.byName(map['silverUnit']! as String),
+            purity: map['silverPurity'] as String?,
           ),
         );
       case ZarAssetType.currency:

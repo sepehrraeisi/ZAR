@@ -19,6 +19,18 @@ class ZarCustomerGoldPosition extends ZarCustomerPositionItem {
   final int sourceCount;
 }
 
+class ZarCustomerSilverPosition extends ZarCustomerPositionItem {
+  const ZarCustomerSilverPosition({
+    required this.fineness,
+    required this.grams,
+    this.sourceCount = 1,
+  });
+
+  final String? fineness;
+  final String grams;
+  final int sourceCount;
+}
+
 class ZarCustomerCurrencyPosition extends ZarCustomerPositionItem {
   const ZarCustomerCurrencyPosition({
     required this.code,
@@ -136,6 +148,7 @@ class ZarCustomerPositionProjector {
     Iterable<ZarSettlement> settlements,
   ) {
     final gold = <String?, _GoldAccumulator>{};
+    final silver = <String?, _GoldAccumulator>{};
     final currencies = <String, _CurrencyAccumulator>{};
     final coins = <String, _CoinAccumulator>{};
     for (final settlement in settlements) {
@@ -148,6 +161,17 @@ class ZarCustomerPositionProjector {
             zarGoldWeightInGrams(value.decimal, value.unit),
           );
           final accumulator = gold.putIfAbsent(
+            fineness,
+            () => _GoldAccumulator(),
+          );
+          accumulator.grams = accumulator.grams.add(grams);
+          accumulator.sourceCount++;
+        case ZarSilverAssetAmount(:final value):
+          final fineness = value.purity ?? zarDefaultSilverFineness;
+          final grams = ZarExactDecimal.parse(
+            zarGoldWeightInGrams(value.decimal, value.unit),
+          );
+          final accumulator = silver.putIfAbsent(
             fineness,
             () => _GoldAccumulator(),
           );
@@ -185,6 +209,13 @@ class ZarCustomerPositionProjector {
           sourceCount: entry.value.sourceCount,
         ),
       ),
+      ...silver.entries.map(
+        (entry) => ZarCustomerSilverPosition(
+          fineness: entry.key,
+          grams: entry.value.grams.toString(),
+          sourceCount: entry.value.sourceCount,
+        ),
+      ),
       ...currencies.entries.map(
         (entry) => ZarCustomerCurrencyPosition(
           code: entry.key,
@@ -207,6 +238,7 @@ class ZarCustomerPositionProjector {
 
   String _sortKey(ZarCustomerPositionItem item) => switch (item) {
     ZarCustomerGoldPosition(:final fineness) => '0-${fineness ?? 'unknown'}',
+    ZarCustomerSilverPosition(:final fineness) => '0s-${fineness ?? 'unknown'}',
     ZarCustomerCurrencyPosition(:final code) => '1-$code',
     ZarCustomerCoinPosition(:final identity) => '2-$identity',
   };

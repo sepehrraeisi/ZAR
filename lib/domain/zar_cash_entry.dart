@@ -84,6 +84,13 @@ Map<String, String> cashQuantities(ZarAssetAmount amount) {
   switch (amount) {
     case ZarGoldAssetAmount(:final value):
       return {'gold:${value.purity ?? 'unknown'}': zarGoldWeightInGrams(value.decimal, value.unit)};
+    case ZarSilverAssetAmount(:final value):
+      return {
+        'silver:${value.purity ?? zarDefaultSilverFineness}': zarGoldWeightInGrams(
+          value.decimal,
+          value.unit,
+        ),
+      };
     case ZarCurrencyAssetAmount(:final value):
       return {'currency:${value.code}': cashDecimal(BigInt.from(value.minorUnits), value.minorUnitScale)};
     case ZarCoinBundleAmount(:final lines):
@@ -127,6 +134,14 @@ ZarAssetAmount cashWithQuantity(ZarAssetAmount template, String quantity) {
   switch (template) {
     case ZarGoldAssetAmount(:final value):
       return ZarGoldAssetAmount(ZarGoldQuantity(decimal: normalized, purity: value.purity));
+    case ZarSilverAssetAmount(:final value):
+      return ZarSilverAssetAmount(
+        ZarSilverQuantity(
+          decimal: normalized,
+          unit: value.unit,
+          purity: value.purity,
+        ),
+      );
     case ZarCurrencyAssetAmount(:final value):
       final parsed = ZarExactDecimal.parse(normalized);
       if (parsed.scale > value.minorUnitScale) throw const FormatException('Too many decimal places.');
