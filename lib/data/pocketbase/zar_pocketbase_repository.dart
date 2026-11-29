@@ -184,15 +184,43 @@ class ZarPocketBaseRepository
     return null;
   }
 
+  /// Seeds the in-memory revision map (used by offline outbox drain).
+  void adoptRevision(String collection, String id, int revision) {
+    _rememberRevision(collection, id, revision < 1 ? 1 : revision);
+  }
+
+  int readRevision(String collection, String id) =>
+      _expectedRevision(collection, id);
+
+  /// Replays a durable outbox upsert with a fixed idempotency key + revision.
+  Future<void> syncCasUpsert({
+    required String collection,
+    required String id,
+    required Map<String, Object?> data,
+    required String idempotencyKey,
+    required int expectedRevision,
+  }) => _casUpsert(
+    collection,
+    id: id,
+    data: data,
+    idempotencyKey: idempotencyKey,
+    expectedRevision: expectedRevision,
+  );
+
   /// CAS + idempotent upsert for people/deals/settlements/coin/currency.
+  ///
+  /// [idempotencyKey] / [expectedRevision] let the offline outbox replay the
+  /// exact same write safely after a transport blip.
   Future<void> _casUpsert(
     String collection, {
     required String id,
     required Map<String, Object?> data,
+    String? idempotencyKey,
+    int? expectedRevision,
   }) async {
     assert(_casCollections.contains(collection));
-    final expectedRevision = _expectedRevision(collection, id);
-    final idempotencyKey = _newIdempotencyKey();
+    final revision = expectedRevision ?? _expectedRevision(collection, id);
+    final key = idempotencyKey ?? _newIdempotencyKey();
     try {
       final result = await _client.requestJson(
         'POST',
@@ -201,16 +229,16 @@ class ZarPocketBaseRepository
           'collection': collection,
           'id': id,
           'workspaceId': _workspaceId,
-          'expectedRevision': expectedRevision,
-          'idempotencyKey': idempotencyKey,
+          'expectedRevision': revision,
+          'idempotencyKey': key,
           'data': data,
         },
       );
-      final revision = result['revision'];
-      if (revision is int) {
-        _rememberRevision(collection, id, revision);
-      } else if (revision is num) {
-        _rememberRevision(collection, id, revision.toInt());
+      final nextRevision = result['revision'];
+      if (nextRevision is int) {
+        _rememberRevision(collection, id, nextRevision);
+      } else if (nextRevision is num) {
+        _rememberRevision(collection, id, nextRevision.toInt());
       }
     } on ZarPocketBaseException catch (error) {
       if (error.statusCode == 409) {

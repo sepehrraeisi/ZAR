@@ -1,33 +1,48 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/local/zar_local_database.dart';
+import '../../data/local/zar_local_repository.dart';
+import '../../data/local/zar_sync_outbox.dart';
+import '../../data/pocketbase/zar_cloud_offline_repository.dart';
 import '../../data/pocketbase/zar_pocketbase_client.dart';
 import '../../data/pocketbase/zar_pocketbase_repository.dart';
 import '../../repository_phase_a2_app_v2.dart';
 import '../backup/backup_screen.dart';
 import 'zar_auth_service.dart';
+import 'zar_token_store.dart';
+import 'zar_workspace_pin_store.dart';
 
 /// Cloud-mode shell: after sign-in it resolves (or bootstraps) the user's
 /// workspace and mounts the repository-backed app against the PocketBase
 /// server. Remounts when the workspace changes; the auth gate above it
 /// decides between this and the login screen.
+///
+/// Offline cold-start (ADR): if the network fails but a workspace pin and
+/// local Drift cache exist, the shell still mounts with a sync banner.
 class ZarCloudShell extends StatefulWidget {
   const ZarCloudShell({
     super.key,
     required this.auth,
     required this.client,
-  });
+    required this.localDatabase,
+    ZarTokenStore? tokenStore,
+  }) : _tokenStore = tokenStore;
 
   final ZarAuthService auth;
   final ZarPocketBaseClient client;
+  final ZarLocalDatabase localDatabase;
+  final ZarTokenStore? _tokenStore;
 
   @override
   State<ZarCloudShell> createState() => _ZarCloudShellState();
 }
 
 class _ZarCloudShellState extends State<ZarCloudShell> {
-  final ZarPocketBaseWorkspaceBootstrapper _bootstrapper =
-      ZarPocketBaseWorkspaceBootstrapper();
+  late final ZarPocketBaseWorkspaceBootstrapper _bootstrapper =
+      ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: widget._tokenStore),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -36,18 +51,22 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
       builder: (context, snapshot) {
         final user = widget.auth.currentUser ?? snapshot.data;
         if (user == null) {
-          // The gate above shows the login screen; nothing to mount yet.
           return const SizedBox.shrink();
         }
-        return FutureBuilder<String>(
+        return FutureBuilder<_CloudMount>(
           key: ValueKey('cloud-user-${user.uid}'),
-          future: _bootstrapper.resolveFor(user, widget.client),
+          future: _resolveMount(user),
           builder: (context, workspaceSnapshot) {
             if (workspaceSnapshot.hasError) {
               return const Scaffold(
                 body: Center(
-                  child: Text(
-                    'اتصال به سرور برقرار نشد. اتصال اینترنت را بررسی کنید.',
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'اتصال به سرور برقرار نشد و نسخهٔ محلی آماده‌ای هم نیست. '
+                      'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               );
@@ -57,15 +76,14 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                 body: Center(child: CupertinoActivityIndicator()),
               );
             }
-            final workspaceId = workspaceSnapshot.data!;
+            final mount = workspaceSnapshot.data!;
             return RepositoryZarPlusAppV2(
-              businessId: workspaceId,
-              key: ValueKey('cloud-shell-$workspaceId'),
-              repository: ZarPocketBaseRepository(
-                client: widget.client,
-                workspaceId: workspaceId,
-                businessId: workspaceId,
+              businessId: mount.workspaceId,
+              key: ValueKey(
+                'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
               ),
+              repository: mount.repository,
+              syncStatus: mount.syncStatus,
               account: ZarAccountSection(
                 email: user.email ?? '',
                 serverUrl: widget.client.baseUrl,
@@ -78,28 +96,115 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
       },
     );
   }
+
+  Future<_CloudMount> _resolveMount(ZarAuthUser user) async {
+    final resolved = await _bootstrapper.resolveFor(user, widget.client);
+    final remote = ZarPocketBaseRepository(
+      client: widget.client,
+      workspaceId: resolved.workspaceId,
+      businessId: resolved.workspaceId,
+    );
+    final local = ZarLocalRepository(widget.localDatabase);
+    await local.ensureReady();
+    final outbox = ZarSyncOutbox(widget.localDatabase);
+    final syncStatus = ValueNotifier(
+      resolved.fromPin
+          ? ZarCloudSyncStatus.offline
+          : ZarCloudSyncStatus.online,
+    );
+    final repository = ZarCloudOfflineRepository(
+      remote: remote,
+      local: local,
+      outbox: outbox,
+      syncStatus: syncStatus,
+    );
+    if (resolved.fromPin) {
+      await repository.prepareOfflineSession();
+    }
+    return _CloudMount(
+      workspaceId: resolved.workspaceId,
+      repository: repository,
+      syncStatus: syncStatus,
+      startedOffline: resolved.fromPin,
+    );
+  }
+}
+
+class _CloudMount {
+  const _CloudMount({
+    required this.workspaceId,
+    required this.repository,
+    required this.syncStatus,
+    required this.startedOffline,
+  });
+
+  final String workspaceId;
+  final ZarCloudOfflineRepository repository;
+  final ValueNotifier<ZarCloudSyncStatus> syncStatus;
+  final bool startedOffline;
+}
+
+class ZarWorkspaceResolveResult {
+  const ZarWorkspaceResolveResult({
+    required this.workspaceId,
+    required this.fromPin,
+  });
+
+  final String workspaceId;
+  final bool fromPin;
 }
 
 /// Ensures a signed-in user owns (or belongs to) exactly one workspace and
-/// pins it on the user record, so the repository knows where data lives.
+/// pins it locally so offline cold-start can skip the network bootstrap.
 class ZarPocketBaseWorkspaceBootstrapper {
-  Future<String> resolveFor(
+  ZarPocketBaseWorkspaceBootstrapper({ZarWorkspacePinStore? pinStore})
+    : _pinStore = pinStore ?? ZarWorkspacePinStore();
+
+  final ZarWorkspacePinStore _pinStore;
+
+  Future<ZarWorkspaceResolveResult> resolveFor(
     ZarAuthUser user,
     ZarPocketBaseClient client,
   ) async {
-    final record = await client.getRecord('users', id: user.uid);
-    final existing = record['workspace'];
-    if (existing is String && existing.isNotEmpty) return existing;
-    // Server-side transactional create+pin (deterministic id; idempotent).
-    final response = await client.requestJson(
-      'POST',
-      '/api/zar/bootstrap/workspace',
-      body: const {'displayName': 'ZAR+'},
-    );
-    final workspaceId = response['workspaceId'];
-    if (workspaceId is! String || workspaceId.isEmpty) {
-      throw const FormatException('Bootstrap response missing workspaceId.');
+    try {
+      final record = await client.getRecord('users', id: user.uid);
+      final existing = record['workspace'];
+      if (existing is String && existing.isNotEmpty) {
+        await _pinStore.write(existing);
+        return ZarWorkspaceResolveResult(
+          workspaceId: existing,
+          fromPin: false,
+        );
+      }
+      final response = await client.requestJson(
+        'POST',
+        '/api/zar/bootstrap/workspace',
+        body: const {'displayName': 'ZAR+'},
+      );
+      final workspaceId = response['workspaceId'];
+      if (workspaceId is! String || workspaceId.isEmpty) {
+        throw const FormatException('Bootstrap response missing workspaceId.');
+      }
+      await _pinStore.write(workspaceId);
+      return ZarWorkspaceResolveResult(
+        workspaceId: workspaceId,
+        fromPin: false,
+      );
+    } on ZarPocketBaseTransportException {
+      final pinned = await _pinStore.read();
+      if (pinned != null) {
+        return ZarWorkspaceResolveResult(workspaceId: pinned, fromPin: true);
+      }
+      rethrow;
+    } on ZarPocketBaseException catch (error) {
+      if (error.statusCode == 0 ||
+          (error.statusCode >= 500 && error.statusCode < 600)) {
+        final pinned = await _pinStore.read();
+        if (pinned != null) {
+          return ZarWorkspaceResolveResult(workspaceId: pinned, fromPin: true);
+        }
+      }
+      rethrow;
     }
-    return workspaceId;
   }
 }

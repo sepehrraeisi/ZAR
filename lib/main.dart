@@ -34,10 +34,15 @@ Future<void> main() async {
     final client = ZarPocketBaseClient(baseUrl: serverUrl);
     final auth = ZarPocketBaseAuthService(client: client);
     await auth.restoreSession();
+    final localDb = await ZarLocalDatabase.openForDevice();
     runApp(
       ZarAuthGate(
         auth: auth,
-        child: ZarCloudShell(auth: auth, client: client),
+        child: ZarCloudShell(
+          auth: auth,
+          client: client,
+          localDatabase: localDb,
+        ),
       ),
     );
     return;
