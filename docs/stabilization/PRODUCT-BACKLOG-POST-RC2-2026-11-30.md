@@ -75,7 +75,7 @@
 
 ---
 
-### P2 — کاتالوگ پیش‌فرض سکه/ارز
+### P2 — کاتالوگ پیش‌فرض سکه/ارز — shipped (seed weights + TOMAN + cloud push)
 
 Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
