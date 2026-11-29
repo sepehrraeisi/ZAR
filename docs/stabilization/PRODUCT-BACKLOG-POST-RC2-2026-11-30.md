@@ -44,7 +44,7 @@
 
 ## ۲. backlog محصول (اولویت)
 
-### P0 — آفلاین + outbox — ADR Accepted · slice 1–2 in PR
+### P0 — آفلاین + outbox — ADR Accepted · slices 1–3 shipped
 
 عارضه: `ZarCloudShell` بدون شبکه خانه را نشان نمی‌دهد.
 
@@ -52,8 +52,9 @@
 **outbox** بادوام؛ drain با CAS/idempotency موجود؛ 409 → conflict UX.
 
 جزئیات: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`  
-شواهد slice: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`  
-باقیمانده: catalog/cash outbox + device QA airplane.
+شواهد: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`,
+`OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`  
+باقیمانده: device QA airplane (ADR slice 4).
 
 ---
 

@@ -98,6 +98,17 @@ class ZarPocketBaseRepository
       deals: snapshot.deals,
       settlements: snapshot.settlements,
     );
+    await syncCashAppend(
+      entry: entry,
+      idempotencyKey: _newIdempotencyKey(),
+    );
+  }
+
+  /// Replays a durable outbox cash append with a fixed idempotency key.
+  Future<void> syncCashAppend({
+    required ZarCashEntry entry,
+    required String idempotencyKey,
+  }) async {
     try {
       await _client.requestJson(
         'POST',
@@ -105,7 +116,7 @@ class ZarPocketBaseRepository
         body: {
           'workspaceId': _workspaceId,
           'id': entry.id,
-          'idempotencyKey': _newIdempotencyKey(),
+          'idempotencyKey': idempotencyKey,
           'data': entry.toMap(),
         },
       );
@@ -745,6 +756,21 @@ class ZarPocketBaseRepository
         },
     ]..sort((a, b) => (a['id']! as String).compareTo(b['id']! as String));
 
+    await syncAllocationsReplace(
+      settlementId: settlementId,
+      allocations: allocations,
+      expectedBefore: expectedBefore,
+      idempotencyKey: _newIdempotencyKey(),
+    );
+  }
+
+  /// Replays a durable outbox allocation replace with fixed CAS inputs.
+  Future<void> syncAllocationsReplace({
+    required String settlementId,
+    required List<ZarPaymentAllocation> allocations,
+    required List<Map<String, Object?>> expectedBefore,
+    required String idempotencyKey,
+  }) async {
     try {
       await _client.requestJson(
         'POST',
@@ -752,7 +778,7 @@ class ZarPocketBaseRepository
         body: {
           'workspaceId': _workspaceId,
           'settlementId': settlementId,
-          'idempotencyKey': _newIdempotencyKey(),
+          'idempotencyKey': idempotencyKey,
           'expectedBefore': expectedBefore,
           'allocations': [
             for (final allocation in allocations) allocation.toMap(),
@@ -781,6 +807,10 @@ class ZarPocketBaseRepository
       rethrow;
     }
   }
+
+  /// Stable allocation row id used by restore / expectedBefore payloads.
+  String allocationRecordId(ZarPaymentAllocation allocation) =>
+      _allocationId(allocation);
 
   ZarPerson _copyPerson(ZarPerson person, {required bool archived}) =>
       ZarPerson(
