@@ -1,6 +1,9 @@
 import 'zar_reminder_plan.dart';
 
-enum ZarAssetType { gold, currency, coin }
+enum ZarAssetType { gold, silver, currency, coin }
+
+/// Default silver market fineness for UI (sterling).
+const String zarDefaultSilverFineness = '925';
 
 enum ZarDealType { buy, sell }
 
@@ -182,6 +185,8 @@ sealed class ZarDealPricing {
     switch (map['kind']) {
       case 'gold':
         return ZarGoldDealPricing.fromMap(map);
+      case 'silver':
+        return ZarSilverDealPricing.fromMap(map);
       case 'currency':
         return ZarCurrencyDealPricing.fromMap(map);
       case 'coin':
@@ -330,6 +335,142 @@ class ZarGoldDealPricing extends ZarDealPricing {
 
   factory ZarGoldDealPricing.fromMap(Map<String, Object?> map) =>
       ZarGoldDealPricing(
+        fineness: map['fineness']!,
+        priceReferenceFineness:
+            map['priceReferenceFineness'] ?? map['fineness']!,
+        inputWeight: map['inputWeight']! as String,
+        inputWeightUnit: ZarGoldUnit.values.byName(
+          map['inputWeightUnit']! as String,
+        ),
+        priceUnit: ZarGoldUnit.values.byName(map['priceUnit']! as String),
+        pricePerUnitToman: ZarTomanAmount.fromMap(
+          Map<String, Object?>.from(map['pricePerUnitToman']! as Map),
+        ),
+        totalToman: ZarTomanAmount.fromMap(
+          Map<String, Object?>.from(map['totalToman']! as Map),
+        ),
+      );
+}
+
+/// Weight × fineness × rate pricing for silver (parallel to gold; separate bucket).
+class ZarSilverDealPricing extends ZarDealPricing {
+  ZarSilverDealPricing({
+    required Object fineness,
+    Object? priceReferenceFineness,
+    String inputWeight = '1',
+    this.inputWeightUnit = ZarGoldUnit.gram,
+    this.priceUnit = ZarGoldUnit.gram,
+    ZarTomanAmount? pricePerUnitToman,
+    required this.totalToman,
+  }) : fineness = normalizeGoldFineness(fineness.toString()),
+       priceReferenceFineness = normalizeGoldFineness(
+         (priceReferenceFineness ?? fineness).toString(),
+       ),
+       inputWeight = normalizeDecimal(inputWeight),
+       pricePerUnitToman =
+           pricePerUnitToman ??
+           (throw const FormatException('Silver unit price is required.')) {
+    if (!const {
+          ZarGoldUnit.gram,
+          ZarGoldUnit.mesghal,
+        }.contains(inputWeightUnit) ||
+        !const {ZarGoldUnit.gram, ZarGoldUnit.mesghal}.contains(priceUnit)) {
+      throw const FormatException(
+        'Silver pricing supports gram or mesghal only.',
+      );
+    }
+  }
+
+  factory ZarSilverDealPricing.calculate({
+    required Object fineness,
+    Object? priceReferenceFineness,
+    required String inputWeight,
+    required ZarGoldUnit inputWeightUnit,
+    required ZarGoldUnit priceUnit,
+    required ZarTomanAmount pricePerUnitToman,
+  }) {
+    final input = ZarExactDecimal.parse(inputWeight);
+    final price = ZarExactDecimal.parse(
+      pricePerUnitToman.wholeTomans.toString(),
+    );
+    final converted = switch ((inputWeightUnit, priceUnit)) {
+      (ZarGoldUnit.gram, ZarGoldUnit.gram) ||
+      (ZarGoldUnit.mesghal, ZarGoldUnit.mesghal) => input,
+      (ZarGoldUnit.mesghal, ZarGoldUnit.gram) => input.multiply(
+        ZarExactDecimal.parse(zarGramsPerMesghal),
+      ),
+      (ZarGoldUnit.gram, ZarGoldUnit.mesghal) => input.divide(
+        ZarExactDecimal.parse(zarGramsPerMesghal),
+      ),
+      _ => throw const FormatException(
+        'Silver pricing supports gram or mesghal only.',
+      ),
+    };
+    final actual = ZarExactDecimal.parse(fineness.toString());
+    final reference = ZarExactDecimal.parse(
+      (priceReferenceFineness ?? fineness).toString(),
+    );
+    final equivalent = converted
+        .multiply(actual)
+        .divide(reference, decimalPlaces: 12);
+    final total = equivalent.multiply(price).roundToWhole();
+    return ZarSilverDealPricing(
+      fineness: fineness,
+      priceReferenceFineness: priceReferenceFineness ?? fineness,
+      inputWeight: inputWeight,
+      inputWeightUnit: inputWeightUnit,
+      priceUnit: priceUnit,
+      pricePerUnitToman: pricePerUnitToman,
+      totalToman: ZarTomanAmount(total),
+    );
+  }
+
+  final String fineness;
+  final String priceReferenceFineness;
+  final String inputWeight;
+  final ZarGoldUnit inputWeightUnit;
+  final ZarGoldUnit priceUnit;
+  final ZarTomanAmount pricePerUnitToman;
+
+  String get normalizedWeightGrams =>
+      zarGoldWeightInGrams(inputWeight, inputWeightUnit);
+
+  String get equivalentQuantityInPriceUnit {
+    final input = ZarExactDecimal.parse(inputWeight);
+    final converted = switch ((inputWeightUnit, priceUnit)) {
+      (ZarGoldUnit.gram, ZarGoldUnit.gram) ||
+      (ZarGoldUnit.mesghal, ZarGoldUnit.mesghal) => input,
+      (ZarGoldUnit.mesghal, ZarGoldUnit.gram) => input.multiply(
+        ZarExactDecimal.parse(zarGramsPerMesghal),
+      ),
+      (ZarGoldUnit.gram, ZarGoldUnit.mesghal) => input.divide(
+        ZarExactDecimal.parse(zarGramsPerMesghal),
+      ),
+      _ => throw const FormatException('Unsupported silver unit.'),
+    };
+    return converted
+        .multiply(ZarExactDecimal.parse(fineness))
+        .divide(ZarExactDecimal.parse(priceReferenceFineness), decimalPlaces: 8)
+        .toString();
+  }
+
+  @override
+  final ZarTomanAmount totalToman;
+
+  @override
+  Map<String, Object?> toMap() => {
+    'kind': 'silver',
+    'fineness': fineness,
+    'priceReferenceFineness': priceReferenceFineness,
+    'inputWeight': inputWeight,
+    'inputWeightUnit': inputWeightUnit.name,
+    'priceUnit': priceUnit.name,
+    'pricePerUnitToman': pricePerUnitToman.toMap(),
+    'totalToman': totalToman.toMap(),
+  };
+
+  factory ZarSilverDealPricing.fromMap(Map<String, Object?> map) =>
+      ZarSilverDealPricing(
         fineness: map['fineness']!,
         priceReferenceFineness:
             map['priceReferenceFineness'] ?? map['fineness']!,
@@ -943,6 +1084,12 @@ sealed class ZarAssetAmount {
             Map<String, Object?>.from(map['gold']! as Map),
           ),
         );
+      case ZarAssetType.silver:
+        return ZarSilverAssetAmount(
+          ZarSilverQuantity.fromMap(
+            Map<String, Object?>.from(map['silver']! as Map),
+          ),
+        );
       case ZarAssetType.currency:
         return ZarCurrencyAssetAmount(
           ZarCurrencyAmount.fromMap(
@@ -994,6 +1141,60 @@ class ZarGoldAssetAmount extends ZarAssetAmount {
   Map<String, Object?> toMap() => {
     'assetType': assetType.name,
     'gold': value.toMap(),
+  };
+}
+
+class ZarSilverQuantity {
+  const ZarSilverQuantity._(this.decimal, this.unit, this.purity);
+
+  factory ZarSilverQuantity({
+    required String decimal,
+    ZarGoldUnit unit = ZarGoldUnit.gram,
+    String? purity,
+  }) {
+    final normalized = normalizeDecimal(decimal);
+    if (normalized == '0') {
+      throw const FormatException('Silver quantity must be greater than zero.');
+    }
+    return ZarSilverQuantity._(
+      normalized,
+      unit,
+      purity == null
+          ? zarDefaultSilverFineness
+          : normalizeGoldQuantityPurity(purity),
+    );
+  }
+
+  final String decimal;
+  final ZarGoldUnit unit;
+  final String? purity;
+
+  Map<String, Object?> toMap() => {
+    'decimal': decimal,
+    'unit': unit.name,
+    'purity': purity,
+  };
+
+  factory ZarSilverQuantity.fromMap(Map<String, Object?> map) =>
+      ZarSilverQuantity(
+        decimal: map['decimal']! as String,
+        unit: ZarGoldUnit.values.byName(map['unit']! as String),
+        purity: map['purity'] as String? ?? zarDefaultSilverFineness,
+      );
+}
+
+class ZarSilverAssetAmount extends ZarAssetAmount {
+  const ZarSilverAssetAmount(this.value);
+
+  final ZarSilverQuantity value;
+
+  @override
+  ZarAssetType get assetType => ZarAssetType.silver;
+
+  @override
+  Map<String, Object?> toMap() => {
+    'assetType': assetType.name,
+    'silver': value.toMap(),
   };
 }
 

@@ -84,7 +84,7 @@ function zarDomainParseAssetAmount(rawAmount, coinTypes, field) {
   }
   const assetType = zarDomainEnum(
     rawAmount.assetType,
-    ['gold', 'currency', 'coin'],
+    ['gold', 'silver', 'currency', 'coin'],
     field + ' asset type',
   );
 
@@ -122,6 +122,27 @@ function zarDomainParseAssetAmount(rawAmount, coinTypes, field) {
     let purity = 'unknown';
     if (value.purity !== null && value.purity !== undefined) {
       purity = zarDomainRequiredString(value.purity, field + ' gold purity').trim();
+    }
+    return { assetType: assetType, purity: purity, lineIds: null };
+  }
+
+  if (assetType === 'silver') {
+    const value = rawAmount.silver;
+    if (!zarDomainIsObject(value)) {
+      throw new BadRequestError(field + ' silver is invalid.');
+    }
+    zarDomainUnsignedDecimal(value.decimal, field + ' silver quantity');
+    zarDomainEnum(
+      value.unit,
+      ['gram', 'mesghal', 'coin', 'item'],
+      field + ' silver unit',
+    );
+    let purity = '925';
+    if (value.purity !== null && value.purity !== undefined) {
+      purity = zarDomainRequiredString(
+        value.purity,
+        field + ' silver purity',
+      ).trim();
     }
     return { assetType: assetType, purity: purity, lineIds: null };
   }
@@ -199,7 +220,8 @@ function zarDomainValidateDealPricing(raw, amount, field) {
     throw new BadRequestError(field + ' pricing type is invalid.');
   }
   const total = zarDomainToman(raw.totalToman, field + ' total Toman');
-  if (raw.kind === 'gold') {
+  if (raw.kind === 'gold' || raw.kind === 'silver') {
+    const metal = raw.kind;
     const fineness = zarDomainValidateFineness(raw.fineness, field + ' fineness');
     zarDomainValidateFineness(
       raw.priceReferenceFineness,
@@ -210,7 +232,7 @@ function zarDomainValidateDealPricing(raw, amount, field) {
     zarDomainEnum(raw.priceUnit, ['gram', 'mesghal'], field + ' price unit');
     zarDomainToman(raw.pricePerUnitToman, field + ' unit price');
     if (amount.purity !== 'unknown' && amount.purity !== fineness) {
-      throw new BadRequestError(field + ' gold purity is inconsistent.');
+      throw new BadRequestError(field + ' ' + metal + ' purity is inconsistent.');
     }
   } else if (raw.kind === 'currency') {
     zarDomainUnsignedDecimal(raw.tomanPerUnit, field + ' currency rate');

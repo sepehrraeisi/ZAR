@@ -13,6 +13,7 @@ class ZarCustomerBalanceAssetBucket {
     required this.amount,
     this.currencyCode,
     this.goldFineness,
+    this.silverFineness,
     this.coinIdentity,
     this.displayName,
     this.sourceCount = 0,
@@ -23,6 +24,7 @@ class ZarCustomerBalanceAssetBucket {
   final String amount;
   final String? currencyCode;
   final String? goldFineness;
+  final String? silverFineness;
   final String? coinIdentity;
   final String? displayName;
   final int sourceCount;
@@ -33,6 +35,8 @@ class ZarCustomerBalanceAssetBucket {
     ZarAssetType.currency =>
       'currency:${(currencyCode ?? 'OTHER').toUpperCase()}',
     ZarAssetType.gold => 'gold:${goldFineness ?? 'unknown'}',
+    ZarAssetType.silver =>
+      'silver:${silverFineness ?? zarDefaultSilverFineness}',
     ZarAssetType.coin => 'coin:${coinIdentity ?? ''}',
   };
 
@@ -314,6 +318,7 @@ class ZarCustomerLedgerPosting {
     required this.occurredAt,
     this.currencyCode,
     this.goldFineness,
+    this.silverFineness,
     this.coinIdentity,
     this.displayName,
     this.sourceLabel,
@@ -330,6 +335,7 @@ class ZarCustomerLedgerPosting {
   final DateTime occurredAt;
   final String? currencyCode;
   final String? goldFineness;
+  final String? silverFineness;
   final String? coinIdentity;
   final String? displayName;
 
@@ -628,6 +634,26 @@ class ZarCustomerLedgerProjector {
                 : 'پرداخت',
           ),
         );
+      case ZarSilverAssetAmount(:final value):
+        final grams = zarGoldWeightInGrams(value.decimal, value.unit);
+        final fineness = value.purity ?? zarDefaultSilverFineness;
+        postings.add(
+          ZarCustomerLedgerPosting(
+            sourceType: ZarCustomerLedgerSourceType.settlement,
+            sourceRecordId: settlement.id,
+            personId: settlement.personId,
+            businessId: settlement.businessId,
+            direction: balanceDirection,
+            assetType: ZarAssetType.silver,
+            assetKey: 'silver:$fineness',
+            silverFineness: fineness,
+            amount: grams,
+            occurredAt: occurredAt,
+            sourceLabel: settlement.direction == ZarSettlementDirection.receive
+                ? 'دریافت'
+                : 'پرداخت',
+          ),
+        );
       case ZarCoinBundleAmount(:final lines):
         for (final line in lines) {
           final identity = _coinIdentity(line);
@@ -691,6 +717,7 @@ class ZarCustomerLedgerProjector {
         amount: amount,
         currencyCode: value.template.currencyCode,
         goldFineness: value.template.goldFineness,
+        silverFineness: value.template.silverFineness,
         coinIdentity: value.template.coinIdentity,
         displayName: value.template.displayName,
         sourceCount: receives ? value.receiveCount : value.deliverCount,

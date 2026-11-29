@@ -175,6 +175,9 @@ class ZarLegacyPresentationBridge {
         ZarGoldDealPricing() =>
           (deal.pricing! as ZarGoldDealPricing).pricePerUnitToman.wholeTomans
               .toString(),
+        ZarSilverDealPricing() =>
+          (deal.pricing! as ZarSilverDealPricing).pricePerUnitToman.wholeTomans
+              .toString(),
         ZarCurrencyDealPricing() =>
           (deal.pricing! as ZarCurrencyDealPricing).tomanPerUnit,
         ZarCoinDealPricing() => null,
@@ -292,6 +295,8 @@ class ZarLegacyPresentationBridge {
     switch (amount) {
       case ZarGoldAssetAmount():
         return toPersianDigits(amount.value.decimal);
+      case ZarSilverAssetAmount():
+        return toPersianDigits(amount.value.decimal);
       case ZarCurrencyAssetAmount():
         return ZarAmountFormatter.currency(amount.value);
       case ZarCoinBundleAmount(:final lines):
@@ -306,6 +311,7 @@ class ZarLegacyPresentationBridge {
 
   String _assetLabel(ZarAssetAmount amount) => switch (amount.assetType) {
     ZarAssetType.gold => 'گرم طلا',
+    ZarAssetType.silver => 'گرم نقره',
     ZarAssetType.currency => 'ارز',
     ZarAssetType.coin => 'سکه',
   };
