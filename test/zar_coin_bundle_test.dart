@@ -237,9 +237,9 @@ void main() {
   test('schema 5 upgrades additively to coin, currency, and cashbox schema 11', () async {
     final directory = await Directory.systemTemp.createTemp('zar-v5-coin-');
     final file = File('${directory.path}${Platform.pathSeparator}zar.sqlite');
-    ZarLocalDatabase? db;
+    ZarLocalDatabase? holder;
     try {
-      db = ZarLocalDatabase(
+      final db = ZarLocalDatabase(
         NativeDatabase(
           file,
           setup: (raw) {
@@ -253,9 +253,10 @@ void main() {
           },
         ),
       );
-      final repo = ZarLocalRepository(db!);
+      holder = db;
+      final repo = ZarLocalRepository(db);
       await repo.ensureReady();
-      final tables = await db!
+      final tables = await db
           .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
           .get();
       final names = tables.map((row) => row.read<String>('name')).toSet();
@@ -272,7 +273,7 @@ void main() {
       expect(await repo.loadCoinTypes(includeArchived: true), hasLength(7));
       expect(await repo.loadCurrencyTypes(includeArchived: true), hasLength(8));
     } finally {
-      await db?.close();
+      await holder?.close();
       await directory.delete(recursive: true);
     }
   });
