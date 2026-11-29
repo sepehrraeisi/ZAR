@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:path_provider/path_provider.dart';
@@ -17,6 +18,7 @@ import 'application/zar_cash_projector.dart';
 import 'application/zar_phase_a2_store.dart';
 import 'application/zar_workspace_epoch_watcher.dart';
 import 'application/zar_write_coordinator.dart';
+import 'data/pocketbase/zar_cloud_offline_repository.dart';
 import 'data/zar_domain_repository.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_amount_parser.dart';
@@ -57,11 +59,13 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     this.repository,
     this.businessId = 'preview-business',
     this.account,
+    this.syncStatus,
   });
 
   final ZarDomainRepository? repository;
   final String businessId;
   final ZarAccountSection? account;
+  final ValueListenable<ZarCloudSyncStatus>? syncStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +90,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
         repository: repository ?? buildPhaseA2PreviewRepository(),
         businessId: businessId,
         account: account,
+        syncStatus: syncStatus,
       ),
     );
   }
@@ -98,11 +103,13 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     required this.repository,
     required this.businessId,
     this.account,
+    this.syncStatus,
   });
 
   final ZarDomainRepository repository;
   final String businessId;
   final ZarAccountSection? account;
+  final ValueListenable<ZarCloudSyncStatus>? syncStatus;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -1484,7 +1491,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ),
     ];
 
-    return Stack(
+    final shell = Stack(
       children: [
         Scaffold(
           body: SafeArea(
@@ -1559,6 +1566,58 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             ),
           ),
       ],
+    );
+
+    final statusListenable = widget.syncStatus;
+    if (statusListenable == null) return shell;
+    return ValueListenableBuilder<ZarCloudSyncStatus>(
+      valueListenable: statusListenable,
+      builder: (context, status, _) {
+        if (status == ZarCloudSyncStatus.online) return shell;
+        final message = status == ZarCloudSyncStatus.offline
+            ? 'آفلاین — بعداً همگام می‌شود'
+            : 'در صف همگام‌سازی با سرور';
+        return Column(
+          children: [
+            Material(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        CupertinoIcons.wifi_slash,
+                        size: 18,
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.onTertiaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          message,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onTertiaryContainer,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: shell),
+          ],
+        );
+      },
     );
   }
 

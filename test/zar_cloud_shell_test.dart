@@ -1,15 +1,32 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:drift/native.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:flutter_app/data/local/zar_local_database.dart';
 import 'package:flutter_app/data/pocketbase/zar_pocketbase_client.dart';
 import 'package:flutter_app/features/auth/zar_auth_service.dart';
 import 'package:flutter_app/features/auth/zar_cloud_shell.dart';
+import 'package:flutter_app/features/auth/zar_token_store.dart';
+import 'package:flutter_app/features/auth/zar_workspace_pin_store.dart';
+
+class _MemoryTokenStore implements ZarTokenStore {
+  final map = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => map[key];
+
+  @override
+  Future<void> write(String key, String value) async => map[key] = value;
+
+  @override
+  Future<void> delete(String key) async => map.remove(key);
+}
 
 class _FakeAuthService implements ZarAuthService {
   final controller = ZarAuthStateController();
@@ -51,11 +68,15 @@ ZarPocketBaseClient _client(http.Client transport) => ZarPocketBaseClient(
   requireHttps: true,
 );
 
+ZarLocalDatabase _memoryDb() => ZarLocalDatabase(NativeDatabase.memory());
+
 void main() {
   group('ZarPocketBaseWorkspaceBootstrapper', () {
-    final bootstrapper = ZarPocketBaseWorkspaceBootstrapper();
-
     test('returns existing workspace from the user record', () async {
+      final tokens = _MemoryTokenStore();
+      final bootstrapper = ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: tokens),
+      );
       final client = _client(
         MockClient((request) async {
           expect(
@@ -70,16 +91,21 @@ void main() {
         }),
       );
 
-      final id = await bootstrapper.resolveFor(
+      final result = await bootstrapper.resolveFor(
         const ZarAuthUser(uid: 'u1', email: 'a@b.test'),
         client,
       );
 
-      expect(id, 'ws-existing');
+      expect(result.workspaceId, 'ws-existing');
+      expect(result.fromPin, isFalse);
+      expect(await tokens.read(ZarWorkspacePinStore.workspaceKey), 'ws-existing');
     });
 
     test('bootstraps when workspace is missing', () async {
       final paths = <String>[];
+      final bootstrapper = ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: _MemoryTokenStore()),
+      );
       final client = _client(
         MockClient((request) async {
           paths.add('${request.method} ${request.url.path}');
@@ -102,12 +128,12 @@ void main() {
         }),
       );
 
-      final id = await bootstrapper.resolveFor(
+      final result = await bootstrapper.resolveFor(
         const ZarAuthUser(uid: 'u1', email: 'a@b.test'),
         client,
       );
 
-      expect(id, 'wsu1');
+      expect(result.workspaceId, 'wsu1');
       expect(paths, [
         'GET /api/collections/users/records/u1',
         'POST /api/zar/bootstrap/workspace',
@@ -115,6 +141,9 @@ void main() {
     });
 
     test('bootstraps when workspace field is absent', () async {
+      final bootstrapper = ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: _MemoryTokenStore()),
+      );
       final client = _client(
         MockClient((request) async {
           if (request.url.path.endsWith('/users/records/u2')) {
@@ -132,14 +161,17 @@ void main() {
         }),
       );
 
-      final id = await bootstrapper.resolveFor(
+      final result = await bootstrapper.resolveFor(
         const ZarAuthUser(uid: 'u2', email: 'b@b.test'),
         client,
       );
-      expect(id, 'wsu2');
+      expect(result.workspaceId, 'wsu2');
     });
 
     test('throws when bootstrap response omits workspaceId', () async {
+      final bootstrapper = ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: _MemoryTokenStore()),
+      );
       final client = _client(
         MockClient((request) async {
           if (request.url.path.endsWith('/users/records/u3')) {
@@ -165,16 +197,38 @@ void main() {
         throwsA(isA<FormatException>()),
       );
     });
+
+    test('falls back to pinned workspace when transport fails', () async {
+      final tokens = _MemoryTokenStore();
+      await tokens.write(ZarWorkspacePinStore.workspaceKey, 'ws-pinned');
+      final bootstrapper = ZarPocketBaseWorkspaceBootstrapper(
+        pinStore: ZarWorkspacePinStore(tokenStore: tokens),
+      );
+      final client = _client(
+        MockClient((_) async => throw http.ClientException('offline')),
+      );
+
+      final result = await bootstrapper.resolveFor(
+        const ZarAuthUser(uid: 'u1', email: 'a@b.test'),
+        client,
+      );
+      expect(result.workspaceId, 'ws-pinned');
+      expect(result.fromPin, isTrue);
+    });
   });
 
   group('ZarCloudShell widget', () {
     testWidgets('signed-out renders nothing', (tester) async {
       final auth = _FakeAuthService();
+      final db = _memoryDb();
+      addTearDown(db.close);
       await tester.pumpWidget(
         MaterialApp(
           home: ZarCloudShell(
             auth: auth,
             client: _client(MockClient((_) async => http.Response('{}', 200))),
+            localDatabase: db,
+            tokenStore: _MemoryTokenStore(),
           ),
         ),
       );
@@ -183,7 +237,7 @@ void main() {
       expect(find.textContaining('اتصال به سرور'), findsNothing);
     });
 
-    testWidgets('bootstrap failure shows Persian connection message', (
+    testWidgets('bootstrap failure without pin shows recovery message', (
       tester,
     ) async {
       final auth = _FakeAuthService()
@@ -200,17 +254,23 @@ void main() {
           ),
         ),
       );
+      final db = _memoryDb();
+      addTearDown(db.close);
 
       await tester.pumpWidget(
-        MaterialApp(home: ZarCloudShell(auth: auth, client: client)),
+        MaterialApp(
+          home: ZarCloudShell(
+            auth: auth,
+            client: client,
+            localDatabase: db,
+            tokenStore: _MemoryTokenStore(),
+          ),
+        ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
-      expect(
-        find.text('اتصال به سرور برقرار نشد. اتصال اینترنت را بررسی کنید.'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('نسخهٔ محلی آماده‌ای هم نیست'), findsOneWidget);
     });
 
     testWidgets('shows loading indicator while bootstrap is pending', (
@@ -223,9 +283,18 @@ void main() {
         );
       final gate = Completer<http.Response>();
       final client = _client(MockClient((_) => gate.future));
+      final db = _memoryDb();
+      addTearDown(db.close);
 
       await tester.pumpWidget(
-        MaterialApp(home: ZarCloudShell(auth: auth, client: client)),
+        MaterialApp(
+          home: ZarCloudShell(
+            auth: auth,
+            client: client,
+            localDatabase: db,
+            tokenStore: _MemoryTokenStore(),
+          ),
+        ),
       );
       await tester.pump();
 
@@ -238,8 +307,6 @@ void main() {
           headers: {'content-type': 'application/json'},
         ),
       );
-      // Avoid pumping into full RepositoryZarPlusAppV2 (heavy); dispose after
-      // asserting the loading state already appeared.
     });
   });
 }

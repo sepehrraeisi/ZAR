@@ -6922,6 +6922,676 @@ class ZarCurrencyTypesCompanion extends UpdateCompanion<LocalCurrencyTypeRow> {
   }
 }
 
+class $ZarSyncOutboxEntriesTable extends ZarSyncOutboxEntries
+    with TableInfo<$ZarSyncOutboxEntriesTable, ZarSyncOutboxEntryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ZarSyncOutboxEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _opMeta = const VerificationMeta('op');
+  @override
+  late final GeneratedColumn<String> op = GeneratedColumn<String>(
+    'op',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _baseRevisionMeta = const VerificationMeta(
+    'baseRevision',
+  );
+  @override
+  late final GeneratedColumn<int> baseRevision = GeneratedColumn<int>(
+    'base_revision',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptsMeta = const VerificationMeta(
+    'attempts',
+  );
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+    'attempts',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('pending'),
+  );
+  static const VerificationMeta _lastErrorMeta = const VerificationMeta(
+    'lastError',
+  );
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+    'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMicrosMeta = const VerificationMeta(
+    'createdAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMicros = GeneratedColumn<int>(
+    'created_at_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMicrosMeta = const VerificationMeta(
+    'updatedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMicros = GeneratedColumn<int>(
+    'updated_at_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    entityType,
+    entityId,
+    op,
+    payloadJson,
+    baseRevision,
+    attempts,
+    status,
+    lastError,
+    createdAtMicros,
+    updatedAtMicros,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'zar_sync_outbox_entries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ZarSyncOutboxEntryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityIdMeta);
+    }
+    if (data.containsKey('op')) {
+      context.handle(_opMeta, op.isAcceptableOrUnknown(data['op']!, _opMeta));
+    } else if (isInserting) {
+      context.missing(_opMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('base_revision')) {
+      context.handle(
+        _baseRevisionMeta,
+        baseRevision.isAcceptableOrUnknown(
+          data['base_revision']!,
+          _baseRevisionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_baseRevisionMeta);
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(
+        _attemptsMeta,
+        attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(
+        _lastErrorMeta,
+        lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    if (data.containsKey('created_at_micros')) {
+      context.handle(
+        _createdAtMicrosMeta,
+        createdAtMicros.isAcceptableOrUnknown(
+          data['created_at_micros']!,
+          _createdAtMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMicrosMeta);
+    }
+    if (data.containsKey('updated_at_micros')) {
+      context.handle(
+        _updatedAtMicrosMeta,
+        updatedAtMicros.isAcceptableOrUnknown(
+          data['updated_at_micros']!,
+          _updatedAtMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMicrosMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ZarSyncOutboxEntryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ZarSyncOutboxEntryRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      )!,
+      op: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}op'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      baseRevision: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}base_revision'],
+      )!,
+      attempts: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempts'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      lastError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error'],
+      ),
+      createdAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_micros'],
+      )!,
+      updatedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_micros'],
+      )!,
+    );
+  }
+
+  @override
+  $ZarSyncOutboxEntriesTable createAlias(String alias) {
+    return $ZarSyncOutboxEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class ZarSyncOutboxEntryRow extends DataClass
+    implements Insertable<ZarSyncOutboxEntryRow> {
+  final String id;
+  final String entityType;
+  final String entityId;
+  final String op;
+  final String payloadJson;
+  final int baseRevision;
+  final int attempts;
+  final String status;
+  final String? lastError;
+  final int createdAtMicros;
+  final int updatedAtMicros;
+  const ZarSyncOutboxEntryRow({
+    required this.id,
+    required this.entityType,
+    required this.entityId,
+    required this.op,
+    required this.payloadJson,
+    required this.baseRevision,
+    required this.attempts,
+    required this.status,
+    this.lastError,
+    required this.createdAtMicros,
+    required this.updatedAtMicros,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['entity_type'] = Variable<String>(entityType);
+    map['entity_id'] = Variable<String>(entityId);
+    map['op'] = Variable<String>(op);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['base_revision'] = Variable<int>(baseRevision);
+    map['attempts'] = Variable<int>(attempts);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    map['created_at_micros'] = Variable<int>(createdAtMicros);
+    map['updated_at_micros'] = Variable<int>(updatedAtMicros);
+    return map;
+  }
+
+  ZarSyncOutboxEntriesCompanion toCompanion(bool nullToAbsent) {
+    return ZarSyncOutboxEntriesCompanion(
+      id: Value(id),
+      entityType: Value(entityType),
+      entityId: Value(entityId),
+      op: Value(op),
+      payloadJson: Value(payloadJson),
+      baseRevision: Value(baseRevision),
+      attempts: Value(attempts),
+      status: Value(status),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      createdAtMicros: Value(createdAtMicros),
+      updatedAtMicros: Value(updatedAtMicros),
+    );
+  }
+
+  factory ZarSyncOutboxEntryRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ZarSyncOutboxEntryRow(
+      id: serializer.fromJson<String>(json['id']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      entityId: serializer.fromJson<String>(json['entityId']),
+      op: serializer.fromJson<String>(json['op']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      baseRevision: serializer.fromJson<int>(json['baseRevision']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      status: serializer.fromJson<String>(json['status']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      createdAtMicros: serializer.fromJson<int>(json['createdAtMicros']),
+      updatedAtMicros: serializer.fromJson<int>(json['updatedAtMicros']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'entityType': serializer.toJson<String>(entityType),
+      'entityId': serializer.toJson<String>(entityId),
+      'op': serializer.toJson<String>(op),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'baseRevision': serializer.toJson<int>(baseRevision),
+      'attempts': serializer.toJson<int>(attempts),
+      'status': serializer.toJson<String>(status),
+      'lastError': serializer.toJson<String?>(lastError),
+      'createdAtMicros': serializer.toJson<int>(createdAtMicros),
+      'updatedAtMicros': serializer.toJson<int>(updatedAtMicros),
+    };
+  }
+
+  ZarSyncOutboxEntryRow copyWith({
+    String? id,
+    String? entityType,
+    String? entityId,
+    String? op,
+    String? payloadJson,
+    int? baseRevision,
+    int? attempts,
+    String? status,
+    Value<String?> lastError = const Value.absent(),
+    int? createdAtMicros,
+    int? updatedAtMicros,
+  }) => ZarSyncOutboxEntryRow(
+    id: id ?? this.id,
+    entityType: entityType ?? this.entityType,
+    entityId: entityId ?? this.entityId,
+    op: op ?? this.op,
+    payloadJson: payloadJson ?? this.payloadJson,
+    baseRevision: baseRevision ?? this.baseRevision,
+    attempts: attempts ?? this.attempts,
+    status: status ?? this.status,
+    lastError: lastError.present ? lastError.value : this.lastError,
+    createdAtMicros: createdAtMicros ?? this.createdAtMicros,
+    updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+  );
+  ZarSyncOutboxEntryRow copyWithCompanion(ZarSyncOutboxEntriesCompanion data) {
+    return ZarSyncOutboxEntryRow(
+      id: data.id.present ? data.id.value : this.id,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      op: data.op.present ? data.op.value : this.op,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      baseRevision: data.baseRevision.present
+          ? data.baseRevision.value
+          : this.baseRevision,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      status: data.status.present ? data.status.value : this.status,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      createdAtMicros: data.createdAtMicros.present
+          ? data.createdAtMicros.value
+          : this.createdAtMicros,
+      updatedAtMicros: data.updatedAtMicros.present
+          ? data.updatedAtMicros.value
+          : this.updatedAtMicros,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ZarSyncOutboxEntryRow(')
+          ..write('id: $id, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('op: $op, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('baseRevision: $baseRevision, ')
+          ..write('attempts: $attempts, ')
+          ..write('status: $status, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAtMicros: $createdAtMicros, ')
+          ..write('updatedAtMicros: $updatedAtMicros')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    entityType,
+    entityId,
+    op,
+    payloadJson,
+    baseRevision,
+    attempts,
+    status,
+    lastError,
+    createdAtMicros,
+    updatedAtMicros,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ZarSyncOutboxEntryRow &&
+          other.id == this.id &&
+          other.entityType == this.entityType &&
+          other.entityId == this.entityId &&
+          other.op == this.op &&
+          other.payloadJson == this.payloadJson &&
+          other.baseRevision == this.baseRevision &&
+          other.attempts == this.attempts &&
+          other.status == this.status &&
+          other.lastError == this.lastError &&
+          other.createdAtMicros == this.createdAtMicros &&
+          other.updatedAtMicros == this.updatedAtMicros);
+}
+
+class ZarSyncOutboxEntriesCompanion
+    extends UpdateCompanion<ZarSyncOutboxEntryRow> {
+  final Value<String> id;
+  final Value<String> entityType;
+  final Value<String> entityId;
+  final Value<String> op;
+  final Value<String> payloadJson;
+  final Value<int> baseRevision;
+  final Value<int> attempts;
+  final Value<String> status;
+  final Value<String?> lastError;
+  final Value<int> createdAtMicros;
+  final Value<int> updatedAtMicros;
+  final Value<int> rowid;
+  const ZarSyncOutboxEntriesCompanion({
+    this.id = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.op = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.baseRevision = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.status = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.createdAtMicros = const Value.absent(),
+    this.updatedAtMicros = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ZarSyncOutboxEntriesCompanion.insert({
+    required String id,
+    required String entityType,
+    required String entityId,
+    required String op,
+    required String payloadJson,
+    required int baseRevision,
+    this.attempts = const Value.absent(),
+    this.status = const Value.absent(),
+    this.lastError = const Value.absent(),
+    required int createdAtMicros,
+    required int updatedAtMicros,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       entityType = Value(entityType),
+       entityId = Value(entityId),
+       op = Value(op),
+       payloadJson = Value(payloadJson),
+       baseRevision = Value(baseRevision),
+       createdAtMicros = Value(createdAtMicros),
+       updatedAtMicros = Value(updatedAtMicros);
+  static Insertable<ZarSyncOutboxEntryRow> custom({
+    Expression<String>? id,
+    Expression<String>? entityType,
+    Expression<String>? entityId,
+    Expression<String>? op,
+    Expression<String>? payloadJson,
+    Expression<int>? baseRevision,
+    Expression<int>? attempts,
+    Expression<String>? status,
+    Expression<String>? lastError,
+    Expression<int>? createdAtMicros,
+    Expression<int>? updatedAtMicros,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (entityType != null) 'entity_type': entityType,
+      if (entityId != null) 'entity_id': entityId,
+      if (op != null) 'op': op,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (baseRevision != null) 'base_revision': baseRevision,
+      if (attempts != null) 'attempts': attempts,
+      if (status != null) 'status': status,
+      if (lastError != null) 'last_error': lastError,
+      if (createdAtMicros != null) 'created_at_micros': createdAtMicros,
+      if (updatedAtMicros != null) 'updated_at_micros': updatedAtMicros,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ZarSyncOutboxEntriesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? entityType,
+    Value<String>? entityId,
+    Value<String>? op,
+    Value<String>? payloadJson,
+    Value<int>? baseRevision,
+    Value<int>? attempts,
+    Value<String>? status,
+    Value<String?>? lastError,
+    Value<int>? createdAtMicros,
+    Value<int>? updatedAtMicros,
+    Value<int>? rowid,
+  }) {
+    return ZarSyncOutboxEntriesCompanion(
+      id: id ?? this.id,
+      entityType: entityType ?? this.entityType,
+      entityId: entityId ?? this.entityId,
+      op: op ?? this.op,
+      payloadJson: payloadJson ?? this.payloadJson,
+      baseRevision: baseRevision ?? this.baseRevision,
+      attempts: attempts ?? this.attempts,
+      status: status ?? this.status,
+      lastError: lastError ?? this.lastError,
+      createdAtMicros: createdAtMicros ?? this.createdAtMicros,
+      updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (op.present) {
+      map['op'] = Variable<String>(op.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (baseRevision.present) {
+      map['base_revision'] = Variable<int>(baseRevision.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (createdAtMicros.present) {
+      map['created_at_micros'] = Variable<int>(createdAtMicros.value);
+    }
+    if (updatedAtMicros.present) {
+      map['updated_at_micros'] = Variable<int>(updatedAtMicros.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ZarSyncOutboxEntriesCompanion(')
+          ..write('id: $id, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('op: $op, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('baseRevision: $baseRevision, ')
+          ..write('attempts: $attempts, ')
+          ..write('status: $status, ')
+          ..write('lastError: $lastError, ')
+          ..write('createdAtMicros: $createdAtMicros, ')
+          ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$ZarLocalDatabase extends GeneratedDatabase {
   _$ZarLocalDatabase(QueryExecutor e) : super(e);
   $ZarLocalDatabaseManager get managers => $ZarLocalDatabaseManager(this);
@@ -6945,6 +7615,8 @@ abstract class _$ZarLocalDatabase extends GeneratedDatabase {
   late final $ZarCurrencyTypesTable zarCurrencyTypes = $ZarCurrencyTypesTable(
     this,
   );
+  late final $ZarSyncOutboxEntriesTable zarSyncOutboxEntries =
+      $ZarSyncOutboxEntriesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6960,6 +7632,7 @@ abstract class _$ZarLocalDatabase extends GeneratedDatabase {
     zarSettlementCoinLines,
     zarPaymentAllocations,
     zarCurrencyTypes,
+    zarSyncOutboxEntries,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -11828,6 +12501,346 @@ typedef $$ZarCurrencyTypesTableProcessedTableManager =
       LocalCurrencyTypeRow,
       PrefetchHooks Function()
     >;
+typedef $$ZarSyncOutboxEntriesTableCreateCompanionBuilder =
+    ZarSyncOutboxEntriesCompanion Function({
+      required String id,
+      required String entityType,
+      required String entityId,
+      required String op,
+      required String payloadJson,
+      required int baseRevision,
+      Value<int> attempts,
+      Value<String> status,
+      Value<String?> lastError,
+      required int createdAtMicros,
+      required int updatedAtMicros,
+      Value<int> rowid,
+    });
+typedef $$ZarSyncOutboxEntriesTableUpdateCompanionBuilder =
+    ZarSyncOutboxEntriesCompanion Function({
+      Value<String> id,
+      Value<String> entityType,
+      Value<String> entityId,
+      Value<String> op,
+      Value<String> payloadJson,
+      Value<int> baseRevision,
+      Value<int> attempts,
+      Value<String> status,
+      Value<String?> lastError,
+      Value<int> createdAtMicros,
+      Value<int> updatedAtMicros,
+      Value<int> rowid,
+    });
+
+class $$ZarSyncOutboxEntriesTableFilterComposer
+    extends Composer<_$ZarLocalDatabase, $ZarSyncOutboxEntriesTable> {
+  $$ZarSyncOutboxEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get op => $composableBuilder(
+    column: $table.op,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get baseRevision => $composableBuilder(
+    column: $table.baseRevision,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ZarSyncOutboxEntriesTableOrderingComposer
+    extends Composer<_$ZarLocalDatabase, $ZarSyncOutboxEntriesTable> {
+  $$ZarSyncOutboxEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get op => $composableBuilder(
+    column: $table.op,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get baseRevision => $composableBuilder(
+    column: $table.baseRevision,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ZarSyncOutboxEntriesTableAnnotationComposer
+    extends Composer<_$ZarLocalDatabase, $ZarSyncOutboxEntriesTable> {
+  $$ZarSyncOutboxEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get op =>
+      $composableBuilder(column: $table.op, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get baseRevision => $composableBuilder(
+    column: $table.baseRevision,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => column,
+  );
+}
+
+class $$ZarSyncOutboxEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$ZarLocalDatabase,
+          $ZarSyncOutboxEntriesTable,
+          ZarSyncOutboxEntryRow,
+          $$ZarSyncOutboxEntriesTableFilterComposer,
+          $$ZarSyncOutboxEntriesTableOrderingComposer,
+          $$ZarSyncOutboxEntriesTableAnnotationComposer,
+          $$ZarSyncOutboxEntriesTableCreateCompanionBuilder,
+          $$ZarSyncOutboxEntriesTableUpdateCompanionBuilder,
+          (
+            ZarSyncOutboxEntryRow,
+            BaseReferences<
+              _$ZarLocalDatabase,
+              $ZarSyncOutboxEntriesTable,
+              ZarSyncOutboxEntryRow
+            >,
+          ),
+          ZarSyncOutboxEntryRow,
+          PrefetchHooks Function()
+        > {
+  $$ZarSyncOutboxEntriesTableTableManager(
+    _$ZarLocalDatabase db,
+    $ZarSyncOutboxEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ZarSyncOutboxEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ZarSyncOutboxEntriesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ZarSyncOutboxEntriesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<String> entityId = const Value.absent(),
+                Value<String> op = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> baseRevision = const Value.absent(),
+                Value<int> attempts = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<int> createdAtMicros = const Value.absent(),
+                Value<int> updatedAtMicros = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ZarSyncOutboxEntriesCompanion(
+                id: id,
+                entityType: entityType,
+                entityId: entityId,
+                op: op,
+                payloadJson: payloadJson,
+                baseRevision: baseRevision,
+                attempts: attempts,
+                status: status,
+                lastError: lastError,
+                createdAtMicros: createdAtMicros,
+                updatedAtMicros: updatedAtMicros,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String entityType,
+                required String entityId,
+                required String op,
+                required String payloadJson,
+                required int baseRevision,
+                Value<int> attempts = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                required int createdAtMicros,
+                required int updatedAtMicros,
+                Value<int> rowid = const Value.absent(),
+              }) => ZarSyncOutboxEntriesCompanion.insert(
+                id: id,
+                entityType: entityType,
+                entityId: entityId,
+                op: op,
+                payloadJson: payloadJson,
+                baseRevision: baseRevision,
+                attempts: attempts,
+                status: status,
+                lastError: lastError,
+                createdAtMicros: createdAtMicros,
+                updatedAtMicros: updatedAtMicros,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ZarSyncOutboxEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ZarLocalDatabase,
+      $ZarSyncOutboxEntriesTable,
+      ZarSyncOutboxEntryRow,
+      $$ZarSyncOutboxEntriesTableFilterComposer,
+      $$ZarSyncOutboxEntriesTableOrderingComposer,
+      $$ZarSyncOutboxEntriesTableAnnotationComposer,
+      $$ZarSyncOutboxEntriesTableCreateCompanionBuilder,
+      $$ZarSyncOutboxEntriesTableUpdateCompanionBuilder,
+      (
+        ZarSyncOutboxEntryRow,
+        BaseReferences<
+          _$ZarLocalDatabase,
+          $ZarSyncOutboxEntriesTable,
+          ZarSyncOutboxEntryRow
+        >,
+      ),
+      ZarSyncOutboxEntryRow,
+      PrefetchHooks Function()
+    >;
 
 class $ZarLocalDatabaseManager {
   final _$ZarLocalDatabase _db;
@@ -11855,4 +12868,6 @@ class $ZarLocalDatabaseManager {
       $$ZarPaymentAllocationsTableTableManager(_db, _db.zarPaymentAllocations);
   $$ZarCurrencyTypesTableTableManager get zarCurrencyTypes =>
       $$ZarCurrencyTypesTableTableManager(_db, _db.zarCurrencyTypes);
+  $$ZarSyncOutboxEntriesTableTableManager get zarSyncOutboxEntries =>
+      $$ZarSyncOutboxEntriesTableTableManager(_db, _db.zarSyncOutboxEntries);
 }

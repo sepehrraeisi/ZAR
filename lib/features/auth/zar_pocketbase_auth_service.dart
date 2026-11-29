@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/pocketbase/zar_pocketbase_client.dart';
 import 'zar_auth_service.dart';
 import 'zar_token_store.dart';
+import 'zar_workspace_pin_store.dart';
 
 /// PocketBase-backed [ZarAuthService] — email/password sign-in on the default
 /// `users` auth collection, with the token persisted so the session survives
@@ -55,8 +56,20 @@ class ZarPocketBaseAuthService implements ZarAuthService {
     } on ZarPocketBaseException catch (error) {
       if (error.statusCode == 401 || error.statusCode == 403) {
         await _clear();
+        return;
       }
+      // 5xx / status 0: keep tokens and hydrate from cache when possible.
+      await _hydrateOfflineUser(userId: userId);
+    } on ZarPocketBaseTransportException {
+      // Offline / DNS / timeout — keep Keystore session for cold-start.
+      _client.authToken = token;
+      await _hydrateOfflineUser(userId: userId);
     }
+  }
+
+  Future<void> _hydrateOfflineUser({required String userId}) async {
+    final email = await _tokenStore.read(_userEmailKey);
+    _emit(ZarAuthUser(uid: userId, email: email));
   }
 
   /// Sessions before the Keystore migration lived in plain-text shared
@@ -161,6 +174,7 @@ class ZarPocketBaseAuthService implements ZarAuthService {
     await _tokenStore.delete(_tokenKey);
     await _tokenStore.delete(_userIdKey);
     await _tokenStore.delete(_userEmailKey);
+    await _tokenStore.delete(ZarWorkspacePinStore.workspaceKey);
     _client.authToken = null;
   }
 

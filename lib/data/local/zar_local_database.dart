@@ -189,6 +189,24 @@ class ZarPaymentAllocations extends Table {
   Set<Column<Object>> get primaryKey => {settlementId, targetType, targetId};
 }
 
+@DataClassName('ZarSyncOutboxEntryRow')
+class ZarSyncOutboxEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get op => text()();
+  TextColumn get payloadJson => text()();
+  IntColumn get baseRevision => integer()();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  TextColumn get status => text().withDefault(const Constant('pending'))();
+  TextColumn get lastError => text().nullable()();
+  IntColumn get createdAtMicros => integer()();
+  IntColumn get updatedAtMicros => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     ZarPeople,
@@ -201,6 +219,7 @@ class ZarPaymentAllocations extends Table {
     ZarSettlementCoinLines,
     ZarPaymentAllocations,
     ZarCurrencyTypes,
+    ZarSyncOutboxEntries,
   ],
 )
 class ZarLocalDatabase extends _$ZarLocalDatabase {
@@ -226,7 +245,7 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
     return db;
   }
 
-  static const currentSchemaVersion = 9;
+  static const currentSchemaVersion = 10;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -239,7 +258,7 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
       await into(zarLocalMetadata).insert(
         ZarLocalMetadataCompanion.insert(
           key: 'domain_schema_version',
-          value: '9',
+          value: '10',
         ),
       );
     },
@@ -332,6 +351,12 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
       if (from < 9) {
         await _createCashJournal();
         await customStatement("UPDATE zar_local_metadata SET value = '9' WHERE key = 'domain_schema_version'");
+      }
+      if (from < 10) {
+        await migrator.createTable(zarSyncOutboxEntries);
+        await customStatement(
+          "UPDATE zar_local_metadata SET value = '10' WHERE key = 'domain_schema_version'",
+        );
       }
       if (to > currentSchemaVersion) {
         throw StateError(

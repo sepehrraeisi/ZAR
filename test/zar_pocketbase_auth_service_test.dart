@@ -226,7 +226,7 @@ void main() {
     expect(store.values.containsKey(tokenKey), isFalse);
   });
 
-  test('restoreSession keeps store on transient 503', () async {
+  test('restoreSession keeps store and hydrates user on transient 503', () async {
     final store = _InMemoryTokenStore()
       ..values[tokenKey] = 'keep-me'
       ..values[userIdKey] = 'u1'
@@ -244,9 +244,27 @@ void main() {
 
     await service.restoreSession();
 
-    expect(service.currentUser, isNull);
+    expect(service.currentUser?.uid, 'u1');
+    expect(service.currentUser?.email, 'user@example.test');
     expect(store.values[tokenKey], 'keep-me');
     expect(store.values[userIdKey], 'u1');
+  });
+
+  test('restoreSession hydrates user on transport failure', () async {
+    final store = _InMemoryTokenStore()
+      ..values[tokenKey] = 'keep-me'
+      ..values[userIdKey] = 'u1'
+      ..values[userEmailKey] = 'offline@example.test';
+    final service = serviceWith(
+      tokenStore: store,
+      transport: MockClient((_) async => throw http.ClientException('offline')),
+    );
+
+    await service.restoreSession();
+
+    expect(service.currentUser?.uid, 'u1');
+    expect(service.currentUser?.email, 'offline@example.test');
+    expect(store.values[tokenKey], 'keep-me');
   });
 
   test('restoreSession hydrates currentUser on valid token', () async {

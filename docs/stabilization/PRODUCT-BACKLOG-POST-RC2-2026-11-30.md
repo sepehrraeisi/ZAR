@@ -44,14 +44,16 @@
 
 ## ۲. backlog محصول (اولویت)
 
-### P0 — آفلاین + outbox — ADR Accepted
+### P0 — آفلاین + outbox — ADR Accepted · slice 1–2 in PR
 
 عارضه: `ZarCloudShell` بدون شبکه خانه را نشان نمی‌دهد.
 
 هدف: cold-start از snapshot محلی + بنر آفلاین + write محلی با
 **outbox** بادوام؛ drain با CAS/idempotency موجود؛ 409 → conflict UX.
 
-جزئیات: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`
+جزئیات: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`  
+شواهد slice: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`  
+باقیمانده: catalog/cash outbox + device QA airplane.
 
 ---
 
