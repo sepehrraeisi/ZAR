@@ -251,6 +251,13 @@ class _CashboxScreenState extends State<CashboxScreen>
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
+          if (store.cashboxes.length > 1)
+            for (final cashbox in store.cashboxes)
+              FilterChip(
+                label: Text(cashbox.name),
+                selected: _activeCashboxId == cashbox.id,
+                onSelected: (_) => setState(() => _activeCashboxId = cashbox.id),
+              ),
           for (final (label, kind) in const [('وجه نقد', 'currency:TOMAN'), ('طلا', 'gold:'), ('ارز', 'currency:'), ('سکه', 'coin:')])
             FilterChip(
               label: Text(label),
@@ -297,7 +304,11 @@ class _CashboxScreenState extends State<CashboxScreen>
                 isThreeLine: true,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
                 title: Text('${row.direction == ZarSettlementDirection.receive ? '+' : '−'}${number(row.quantity)} · ${assetLabel(row.asset)}'),
-                subtitle: Text('${row.label}${row.personId == null ? '' : ' · ${store.personName(row.personId!)}'}\n${date(row.at)} · مانده ${number(row.running)}'),
+                subtitle: Text(
+                  '${row.label}${row.personId == null ? '' : ' · ${store.personName(row.personId!)}'}'
+                  '${store.cashboxes.length > 1 ? '\n${zarCashboxAttributionLabel(zarResolveCashboxName(row.cashboxId, store.cashboxes))}' : ''}'
+                  '\n${date(row.at)} · مانده ${number(row.running)}',
+                ),
                 onTap: () => _lineDetail(row),
               ),
             ],

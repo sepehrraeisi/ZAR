@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
+import '../../domain/zar_cashbox.dart';
 import '../reminders/reminder_model.dart' show dueDateTimeFromJalali;
 
 enum HistoryStatusFilter {
@@ -23,6 +24,7 @@ class HistoryAdvancedFilters {
     this.personId,
     this.from,
     this.to,
+    this.cashboxId,
   });
 
   final HistoryStatusFilter status;
@@ -30,6 +32,7 @@ class HistoryAdvancedFilters {
   final String? personId;
   final Jalali? from;
   final Jalali? to;
+  final String? cashboxId;
 
   int get activeCount => [
     status != HistoryStatusFilter.all,
@@ -37,6 +40,7 @@ class HistoryAdvancedFilters {
     personId != null,
     from != null,
     to != null,
+    cashboxId != null,
   ].where((active) => active).length;
 
   HistoryAdvancedFilters copyWith({
@@ -45,6 +49,7 @@ class HistoryAdvancedFilters {
     Object? personId = _unset,
     Object? from = _unset,
     Object? to = _unset,
+    Object? cashboxId = _unset,
   }) {
     return HistoryAdvancedFilters(
       status: status ?? this.status,
@@ -54,6 +59,9 @@ class HistoryAdvancedFilters {
           : personId as String?,
       from: identical(from, _unset) ? this.from : from as Jalali?,
       to: identical(to, _unset) ? this.to : to as Jalali?,
+      cashboxId: identical(cashboxId, _unset)
+          ? this.cashboxId
+          : cashboxId as String?,
     );
   }
 }
@@ -66,12 +74,14 @@ class OperationalHistoryScreen extends StatefulWidget {
     required this.records,
     required this.personName,
     this.people = const [],
+    this.cashboxes = const [],
     this.onTapRecord,
   });
 
   final List<AppRecord> records;
   final String Function(String personId) personName;
   final List<AppPerson> people;
+  final List<ZarCashbox> cashboxes;
   final ValueChanged<AppRecord>? onTapRecord;
 
   @override
@@ -198,6 +208,10 @@ class _OperationalHistoryScreenState extends State<OperationalHistoryScreen> {
                   _personDropdownChip(context),
                   const SizedBox(width: 6),
                   _assetDropdownChip(context),
+                  if (widget.cashboxes.length > 1) ...[
+                    const SizedBox(width: 6),
+                    _cashboxDropdownChip(context),
+                  ],
                 ],
               ),
             ),
@@ -274,6 +288,10 @@ class _OperationalHistoryScreenState extends State<OperationalHistoryScreen> {
                               key: ValueKey('history-record-${record.id}'),
                               record: record,
                               personName: widget.personName(record.personId),
+                              cashboxAttribution: zarCashboxAttributionForId(
+                                record.cashboxId,
+                                widget.cashboxes,
+                              ),
                               onTap: widget.onTapRecord == null
                                   ? null
                                   : () => widget.onTapRecord!(record),
@@ -366,6 +384,7 @@ class _OperationalHistoryScreenState extends State<OperationalHistoryScreen> {
     'calendar_today' => CupertinoIcons.calendar,
     'person' => CupertinoIcons.person,
     'diamond' => CupertinoIcons.tag,
+    'wallet' => CupertinoIcons.money_dollar_circle,
     _ => CupertinoIcons.tag,
   };
 
@@ -413,6 +432,29 @@ class _OperationalHistoryScreenState extends State<OperationalHistoryScreen> {
       onSelected: (value) => setState(() {
         _advanced = _advanced.copyWith(
           personId: value == 'all' ? null : value,
+        );
+      }),
+    );
+  }
+
+  Widget _cashboxDropdownChip(BuildContext context) {
+    final selectedId = _advanced.cashboxId;
+  final selected = widget.cashboxes
+      .where((cashbox) => cashbox.id == selectedId)
+      .firstOrNull;
+    return _historyDropdownChip(
+      key: const ValueKey('history-cashbox-chip'),
+      icon: 'wallet',
+      iconDefault: 'wallet',
+      label: selected?.name ?? 'صندوق',
+      items: [
+        const PopupMenuItem(value: 'all', child: Text('همه صندوق‌ها')),
+        for (final cashbox in widget.cashboxes)
+          PopupMenuItem(value: cashbox.id, child: Text(cashbox.name)),
+      ],
+      onSelected: (value) => setState(() {
+        _advanced = _advanced.copyWith(
+          cashboxId: value == 'all' ? null : value,
         );
       }),
     );
@@ -620,7 +662,21 @@ bool _historyMatchesAdvanced(
   if (advanced.to != null && record.date.compareTo(advanced.to!) > 0) {
     return false;
   }
+  if (!historyRecordMatchesCashboxFilter(record, advanced.cashboxId)) {
+    return false;
+  }
   return true;
+}
+
+bool historyRecordMatchesCashboxFilter(
+  AppRecord record,
+  String? filterCashboxId,
+) {
+  if (filterCashboxId == null) return true;
+  final effective = record.cashboxId?.trim().isNotEmpty == true
+      ? record.cashboxId!.trim()
+      : zarDefaultCashboxId;
+  return effective == filterCashboxId;
 }
 
 bool _historyMatchesAsset(AppRecord record, HistoryAssetFilter filter) =>
@@ -915,11 +971,13 @@ class _HistoryCard extends StatelessWidget {
     super.key,
     required this.record,
     required this.personName,
+    this.cashboxAttribution,
     required this.onTap,
   });
 
   final AppRecord record;
   final String personName;
+  final String? cashboxAttribution;
   final VoidCallback? onTap;
 
   @override
@@ -977,6 +1035,16 @@ class _HistoryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 5),
                       _assetSummary(context),
+                      if (cashboxAttribution != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          cashboxAttribution!,
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                       if ((record.note ?? '').trim().isNotEmpty) ...[
                         const SizedBox(height: 4),
                         Text(

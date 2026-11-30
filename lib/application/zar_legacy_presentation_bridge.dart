@@ -85,6 +85,7 @@ class ZarLegacyPresentationBridge {
         settlement.amount,
         settlement.coinValuation?.lines,
       ),
+      cashboxId: settlement.cashboxId,
     );
   }
 
@@ -190,6 +191,7 @@ class ZarLegacyPresentationBridge {
             ? (deal.pricing as ZarCoinDealPricing).lines
             : null,
       ),
+      cashboxId: deal.cashboxId,
     );
   }
 
