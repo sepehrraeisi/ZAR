@@ -72,13 +72,14 @@ migrate `1793604705` روی prod پس از backup
 
 ---
 
-### P1 — membership ادمین workspace — slice 1 merged (#118; prod deploy pending)
+### P1 — membership ادمین workspace — slice 1 (#118) + revoke enforcement slice 2; prod deploy pending
 
 افزودن/لغو عضو ثبت‌نام‌شده؛ owner واحد؛ مسیر hook + UI backup. device label ≠ ACL.
+Slice 2: kick روی 403 عضویت + پاک‌کردن pin (بدون migration جدید).
 
-جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md`  
+جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE2-EVIDENCE-2026-11-30.md`  
 باقی‌مانده: migrate `1793604706` روی prod پس از backup؛ دعوت کاربر جدید،
-انتقال مالکیت، revoke فوری نشست (slice 2).
+انتقال مالکیت؛ blocklist/kill فوری توکن (بعدی).
 
 ---
 

@@ -10,6 +10,7 @@ import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
 import 'zar_pocketbase_sse.dart';
+import 'zar_workspace_membership.dart';
 
 /// PocketBase-backed repository implementing the same boundary the local
 /// Drift repository satisfies, so the live shell can run against a cheap
@@ -125,6 +126,9 @@ class ZarPocketBaseRepository
         },
       );
     } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
       if (error.statusCode == 409) {
         final details = _parseWriteConflictMessage(error.message);
         final code = details?['code'];
@@ -256,6 +260,9 @@ class ZarPocketBaseRepository
         _rememberRevision(collection, id, nextRevision.toInt());
       }
     } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
       if (error.statusCode == 409) {
         final details = _parseWriteConflictMessage(error.message);
         final code = details?['code'];
@@ -295,11 +302,15 @@ class ZarPocketBaseRepository
 
   @override
   Future<int?> peekRemoteEpoch() async {
-    final row = await _client.getRecord(
-      'zar_workspaces',
-      id: _workspaceId,
-    );
-    return _parseEpoch(row['epoch']);
+    try {
+      final row = await _client.getRecord(
+        'zar_workspaces',
+        id: _workspaceId,
+      );
+      return _parseEpoch(row['epoch']);
+    } on ZarPocketBaseException catch (error) {
+      zarThrowIfMembershipDenied(error);
+    }
   }
 
   static int? _parseEpoch(Object? raw) {
@@ -321,7 +332,12 @@ class ZarPocketBaseRepository
   Future<ZarDomainSnapshot> loadCompleteSnapshot() async {
     // Single epoch-fenced route so concurrent writes cannot mix collections
     // across seven independent list GETs (ZAR-DATA-006).
-    final payload = await _client.requestJson('GET', '/api/zar/read/snapshot');
+    late final Map<String, Object?> payload;
+    try {
+      payload = await _client.requestJson('GET', '/api/zar/read/snapshot');
+    } on ZarPocketBaseException catch (error) {
+      zarThrowIfMembershipDenied(error);
+    }
     if (payload['workspaceId'] != _workspaceId) {
       throw const ZarPocketBaseProtocolException(
         'Snapshot workspace does not match the selected workspace.',
@@ -820,6 +836,9 @@ class ZarPocketBaseRepository
         },
       );
     } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
       if (error.statusCode == 409) {
         final details = _parseWriteConflictMessage(error.message);
         final code = details?['code'];

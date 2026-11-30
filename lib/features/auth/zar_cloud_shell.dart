@@ -182,6 +182,9 @@ class ZarPocketBaseWorkspaceBootstrapper {
           fromPin: false,
         );
       }
+      // Revoke unpins users.workspace — drop any stale offline pin before
+      // bootstrapping a fresh personal workspace.
+      await _pinStore.clear();
       final response = await client.requestJson(
         'POST',
         '/api/zar/bootstrap/workspace',
