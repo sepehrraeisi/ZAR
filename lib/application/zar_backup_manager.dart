@@ -1,5 +1,6 @@
 import '../data/zar_domain_backup_codec.dart';
 import '../data/zar_domain_repository.dart';
+import 'zar_people_balance_csv.dart';
 import 'zar_phase_a2_store.dart';
 
 class ZarBackupPreview {
@@ -73,6 +74,12 @@ class ZarBackupManager {
     }
     return ZarBackupPreview(bundle);
   }
+
+  /// Report-only UTF-8 BOM CSV of operational people balances (not a restore path).
+  String createPeopleBalanceCsv() => const ZarPeopleBalanceCsv().build(
+        people: _store.domainPeople,
+        balanceOf: (person) => _store.balanceFor(person.id),
+      );
 
   Future<void> restore(
     ZarBackupPreview preview, {

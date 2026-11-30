@@ -181,4 +181,16 @@ class _PickedBackupFileService implements BackupFileService {
     required String fileName,
     required String contents,
   }) async {}
+
+  @override
+  Future<bool> saveCsv({
+    required String fileName,
+    required String contents,
+  }) async => true;
+
+  @override
+  Future<void> shareCsv({
+    required String fileName,
+    required String contents,
+  }) async {}
 }

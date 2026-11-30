@@ -84,6 +84,11 @@ class _BackupScreenState extends State<BackupScreen> {
     return 'zar-plus-backup-$value.json';
   }
 
+  String _csvFileName() {
+    final value = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
+    return 'zar-plus-people-balances-$value.csv';
+  }
+
   Future<void> _export({required bool share}) async {
     await _run(() async {
       final json = await widget.manager.createJson();
@@ -104,6 +109,28 @@ class _BackupScreenState extends State<BackupScreen> {
         share
             ? 'نسخه پشتیبان آماده اشتراک‌گذاری است.'
             : 'نسخه پشتیبان ذخیره شد.',
+      );
+    });
+  }
+
+  Future<void> _exportPeopleCsv({required bool share}) async {
+    await _run(() async {
+      final csv = widget.manager.createPeopleBalanceCsv();
+      final name = _csvFileName();
+      if (share) {
+        await widget.files.shareCsv(fileName: name, contents: csv);
+      } else {
+        final saved = await widget.files.saveCsv(
+          fileName: name,
+          contents: csv,
+        );
+        if (!saved) return;
+      }
+      if (!mounted) return;
+      _message(
+        share
+            ? 'گزارش CSV آماده اشتراک‌گذاری است.'
+            : 'گزارش CSV ذخیره شد.',
       );
     });
   }
@@ -309,10 +336,26 @@ class _BackupScreenState extends State<BackupScreen> {
             const SizedBox(height: 20),
             const Center(child: CupertinoActivityIndicator()),
           ],
-          const SizedBox(height: 16),
+          const Divider(height: 40),
+          Text(
+            'خروجی CSV مانده اشخاص',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
           const Text(
-            'CSV فقط برای گزارش است و برای بازیابی کامل استفاده نمی‌شود.',
-            style: TextStyle(fontSize: 12),
+            'CSV فقط برای گزارش است و برای بازیابی کامل استفاده نمی‌شود. فایل با کدگذاری UTF-8 و BOM برای باز شدن درست در Excel ساخته می‌شود.',
+          ),
+          const SizedBox(height: 16),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : () => _exportPeopleCsv(share: false),
+            icon: const Icon(CupertinoIcons.table),
+            label: const Text('ذخیره گزارش مانده اشخاص (CSV)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _exportPeopleCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+            label: const Text('اشتراک‌گذاری گزارش CSV'),
           ),
         ],
       ),

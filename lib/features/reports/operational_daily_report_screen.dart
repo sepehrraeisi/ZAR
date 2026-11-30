@@ -1,10 +1,13 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
 import '../../application/operational_daily_report_projector.dart';
+import '../../application/zar_daily_report_csv.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
+import '../backup/backup_file_service.dart';
 
 /// Read-only operational report for one Jalali day.
 ///
@@ -25,6 +28,7 @@ class OperationalDailyReportScreen extends StatefulWidget {
     this.settlementsBuilder,
     this.recordsBuilder,
     this.clock,
+    this.files = const PlatformBackupFileService(),
   });
 
   final List<ZarDeal> deals;
@@ -40,6 +44,7 @@ class OperationalDailyReportScreen extends StatefulWidget {
   final List<ZarSettlement> Function()? settlementsBuilder;
   final List<AppRecord> Function()? recordsBuilder;
   final DateTime Function()? clock;
+  final BackupFileService files;
 
   @override
   State<OperationalDailyReportScreen> createState() =>
@@ -55,6 +60,7 @@ class _OperationalDailyReportScreenState
   final _dealsKey = GlobalKey();
   final _completedKey = GlobalKey();
   bool _showAllOverdue = false;
+  bool _exporting = false;
 
   DateTime _now() => (widget.clock?.call() ?? DateTime.now()).toLocal();
 
@@ -116,13 +122,75 @@ class _OperationalDailyReportScreenState
     );
   }
 
+  String _csvFileName(DateTime day) {
+    final value =
+        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    return 'zar-plus-daily-report-$value.csv';
+  }
+
+  Future<void> _exportCsv({required bool share}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    try {
+      final report = _report(_now());
+      final jalali = Jalali.fromDateTime(report.day);
+      final csv = const ZarDailyReportCsv().build(
+        report: report,
+        recordsById: _recordsById,
+        personName: widget.personName,
+        dayLabel: formatJalaliDate(jalali),
+      );
+      final name = _csvFileName(report.day);
+      if (share) {
+        await widget.files.shareCsv(fileName: name, contents: csv);
+      } else {
+        final saved = await widget.files.saveCsv(
+          fileName: name,
+          contents: csv,
+        );
+        if (!saved || !mounted) return;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            share
+                ? 'گزارش روزانه آماده اشتراک‌گذاری است.'
+                : 'گزارش روزانه CSV ذخیره شد.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('خروجی CSV انجام نشد.')),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Widget _buildReport(BuildContext context) {
     final now = _now();
     final report = _report(now);
     final jalali = Jalali.fromDateTime(report.day);
     final isToday = _isSameDay(report.day, now);
     return Scaffold(
-      appBar: AppBar(title: const Text('گزارش روزانه')),
+      appBar: AppBar(
+        title: const Text('گزارش روزانه'),
+        actions: [
+          IconButton(
+            tooltip: 'ذخیره CSV',
+            onPressed: _exporting ? null : () => _exportCsv(share: false),
+            icon: const Icon(CupertinoIcons.table),
+          ),
+          IconButton(
+            tooltip: 'اشتراک CSV',
+            onPressed: _exporting ? null : () => _exportCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+          ),
+        ],
+      ),
       body: ListView(
         controller: _scrollController,
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
