@@ -71,12 +71,13 @@
 
 ---
 
-### P1 — membership ادمین workspace — slice 1 shipped (PR pending)
+### P1 — membership ادمین workspace — slice 1 merged (#118; prod deploy pending)
 
 افزودن/لغو عضو ثبت‌نام‌شده؛ owner واحد؛ مسیر hook + UI backup. device label ≠ ACL.
 
 جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md`  
-باقی‌مانده: دعوت کاربر جدید، انتقال مالکیت، revoke فوری نشست (slice 2).
+باقی‌مانده: migrate `1793604706` روی prod پس از backup؛ دعوت کاربر جدید،
+انتقال مالکیت، revoke فوری نشست (slice 2).
 
 ---
 
@@ -95,27 +96,25 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 ---
 
-### P2 — نقره وزنی — ADR Accepted · slice 1 merged (#108)
+### P2 — نقره وزنی — ADR Accepted · slice 1 merged (#108) + restore parity (#117)
 
-`ZarAssetType.silver`؛ وزن+عیار؛ جدا از طلا؛ بدون SKU جواهر.
+`ZarAssetType.silver`؛ وزن+عیار؛ جدا از طلا؛ بدون SKU جواهر؛ restore hook
+هم‌تراز validate.
 
 جزئیات: `SILVER-ASSET-ADR-2026-11-30.md`  
-شواهد: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`
+شواهد: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`,
+`SILVER-RESTORE-PARITY-EVIDENCE-2026-11-30.md`
 
 ---
 
 ### P2 — خروجی حرفه‌ای (Excel + PDF)
 
-1. **Excel/CSV:** مانده اشخاص + گزارش روزانه (**slice 1 coded** — UTF-8 BOM در
-   Backup و AppBar گزارش روزانه؛ evidence
-   `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`)؛ **لیست اشخاص + معاملات**
-   (**slice 2 coded** — Backup settings؛ evidence
-   `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ لیست‌های ۱۰۰+ ردیفی برای
-   گزارش‌گیری بیرونی؛ بقیهٔ گزارش‌های بلند بعد از RC2
-2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب (**slice 1 coded** —
-   Vazirmatn تک‌صفحه‌ای از share sheet؛ evidence
-   `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ کادر و سلسله‌مراتب اطلاعات
-   کلیدی (طرف، دارایی، مبلغ، تاریخ؛ صندوق/دستگاه در اسلایس بعدی)
+1. **Excel/CSV:** مانده اشخاص + گزارش روزانه + لیست اشخاص/معاملات (**shipped**
+   #111/#116؛ evidence `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`,
+   `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ بقیهٔ گزارش‌های بلند بعد از RC2
+2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب (**shipped** #112؛
+   evidence `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ صندوق/دستگاه در
+   اسلایس بعدی
 3. قالب بصری باید با `DESIGN.md` هم‌خوان باشد
 
 ---
@@ -126,9 +125,9 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 1) Offline cold-start + outbox     (P0 — می‌تواند قبل از RC2 close شروع شود)
 2) Default catalog seed سکه/ارز
 3) Silver domain slice 1
-4) Multi-cashbox slice 1 (نام + attribution سند) — **slice 1 coded** branch `feature/multi-cashbox-slice1`; evidence `MULTI-CASHBOX-SLICE1-EVIDENCE-2026-11-30.md` (transfer + full deal attribution UI slice 2)
-5) Membership admin
-6) Excel reports + PDF share قالب
+4) Multi-cashbox slice 1 merged (#109); slice 2 filter/label UI next; prod deploy pending
+5) Membership slice 1 merged (#118); prod deploy pending
+6) Excel/CSV + PDF share shipped (#111/#112/#116)
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
 
