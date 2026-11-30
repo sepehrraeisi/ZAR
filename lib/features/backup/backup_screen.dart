@@ -6,6 +6,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../application/zar_backup_manager.dart';
 import '../../app_core.dart' show formatJalaliDate, toPersianDigits;
+import '../../data/pocketbase/zar_workspace_membership.dart';
 import '../../data/zar_domain_repository.dart';
 import '../auth/zar_device_attribution_store.dart';
 import 'backup_file_service.dart';
@@ -37,6 +38,7 @@ class BackupScreen extends StatefulWidget {
     this.onOpenCurrencyCatalog,
     this.account,
     this.deviceAttribution,
+    this.workspaceMembership,
   });
 
   final ZarBackupManager manager;
@@ -47,6 +49,7 @@ class BackupScreen extends StatefulWidget {
 
   /// When set, settings show an editable device label for Option B stamps.
   final ZarDeviceAttributionStore? deviceAttribution;
+  final ZarWorkspaceMembershipClient? workspaceMembership;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -269,6 +272,14 @@ class _BackupScreenState extends State<BackupScreen> {
         children: [
           if (widget.account != null) ...[
             _AccountCard(account: widget.account!),
+            const Divider(height: 40),
+          ],
+          if (widget.workspaceMembership != null &&
+              widget.account?.userId != null) ...[
+            _WorkspaceMembersCard(
+              membership: widget.workspaceMembership!,
+              currentUserId: widget.account!.userId!,
+            ),
             const Divider(height: 40),
           ],
           if (widget.deviceAttribution != null &&
@@ -692,6 +703,206 @@ class _AccountCard extends StatelessWidget {
             icon: const Icon(CupertinoIcons.square_arrow_right),
             label: const Text('خروج از حساب'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceMembersCard extends StatefulWidget {
+  const _WorkspaceMembersCard({
+    required this.membership,
+    required this.currentUserId,
+  });
+
+  final ZarWorkspaceMembershipClient membership;
+  final String currentUserId;
+
+  @override
+  State<_WorkspaceMembersCard> createState() => _WorkspaceMembersCardState();
+}
+
+class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
+  bool _loading = true;
+  bool _busy = false;
+  bool _actorIsOwner = false;
+  int _epoch = 0;
+  List<ZarWorkspaceMemberRow> _rows = const [];
+  final _emailController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _loading = true);
+    try {
+      final snapshot = await widget.membership.listMembers();
+      if (!mounted) return;
+      setState(() {
+        _actorIsOwner = snapshot.actorIsOwner;
+        _epoch = snapshot.epoch;
+        _rows = snapshot.members;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      _snack('بارگذاری اعضا ناموفق بود: $error');
+    }
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _addMember() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      _snack('ایمیل عضو را وارد کنید.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final nextEpoch = await widget.membership.addMemberByEmail(
+        email: email,
+        expectedEpoch: _epoch,
+      );
+      if (!mounted) return;
+      _emailController.clear();
+      setState(() => _epoch = nextEpoch);
+      await _refresh();
+      _snack('عضو اضافه شد.');
+    } catch (error) {
+      _snack('افزودن عضو ناموفق بود: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeMember(ZarWorkspaceMemberRow row) async {
+    if (row.userId == widget.currentUserId) {
+      _snack('نمی‌توانید خودتان را حذف کنید.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('لغو دسترسی عضو'),
+        content: Text(
+          row.email == null
+              ? 'دسترسی این عضو لغو شود؟'
+              : 'دسترسی ${row.email} لغو شود؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('لغو دسترسی'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _busy = true);
+    try {
+      final nextEpoch = await widget.membership.removeMember(
+        userId: row.userId,
+        expectedEpoch: _epoch,
+      );
+      if (!mounted) return;
+      setState(() => _epoch = nextEpoch);
+      await _refresh();
+      _snack('دسترسی عضو لغو شد.');
+    } catch (error) {
+      _snack('لغو دسترسی ناموفق بود: $error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('اعضای فضای کاری', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            _actorIsOwner
+                ? 'فقط مالک می‌تواند کاربر ثبت‌نام‌شده را با ایمیل اضافه یا لغو کند.'
+                : 'لیست اعضا فقط برای مشاهده است.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (_loading)
+            const Center(child: CupertinoActivityIndicator())
+          else
+            ...[
+              for (final row in _rows)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      row.email ?? row.userId,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  subtitle: Text(
+                    row.isOwner ? 'مالک' : 'عضو',
+                  ),
+                  trailing: _actorIsOwner &&
+                          !row.isOwner &&
+                          row.userId != widget.currentUserId
+                      ? IconButton(
+                          tooltip: 'لغو دسترسی',
+                          onPressed: _busy ? null : () => _removeMember(row),
+                          icon: const Icon(CupertinoIcons.person_badge_minus),
+                        )
+                      : null,
+                ),
+            ],
+          if (_actorIsOwner) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _emailController,
+              enabled: !_busy,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                labelText: 'ایمیل کاربر ثبت‌نام‌شده',
+              ),
+              onSubmitted: (_) => _addMember(),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              onPressed: _busy ? null : _addMember,
+              icon: const Icon(CupertinoIcons.person_badge_plus),
+              label: const Text('افزودن عضو'),
+            ),
+          ],
         ],
       ),
     );

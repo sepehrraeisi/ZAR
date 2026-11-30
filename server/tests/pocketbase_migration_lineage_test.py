@@ -30,6 +30,8 @@ CASH_APPEND_CAS_MIGRATION = "1793604701_cash_append_cas.js"
 CLOSE_PUBLIC_SIGNUP_MIGRATION = "1793604702_close_public_signup.js"
 WORKSPACE_EPOCH_MIGRATION = "1793604703_workspace_epoch.js"
 OPEN_PUBLIC_SIGNUP_MIGRATION = "1793604704_open_public_signup.js"
+MULTI_CASHBOX_MIGRATION = "1793604705_zar_cashboxes.js"
+WORKSPACE_OWNERS_MIGRATION = "1793604706_workspace_owners.js"
 INFRASTRUCTURE_MIGRATIONS = (
     "1793394000_trust_caddy_client_ip.js",
     "1793437200_enable_rate_limits.js",
@@ -42,11 +44,14 @@ INFRASTRUCTURE_MIGRATIONS = (
     CLOSE_PUBLIC_SIGNUP_MIGRATION,
     WORKSPACE_EPOCH_MIGRATION,
     OPEN_PUBLIC_SIGNUP_MIGRATION,
+    MULTI_CASHBOX_MIGRATION,
+    WORKSPACE_OWNERS_MIGRATION,
     "1793604800_transactional_restore.js",
 )
 LOCKED_MEMBER_UPDATE_RULE = (
     '@request.auth.id != "" && members.id ?= @request.auth.id '
-    '&& @request.body.members:changed = false'
+    '&& @request.body.members:changed = false '
+    '&& @request.body.owners:changed = false'
 )
 EXPECTED_RATE_RULES = [
     {"label": "*:auth", "audience": "", "duration": 60, "maxRequests": 5},

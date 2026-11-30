@@ -19,6 +19,7 @@ import 'application/zar_phase_a2_store.dart';
 import 'application/zar_workspace_epoch_watcher.dart';
 import 'application/zar_write_coordinator.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
+import 'data/pocketbase/zar_workspace_membership.dart';
 import 'data/zar_domain_repository.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_amount_parser.dart';
@@ -60,12 +61,14 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     this.businessId = 'preview-business',
     this.account,
     this.syncStatus,
+    this.workspaceMembership,
   });
 
   final ZarDomainRepository? repository;
   final String businessId;
   final ZarAccountSection? account;
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
+  final ZarWorkspaceMembershipClient? workspaceMembership;
 
   @override
   Widget build(BuildContext context) {
@@ -91,6 +94,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
         businessId: businessId,
         account: account,
         syncStatus: syncStatus,
+        workspaceMembership: workspaceMembership,
       ),
     );
   }
@@ -104,12 +108,14 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     required this.businessId,
     this.account,
     this.syncStatus,
+    this.workspaceMembership,
   });
 
   final ZarDomainRepository repository;
   final String businessId;
   final ZarAccountSection? account;
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
+  final ZarWorkspaceMembershipClient? workspaceMembership;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -1261,6 +1267,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           onOpenCurrencyCatalog: _openCurrencyCatalog,
           account: widget.account,
           deviceAttribution: _deviceAttribution,
+          workspaceMembership: widget.workspaceMembership,
         ),
       ),
     );

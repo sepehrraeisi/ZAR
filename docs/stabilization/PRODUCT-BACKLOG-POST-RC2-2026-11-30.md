@@ -70,12 +70,12 @@
 
 ---
 
-### P1 — membership ادمین workspace — ADR Accepted
+### P1 — membership ادمین workspace — slice 1 shipped (PR pending)
 
-افزودن/دعوت/نقش/لغو. device label ≠ ACL. جواب‌های مالک قفل
-(فقط کاربر ثبت‌نام‌شده؛ یک owner؛ revoke فوری = slice 2).
+افزودن/لغو عضو ثبت‌نام‌شده؛ owner واحد؛ مسیر hook + UI backup. device label ≠ ACL.
 
-جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` — پیاده‌سازی slice 1 باز
+جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md`  
+باقی‌مانده: دعوت کاربر جدید، انتقال مالکیت، revoke فوری نشست (slice 2).
 
 ---
 
