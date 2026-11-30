@@ -273,6 +273,48 @@ void main() {
       expect(find.textContaining('نسخهٔ محلی آماده‌ای هم نیست'), findsOneWidget);
     });
 
+    testWidgets(
+      'bootstrap failure scaffold is self-sufficient without MaterialApp',
+      (tester) async {
+        // Mirrors production: ZarAuthGate mounts ZarCloudShell without an
+        // outer MaterialApp while signed-in (MaterialApp starts inside
+        // RepositoryZarPlusAppV2 after a successful mount).
+        final auth = _FakeAuthService()
+          ..controller.current = const ZarAuthUser(
+            uid: 'u1',
+            email: 'user@example.test',
+          );
+        final client = _client(
+          MockClient(
+            (_) async => http.Response(
+              jsonEncode({'message': 'down'}),
+              503,
+              headers: {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        final db = _memoryDb();
+        addTearDown(db.close);
+
+        await tester.pumpWidget(
+          ZarCloudShell(
+            auth: auth,
+            client: client,
+            localDatabase: db,
+            tokenStore: _MemoryTokenStore(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.textContaining('نسخهٔ محلی آماده‌ای هم نیست'),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('shows loading indicator while bootstrap is pending', (
       tester,
     ) async {
