@@ -84,9 +84,9 @@ class _BackupScreenState extends State<BackupScreen> {
     return 'zar-plus-backup-$value.json';
   }
 
-  String _csvFileName() {
+  String _csvFileName(String prefix) {
     final value = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
-    return 'zar-plus-people-balances-$value.csv';
+    return 'zar-plus-$prefix-$value.csv';
   }
 
   Future<void> _export({required bool share}) async {
@@ -113,10 +113,16 @@ class _BackupScreenState extends State<BackupScreen> {
     });
   }
 
-  Future<void> _exportPeopleCsv({required bool share}) async {
+  Future<void> _exportCsv({
+    required bool share,
+    required String Function() build,
+    required String prefix,
+    required String savedMessage,
+    required String shareMessage,
+  }) async {
     await _run(() async {
-      final csv = widget.manager.createPeopleBalanceCsv();
-      final name = _csvFileName();
+      final csv = build();
+      final name = _csvFileName(prefix);
       if (share) {
         await widget.files.shareCsv(fileName: name, contents: csv);
       } else {
@@ -127,13 +133,33 @@ class _BackupScreenState extends State<BackupScreen> {
         if (!saved) return;
       }
       if (!mounted) return;
-      _message(
-        share
-            ? 'گزارش CSV آماده اشتراک‌گذاری است.'
-            : 'گزارش CSV ذخیره شد.',
-      );
+      _message(share ? shareMessage : savedMessage);
     });
   }
+
+  Future<void> _exportPeopleCsv({required bool share}) => _exportCsv(
+        share: share,
+        build: widget.manager.createPeopleBalanceCsv,
+        prefix: 'people-balances',
+        savedMessage: 'گزارش CSV ذخیره شد.',
+        shareMessage: 'گزارش CSV آماده اشتراک‌گذاری است.',
+      );
+
+  Future<void> _exportPeopleListCsv({required bool share}) => _exportCsv(
+        share: share,
+        build: widget.manager.createPeopleListCsv,
+        prefix: 'people-list',
+        savedMessage: 'لیست اشخاص CSV ذخیره شد.',
+        shareMessage: 'لیست اشخاص CSV آماده اشتراک‌گذاری است.',
+      );
+
+  Future<void> _exportDealsListCsv({required bool share}) => _exportCsv(
+        share: share,
+        build: widget.manager.createDealsListCsv,
+        prefix: 'deals-list',
+        savedMessage: 'لیست معاملات CSV ذخیره شد.',
+        shareMessage: 'لیست معاملات CSV آماده اشتراک‌گذاری است.',
+      );
 
   Future<void> _import() async {
     await _run(() async {
@@ -356,6 +382,35 @@ class _BackupScreenState extends State<BackupScreen> {
             onPressed: _busy ? null : () => _exportPeopleCsv(share: true),
             icon: const Icon(CupertinoIcons.share),
             label: const Text('اشتراک‌گذاری گزارش CSV'),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'لیست اشخاص و معاملات',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : () => _exportPeopleListCsv(share: false),
+            icon: const Icon(CupertinoIcons.person_2),
+            label: const Text('ذخیره لیست اشخاص (CSV)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _exportPeopleListCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+            label: const Text('اشتراک‌گذاری لیست اشخاص'),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : () => _exportDealsListCsv(share: false),
+            icon: const Icon(CupertinoIcons.arrow_right_arrow_left),
+            label: const Text('ذخیره لیست معاملات (CSV)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _exportDealsListCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+            label: const Text('اشتراک‌گذاری لیست معاملات'),
           ),
         ],
       ),

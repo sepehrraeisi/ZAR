@@ -1,6 +1,8 @@
 import '../data/zar_domain_backup_codec.dart';
 import '../data/zar_domain_repository.dart';
+import 'zar_deals_list_csv.dart';
 import 'zar_people_balance_csv.dart';
+import 'zar_people_list_csv.dart';
 import 'zar_phase_a2_store.dart';
 
 class ZarBackupPreview {
@@ -79,6 +81,16 @@ class ZarBackupManager {
   String createPeopleBalanceCsv() => const ZarPeopleBalanceCsv().build(
         people: _store.domainPeople,
         balanceOf: (person) => _store.balanceFor(person.id),
+      );
+
+  /// Report-only UTF-8 BOM CSV of active people (directory list).
+  String createPeopleListCsv() =>
+      const ZarPeopleListCsv().build(people: _store.domainPeople);
+
+  /// Report-only UTF-8 BOM CSV of deals (long list).
+  String createDealsListCsv() => const ZarDealsListCsv().build(
+        deals: _store.deals,
+        personName: _store.personName,
       );
 
   Future<void> restore(
