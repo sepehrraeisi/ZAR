@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'application/customer_operational_balance_projector.dart';
+import 'application/customer_position_projector.dart';
+import 'application/zar_record_pdf.dart';
 import 'features/people/customer_balance_card.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shamsi_date/shamsi_date.dart';
@@ -12,7 +14,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'features/reminders/reminder_model.dart';
-import 'application/customer_position_projector.dart';
 import 'domain/zar_domain_models.dart';
 import 'widgets/zar_amount_display.dart';
 
@@ -3034,11 +3035,52 @@ Future<void> showRecordShareOptions(
                 await _shareRecordImage(context, record, personName);
               },
             ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(CupertinoIcons.doc_text),
+              title: const Text('ارسال PDF'),
+              onTap: () async {
+                Navigator.of(sheetContext).pop();
+                await _shareRecordPdf(context, record, personName);
+              },
+            ),
           ],
         ),
       ),
     ),
   );
+}
+
+Future<void> _shareRecordPdf(
+  BuildContext context,
+  AppRecord record,
+  String personName,
+) async {
+  try {
+    final bytes = await const ZarRecordPdf().build(
+      record: record,
+      personName: personName,
+    );
+    if (!context.mounted) return;
+    await SharePlus.instance.share(
+      ShareParams(
+        text: 'ZAR+ — ${record.operationDisplayLabel}',
+        files: [
+          XFile.fromData(
+            bytes,
+            mimeType: 'application/pdf',
+            name: 'zar-${record.id}.pdf',
+          ),
+        ],
+        fileNameOverrides: ['zar-${record.id}.pdf'],
+      ),
+    );
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('ساخت PDF انجام نشد.')),
+    );
+  }
 }
 
 Future<void> _shareRecordImage(
