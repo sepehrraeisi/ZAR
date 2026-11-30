@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (afternoon) — Snapshot load soft-tolerates missing `cashboxes` until prod `1793604705` (APK ≥20094). Airplane cold-start banner Pass on 20093; online load was blocked by gated migrate. Evidence: `SNAPSHOT-TOLERATE-MISSING-CASHBOXES-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (afternoon) — Phase-5 ROADMAP/AGENTS hygiene: client backlog rows marked shipped; soft gates called out (prod migrate, RC2 calendar, airplane QA, period lock).
 - 2026-11-30 (afternoon) — Cash journal CSV export (Backup settings). Evidence: `CSV-CASH-JOURNAL-EXPORT-EVIDENCE-2026-11-30.md`. Merged #143.
 - 2026-11-30 (afternoon) — Settlements list CSV export (Backup settings) + afternoon RC2 soak probe (active, NRestarts=0, loopback+external health 200). Evidence: `CSV-SETTLEMENTS-LIST-EXPORT-EVIDENCE-2026-11-30.md`, `SOAK-RC2-PROBE-2026-11-30-afternoon.md`. Merged #142.

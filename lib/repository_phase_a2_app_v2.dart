@@ -1464,18 +1464,21 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   @override
   Widget build(BuildContext context) {
     if (_loadError != null && !_ready) {
-      return Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('بارگذاری اطلاعات انجام نشد.'),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _load,
-                child: const Text('تلاش دوباره'),
-              ),
-            ],
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('بارگذاری اطلاعات انجام نشد.'),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _load,
+                  child: const Text('تلاش دوباره'),
+                ),
+              ],
+            ),
           ),
         ),
       );
