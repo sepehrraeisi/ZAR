@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_app/app_core.dart';
+import 'package:flutter_app/domain/zar_cashbox.dart';
 import 'package:flutter_app/domain/zar_domain_models.dart';
 import 'package:flutter_app/features/reports/operational_daily_report_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -219,6 +220,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('daily report filters rows by selected cashbox', (tester) async {
+    final day = DateTime(2026, 9, 2, 12);
+    final main = ZarCashbox(
+      id: zarDefaultCashboxId,
+      name: zarDefaultCashboxName,
+      createdAt: day,
+      updatedAt: day,
+    );
+    final isfahan = ZarCashbox(
+      id: 'cb-isfahan',
+      name: 'اصفهان',
+      createdAt: day,
+      updatedAt: day,
+    );
+    final buyMain = deal('buy-main', ZarDealType.buy, day);
+    final buyIsfahan = deal('buy-isfahan', ZarDealType.buy, day.add(const Duration(hours: 1)));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OperationalDailyReportScreen(
+          deals: [buyMain, buyIsfahan],
+          settlements: const [],
+          records: [
+            appRecord(
+              'buy-main',
+              'خرید',
+              RecordType.deal,
+              day,
+              cashboxId: zarDefaultCashboxId,
+            ),
+            appRecord(
+              'buy-isfahan',
+              'خرید',
+              RecordType.deal,
+              day,
+              cashboxId: 'cb-isfahan',
+            ),
+          ],
+          cashboxes: [main, isfahan],
+          personName: (_) => 'علی',
+          onOpenRecord: (_) {},
+          initialDay: day,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('همه صندوق‌ها'), findsOneWidget);
+    expect(find.textContaining('از صندوق اصفهان'), findsOneWidget);
+    expect(find.textContaining('از صندوق صندوق اصلی'), findsOneWidget);
+
+    await tester.tap(find.text('اصفهان'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('از صندوق اصفهان'), findsOneWidget);
+    expect(find.textContaining('از صندوق صندوق اصلی'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 final _amount = ZarCurrencyAssetAmount(
@@ -265,6 +325,7 @@ AppRecord appRecord(
   RecordType type,
   DateTime at, {
   SettlementStatus status = SettlementStatus.open,
+  String? cashboxId,
 }) => AppRecord(
   id: id,
   type: type,
@@ -276,4 +337,5 @@ AppRecord appRecord(
   date: Jalali.fromDateTime(at),
   time: TimeOfDay(hour: at.hour, minute: at.minute),
   status: status,
+  cashboxId: cashboxId,
 );

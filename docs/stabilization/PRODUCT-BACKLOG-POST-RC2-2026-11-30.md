@@ -66,8 +66,8 @@
 - slice 2: فیلتر/نمایش «از صندوق …» روی صندوق، تاریخچه، جزئیات معامله/تعهد
 - بدون transfer روز اول
 
-جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · editor picker: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md` (#124)  
-باقیمانده: گزارش روزانه per-cashbox، transfer؛
+جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · editor picker: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md` (#124) · daily filter: `DAILY-REPORT-CASHBOX-FILTER-EVIDENCE-2026-11-30.md`  
+باقیمانده: transfer؛
 migrate `1793604705` روی prod پس از backup
 
 ---
@@ -126,7 +126,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 1) Offline cold-start + outbox     (P0 — می‌تواند قبل از RC2 close شروع شود)
 2) Default catalog seed سکه/ارز
 3) Silver domain slice 1
-4) Multi-cashbox slice 1+2 UI + editor picker merged (#109/#120/#124); prod deploy pending
+4) Multi-cashbox UI+picker+#123 PDF + daily filter; prod deploy pending
 5) Membership slice 1 merged (#118); prod deploy pending
 6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution #123
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
