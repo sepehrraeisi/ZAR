@@ -11,6 +11,8 @@ class ZarDailyReportCsv {
     required Map<String, AppRecord> recordsById,
     required String Function(String personId) personName,
     required String dayLabel,
+    String Function(AppRecord record)? cashboxName,
+    bool Function(AppRecord record)? includeRecord,
   }) {
     final rows = <List<String>>[
       const [
@@ -20,6 +22,7 @@ class ZarDailyReportCsv {
         'عملیات',
         'طرف',
         'دارایی',
+        'صندوق',
         'وضعیت',
       ],
     ];
@@ -27,6 +30,9 @@ class ZarDailyReportCsv {
     void addSection(String section, Iterable<String> ids) {
       for (final id in ids) {
         final record = recordsById[id];
+        if (record != null && includeRecord != null && !includeRecord(record)) {
+          continue;
+        }
         rows.add([
           dayLabel,
           section,
@@ -34,6 +40,7 @@ class ZarDailyReportCsv {
           record?.operationDisplayLabel ?? '',
           record == null ? '' : personName(record.personId),
           record?.assetLabel ?? '',
+          record == null ? '' : (cashboxName?.call(record) ?? ''),
           record?.statusLabel() ?? '',
         ]);
       }
@@ -47,7 +54,7 @@ class ZarDailyReportCsv {
     addSection('عقب‌افتاده', report.overdueOpenIds);
 
     if (rows.length == 1) {
-      rows.add([dayLabel, 'خالی', '', '', '', '', 'بدون ردیف']);
+      rows.add([dayLabel, 'خالی', '', '', '', '', '', 'بدون ردیف']);
     }
 
     return '${ZarPeopleBalanceCsv.bom}${rows.map(ZarPeopleBalanceCsv.encodeRow).join('\r\n')}\r\n';

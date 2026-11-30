@@ -5,9 +5,14 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../app_core.dart';
 import '../../application/operational_daily_report_projector.dart';
 import '../../application/zar_daily_report_csv.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
 import '../backup/backup_file_service.dart';
+import '../history/operational_history_screen.dart'
+    show historyRecordMatchesCashboxFilter;
+import '../inventory/zar_cashbox_picker_field.dart'
+    show zarActiveCashboxes, zarShowsCashboxPicker;
 
 /// Read-only operational report for one Jalali day.
 ///
@@ -22,11 +27,13 @@ class OperationalDailyReportScreen extends StatefulWidget {
     required this.records,
     required this.personName,
     required this.onOpenRecord,
+    this.cashboxes = const [],
     this.initialDay,
     this.stateListenable,
     this.dealsBuilder,
     this.settlementsBuilder,
     this.recordsBuilder,
+    this.cashboxesBuilder,
     this.clock,
     this.files = const PlatformBackupFileService(),
   });
@@ -34,6 +41,7 @@ class OperationalDailyReportScreen extends StatefulWidget {
   final List<ZarDeal> deals;
   final List<ZarSettlement> settlements;
   final List<AppRecord> records;
+  final List<ZarCashbox> cashboxes;
   final String Function(String personId) personName;
   final ValueChanged<AppRecord> onOpenRecord;
   final DateTime? initialDay;
@@ -43,6 +51,7 @@ class OperationalDailyReportScreen extends StatefulWidget {
   final List<ZarDeal> Function()? dealsBuilder;
   final List<ZarSettlement> Function()? settlementsBuilder;
   final List<AppRecord> Function()? recordsBuilder;
+  final List<ZarCashbox> Function()? cashboxesBuilder;
   final DateTime Function()? clock;
   final BackupFileService files;
 
@@ -61,6 +70,7 @@ class _OperationalDailyReportScreenState
   final _completedKey = GlobalKey();
   bool _showAllOverdue = false;
   bool _exporting = false;
+  String? _cashboxFilterId;
 
   DateTime _now() => (widget.clock?.call() ?? DateTime.now()).toLocal();
 
@@ -72,9 +82,26 @@ class _OperationalDailyReportScreenState
   List<AppRecord> get _records =>
       widget.recordsBuilder?.call() ?? widget.records;
 
+  List<ZarCashbox> get _cashboxes =>
+      widget.cashboxesBuilder?.call() ?? widget.cashboxes;
+
   Map<String, AppRecord> get _recordsById => {
     for (final record in _records) record.id: record,
   };
+
+  List<String> _idsForCashbox(List<String> ids) {
+    if (_cashboxFilterId == null) return ids;
+    return ids
+        .where((id) {
+          final record = _recordsById[id];
+          if (record == null) return false;
+          return historyRecordMatchesCashboxFilter(record, _cashboxFilterId);
+        })
+        .toList(growable: false);
+  }
+
+  String _cashboxNameFor(AppRecord record) =>
+      zarResolveCashboxName(record.cashboxId, _cashboxes);
 
   ZarDailyOperationalReport _report(DateTime now) => _projector.project(
     deals: _deals,
@@ -139,6 +166,9 @@ class _OperationalDailyReportScreenState
         recordsById: _recordsById,
         personName: widget.personName,
         dayLabel: formatJalaliDate(jalali),
+        cashboxName: _cashboxNameFor,
+        includeRecord: (record) =>
+            historyRecordMatchesCashboxFilter(record, _cashboxFilterId),
       );
       final name = _csvFileName(report.day);
       if (share) {
@@ -196,6 +226,10 @@ class _OperationalDailyReportScreenState
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           _dayHeader(jalali, isToday: isToday),
+          if (zarShowsCashboxPicker(_cashboxes)) ...[
+            const SizedBox(height: 10),
+            _cashboxFilterChips(),
+          ],
           const SizedBox(height: 10),
           _summary(report),
           const SizedBox(height: 18),
@@ -206,6 +240,27 @@ class _OperationalDailyReportScreenState
           KeyedSubtree(key: _completedKey, child: _completedSection(report)),
         ],
       ),
+    );
+  }
+
+  Widget _cashboxFilterChips() {
+    final active = zarActiveCashboxes(_cashboxes);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        FilterChip(
+          label: const Text('همه صندوق‌ها'),
+          selected: _cashboxFilterId == null,
+          onSelected: (_) => setState(() => _cashboxFilterId = null),
+        ),
+        for (final cashbox in active)
+          FilterChip(
+            label: Text(cashbox.name),
+            selected: _cashboxFilterId == cashbox.id,
+            onSelected: (_) => setState(() => _cashboxFilterId = cashbox.id),
+          ),
+      ],
     );
   }
 
@@ -272,21 +327,28 @@ class _OperationalDailyReportScreenState
     ),
   );
 
-  Widget _summary(ZarDailyOperationalReport report) => Row(
-    children: [
-      Expanded(child: _metric('نیازمند اقدام', report.actionCount, _actionKey)),
-      const SizedBox(width: 8),
-      Expanded(child: _metric('خرید و فروش', report.dealCount, _dealsKey)),
-      const SizedBox(width: 8),
-      Expanded(
-        child: _metric(
-          'دریافت و پرداخت',
-          report.completedMovementCount,
-          _completedKey,
+  Widget _summary(ZarDailyOperationalReport report) {
+    final actionCount =
+        _idsForCashbox(report.overdueOpenIds).length +
+        _idsForCashbox(report.openDueIds).length;
+    final dealCount =
+        _idsForCashbox(report.buyDealIds).length +
+        _idsForCashbox(report.sellDealIds).length;
+    final completedCount =
+        _idsForCashbox(report.completedReceiveIds).length +
+        _idsForCashbox(report.completedDeliverIds).length;
+    return Row(
+      children: [
+        Expanded(child: _metric('نیازمند اقدام', actionCount, _actionKey)),
+        const SizedBox(width: 8),
+        Expanded(child: _metric('خرید و فروش', dealCount, _dealsKey)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _metric('دریافت و پرداخت', completedCount, _completedKey),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _metric(String label, int value, GlobalKey targetKey) => Card(
     elevation: 0,
@@ -334,12 +396,13 @@ class _OperationalDailyReportScreenState
   }
 
   Widget _actionSection(ZarDailyOperationalReport report) {
-    final hasActions =
-        report.overdueOpenIds.isNotEmpty || report.openDueIds.isNotEmpty;
+    final overdue = _idsForCashbox(report.overdueOpenIds);
+    final due = _idsForCashbox(report.openDueIds);
+    final hasActions = overdue.isNotEmpty || due.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader('نیازمند اقدام', report.actionCount),
+        _sectionHeader('نیازمند اقدام', overdue.length + due.length),
         const SizedBox(height: 6),
         if (!hasActions)
           const _DailyEmptyState(
@@ -347,32 +410,23 @@ class _OperationalDailyReportScreenState
             text: 'برای این روز تعهد بازی ثبت نشده است.',
           )
         else ...[
-          if (report.overdueOpenIds.isNotEmpty)
-            _section(
-              'عقب‌افتاده',
-              report.overdueOpenIds,
-              emptyText: '',
-              emphasize: true,
-            ),
-          if (report.openDueIds.isNotEmpty)
-            _section(
-              'موعد این روز',
-              report.openDueIds,
-              emptyText: '',
-              actionDue: true,
-            ),
+          if (overdue.isNotEmpty)
+            _section('عقب‌افتاده', overdue, emptyText: '', emphasize: true),
+          if (due.isNotEmpty)
+            _section('موعد این روز', due, emptyText: '', actionDue: true),
         ],
       ],
     );
   }
 
   Widget _dealsSection(ZarDailyOperationalReport report) {
-    final hasDeals =
-        report.buyDealIds.isNotEmpty || report.sellDealIds.isNotEmpty;
+    final buys = _idsForCashbox(report.buyDealIds);
+    final sells = _idsForCashbox(report.sellDealIds);
+    final hasDeals = buys.isNotEmpty || sells.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader('خرید و فروش', report.dealCount),
+        _sectionHeader('خرید و فروش', buys.length + sells.length),
         const SizedBox(height: 6),
         if (!hasDeals)
           const _DailyEmptyState(
@@ -380,23 +434,24 @@ class _OperationalDailyReportScreenState
             text: 'موردی برای خرید یا فروش در این روز ثبت نشده است.',
           )
         else ...[
-          if (report.buyDealIds.isNotEmpty)
-            _section('خرید', report.buyDealIds, emptyText: ''),
-          if (report.sellDealIds.isNotEmpty)
-            _section('فروش', report.sellDealIds, emptyText: ''),
+          if (buys.isNotEmpty) _section('خرید', buys, emptyText: ''),
+          if (sells.isNotEmpty) _section('فروش', sells, emptyText: ''),
         ],
       ],
     );
   }
 
   Widget _completedSection(ZarDailyOperationalReport report) {
-    final hasCompleted =
-        report.completedReceiveIds.isNotEmpty ||
-        report.completedDeliverIds.isNotEmpty;
+    final receives = _idsForCashbox(report.completedReceiveIds);
+    final delivers = _idsForCashbox(report.completedDeliverIds);
+    final hasCompleted = receives.isNotEmpty || delivers.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionHeader('دریافت و پرداخت', report.completedMovementCount),
+        _sectionHeader(
+          'دریافت و پرداخت',
+          receives.length + delivers.length,
+        ),
         const SizedBox(height: 6),
         if (!hasCompleted)
           const _DailyEmptyState(
@@ -404,10 +459,8 @@ class _OperationalDailyReportScreenState
             text: 'دریافت یا پرداخت تکمیل‌شده‌ای در این روز ثبت نشده است.',
           )
         else ...[
-          if (report.completedReceiveIds.isNotEmpty)
-            _section('دریافت', report.completedReceiveIds, emptyText: ''),
-          if (report.completedDeliverIds.isNotEmpty)
-            _section('پرداخت', report.completedDeliverIds, emptyText: ''),
+          if (receives.isNotEmpty) _section('دریافت', receives, emptyText: ''),
+          if (delivers.isNotEmpty) _section('پرداخت', delivers, emptyText: ''),
         ],
       ],
     );
@@ -569,13 +622,17 @@ class _OperationalDailyReportScreenState
 
   String _naturalDescription(AppRecord record) {
     final person = widget.personName(record.personId);
-    return switch (record.operationDisplayLabel) {
+    final base = switch (record.operationDisplayLabel) {
       'خرید' => 'خرید از $person',
       'فروش' => 'فروش به $person',
       'دریافت' => 'دریافت از $person',
       'پرداخت' || 'تحویل' => 'پرداخت به $person',
       final other => '$other $person',
     };
+    if (!zarShowsCashboxPicker(_cashboxes)) return base;
+    final till = zarCashboxAttributionForId(record.cashboxId, _cashboxes);
+    if (till == null) return base;
+    return '$base · $till';
   }
 
   String _overdueSummary(AppRecord record) {
