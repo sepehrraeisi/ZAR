@@ -35,10 +35,12 @@ class ZarWorkspaceMemberRow {
     required this.userId,
     required this.email,
     required this.role,
+    this.displayName,
   });
 
   final String userId;
   final String? email;
+  final String? displayName;
   final String role;
 
   bool get isOwner => role == 'owner';
@@ -47,12 +49,103 @@ class ZarWorkspaceMemberRow {
     return ZarWorkspaceMemberRow(
       userId: json['userId']! as String,
       email: json['email'] as String?,
+      displayName: json['displayName'] as String?,
       role: json['role']! as String,
     );
   }
 }
 
-/// Owner-only membership admin against dedicated PocketBase routes.
+class ZarUserLookupMatch {
+  const ZarUserLookupMatch({
+    required this.userId,
+    required this.email,
+    this.displayName,
+    this.phone,
+  });
+
+  final String userId;
+  final String email;
+  final String? displayName;
+  final String? phone;
+
+  factory ZarUserLookupMatch.fromJson(Map<String, Object?> json) {
+    return ZarUserLookupMatch(
+      userId: json['userId']! as String,
+      email: json['email']! as String,
+      displayName: json['displayName'] as String?,
+      phone: json['phone'] as String?,
+    );
+  }
+}
+
+class ZarWorkspaceInviteRow {
+  const ZarWorkspaceInviteRow({
+    required this.id,
+    required this.workspaceId,
+    required this.inviteeUserId,
+    required this.invitedByUserId,
+    required this.status,
+    this.created,
+    this.respondedAt,
+    this.inviteeEmail,
+    this.inviteeDisplayName,
+    this.workspaceDisplayName,
+    this.workspaceEpoch = 0,
+  });
+
+  final String id;
+  final String workspaceId;
+  final String inviteeUserId;
+  final String invitedByUserId;
+  final String status;
+  final Object? created;
+  final Object? respondedAt;
+  final String? inviteeEmail;
+  final String? inviteeDisplayName;
+  final String? workspaceDisplayName;
+  final int workspaceEpoch;
+
+  factory ZarWorkspaceInviteRow.fromJson(Map<String, Object?> json) {
+    return ZarWorkspaceInviteRow(
+      id: json['id']! as String,
+      workspaceId: json['workspaceId']! as String,
+      inviteeUserId: json['inviteeUserId']! as String,
+      invitedByUserId: json['invitedByUserId']! as String,
+      status: json['status']! as String,
+      created: json['created'],
+      respondedAt: json['respondedAt'],
+      inviteeEmail: json['inviteeEmail'] as String?,
+      inviteeDisplayName: json['inviteeDisplayName'] as String?,
+      workspaceDisplayName: json['workspaceDisplayName'] as String?,
+      workspaceEpoch: (json['workspaceEpoch'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class ZarUserProfile {
+  const ZarUserProfile({
+    required this.userId,
+    required this.email,
+    this.displayName,
+    this.phone,
+  });
+
+  final String userId;
+  final String email;
+  final String? displayName;
+  final String? phone;
+
+  factory ZarUserProfile.fromJson(Map<String, Object?> json) {
+    return ZarUserProfile(
+      userId: json['userId']! as String,
+      email: json['email']! as String,
+      displayName: json['displayName'] as String?,
+      phone: json['phone'] as String?,
+    );
+  }
+}
+
+/// Owner-only membership admin + invite v2 against dedicated PocketBase routes.
 class ZarWorkspaceMembershipClient {
   ZarWorkspaceMembershipClient({
     required ZarPocketBaseClient client,
@@ -126,5 +219,119 @@ class ZarWorkspaceMembershipClient {
     );
     final record = Map<String, Object?>.from(result['record']! as Map);
     return (record['epoch'] as num).toInt();
+  }
+
+  Future<List<ZarUserLookupMatch>> lookupUsers(String query) async {
+    final q = Uri.encodeQueryComponent(query.trim());
+    final result = await _client.requestJson(
+      'GET',
+      '/api/zar/users/lookup?workspaceId=$workspaceId&q=$q',
+    );
+    final raw = result['matches']! as List;
+    return [
+      for (final row in raw)
+        ZarUserLookupMatch.fromJson(Map<String, Object?>.from(row! as Map)),
+    ];
+  }
+
+  Future<List<ZarWorkspaceInviteRow>> listPendingInvites() async {
+    final result = await _client.requestJson(
+      'GET',
+      '/api/zar/workspace/invites/list?workspaceId=$workspaceId',
+    );
+    final raw = result['invites']! as List;
+    return [
+      for (final row in raw)
+        ZarWorkspaceInviteRow.fromJson(Map<String, Object?>.from(row! as Map)),
+    ];
+  }
+
+  Future<List<ZarWorkspaceInviteRow>> listMyInvites() async {
+    final result = await _client.requestJson(
+      'GET',
+      '/api/zar/workspace/invites/mine',
+    );
+    final raw = result['invites']! as List;
+    return [
+      for (final row in raw)
+        ZarWorkspaceInviteRow.fromJson(Map<String, Object?>.from(row! as Map)),
+    ];
+  }
+
+  Future<ZarWorkspaceInviteRow> createInvite({
+    required String inviteeUserId,
+  }) async {
+    final result = await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/invites/create',
+      body: {
+        'workspaceId': workspaceId,
+        'inviteeUserId': inviteeUserId,
+        'idempotencyKey': _idempotencyKey(),
+      },
+    );
+    return ZarWorkspaceInviteRow.fromJson(
+      Map<String, Object?>.from(result['invite']! as Map),
+    );
+  }
+
+  Future<void> cancelInvite({required String inviteId}) async {
+    await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/invites/cancel',
+      body: {'inviteId': inviteId},
+    );
+  }
+
+  Future<int> acceptInvite({
+    required String inviteId,
+    required int expectedEpoch,
+  }) async {
+    final result = await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/invites/accept',
+      body: {
+        'inviteId': inviteId,
+        'expectedEpoch': expectedEpoch,
+        'idempotencyKey': _idempotencyKey(),
+      },
+    );
+    if (result['revision'] is num) {
+      return (result['revision'] as num).toInt();
+    }
+    final record = Map<String, Object?>.from(result['record']! as Map);
+    return (record['epoch'] as num).toInt();
+  }
+
+  Future<void> declineInvite({required String inviteId}) async {
+    await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/invites/decline',
+      body: {'inviteId': inviteId},
+    );
+  }
+
+  Future<ZarUserProfile> getProfile() async {
+    final result = await _client.requestJson('GET', '/api/zar/users/profile');
+    return ZarUserProfile.fromJson(
+      Map<String, Object?>.from(result['profile']! as Map),
+    );
+  }
+
+  Future<ZarUserProfile> updateProfile({
+    required String displayName,
+    required String phone,
+  }) async {
+    final result = await _client.requestJson(
+      'POST',
+      '/api/zar/users/profile',
+      body: {
+        'displayName': displayName.trim(),
+        'phone': phone.trim(),
+      },
+    );
+    return ZarUserProfile.fromJson(
+      Map<String, Object?>.from(result['profile']! as Map),
+    );
   }
 }

@@ -45,4 +45,22 @@ void main() {
     await tester.pump();
     expect(find.text('ابتدا ایمیل خود را وارد کنید.'), findsOneWidget);
   });
+
+  testWidgets('signup CTA switches to create-account mode', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          onSignIn: (_, __) async {},
+          onSignUp: (_, __, {displayName}) async {},
+          onResetPassword: (_) async {},
+        ),
+      ),
+    );
+
+    expect(find.text('ساخت حساب جدید'), findsOneWidget);
+    await tester.tap(find.text('ساخت حساب جدید'));
+    await tester.pumpAndSettle();
+    expect(find.text('ساخت حساب'), findsWidgets);
+    expect(find.text('نام نمایشی (اختیاری)'), findsOneWidget);
+  });
 }

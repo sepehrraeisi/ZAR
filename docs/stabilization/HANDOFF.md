@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-12-01 — Membership invite v2 started: ADR Accepted defaults; migrations `1793604707`/`1793604708`; lookup+pending invite+profile routes; login CTA + account profile edit; settings members typeahead. Soft gates remain in backlog §۵.
 - 2026-12-01 — Dual-phone APK **20098** install + home parity Pass (Samsung+moto). Evidence: `DEVICE-QA-APK-20098-DUAL-PHONE-EVIDENCE-2026-12-01.md`. Manual gear/meta stamp still optional.
 - 2026-12-01 — Attribution slice A+B continuum: detail meta email/device + `updatedBy` on writes; capped `activityLog` timeline UI; ADR Proposed `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md`. Analyze+478 tests Pass; PB forged `updatedBy` denied Pass; APK **20098** (SHA `BE138901…E01D`). Evidence: `ATTRIBUTION-STAMP-DETAIL-EVIDENCE-2026-12-01.md`, `DOCUMENT-ACTIVITY-TIMELINE-EVIDENCE-2026-12-01.md`. Soft deferred tracked in backlog §۵.
 - 2026-12-01 — Settings hub redesign: BackupScreen → «تنظیمات و داده‌ها» with section cards; CSV exports on child page. Evidence: `SETTINGS-HUB-REDESIGN-EVIDENCE-2026-12-01.md`.

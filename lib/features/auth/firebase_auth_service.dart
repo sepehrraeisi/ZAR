@@ -38,6 +38,7 @@ class FirebaseAuthService implements ZarAuthService {
   Future<ZarAuthUser> signUp({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     try {
       final credential = await _auth.createUserWithEmailAndPassword(

@@ -35,6 +35,7 @@ class _FakeAuthService implements ZarAuthService {
   Future<ZarAuthUser> signUp({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     signUpCalls++;
     final error = nextError;
@@ -100,7 +101,7 @@ void main() {
     await tester.pumpWidget(_app(auth));
     await tester.pump();
 
-    expect(find.text('حساب ندارید؟ ساخت حساب'), findsOneWidget);
+    expect(find.text('ساخت حساب جدید'), findsOneWidget);
   });
 
   testWidgets('auth failures show the Persian message and stay on login', (

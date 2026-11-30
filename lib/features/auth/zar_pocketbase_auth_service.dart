@@ -125,13 +125,19 @@ class ZarPocketBaseAuthService implements ZarAuthService {
   Future<ZarAuthUser> signUp({
     required String email,
     required String password,
+    String? displayName,
   }) async {
     try {
-      await _client.createRecord('users', {
+      final body = <String, Object?>{
         'email': email,
         'password': password,
         'passwordConfirm': password,
-      });
+      };
+      final name = displayName?.trim();
+      if (name != null && name.isNotEmpty) {
+        body['displayName'] = name;
+      }
+      await _client.createRecord('users', body);
     } on ZarPocketBaseException catch (error) {
       if (error.statusCode == 400) {
         throw const ZarAuthException(

@@ -1,4 +1,4 @@
-/// Workspace membership admin routes (owner-only add/remove).
+/// Workspace membership admin + invite v2 + profile routes.
 
 routerAdd(
   'GET',
@@ -27,6 +27,101 @@ routerAdd(
   (e) => {
     const members = require(`${__hooks}/zar_workspace_members.js`);
     return members.removeMember(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
+routerAdd(
+  'GET',
+  '/api/zar/users/lookup',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.lookupUsers(e);
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'GET',
+  '/api/zar/users/profile',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.getProfile(e);
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/users/profile',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.updateProfile(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(16 * 1024),
+);
+
+routerAdd(
+  'GET',
+  '/api/zar/workspace/invites/list',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.listWorkspaceInvites(e);
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'GET',
+  '/api/zar/workspace/invites/mine',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.listMyInvites(e);
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/workspace/invites/create',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.createInvite(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/workspace/invites/cancel',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.cancelInvite(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/workspace/invites/accept',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.acceptInvite(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/workspace/invites/decline',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.declineInvite(e);
   },
   $apis.requireAuth('users'),
   $apis.bodyLimit(64 * 1024),

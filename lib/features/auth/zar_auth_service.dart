@@ -22,6 +22,7 @@ abstract class ZarAuthService {
   Future<ZarAuthUser> signUp({
     required String email,
     required String password,
+    String? displayName,
   });
 
   Future<void> sendPasswordReset(String email);

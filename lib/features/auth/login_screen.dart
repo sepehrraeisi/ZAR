@@ -22,7 +22,12 @@ class LoginScreen extends StatefulWidget {
 
   /// When provided (cloud mode) a sign-up toggle appears so the workspace
   /// owner can create their account with the same email+password.
-  final Future<void> Function(String email, String password)? onSignUp;
+  final Future<void> Function(
+    String email,
+    String password, {
+    String? displayName,
+  })?
+  onSignUp;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -31,6 +36,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _displayName = TextEditingController();
   final _emailFocus = FocusNode();
   bool _obscure = true;
   bool _busy = false;
@@ -41,6 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _displayName.dispose();
     _emailFocus.dispose();
     super.dispose();
   }
@@ -58,7 +65,13 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     await _run(
       _signUpMode
-          ? () => widget.onSignUp!(email, password)
+          ? () => widget.onSignUp!(
+              email,
+              password,
+              displayName: _displayName.text.trim().isEmpty
+                  ? null
+                  : _displayName.text.trim(),
+            )
           : () => widget.onSignIn(email, password),
     );
   }
@@ -154,6 +167,18 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 34),
+                      if (_signUpMode) ...[
+                        TextField(
+                          controller: _displayName,
+                          enabled: !_busy,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'نام نمایشی (اختیاری)',
+                            prefixIcon: Icon(CupertinoIcons.person),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       TextField(
                         controller: _email,
                         focusNode: _emailFocus,
@@ -226,6 +251,24 @@ class _LoginScreenState extends State<LoginScreen> {
                               )
                             : Text(_signUpMode ? 'ساخت حساب' : 'ورود'),
                       ),
+                      if (widget.onSignUp != null && !_signUpMode) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52),
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  _emailFocus.requestFocus();
+                                  setState(() {
+                                    _signUpMode = true;
+                                    _error = null;
+                                  });
+                                },
+                          child: const Text('ساخت حساب جدید'),
+                        ),
+                      ],
                       if (widget.onSignUp != null)
                         TextButton(
                           onPressed: _busy
@@ -240,7 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Text(
                             _signUpMode
                                 ? 'قبلاً حساب ساخته‌اید؟ وارد شوید'
-                                : 'حساب ندارید؟ ساخت حساب',
+                                : 'حساب دارید؟ وارد شوید',
                           ),
                         ),
                       const SizedBox(height: 8),
