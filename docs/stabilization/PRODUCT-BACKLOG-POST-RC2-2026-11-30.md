@@ -59,16 +59,16 @@
 
 ---
 
-### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 (#109) + slice 2 UI (PR pending; prod deploy pending)
+### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 (#109) + slice 2 UI (#120; prod deploy pending)
 
 - چند `ZarCashbox` با نام دلخواه
 - هر ثبت صندوق و اسناد مرتبط به `cashboxId`
 - slice 2: فیلتر/نمایش «از صندوق …» روی صندوق، تاریخچه، جزئیات معامله/تعهد
-- slice 3 (editor picker): انتخاب صندوق در Quick Entry و ویرایش تعهد ارز/نقد
 - بدون transfer روز اول
 
-جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · slice 3: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md`  
-باقیمانده: گزارش روزانه per-cashbox، transfer
+جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md`  
+باقیمانده: picker در ادیتور معامله/تعهد (#124)، گزارش روزانه per-cashbox، transfer؛
+migrate `1793604705` روی prod پس از backup
 
 ---
 
@@ -128,7 +128,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 3) Silver domain slice 1
 4) Multi-cashbox slice 1+2 UI merged (#109/#120); editor picker next; prod deploy pending
 5) Membership slice 1 merged (#118); prod deploy pending
-6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution slice 2 coded
+6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution #123
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
 
