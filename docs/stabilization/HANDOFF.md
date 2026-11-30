@@ -6,7 +6,8 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
-- 2026-11-30 (evening) — Cloud-shell loading/error scaffolds wrap RTL Directionality+Material (signed-in path has no outer MaterialApp). Evidence: `CLOUD-SHELL-DIRECTIONALITY-EVIDENCE-2026-11-30.md`.
+- 2026-11-30 (night) — APK **20096** device QA Pass: moto blank-gray was `Directionality.of` on cloud-shell Scaffold; #147 fix verified (RTL error scaffold, no crash). Samsung home OK. Evidence: `DEVICE-QA-APK-20096-EVIDENCE-2026-11-30.md`. Night RC2 soak probe: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-night.md`). Soft gates unchanged: prod migrate + RC2 calendar ≥2026-12-02.
+- 2026-11-30 (evening) — Cloud-shell loading/error scaffolds wrap RTL Directionality+Material (signed-in path has no outer MaterialApp). Evidence: `CLOUD-SHELL-DIRECTIONALITY-EVIDENCE-2026-11-30.md`. Merged #147 (`d135081`).
 - 2026-11-30 (late evening) — RC2 soak probe: active, NRestarts=0, loopback+external health 200. Evidence: `SOAK-RC2-PROBE-2026-11-30-late-evening.md`. Soft gates unchanged: prod migrate + RC2 calendar ≥2026-12-02.
 - 2026-11-30 (afternoon) — Offline airplane device QA **Pass** on APK **20095** (cold-start banner + offline person + awaited outbox drain). Evidence: `OFFLINE-AIRPLANE-DEVICE-QA-EVIDENCE-2026-11-30.md`. PR #145.
 - 2026-11-30 (afternoon) — Snapshot load soft-tolerates missing `cashboxes` until prod `1793604705` (APK ≥20094); await outbox drain before mirror replace (APK ≥20095). Evidence: `SNAPSHOT-TOLERATE-MISSING-CASHBOXES-EVIDENCE-2026-11-30.md`.
