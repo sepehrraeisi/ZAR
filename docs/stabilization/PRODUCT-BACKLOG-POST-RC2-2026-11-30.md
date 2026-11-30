@@ -67,7 +67,7 @@
 
 جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · editor picker: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md` (#124) · daily filter: `DAILY-REPORT-CASHBOX-FILTER-EVIDENCE-2026-11-30.md`  
 باقیمانده: transfer؛
-migrate `1793604705` روی prod پس از backup
+migrate `1793604705` **deployed** 2026-11-30
 
 ---
 
@@ -77,7 +77,7 @@ migrate `1793604705` روی prod پس از backup
 Slice 2: kick روی 403 عضویت + پاک‌کردن pin (بدون migration جدید).
 
 جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md` + `WORKSPACE-MEMBERSHIP-SLICE2-EVIDENCE-2026-11-30.md`  
-باقی‌مانده: migrate `1793604706` روی prod پس از backup؛ دعوت کاربر جدید،
+`1793604706` **deployed** 2026-11-30؛ باقی‌مانده: دعوت کاربر جدید،
 انتقال مالکیت؛ blocklist/kill فوری توکن (بعدی).
 
 ---
