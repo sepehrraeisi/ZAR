@@ -14,8 +14,15 @@ owner ok (AGENTS.md §0.3).
 
 1. `sudo /usr/local/sbin/zar-backup` → verify `SHA256SUMS` + METADATA
 2. Off-site pull on owner PC (`ZAR-Ops` script)
-3. Guarded deploy / stop → `migrate up` → schema verify → start
-4. Postflight: health, `NRestarts=0`, loopback listener, minute 0/5/15
-5. Write dated evidence under `docs/stabilization/`
+3. Prefer **one** guarded stop→hooks/migrate→start for all pending rows above
+   (cashboxes `1793604705`, owners `1793604706`, silver restore hooks)
+4. Schema verify: collections `zar_cashboxes`, workspace `owners` field present
+5. Postflight: health, `NRestarts=0`, loopback listener, minute 0/5/15
+6. Smoke: owner add/remove member; cashbox list; silver deal create on APK ≥20092
+7. Write dated evidence under `docs/stabilization/`
 
 Lineage top remains `1793604800`; never migrate down after receipts.
+
+Client already on `master` for multi-cashbox UI, membership admin + revoke kick,
+silver quick-add, PDF attribution, daily cashbox filter — they stay soft until
+this deploy lands.
