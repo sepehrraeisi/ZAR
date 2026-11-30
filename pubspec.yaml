@@ -31,6 +31,7 @@ dependencies:
   sqlite3: ^3.5.2
   path_provider: ^2.1.5
   file_saver: 0.4.0
+  pdf: ^3.13.1
 
 dev_dependencies:
   flutter_test:
