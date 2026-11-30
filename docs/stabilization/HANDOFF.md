@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-12-01 (~00:09) — Dual-phone APK **20097** smoke Pass: Samsung upgraded 20096→20097; both homes گالری طلای مهر parity; force-stop/reopen Pass; labels Samsung / moto-e13. Evidence: `DEVICE-QA-APK-20097-DUAL-PHONE-EVIDENCE-2026-11-30.md`. Soft gate: RC2 calendar ≥2026-12-02.
 - 2026-11-30 (~23:45) — moto e13: uninstall + reinstall APK **20097**, login `shahab@zarplus.cloud` → گالری طلای مهر home Pass; label **moto-e13**; force-stop/reopen Pass. Evidence: `DEVICE-QA-APK-20097-SHAHAB-REINSTALL-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (~23:38) — APK **20097** moto retry UI **Pass**: cold-fail scaffold + «تلاش دوباره» visible; tap remounts without crash. Hydrate still needs one online login (no local pin). Evidence updated: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (overnight) — RC2 **close-prep** fill: health exit 0, NRestarts=0, external probe tlsDays=54 / offsite `zar-20261130T182446Z` age≈1.6h, local off-site pull ok. Draft packet updated (`SOAK-RC2-CLOSE-PREP-2026-11-30-overnight.md`, `SOAK-RC2-CLOSE-DRAFT-2026-12-02.md`). Still do **not** close before 2026-12-02 UTC.
