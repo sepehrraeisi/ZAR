@@ -59,22 +59,34 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
           future: _resolveMount(user),
           builder: (context, workspaceSnapshot) {
             if (workspaceSnapshot.hasError) {
-              return const Scaffold(
-                body: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'اتصال به سرور برقرار نشد و نسخهٔ محلی آماده‌ای هم نیست. '
-                      'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
-                      textAlign: TextAlign.center,
+              // Outside RepositoryZarPlusAppV2 MaterialApp — need local
+              // Directionality/Material so Scaffold does not null-check.
+              return const Directionality(
+                textDirection: TextDirection.rtl,
+                child: Material(
+                  child: Scaffold(
+                    body: Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'اتصال به سرور برقرار نشد و نسخهٔ محلی آماده‌ای هم نیست. '
+                          'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
                     ),
                   ),
                 ),
               );
             }
             if (!workspaceSnapshot.hasData) {
-              return const Scaffold(
-                body: Center(child: CupertinoActivityIndicator()),
+              return const Directionality(
+                textDirection: TextDirection.rtl,
+                child: Material(
+                  child: Scaffold(
+                    body: Center(child: CupertinoActivityIndicator()),
+                  ),
+                ),
               );
             }
             final mount = workspaceSnapshot.data!;
