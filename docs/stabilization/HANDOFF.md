@@ -6,6 +6,8 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (evening) — Membership revoke enforcement merged (#128): client kick on member 403 + stale-pin clear; authz post-remove snapshot/upsert 403. Evidence: `WORKSPACE-MEMBERSHIP-SLICE2-EVIDENCE-2026-11-30.md`. No new migration.
+- 2026-11-30 (evening) — Cashbox menu → daily report for picked Jalali day wired (#127).
 - 2026-11-30 (evening) — Daily report per-cashbox filter + CSV `صندوق` column merged (#125). Evidence: `DAILY-REPORT-CASHBOX-FILTER-EVIDENCE-2026-11-30.md`. Multi-cashbox client remainder: transfer only (not day-1).
 - 2026-11-30 (evening) — PDF share cashbox/device attribution rows merged (#123). Evidence: `DEAL-RTL-PDF-ATTRIBUTION-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (evening) — Multi-cashbox editor till picker merged (#124). Evidence: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md`.
