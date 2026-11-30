@@ -1,12 +1,14 @@
 ﻿# ZAR+ Stabilization Handoff
 
-Last updated: 2026-11-30 (Asia/Tehran)
-Status: **v1.0.0 shipped. Public signup open (`1793604704`). Attribution Option B + labels on APK ≥20091; ops2 Pass (APK 20092). Multi-device *technical* advertise Pass; public advertise waits RC2 close (≥2026-12-02 UTC). Owner 2026-11-30 accepted post-RC2 product backlog (offline, multi-cashbox, silver, default catalogs, professional export, membership) — see `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` + ROADMAP فاز ۵. Period lock still accountant-only.**
+Last updated: 2026-12-01 (Asia/Tehran)
+Status: **v1.0.0 shipped. Settings hub + attribution stamp (`updatedBy`) + activity timeline day-1 on continuum branch. Public advertise waits RC2 close (≥2026-12-02 UTC). Soft deferred still tracked: period lock (accountant), cashbox transfer, invite/ownership. See `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` §۵.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
 
-- 2026-12-01 — Settings hub redesign: BackupScreen → «تنظیمات و داده‌ها» with section cards; CSV exports on child page. Evidence: `SETTINGS-HUB-REDESIGN-EVIDENCE-2026-12-01.md`. Next: attribution stamp detail + `updatedBy`.
+- 2026-12-01 — Dual-phone APK **20098** install + home parity Pass (Samsung+moto). Evidence: `DEVICE-QA-APK-20098-DUAL-PHONE-EVIDENCE-2026-12-01.md`. Manual gear/meta stamp still optional.
+- 2026-12-01 — Attribution slice A+B continuum: detail meta email/device + `updatedBy` on writes; capped `activityLog` timeline UI; ADR Proposed `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md`. Analyze+478 tests Pass; PB forged `updatedBy` denied Pass; APK **20098** (SHA `BE138901…E01D`). Evidence: `ATTRIBUTION-STAMP-DETAIL-EVIDENCE-2026-12-01.md`, `DOCUMENT-ACTIVITY-TIMELINE-EVIDENCE-2026-12-01.md`. Soft deferred tracked in backlog §۵.
+- 2026-12-01 — Settings hub redesign: BackupScreen → «تنظیمات و داده‌ها» with section cards; CSV exports on child page. Evidence: `SETTINGS-HUB-REDESIGN-EVIDENCE-2026-12-01.md`.
 - 2026-12-01 — Owner locked continuum plan: settings hub redesign → attribution stamp detail (`updatedBy`) → audit timeline ADR; RC2 close still calendar-gated ≥2026-12-02 (`SOAK-RC2-CLOSE-PREP-2026-12-01.md`). Soft deferred remain tracked: period lock / cashbox transfer / invite-ownership.
 - 2026-12-01 (~00:09) — Dual-phone APK **20097** smoke Pass: Samsung upgraded 20096→20097; both homes گالری طلای مهر parity; force-stop/reopen Pass; labels Samsung / moto-e13. Evidence: `DEVICE-QA-APK-20097-DUAL-PHONE-EVIDENCE-2026-11-30.md`. Soft gate: RC2 calendar ≥2026-12-02.
 - 2026-11-30 (~23:45) — moto e13: uninstall + reinstall APK **20097**, login `shahab@zarplus.cloud` → گالری طلای مهر home Pass; label **moto-e13**; force-stop/reopen Pass. Evidence: `DEVICE-QA-APK-20097-SHAHAB-REINSTALL-EVIDENCE-2026-11-30.md`.

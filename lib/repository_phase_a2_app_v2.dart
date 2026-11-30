@@ -157,6 +157,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   late ZarNotificationPreferences _notificationPreferences;
   final ZarDeviceAttributionStore _deviceAttribution =
       ZarDeviceAttributionStore();
+  Map<String, String> _actorEmails = const {};
   int _index = 0;
   final ValueNotifier<int> _cashboxTab = ValueNotifier<int>(0);
   bool _ready = false;
@@ -224,6 +225,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         _ready = true;
         _loadError = null;
       });
+      unawaited(_refreshActorEmails());
       _startEpochWatcher();
       unawaited(_runAutoBackup());
       ZarNativeNotificationRuntime.instance.setRecordTapHandler(
@@ -237,6 +239,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
     } catch (error) {
       if (mounted) setState(() => _loadError = error);
+    }
+  }
+
+  Future<void> _refreshActorEmails() async {
+    final client = widget.workspaceMembership;
+    if (client == null) return;
+    try {
+      final snap = await client.listMembers().timeout(
+        const Duration(seconds: 8),
+      );
+      if (!mounted) return;
+      final next = <String, String>{
+        for (final member in snap.members)
+          if ((member.email ?? '').trim().isNotEmpty)
+            member.userId: member.email!.trim(),
+      };
+      setState(() => _actorEmails = next);
+    } catch (_) {
+      // Email resolution is best-effort; UI falls back to truncated user id.
     }
   }
 
@@ -986,6 +1007,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           cashboxName: record.cashboxId?.trim().isNotEmpty == true
               ? zarResolveCashboxName(record.cashboxId, _store.cashboxes)
               : null,
+          actorEmails: _actorEmails,
           accountingStatus: _dealAccountingStatus(record),
           linkedSettlements: records
               .where((item) =>
@@ -1034,6 +1056,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                       _store.cashboxes,
                     )
                   : null,
+              actorEmails: _actorEmails,
               reminderSummary: _reminderSummary(current),
               allocationSummary:
                   _store.settlementById(current.id) != null &&

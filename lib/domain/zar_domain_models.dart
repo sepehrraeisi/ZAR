@@ -57,6 +57,77 @@ class ZarDeviceRef {
   int get hashCode => Object.hash(installationId, label);
 }
 
+/// Append-only document activity kinds (attribution slice B).
+enum ZarDocumentActivityKind { create, update, complete, cancel }
+
+/// One capped activity row stored on deal/settlement domain JSON.
+class ZarDocumentActivityEvent {
+  ZarDocumentActivityEvent({
+    required this.kind,
+    required String actorUserId,
+    required this.at,
+    required String summary,
+    this.deviceRef,
+  }) : actorUserId = actorUserId.trim(),
+       summary = summary.trim() {
+    if (this.actorUserId.isEmpty) {
+      throw const FormatException('Activity actorUserId is required.');
+    }
+    if (this.summary.isEmpty || this.summary.length > 160) {
+      throw const FormatException('Activity summary length is invalid.');
+    }
+  }
+
+  final ZarDocumentActivityKind kind;
+  final String actorUserId;
+  final DateTime at;
+  final String summary;
+  final ZarDeviceRef? deviceRef;
+
+  Map<String, Object?> toMap() => {
+    'kind': kind.name,
+    'actorUserId': actorUserId,
+    'at': at.toUtc().toIso8601String(),
+    'summary': summary,
+    if (deviceRef != null) 'deviceRef': deviceRef!.toMap(),
+  };
+
+  factory ZarDocumentActivityEvent.fromMap(Map<String, Object?> map) {
+    final kindName = (map['kind'] as String?)?.trim() ?? '';
+    final actor = (map['actorUserId'] as String?)?.trim() ?? '';
+    final summary = (map['summary'] as String?)?.trim() ?? '';
+    final atRaw = (map['at'] as String?)?.trim() ?? '';
+    if (kindName.isEmpty || actor.isEmpty || summary.isEmpty || atRaw.isEmpty) {
+      throw const FormatException('Activity event fields are incomplete.');
+    }
+    final kind = ZarDocumentActivityKind.values.byName(kindName);
+    final at = DateTime.parse(atRaw).toUtc();
+    ZarDeviceRef? device;
+    final rawDevice = map['deviceRef'];
+    if (rawDevice is Map) {
+      device = ZarDeviceRef.fromMap(Map<String, Object?>.from(rawDevice));
+    }
+    return ZarDocumentActivityEvent(
+      kind: kind,
+      actorUserId: actor,
+      at: at,
+      summary: summary,
+      deviceRef: device,
+    );
+  }
+}
+
+/// Keep the newest [maxEvents] rows (day-1 volume cap).
+List<ZarDocumentActivityEvent> zarAppendDocumentActivity({
+  required List<ZarDocumentActivityEvent> previous,
+  required ZarDocumentActivityEvent event,
+  int maxEvents = 40,
+}) {
+  final next = [...previous, event];
+  if (next.length <= maxEvents) return next;
+  return next.sublist(next.length - maxEvents);
+}
+
 /// Exact decimal arithmetic used by Iranian gold-market calculations.
 /// Values are represented as normalized decimal strings and all operations use
 /// integers internally; binary floating point is never involved.
@@ -1223,10 +1294,12 @@ class ZarPerson {
     required this.createdAt,
     required this.updatedAt,
     required this.createdBy,
+    String? updatedBy,
     this.createdFromDevice,
     this.updatedFromDevice,
   }) : phone = _trimOrNull(phone),
-       note = _trimOrNull(note) {
+       note = _trimOrNull(note),
+       updatedBy = _trimOrNull(updatedBy) {
     if (displayName.trim().isEmpty) {
       throw const FormatException('Person display name is required.');
     }
@@ -1240,6 +1313,7 @@ class ZarPerson {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String createdBy;
+  final String? updatedBy;
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
 }
@@ -1256,13 +1330,19 @@ class ZarDeal {
     this.status = ZarDealStatus.active,
     String? note,
     required this.createdBy,
+    String? updatedBy,
     required this.createdAt,
     required this.updatedAt,
     this.createdFromDevice,
     this.updatedFromDevice,
     String? cashboxId,
+    this.activityLog = const [],
   }) : note = _trimOrNull(note),
+       updatedBy = _trimOrNull(updatedBy),
        cashboxId = _trimOrNull(cashboxId) {
+    if (activityLog.length > 40) {
+      throw const FormatException('Deal activityLog exceeds 40 events.');
+    }
     _validateTimestamp(dealAt, 'dealAt');
     final dealPricing = pricing;
     final dealAmount = amount;
@@ -1310,11 +1390,13 @@ class ZarDeal {
   final ZarDealStatus status;
   final String? note;
   final String createdBy;
+  final String? updatedBy;
   final DateTime createdAt;
   final DateTime updatedAt;
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
   final String? cashboxId;
+  final List<ZarDocumentActivityEvent> activityLog;
 }
 
 class ZarSettlement {
@@ -1334,15 +1416,21 @@ class ZarSettlement {
     String? completedBy,
     String? note,
     required this.createdBy,
+    String? updatedBy,
     required this.createdAt,
     required this.updatedAt,
     this.createdFromDevice,
     this.updatedFromDevice,
     String? cashboxId,
+    this.activityLog = const [],
   }) : dealId = _trimOrNull(dealId),
        completedBy = _trimOrNull(completedBy),
        note = _trimOrNull(note),
+       updatedBy = _trimOrNull(updatedBy),
        cashboxId = _trimOrNull(cashboxId) {
+    if (activityLog.length > 40) {
+      throw const FormatException('Settlement activityLog exceeds 40 events.');
+    }
     _validateTimestamp(scheduledAt, 'scheduledAt');
     if (status == ZarSettlementStatus.completed && completedAt == null) {
       throw const FormatException('Completed settlement requires completedAt.');
@@ -1386,11 +1474,13 @@ class ZarSettlement {
   final String? completedBy;
   final String? note;
   final String createdBy;
+  final String? updatedBy;
   final DateTime createdAt;
   final DateTime updatedAt;
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
   final String? cashboxId;
+  final List<ZarDocumentActivityEvent> activityLog;
 
   bool get isOpen => status == ZarSettlementStatus.open;
 }

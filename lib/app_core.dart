@@ -82,6 +82,10 @@ class AppRecord {
     this.coinLines = const [],
     this.cashboxId,
     this.deviceLabel,
+    this.updatedDeviceLabel,
+    this.createdBy,
+    this.updatedBy,
+    this.activityLog = const [],
   });
 
   final String id;
@@ -127,6 +131,18 @@ class AppRecord {
   /// Optional device stamp label from domain `createdFromDevice` (share/PDF).
   final String? deviceLabel;
 
+  /// Optional device stamp from domain `updatedFromDevice`.
+  final String? updatedDeviceLabel;
+
+  /// PocketBase user id that created the domain row.
+  final String? createdBy;
+
+  /// PocketBase user id of the last successful upsert actor.
+  final String? updatedBy;
+
+  /// Capped append-only activity rows for the detail timeline.
+  final List<AppDocumentActivity> activityLog;
+
   bool get isObligation =>
       type == RecordType.settlement &&
       (operationLabel == 'دریافت' || operationLabel == 'تحویل');
@@ -157,6 +173,13 @@ class AppRecord {
     bool clearCashboxId = false,
     String? deviceLabel,
     bool clearDeviceLabel = false,
+    String? updatedDeviceLabel,
+    bool clearUpdatedDeviceLabel = false,
+    String? createdBy,
+    bool clearCreatedBy = false,
+    String? updatedBy,
+    bool clearUpdatedBy = false,
+    List<AppDocumentActivity>? activityLog,
   }) {
     return AppRecord(
       id: id,
@@ -186,6 +209,12 @@ class AppRecord {
       coinLines: coinLines,
       cashboxId: clearCashboxId ? null : (cashboxId ?? this.cashboxId),
       deviceLabel: clearDeviceLabel ? null : (deviceLabel ?? this.deviceLabel),
+      updatedDeviceLabel: clearUpdatedDeviceLabel
+          ? null
+          : (updatedDeviceLabel ?? this.updatedDeviceLabel),
+      createdBy: clearCreatedBy ? null : (createdBy ?? this.createdBy),
+      updatedBy: clearUpdatedBy ? null : (updatedBy ?? this.updatedBy),
+      activityLog: activityLog ?? this.activityLog,
     );
   }
 
@@ -2234,6 +2263,35 @@ class AmountText extends StatelessWidget {
   }
 }
 
+/// Resolve a PocketBase actor id to a workspace member email when known.
+String zarActorDisplayLabel(
+  String? userId, [
+  Map<String, String>? actorEmails,
+]) {
+  if (userId == null || userId.trim().isEmpty) return '—';
+  final email = actorEmails?[userId]?.trim();
+  if (email != null && email.isNotEmpty) return email;
+  if (userId.length <= 12) return userId;
+  return '${userId.substring(0, 8)}…';
+}
+
+/// Presentation row for document activity timeline (attribution slice B).
+class AppDocumentActivity {
+  const AppDocumentActivity({
+    required this.kind,
+    required this.actorUserId,
+    required this.at,
+    required this.summary,
+    this.deviceLabel,
+  });
+
+  final String kind;
+  final String actorUserId;
+  final DateTime at;
+  final String summary;
+  final String? deviceLabel;
+}
+
 class HistoryDealDetailSheet extends StatelessWidget {
   const HistoryDealDetailSheet({
     super.key,
@@ -2245,6 +2303,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
     this.onCancelDeal,
     this.cashboxAttribution,
     this.cashboxName,
+    this.actorEmails,
   });
 
   final AppRecord record;
@@ -2255,6 +2314,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
   final Future<void> Function()? onCancelDeal;
   final String? cashboxAttribution;
   final String? cashboxName;
+  final Map<String, String>? actorEmails;
 
   @override
   Widget build(BuildContext context) {
@@ -2310,6 +2370,10 @@ class HistoryDealDetailSheet extends StatelessWidget {
             _summaryCard(context),
             const SizedBox(height: 12),
             _metaCard(context),
+            if (record.activityLog.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _activityCard(context),
+            ],
             if (record.coinLines.isNotEmpty ||
                 record.goldFineness != null ||
                 record.tomanRate != null) ...[
@@ -2459,12 +2523,82 @@ class HistoryDealDetailSheet extends StatelessWidget {
           _metaRow(context, 'طرف حساب', personName),
           _metaRow(context, 'تاریخ ثبت', formatJalaliDate(record.date)),
           _metaRow(context, 'ساعت ثبت', record.timeLabel()),
+          if (record.createdBy != null)
+            _metaRow(
+              context,
+              'ثبت‌کننده',
+              zarActorDisplayLabel(record.createdBy, actorEmails),
+            ),
+          if ((record.deviceLabel ?? '').trim().isNotEmpty)
+            _metaRow(context, 'دستگاه', record.deviceLabel!.trim()),
+          if (record.updatedBy != null &&
+              record.updatedBy != record.createdBy)
+            _metaRow(
+              context,
+              'آخرین ویرایش',
+              zarActorDisplayLabel(record.updatedBy, actorEmails),
+            ),
+          if ((record.updatedDeviceLabel ?? '').trim().isNotEmpty &&
+              record.updatedDeviceLabel != record.deviceLabel)
+            _metaRow(
+              context,
+              'دستگاه ویرایش',
+              record.updatedDeviceLabel!.trim(),
+            ),
           if (accountingStatus != null)
             _metaRow(context, 'اثر روی حساب', accountingStatus!),
           if (cashboxAttribution != null)
             _metaRow(context, 'صندوق', cashboxAttribution!),
         ],
       ),
+    );
+  }
+
+  Widget _activityCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final newestFirst = record.activityLog.reversed.toList(growable: false);
+    return _sectionCard(
+      context,
+      key: const ValueKey('deal-detail-activity'),
+      title: 'فعالیت',
+      child: Column(
+        children: [
+          for (var i = 0; i < newestFirst.length; i++) ...[
+            if (i > 0) const Divider(height: 16),
+            _activityRow(context, newestFirst[i], theme),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _activityRow(
+    BuildContext context,
+    AppDocumentActivity event,
+    ThemeData theme,
+  ) {
+    final local = event.at.toLocal();
+    final jalali = Jalali.fromDateTime(local);
+    final time =
+        '${toPersianDigits(local.hour.toString().padLeft(2, '0'))}:'
+        '${toPersianDigits(local.minute.toString().padLeft(2, '0'))}';
+    final actor = zarActorDisplayLabel(event.actorUserId, actorEmails);
+    final device = (event.deviceLabel ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(event.summary, style: theme.textTheme.bodyLarge),
+        const SizedBox(height: 2),
+        Text(
+          [
+            actor,
+            if (device.isNotEmpty) device,
+            '${formatJalaliDate(jalali)} $time',
+          ].join(' · '),
+          style: theme.textTheme.bodySmall,
+          textDirection: TextDirection.rtl,
+        ),
+      ],
     );
   }
 

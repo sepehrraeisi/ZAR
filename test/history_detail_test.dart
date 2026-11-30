@@ -123,6 +123,26 @@ void main() {
         currencyCode: 'USD',
         date: Jalali(1405, 6, 7),
         time: const TimeOfDay(hour: 9, minute: 15),
+        createdBy: 'actor-1',
+        updatedBy: 'actor-2',
+        deviceLabel: 'Samsung',
+        updatedDeviceLabel: 'moto-e13',
+        activityLog: [
+          AppDocumentActivity(
+            kind: 'create',
+            actorUserId: 'actor-1',
+            at: DateTime.utc(2026, 11, 30, 10),
+            summary: 'ثبت معامله',
+            deviceLabel: 'Samsung',
+          ),
+          AppDocumentActivity(
+            kind: 'update',
+            actorUserId: 'actor-2',
+            at: DateTime.utc(2026, 11, 30, 11),
+            summary: 'ویرایش معامله',
+            deviceLabel: 'moto-e13',
+          ),
+        ],
       );
 
       await tester.pumpWidget(
@@ -133,6 +153,10 @@ void main() {
               personName: 'علی رضایی',
               linkedSettlements: const [],
               onOpenSettlement: (_) {},
+              actorEmails: const {
+                'actor-1': 'ali@zarplus.cloud',
+                'actor-2': 'shahab@zarplus.cloud',
+              },
             ),
           ),
         ),
@@ -144,6 +168,17 @@ void main() {
       expect(find.text('انجام شد'), findsNothing);
       expect(find.text('لغو شد'), findsNothing);
       expect(find.byTooltip('اشتراک‌گذاری'), findsOneWidget);
+      expect(find.text('ثبت‌کننده'), findsOneWidget);
+      expect(find.text('ali@zarplus.cloud'), findsWidgets);
+      expect(find.text('دستگاه'), findsOneWidget);
+      expect(find.text('Samsung'), findsWidgets);
+      expect(find.text('آخرین ویرایش'), findsOneWidget);
+      expect(find.text('shahab@zarplus.cloud'), findsWidgets);
+      expect(find.text('دستگاه ویرایش'), findsOneWidget);
+      expect(find.text('moto-e13'), findsWidgets);
+      expect(find.byKey(const ValueKey('deal-detail-activity')), findsOneWidget);
+      expect(find.text('فعالیت'), findsOneWidget);
+      expect(find.text('ویرایش معامله'), findsOneWidget);
     },
   );
 

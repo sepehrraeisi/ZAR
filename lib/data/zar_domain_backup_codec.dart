@@ -229,6 +229,7 @@ class ZarDomainBackupCodec {
     'createdAt': person.createdAt.toUtc().toIso8601String(),
     'updatedAt': person.updatedAt.toUtc().toIso8601String(),
     'createdBy': person.createdBy,
+    if (person.updatedBy != null) 'updatedBy': person.updatedBy,
     if (person.createdFromDevice != null)
       'createdFromDevice': person.createdFromDevice!.toMap(),
     if (person.updatedFromDevice != null)
@@ -244,6 +245,7 @@ class ZarDomainBackupCodec {
     createdAt: _date(map['createdAt'], 'person.createdAt'),
     updatedAt: _date(map['updatedAt'], 'person.updatedAt'),
     createdBy: _requiredString(map['createdBy'], 'person.createdBy'),
+    updatedBy: _optionalString(map['updatedBy']),
     createdFromDevice: _optionalDevice(map['createdFromDevice'], 'person'),
     updatedFromDevice: _optionalDevice(map['updatedFromDevice'], 'person'),
   );
@@ -258,6 +260,7 @@ class ZarDomainBackupCodec {
     'status': deal.status.name,
     'note': deal.note,
     'createdBy': deal.createdBy,
+    if (deal.updatedBy != null) 'updatedBy': deal.updatedBy,
     'createdAt': deal.createdAt.toUtc().toIso8601String(),
     'updatedAt': deal.updatedAt.toUtc().toIso8601String(),
     if (deal.createdFromDevice != null)
@@ -265,6 +268,10 @@ class ZarDomainBackupCodec {
     if (deal.updatedFromDevice != null)
       'updatedFromDevice': deal.updatedFromDevice!.toMap(),
     if (deal.cashboxId != null) 'cashboxId': deal.cashboxId,
+    if (deal.activityLog.isNotEmpty)
+      'activityLog': [
+        for (final event in deal.activityLog) event.toMap(),
+      ],
   };
 
   ZarDeal _dealFromMap(Map<String, Object?> map, String businessId) {
@@ -319,11 +326,13 @@ class ZarDomainBackupCodec {
       ),
       note: map['note'] as String?,
       createdBy: _requiredString(map['createdBy'], 'deal.createdBy'),
+      updatedBy: _optionalString(map['updatedBy']),
       createdAt: _date(map['createdAt'], 'deal.createdAt'),
       updatedAt: _date(map['updatedAt'], 'deal.updatedAt'),
       createdFromDevice: _optionalDevice(map['createdFromDevice'], 'deal'),
       updatedFromDevice: _optionalDevice(map['updatedFromDevice'], 'deal'),
       cashboxId: map['cashboxId'] as String?,
+      activityLog: _activityLogFromMap(map['activityLog'], 'deal'),
     );
   }
 
@@ -342,6 +351,7 @@ class ZarDomainBackupCodec {
     'completedBy': settlement.completedBy,
     'note': settlement.note,
     'createdBy': settlement.createdBy,
+    if (settlement.updatedBy != null) 'updatedBy': settlement.updatedBy,
     'createdAt': settlement.createdAt.toUtc().toIso8601String(),
     'updatedAt': settlement.updatedAt.toUtc().toIso8601String(),
     if (settlement.createdFromDevice != null)
@@ -349,6 +359,10 @@ class ZarDomainBackupCodec {
     if (settlement.updatedFromDevice != null)
       'updatedFromDevice': settlement.updatedFromDevice!.toMap(),
     if (settlement.cashboxId != null) 'cashboxId': settlement.cashboxId,
+    if (settlement.activityLog.isNotEmpty)
+      'activityLog': [
+        for (final event in settlement.activityLog) event.toMap(),
+      ],
   };
 
   ZarSettlement _settlementFromMap(
@@ -386,12 +400,33 @@ class ZarDomainBackupCodec {
     completedBy: map['completedBy'] as String?,
     note: map['note'] as String?,
     createdBy: _requiredString(map['createdBy'], 'settlement.createdBy'),
+    updatedBy: _optionalString(map['updatedBy']),
     createdAt: _date(map['createdAt'], 'settlement.createdAt'),
     updatedAt: _date(map['updatedAt'], 'settlement.updatedAt'),
     createdFromDevice: _optionalDevice(map['createdFromDevice'], 'settlement'),
     updatedFromDevice: _optionalDevice(map['updatedFromDevice'], 'settlement'),
     cashboxId: map['cashboxId'] as String?,
+    activityLog: _activityLogFromMap(map['activityLog'], 'settlement'),
   );
+
+  List<ZarDocumentActivityEvent> _activityLogFromMap(
+    Object? raw,
+    String fieldPrefix,
+  ) {
+    if (raw == null) return const [];
+    if (raw is! List) {
+      throw FormatException('$fieldPrefix.activityLog must be a list.');
+    }
+    if (raw.length > 40) {
+      throw FormatException('$fieldPrefix.activityLog exceeds 40 events.');
+    }
+    return [
+      for (final item in raw)
+        ZarDocumentActivityEvent.fromMap(
+          Map<String, Object?>.from(item! as Map),
+        ),
+    ];
+  }
 
   void _validateCashboxReferences({
     required List<ZarCashbox> cashboxes,
@@ -501,6 +536,12 @@ class ZarDomainBackupCodec {
       throw FormatException('$field is required.');
     }
     return value;
+  }
+
+  String? _optionalString(Object? value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   Map<String, Object?> _requiredMap(Object? value, String field) {
