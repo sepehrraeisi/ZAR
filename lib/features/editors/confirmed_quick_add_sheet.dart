@@ -5,10 +5,12 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
 import 'persian_numeric_input_formatter.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'quick_entry_preferences.dart';
 import '../../application/customer_operational_balance_projector.dart';
+import '../inventory/zar_cashbox_picker_field.dart';
 import '../theme/zar_theme.dart';
 
 class ConfirmedQuickAddSheet extends StatefulWidget {
@@ -31,6 +33,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.initialDate,
     this.balanceFor,
     this.deals = const [],
+    this.cashboxes = const [],
   });
   final List<AppPerson> people;
   final Future<void> Function(QuickAddDraft draft) onSave;
@@ -49,6 +52,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final Jalali? initialDate;
   final ZarCustomerOperationalBalance Function(String personId)? balanceFor;
   final List<ZarDeal> deals;
+  final List<ZarCashbox> cashboxes;
   @override
   State<ConfirmedQuickAddSheet> createState() => _ConfirmedQuickAddSheetState();
 }
@@ -84,6 +88,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   String? _preferredCoinTypeId;
   final _amountFocus = FocusNode();
   final _rateFocus = FocusNode();
+  late String _selectedCashboxId;
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
   bool get _isGold => _asset == 'طلا';
@@ -122,6 +127,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   @override
   void initState() {
     super.initState();
+    _selectedCashboxId = zarInitialCashboxSelection(widget.cashboxes);
     // A transaction always starts with the local registration timestamp.
     // Reminder scheduling remains independent and may still be disabled.
     final now = DateTime.now();
@@ -357,6 +363,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _coinRows.add(_CoinDraftRow(preferred ?? widget.coinTypes.first));
     }
     if (value == 'وجه نقد') _settlementValue = false;
+    if (zarRecordSupportsCashboxAttribution(assetLabel: value)) {
+      _selectedCashboxId = zarInitialCashboxSelection(widget.cashboxes);
+    }
   });
 
   void _markStarted() {
@@ -488,6 +497,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     }
     final pricing = _pricing();
     final coinData = _coinData();
+    final cashboxId = zarRecordSupportsCashboxAttribution(assetLabel: _asset)
+        ? zarResolveSelectedCashboxId(
+            _selectedCashboxId,
+            widget.cashboxes,
+          )
+        : null;
     final draft = QuickAddDraft(
       operation: _operation!,
       asset: _asset!,
@@ -514,6 +529,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       coinLines: coinData?.lines ?? const [],
       coinDealPricing: coinData?.dealPricing,
       coinSettlementValuation: coinData?.settlementValuation,
+      cashboxId: cashboxId,
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -924,6 +940,21 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           }
         },
       ),
+    if (zarRecordSupportsCashboxAttribution(assetLabel: _asset)) ...[
+      const SizedBox(height: 10),
+      ZarCashboxPickerField(
+        cashboxes: widget.cashboxes,
+        selectedId: zarResolveSelectedCashboxId(
+          _selectedCashboxId,
+          widget.cashboxes,
+        ),
+        enabled: !_saving,
+        onSelected: (id) => setState(() {
+          _startedInput = true;
+          _selectedCashboxId = id;
+        }),
+      ),
+    ],
     if (_isCoin)
       _coinEditor()
     else if (_isGold)

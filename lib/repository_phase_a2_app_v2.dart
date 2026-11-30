@@ -38,6 +38,7 @@ import 'features/editors/confirmed_quick_add_sheet.dart';
 import 'features/history/operational_history_screen.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_screen.dart';
+import 'features/inventory/zar_cashbox_picker_field.dart';
 import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_content_policy.dart';
 import 'features/people/archived_people_screen.dart';
@@ -564,6 +565,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           : null,
       tomanRate: tomanRate,
       totalToman: totalToman,
+      cashboxId: isCurrency &&
+              zarRecordSupportsCashboxAttribution(assetLabel: draft.asset)
+          ? draft.cashboxId
+          : null,
     );
     final runtimePlan = isSettlement
         ? _quickAddReminderPlan(draft)
@@ -743,6 +748,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         recentPeople: recentPeople,
         coinTypes: _store.coinTypes,
         currencies: _store.currencyTypes,
+        cashboxes: _store.cashboxes,
         balanceFor: _store.balanceFor,
         deals: _store.deals,
         initialOperation: initialOperation,
@@ -1053,7 +1059,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     record: current,
                     personName: _store.personName(current.personId),
                     currencies: _store.currencyTypes,
-                                onSave: (updated) => _saveRecordOrThrow(updated),
+                    cashboxes: _store.cashboxes,
+                    onSave: (updated) => _saveRecordOrThrow(updated),
                     onReload: _refreshFromServer,
                   ),
                 );
@@ -1512,6 +1519,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         records: historyRecords,
         personName: _store.personName,
         people: _store.people,
+        cashboxes: _store.cashboxes,
         onTapRecord: _openRecord,
       ),
     ];

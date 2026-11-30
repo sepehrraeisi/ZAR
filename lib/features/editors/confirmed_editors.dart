@@ -5,8 +5,10 @@ import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
 import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_amount_parser.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
+import '../inventory/zar_cashbox_picker_field.dart';
 import 'persian_numeric_input_formatter.dart';
 
 /// Person editor that owns the persistence attempt. It never dismisses the
@@ -158,6 +160,7 @@ class ConfirmedRecordEditorSheet extends StatefulWidget {
     required this.onSave,
     this.onReload,
     this.currencies = const [],
+    this.cashboxes = const [],
   });
 
   final AppRecord record;
@@ -165,6 +168,7 @@ class ConfirmedRecordEditorSheet extends StatefulWidget {
   final Future<void> Function(AppRecord record) onSave;
   final Future<void> Function()? onReload;
   final List<ZarCurrencyType> currencies;
+  final List<ZarCashbox> cashboxes;
 
   @override
   State<ConfirmedRecordEditorSheet> createState() =>
@@ -182,6 +186,7 @@ class _ConfirmedRecordEditorSheetState
   late String? _currencyCode =
       widget.record.currencyCode ??
       (widget.record.assetLabel == 'ارز' ? 'USD' : null);
+  late String _selectedCashboxId;
 
   bool _saving = false;
   bool _reloading = false;
@@ -195,6 +200,15 @@ class _ConfirmedRecordEditorSheetState
       if (currency.code == code) return currencyOptionFromDomain(currency);
     }
     return currencyByCode(code);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCashboxId = zarInitialCashboxSelection(
+      widget.cashboxes,
+      preferredId: widget.record.cashboxId,
+    );
   }
 
   @override
@@ -219,12 +233,21 @@ class _ConfirmedRecordEditorSheetState
               ZarAmountParser.currency(rawAmount, code: _currencyCode!),
             )
           : rawAmount;
+      final cashboxId = zarRecordSupportsCashboxAttribution(
+            assetLabel: widget.record.assetLabel,
+          )
+          ? zarResolveSelectedCashboxId(
+              _selectedCashboxId,
+              widget.cashboxes,
+            )
+          : null;
       final updated = widget.record.copyWith(
         amountDisplay: amountDisplay,
         goldInputWeight: widget.record.assetLabel == 'ارز' ? null : rawAmount,
         goldInputUnit: widget.record.assetLabel == 'ارز' ? null : 'gram',
         currencyCode: widget.record.assetLabel == 'ارز' ? _currencyCode : null,
         note: _note.text.trim(),
+        cashboxId: cashboxId,
       );
 
       await widget.onSave(updated);
@@ -311,6 +334,20 @@ class _ConfirmedRecordEditorSheetState
                   setState(() => _currencyCode = selected.code);
                 }
               },
+            ),
+          ],
+          if (zarRecordSupportsCashboxAttribution(
+            assetLabel: widget.record.assetLabel,
+          )) ...[
+            const SizedBox(height: 8),
+            ZarCashboxPickerField(
+              cashboxes: widget.cashboxes,
+              selectedId: zarResolveSelectedCashboxId(
+                _selectedCashboxId,
+                widget.cashboxes,
+              ),
+              enabled: !_saving,
+              onSelected: (id) => setState(() => _selectedCashboxId = id),
             ),
           ],
           const SizedBox(height: 8),

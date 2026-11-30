@@ -248,6 +248,7 @@ class QuickAddDraft {
     this.coinDealPricing,
     this.coinSettlementValuation,
     this.customReminderAt,
+    this.cashboxId,
   });
 
   final String operation;
@@ -269,6 +270,9 @@ class QuickAddDraft {
   final ZarCoinDealPricing? coinDealPricing;
   final ZarCoinSettlementValuation? coinSettlementValuation;
   final DateTime? customReminderAt;
+
+  /// Operational till for currency / وجه نقد quick entries (multi-cashbox).
+  final String? cashboxId;
 }
 
 String formatJalaliDate(Jalali date) =>
