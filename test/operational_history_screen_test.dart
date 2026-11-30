@@ -133,6 +133,44 @@ void main() {
     },
   );
 
+  test('history silver filter excludes gold weight metals', () {
+    final records = [
+      AppRecord(
+        id: 'gold',
+        type: RecordType.deal,
+        operationLabel: 'خرید',
+        personId: 'p1',
+        amountDisplay: '۱۰',
+        assetLabel: 'گرم طلا',
+        date: Jalali(1405, 6, 21),
+        goldFineness: '750',
+      ),
+      AppRecord(
+        id: 'silver',
+        type: RecordType.deal,
+        operationLabel: 'خرید',
+        personId: 'p1',
+        amountDisplay: '۱۰',
+        assetLabel: 'گرم نقره',
+        date: Jalali(1405, 6, 21),
+        goldFineness: '925',
+      ),
+    ];
+    final silverOnly = filterOperationalHistoryRecords(
+      records: records,
+      personName: nameFor,
+      advanced: const HistoryAdvancedFilters(asset: HistoryAssetFilter.silver),
+    );
+    expect(silverOnly.map((item) => item.id), ['silver']);
+
+    final goldOnly = filterOperationalHistoryRecords(
+      records: records,
+      personName: nameFor,
+      advanced: const HistoryAdvancedFilters(asset: HistoryAssetFilter.gold),
+    );
+    expect(goldOnly.map((item) => item.id), ['gold']);
+  });
+
   test('history cashbox filter uses explicit id or main default', () {
     final records = [
       deal(id: 'main', cashboxId: null),
