@@ -1,6 +1,6 @@
 ﻿# Device QA — APK 20097 (cloud-shell retry)
 
-Date: 2026-11-30 (Tehran late night)  
+Date: 2026-11-30 (Tehran late night → ~23:38)  
 Commit: `3fbfc95` (#150)  
 Build: `--build-number=18097` → versionCode **20097**  
 APK: `app-arm64-v8a-release.apk`  
@@ -15,11 +15,19 @@ Server: `https://app.titangold.ir`
 
 Samsung USB not attached at install time.
 
-## UI verify
+## UI verify — «تلاش دوباره» (Pass)
 
-moto NotificationShade stayed focused (USB debug / system shade), blocking a clean
-app screencap of «تلاش دوباره». Install + versionCode gate **Pass**; on-device
-retry tap deferred until shade is clear / Samsung available.
+2026-11-30 ~23:38 Tehran: NotificationShade clear; `MainActivity` focused.
+
+| Step | Result |
+|---|---|
+| Cold-fail scaffold RTL text | Pass (no Directionality crash) |
+| Gold FilledButton «تلاش دوباره» visible | Pass (screencap) |
+| Tap remounts FutureBuilder | Pass (same scaffold returns after remount; no crash) |
+
+Hydrate still fails on this device (no local workspace pin / ready mirror;
+message asks for one successful online login). Device ping to
+`app.titangold.ir` OK; Wi-Fi + dual LTE up. Retry UX itself is verified.
 
 ## Related
 
