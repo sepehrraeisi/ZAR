@@ -6,8 +6,12 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (evening) — Daily report per-cashbox filter + CSV `صندوق` column merged (#125). Evidence: `DAILY-REPORT-CASHBOX-FILTER-EVIDENCE-2026-11-30.md`. Multi-cashbox client remainder: transfer only (not day-1).
+- 2026-11-30 (evening) — PDF share cashbox/device attribution rows merged (#123). Evidence: `DEAL-RTL-PDF-ATTRIBUTION-EVIDENCE-2026-11-30.md`.
+- 2026-11-30 (evening) — Multi-cashbox editor till picker merged (#124). Evidence: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md`.
+- 2026-11-30 — Prod deploy still gated: `1793604705` / `1793604706` / silver restore hooks — see `PROD-DEPLOY-PENDING-2026-11-30.md` (backup → off-site → owner ok).
 - 2026-11-30 — Membership admin ADR **Proposed**: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` (owner questions open).
-- 2026-11-30 — Multi-cashbox slice 1 merged (#109): `ZarCashbox` catalog, default `cashbox-main`, required journal `cashboxId`, Drift v11, backup v9, PB `zar_cashboxes` migration `1793604705`. Evidence: `MULTI-CASHBOX-SLICE1-EVIDENCE-2026-11-30.md`. **Production deploy of `1793604705` still pending** (backup → off-site → guarded deploy). Deferred: cross-till transfer, deal editor attribution, per-cashbox daily report.
+- 2026-11-30 — Multi-cashbox slice 1 merged (#109): `ZarCashbox` catalog, default `cashbox-main`, required journal `cashboxId`, Drift v11, backup v9, PB `zar_cashboxes` migration `1793604705`. Evidence: `MULTI-CASHBOX-SLICE1-EVIDENCE-2026-11-30.md`. **Production deploy of `1793604705` still pending** (backup → off-site → guarded deploy).
 - 2026-11-30 — Silver asset slice 1 merged (#108): `ZarAssetType.silver` exhaustiveness; `silver:{fineness}` buckets; tests `test/zar_silver_asset_test.dart`. Evidence: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 — Default catalog seed: official coin weights/fineness, TOMAN currency, cloud `ensureDefaultCatalogs` push for missing ids only. Evidence: `DEFAULT-CATALOG-SEED-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 — Offline outbox slice 3 merged (#106): catalog coin/currency CAS enqueue, cash `cash_append`, allocation `alloc_replace`. Evidence: `OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`. Remaining offline: device QA airplane (ADR slice 4).
