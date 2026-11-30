@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (night) — **Prod deploy Pass**: `1793604705` (zar_cashboxes) + `1793604706` (owners) + membership hooks + silver/cashbox restore/read/write/bootstrap/validate hooks after backup `zar-20261130T182446Z` (off-site hash match). Postflight active/NRestarts=0/loopback+external 200; lineage tip still `1793604800`. Evidence: `PROD-DEPLOY-4705-4706-SILVER-EVIDENCE-2026-11-30.md`. Remaining soft gate: RC2 calendar close ≥2026-12-02.
 - 2026-11-30 (night) — APK **20096** device QA Pass: moto blank-gray was `Directionality.of` on cloud-shell Scaffold; #147 fix verified (RTL error scaffold, no crash). Samsung home OK. Evidence: `DEVICE-QA-APK-20096-EVIDENCE-2026-11-30.md`. Night RC2 soak probe: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-night.md`). Soft gates unchanged: prod migrate + RC2 calendar ≥2026-12-02.
 - 2026-11-30 (evening) — Cloud-shell loading/error scaffolds wrap RTL Directionality+Material (signed-in path has no outer MaterialApp). Evidence: `CLOUD-SHELL-DIRECTIONALITY-EVIDENCE-2026-11-30.md`. Merged #147 (`d135081`).
 - 2026-11-30 (late evening) — RC2 soak probe: active, NRestarts=0, loopback+external health 200. Evidence: `SOAK-RC2-PROBE-2026-11-30-late-evening.md`. Soft gates unchanged: prod migrate + RC2 calendar ≥2026-12-02.

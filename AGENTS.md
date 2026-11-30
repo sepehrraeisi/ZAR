@@ -167,8 +167,8 @@ sync/lifecycle soak Pass
 - Post-RC2 client slices on `master` (offline outbox, silver, default
   catalogs, CSV/PDF including settlements #142 + cash journal #143,
   multi-cashbox UI+picker+daily filter, membership admin + revoke kick).
-  **Prod still gated** for `1793604705` / `1793604706` / silver restore
-  hooks — `PROD-DEPLOY-PENDING-2026-11-30.md`.
+  Prod `1793604705` / `1793604706` + silver restore hooks **deployed**
+  2026-11-30 (`PROD-DEPLOY-4705-4706-SILVER-EVIDENCE-2026-11-30.md`).
 - Remaining soft gates: RC2 close ≥2026-12-02 + public advertise; period
   lock (accountant); multi-cashbox transfer (not day-1); membership
   invite/ownership later. Airplane offline QA Pass (APK ≥20095, #145).
