@@ -15,7 +15,7 @@ enum HistoryStatusFilter {
   cancelled,
 }
 
-enum HistoryAssetFilter { all, gold, coin, currency, cash }
+enum HistoryAssetFilter { all, gold, silver, coin, currency, cash }
 
 class HistoryAdvancedFilters {
   const HistoryAdvancedFilters({
@@ -684,7 +684,11 @@ bool _historyMatchesAsset(AppRecord record, HistoryAssetFilter filter) =>
       HistoryAssetFilter.all => true,
       HistoryAssetFilter.gold =>
         record.coinLines.isEmpty &&
-            (record.goldFineness != null || record.assetLabel.contains('طلا')),
+            !record.assetLabel.contains('نقره') &&
+            (record.assetLabel.contains('طلا') ||
+                record.goldFineness != null),
+      HistoryAssetFilter.silver =>
+        record.coinLines.isEmpty && record.assetLabel.contains('نقره'),
       HistoryAssetFilter.coin =>
         record.coinLines.isNotEmpty || record.assetLabel == 'سکه',
       HistoryAssetFilter.currency =>
@@ -812,6 +816,10 @@ class _HistoryAdvancedFilterSheetState
                 DropdownMenuItem(
                   value: HistoryAssetFilter.gold,
                   child: Text('طلا'),
+                ),
+                DropdownMenuItem(
+                  value: HistoryAssetFilter.silver,
+                  child: Text('نقره'),
                 ),
                 DropdownMenuItem(
                   value: HistoryAssetFilter.coin,
