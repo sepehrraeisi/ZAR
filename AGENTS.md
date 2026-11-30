@@ -154,24 +154,24 @@ sync/lifecycle soak Pass
   the original `test@zarplus.cloud`. A stray Persian-email user
   (`سپهر@zarplus.cloud`) is pending cleanup.
 
-## 5. Current project state (as of 2026-11-29)
+## 5. Current project state (as of 2026-11-30 evening)
 
 - **v1.0.0** tagged + published as a GitHub release (post RC1 soak). Device QA
   APK **20091** on Samsung + moto e13 (cloud + labels + dual-USB attribution
-  smoke). Encryption local-first APK **20090**. RC2 soak window started
-  2026-11-25 (`SOAK-RC2-START-2026-11-25.md`) — day ~4; earliest close
-  2026-12-02 UTC.
-- Phase 0/1/2 of `docs/stabilization/ROADMAP-2026-11.md` are complete
-  (integrity locks, rate limiting 13 rules, monitoring, off-site backup,
-  transactional restore, Keystore token storage, supply-chain CI).
-- Physical dual-USB soak + device attribution Option B **Pass**; public
+  smoke). Encryption local-first APK **20090**. Ops2 drills Pass (APK
+  **20092**). RC2 soak window started 2026-11-25 — earliest close
+  **2026-12-02 UTC** (`SOAK-RC2-CLOSE-CHECKLIST-2026-11-29.md`).
+- Phase 0/1/2 of `docs/stabilization/ROADMAP-2026-11.md` are complete.
+  Physical dual-USB soak + device attribution Option B **Pass**; public
   advertise waits RC2 calendar soak close.
-- Remaining known work: RC2 close (≥2026-12-02) + public advertise; period
-  lock (accountant); post-RC2 product backlog (offline, multi-cashbox,
-  silver, default catalogs, export/share, membership — see
-  `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`). Signup reopen + encryption +
-  attribution + ops2 drills shipped. §10.5 write CAS + consistent snapshot
-  read in prod.
+- Post-RC2 client slices largely coded on `master` (offline outbox, silver,
+  default catalogs, CSV/PDF, multi-cashbox UI+picker+daily filter, membership
+  admin + revoke kick). **Prod still gated** for `1793604705` /
+  `1793604706` / silver restore hooks — `PROD-DEPLOY-PENDING-2026-11-30.md`.
+- Remaining: RC2 close ≥2026-12-02 + public advertise; period lock
+  (accountant); airplane device QA; multi-cashbox transfer (not day-1);
+  membership invite/ownership later. Detail:
+  `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / HANDOFF §0.
 - Android phone for device QA: Samsung + moto e13, versionCode ≥ **20092**
   (installed versionCode = build-number + 2000), release-signed with the
   owner's keystore (cert pinned in `RELEASE-SIGNING-EVIDENCE`). adb notes:

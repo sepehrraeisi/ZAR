@@ -7,6 +7,7 @@ owner ok (AGENTS.md §0.3).
 |---|---|---|---|
 | Multi-cashbox slice 1 | `1793604705` (+ hooks) | `MULTI-CASHBOX-SLICE1-EVIDENCE-2026-11-30.md` | **pending deploy** |
 | Membership slice 1 | `1793604706` + `zar_workspace_members*.js`; `1793604800` owners lock | `WORKSPACE-MEMBERSHIP-SLICE1-EVIDENCE-2026-11-30.md` | **pending deploy** |
+| Membership slice 2 (client kick) | no new migrate — needs slice 1 hooks live | `WORKSPACE-MEMBERSHIP-SLICE2-EVIDENCE-2026-11-30.md` | **client on master**; useful after `1793604706` deploy |
 | Silver restore parity | hooks only (`zar_restore.js`) | `SILVER-RESTORE-PARITY-EVIDENCE-2026-11-30.md` | **pending deploy** (with next hooks push) |
 
 ## Operator sequence (when authorized)
