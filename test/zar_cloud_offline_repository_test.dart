@@ -185,6 +185,62 @@ void main() {
     expect(pending.single.entityId, 'p9');
   });
 
+  test(
+    'loadCompleteSnapshot awaits outbox drain before replacing local mirror',
+    () async {
+      final calls = <String>[];
+      final remote = ZarPocketBaseRepository(
+        client: ZarPocketBaseClient(
+          baseUrl: 'http://pb.local',
+          client: MockClient((request) async {
+            calls.add(request.url.path);
+            if (request.url.path == '/api/zar/write/upsert') {
+              return _json({'revision': 2, 'ok': true});
+            }
+            if (request.url.path == '/api/zar/read/snapshot') {
+              // After drain the server should already know p-offline.
+              return _json({
+                ..._emptySnapshot(),
+                'people': [_personRow('p-offline', 'آفلاین', revision: 2)],
+              });
+            }
+            return _json({'message': 'unexpected'}, status: 500);
+          }),
+        ),
+        workspaceId: 'w1',
+        businessId: 'w1',
+      );
+      final repo = ZarCloudOfflineRepository(
+        remote: remote,
+        local: local,
+        outbox: outbox,
+      );
+      await outbox.enqueue(
+        entityType: 'zar_people',
+        entityId: 'p-offline',
+        op: 'upsert',
+        payload: {
+          'id': 'p-offline',
+          'displayName': 'آفلاین',
+          'archived': false,
+          'createdAt': '2024-01-01T00:00:00.000Z',
+          'updatedAt': '2024-01-01T00:00:00.000Z',
+          'createdBy': 'u1',
+        },
+        baseRevision: 0,
+        idempotencyKey: 'drain-before-mirror',
+      );
+
+      final snapshot = await repo.loadCompleteSnapshot();
+
+      expect(calls.first, '/api/zar/write/upsert');
+      expect(calls.contains('/api/zar/read/snapshot'), isTrue);
+      expect(await outbox.pendingCount(), 0);
+      expect(snapshot.people.single.id, 'p-offline');
+      expect(snapshot.people.single.displayName, 'آفلاین');
+    },
+  );
+
   test('drainOutbox replays pending upserts when online', () async {
     final upsertBodies = <Map<String, Object?>>[];
     final remote = ZarPocketBaseRepository(

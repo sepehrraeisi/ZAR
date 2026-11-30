@@ -116,12 +116,22 @@ class ZarCloudOfflineRepository
   @override
   Future<ZarDomainSnapshot> loadCompleteSnapshot() async {
     try {
+      // Drain before replacing the local mirror so offline creates/edits are
+      // pushed (outbox payloads) and then included in the remote snapshot.
+      // Must be awaited — a fire-and-forget drain raced the UI refresh and
+      // looked like lost offline writes during airplane QA on APK 20094.
+      await drainOutbox();
+      if (isOffline) {
+        await _restoreRevisionMap();
+        await ensureDefaultCatalogs(pushRemote: false);
+        return await _local.loadCompleteSnapshot();
+      }
       final remote = await _remote.loadCompleteSnapshot();
       _markOnline();
       await _local.replaceCompleteSnapshot(remote);
       await _persistRevisionMap();
       await ensureDefaultCatalogs(pushRemote: true);
-      unawaited(drainOutbox());
+      await drainOutbox();
       return await _local.loadCompleteSnapshot();
     } catch (error) {
       if (_isTransport(error)) {

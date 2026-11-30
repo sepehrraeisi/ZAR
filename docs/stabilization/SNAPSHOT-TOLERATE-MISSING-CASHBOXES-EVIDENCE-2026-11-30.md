@@ -28,3 +28,11 @@ collections stay strict. Load-error Scaffold also wraps explicit RTL
 
 Prod migrate `1793604705` / `1793604706` / silver restore hooks still gated on
 owner backup. Airplane outbox/drain QA continues on APK ≥**20094**.
+
+## Related (same airplane QA session)
+
+`loadCompleteSnapshot` previously fired `drainOutbox()` with `unawaited`, so a
+cloud mirror replace could refresh the UI before offline upserts landed
+(person count 8→7 after airplane create `AirOffQA1805`). Fix: **await** drain
+before replace (and again after catalog seed). Covered by
+`zar_cloud_offline_repository_test.dart`.
