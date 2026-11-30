@@ -58,7 +58,7 @@
 
 ---
 
-### P1 — چندصندوق نام‌دار — ADR Accepted (slice 1)
+### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 merged (#109; prod deploy pending)
 
 - چند `ZarCashbox` با نام دلخواه
 - هر ثبت صندوق و اسناد مرتبط به `cashboxId`
@@ -69,9 +69,11 @@
 
 ---
 
-### P1 — membership ادمین workspace
+### P1 — membership ادمین workspace — ADR Proposed
 
 افزودن/دعوت/نقش/لغو. device label ≠ ACL.
+
+جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` (سوال‌های باز مالک)
 
 ---
 
@@ -90,7 +92,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 ---
 
-### P2 — نقره وزنی — ADR Accepted · slice 1 in PR
+### P2 — نقره وزنی — ADR Accepted · slice 1 merged (#108)
 
 `ZarAssetType.silver`؛ وزن+عیار؛ جدا از طلا؛ بدون SKU جواهر.
 
