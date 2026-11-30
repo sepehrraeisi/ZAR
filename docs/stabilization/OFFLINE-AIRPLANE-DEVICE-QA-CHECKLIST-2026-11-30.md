@@ -1,7 +1,7 @@
 # Offline airplane device QA — checklist (ADR slice 4)
 
-Status: **Ready for device run** (code slices 1–3 merged; fill Pass/Fail below).  
-Devices: Samsung + moto e13 · APK versionCode ≥ **20092** (build-number + 2000)  
+Status: **Pass** (2026-11-30) — evidence `OFFLINE-AIRPLANE-DEVICE-QA-EVIDENCE-2026-11-30.md`.  
+Devices: Samsung + moto e13 · APK versionCode ≥ **20095** (build-number + 2000)  
 Server: `https://app.titangold.ir` · account: UX campaign user (not production customer data)
 
 ## Preconditions
