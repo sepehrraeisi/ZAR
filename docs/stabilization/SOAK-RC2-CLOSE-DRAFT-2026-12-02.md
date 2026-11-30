@@ -7,14 +7,14 @@ Do **not** mark Pass before `2026-12-02T00:00:00Z`. Checklist source:
 
 | Field | Value |
 |---|---|
-| Close UTC | |
+| Close UTC | _(fill on close day)_ |
 | Start | 2026-11-25 (`SOAK-RC2-START-2026-11-25.md`) |
-| APK floor | ≥20092 |
-| Health / NRestarts / loopback | |
-| External probe (TLS days, offsite age) | |
-| Off-site latest `zar-*` | |
-| Dual-phone cold start | |
-| Disposable PB suites | overnight 2026-11-30 Pass (min 5; `SOAK-RC2-PB-SUITES-2026-11-30-overnight.md`) — re-run on close day |
+| APK floor | ≥20092 (device QA floor now ≥20097 retry) |
+| Health / NRestarts / loopback | 2026-11-30 ~19:59Z: `zar-health-check` exit 0; units active; NRestarts=0; `127.0.0.1:8090` only; loopback+external health 200 — re-check on close day |
+| External probe (TLS days, offsite age) | 2026-11-30 ~20:00Z: health=200, tlsDays=54 (>14), offsite=`zar-20261130T182446Z` ageHours≈1.6 (<50) — re-check on close day |
+| Off-site latest `zar-*` | Local `Documents\ZAR-OffsiteBackups\zar-20261130T182446Z` verified (`last-pull-status.json` ok=true @ 2026-11-30T18:26:49Z) — fresh pull on close day |
+| Dual-phone cold start | Mid-window Pass on APK 20092 (`SOAK-RC2-MIDWINDOW-2026-11-29.md`); re-open Samsung+moto ≥20092 on close day |
+| Disposable PB suites | overnight 2026-11-30 Pass (min 5; `SOAK-RC2-PB-SUITES-2026-11-30-overnight.md`) — **re-run on close day** |
 | P0/P1 in window | none attributed through 2026-11-30 overnight |
 
 ## HANDOFF §0 line (template)
