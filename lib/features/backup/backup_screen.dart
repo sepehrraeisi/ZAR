@@ -972,22 +972,27 @@ class _AccountCardState extends State<_AccountCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 2),
                     Directionality(
                       textDirection: TextDirection.ltr,
                       child: Text(
-                        account.email,
+                        label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
+                    if ((_profile?.displayName ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          account.email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                     if ((_profile?.phone ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Directionality(
