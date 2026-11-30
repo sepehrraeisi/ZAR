@@ -70,11 +70,12 @@
 
 ---
 
-### P1 — membership ادمین workspace — ADR Proposed
+### P1 — membership ادمین workspace — ADR Accepted
 
-افزودن/دعوت/نقش/لغو. device label ≠ ACL.
+افزودن/دعوت/نقش/لغو. device label ≠ ACL. جواب‌های مالک قفل
+(فقط کاربر ثبت‌نام‌شده؛ یک owner؛ revoke فوری = slice 2).
 
-جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` (سوال‌های باز مالک)
+جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` — پیاده‌سازی slice 1 باز
 
 ---
 
