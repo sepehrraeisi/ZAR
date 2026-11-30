@@ -1287,11 +1287,11 @@ class _CalendarAgendaRow extends StatelessWidget {
         ),
       );
     }
-    if (record.assetLabel == 'گرم طلا') {
+    if (record.assetLabel == 'گرم طلا' || record.assetLabel.contains('نقره')) {
       return _rightAlignedAmount(
         child: ZarAmountDisplay(
           amount: toPersianNumberText(numeric),
-          unit: 'گرم طلا',
+          unit: record.assetLabel.contains('نقره') ? 'گرم نقره' : 'گرم طلا',
           contentAlignment: Alignment.centerRight,
           amountStyle: const TextStyle(fontWeight: FontWeight.w700),
           unitStyle: const TextStyle(fontWeight: FontWeight.w700),
@@ -2086,6 +2086,15 @@ class _PersonRecordAmount extends StatelessWidget {
   }
   if (record.assetLabel == 'وجه نقد') {
     return (amount: toPersianNumberText(numeric), unit: 'تومان', purity: null);
+  }
+  if (record.assetLabel.contains('نقره')) {
+    return (
+      amount: toPersianNumberText(numeric),
+      unit: record.goldInputUnit == 'mesghal' ? 'مثقال نقره' : 'گرم نقره',
+      purity: record.goldFineness == null
+          ? null
+          : 'عیار ${toPersianDigits(record.goldFineness!)}',
+    );
   }
   if (record.goldFineness != null || record.assetLabel == 'گرم طلا') {
     return (
@@ -3010,6 +3019,15 @@ String _shareAssetSummary(AppRecord record) {
         ).firstMatch(record.amountDisplay)?.group(0) ??
         record.amountDisplay;
     return '${toPersianNumberText(numeric)} ${record.currencyCode}';
+  }
+  if (record.assetLabel.contains('نقره')) {
+    final numeric =
+        RegExp(
+          r'[-+]?[0-9۰-۹٬,٫.]+',
+        ).firstMatch(record.amountDisplay)?.group(0) ??
+        record.amountDisplay;
+    final unit = record.goldInputUnit == 'mesghal' ? 'مثقال' : 'گرم';
+    return '${toPersianNumberText(numeric)} $unit نقره، عیار ${record.goldFineness == null ? 'نامشخص' : toPersianNumberText(record.goldFineness!)}';
   }
   if (record.goldFineness != null || record.assetLabel == 'گرم طلا') {
     final numeric =
