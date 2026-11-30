@@ -60,6 +60,45 @@ void main() {
     expect(total.balances.single.quantity, '300');
   });
 
+  test('cashbox display helpers resolve and format attribution', () {
+    final cashboxes = [
+      zarInitialCashboxes(now: at).single,
+      ZarCashbox(
+        id: 'branch-isf',
+        name: 'اصفهان',
+        createdAt: at,
+        updatedAt: at,
+      ),
+    ];
+    expect(
+      zarResolveCashboxName('branch-isf', cashboxes),
+      'اصفهان',
+    );
+    expect(
+      zarCashboxAttributionLabel('تهران'),
+      'از صندوق تهران',
+    );
+    expect(
+      zarCashboxAttributionForId('branch-isf', cashboxes),
+      'از صندوق اصفهان',
+    );
+    expect(zarCashboxAttributionForId(null, cashboxes), isNull);
+  });
+
+  test('projected lines carry cashboxId for journal labels', () {
+    final amount = ZarCurrencyAssetAmount(
+      ZarCurrencyAmount(code: 'TOMAN', minorUnits: 50, minorUnitScale: 0),
+    );
+    final projector = const ZarCashProjector();
+    final lines = projector
+        .project(
+          entries: [entry('c1', 'branch-a', amount)],
+          settlements: const [],
+        )
+        .lines;
+    expect(lines.single.cashboxId, 'branch-a');
+  });
+
   test('backup v9 round-trips cashboxes and cashboxId', () {
     final codec = const ZarDomainBackupCodec();
     final cashbox = zarInitialCashboxes(now: at).single;

@@ -20,6 +20,7 @@ void main() {
     String asset = 'ارز',
     String? currency = 'USD',
     String? note,
+    String? cashboxId,
   }) => AppRecord(
     id: id,
     type: RecordType.deal,
@@ -31,6 +32,7 @@ void main() {
     date: date ?? Jalali(1405, 6, 20),
     time: time,
     note: note,
+    cashboxId: cashboxId,
   );
 
   AppRecord settlement({
@@ -130,6 +132,32 @@ void main() {
       expect(dateRange.map((item) => item.id), ['done', 'cancelled']);
     },
   );
+
+  test('history cashbox filter uses explicit id or main default', () {
+    final records = [
+      deal(id: 'main', cashboxId: null),
+      deal(id: 'tehran', cashboxId: 'cb-teh'),
+      deal(id: 'isf', cashboxId: 'cb-isf'),
+    ];
+    final tehranOnly = filterOperationalHistoryRecords(
+      records: records,
+      personName: nameFor,
+      advanced: const HistoryAdvancedFilters(cashboxId: 'cb-teh'),
+    );
+    expect(tehranOnly.map((item) => item.id), ['tehran']);
+
+    final mainOnly = filterOperationalHistoryRecords(
+      records: records,
+      personName: nameFor,
+      advanced: const HistoryAdvancedFilters(cashboxId: 'cashbox-main'),
+    );
+    expect(mainOnly.map((item) => item.id), ['main']);
+
+    expect(
+      historyRecordMatchesCashboxFilter(records.first, null),
+      isTrue,
+    );
+  });
 
   test(
     'history projection keeps newest-first and deterministic equal-time order',

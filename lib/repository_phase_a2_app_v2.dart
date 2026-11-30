@@ -21,6 +21,7 @@ import 'application/zar_write_coordinator.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
 import 'data/pocketbase/zar_workspace_membership.dart';
 import 'data/zar_domain_repository.dart';
+import 'domain/zar_cashbox.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_amount_parser.dart';
 import 'domain/zar_domain_models.dart';
@@ -923,6 +924,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         builder: (_) => HistoryDealDetailSheet(
           record: record,
           personName: _store.personName(record.personId),
+          cashboxAttribution: zarCashboxAttributionForId(
+            record.cashboxId,
+            _store.cashboxes,
+          ),
           accountingStatus: _dealAccountingStatus(record),
           linkedSettlements: records
               .where((item) =>
@@ -961,6 +966,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             return RepositorySettlementActionSheet(
               record: current,
               personName: _store.personName(current.personId),
+              cashboxAttribution: zarCashboxAttributionForId(
+                current.cashboxId,
+                _store.cashboxes,
+              ),
               reminderSummary: _reminderSummary(current),
               allocationSummary:
                   _store.settlementById(current.id) != null &&
@@ -1494,6 +1503,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         records: historyRecords,
         personName: _store.personName,
         people: _store.people,
+        cashboxes: _store.cashboxes,
         onTapRecord: _openRecord,
       ),
     ];

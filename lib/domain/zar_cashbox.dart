@@ -57,6 +57,29 @@ class ZarCashbox {
   );
 }
 
+String zarResolveCashboxName(
+  String? cashboxId,
+  Iterable<ZarCashbox> cashboxes,
+) {
+  final id = cashboxId?.trim();
+  if (id == null || id.isEmpty) return zarDefaultCashboxName;
+  for (final cashbox in cashboxes) {
+    if (cashbox.id == id) return cashbox.name;
+  }
+  return zarDefaultCashboxName;
+}
+
+String zarCashboxAttributionLabel(String cashboxName) => 'از صندوق $cashboxName';
+
+String? zarCashboxAttributionForId(
+  String? cashboxId,
+  Iterable<ZarCashbox> cashboxes,
+) {
+  final id = cashboxId?.trim();
+  if (id == null || id.isEmpty) return null;
+  return zarCashboxAttributionLabel(zarResolveCashboxName(id, cashboxes));
+}
+
 List<ZarCashbox> zarInitialCashboxes({DateTime? now, String? createdBy}) {
   final stamp = now ?? DateTime.utc(2026, 1, 1);
   return [
