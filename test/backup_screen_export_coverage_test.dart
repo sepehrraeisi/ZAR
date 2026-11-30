@@ -88,6 +88,24 @@ void main() {
     expect(find.text('نسخه پشتیبان ذخیره شد.'), findsOneWidget);
   });
 
+  testWidgets('people balance CSV save writes BOM CSV and snackbar', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+
+    final csvButton = find.text('ذخیره گزارش مانده اشخاص (CSV)');
+    await tester.scrollUntilVisible(csvButton, 400);
+    await tester.pump();
+    await tester.tap(csvButton);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(files.savedNames.single, contains('zar-plus-people-balances-'));
+    expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
+    expect(files.savedContents.single, contains('شناسه'));
+    expect(find.text('گزارش CSV ذخیره شد.'), findsOneWidget);
+  });
+
   testWidgets('share export invokes shareJson and shows share snackbar', (
     tester,
   ) async {
@@ -229,6 +247,24 @@ class _RecordingBackupFileService implements BackupFileService {
 
   @override
   Future<void> shareJson({
+    required String fileName,
+    required String contents,
+  }) async {
+    sharedNames.add(fileName);
+  }
+
+  @override
+  Future<bool> saveCsv({
+    required String fileName,
+    required String contents,
+  }) async {
+    savedNames.add(fileName);
+    savedContents.add(contents);
+    return true;
+  }
+
+  @override
+  Future<void> shareCsv({
     required String fileName,
     required String contents,
   }) async {
