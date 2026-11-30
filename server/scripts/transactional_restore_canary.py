@@ -38,6 +38,7 @@ COUNT_KEYS = (
     "settlements",
     "coinTypes",
     "currencyTypes",
+    "cashboxes",
     "paymentAllocations",
     "cashEntries",
     "total",
@@ -49,9 +50,10 @@ EXPECTED_COUNTS = {
     "settlements": 1,
     "coinTypes": 1,
     "currencyTypes": 1,
+    "cashboxes": 1,
     "paymentAllocations": 1,
     "cashEntries": 1,
-    "total": 7,
+    "total": 8,
 }
 RECEIPT_KEYS = {
     "protocolVersion",
@@ -517,6 +519,7 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
     settlement_id = f"canary-settlement-{suffix}"
     coin_type_id = f"canary-coin-{suffix}"
     currency_type_id = f"canary-currency-{suffix}"
+    cashbox_id = "cashbox-main"
     allocation_id = f"alloc-{settlement_id}-deal-{deal_id}"
     cash_id = f"canary-cash-{suffix}"
     return {
@@ -623,6 +626,18 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
                 },
             }
         ],
+        "cashboxes": [
+            {
+                "id": cashbox_id,
+                "data": {
+                    "id": cashbox_id,
+                    "name": "Clone canary cashbox",
+                    "archived": False,
+                    "createdAt": timestamp,
+                    "updatedAt": timestamp,
+                },
+            }
+        ],
         "paymentAllocations": [
             {
                 "id": allocation_id,
@@ -656,6 +671,7 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
                     "reversesId": None,
                     "countedQuantity": None,
                     "expectedQuantity": None,
+                    "cashboxId": cashbox_id,
                 },
             }
         ],

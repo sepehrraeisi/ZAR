@@ -248,6 +248,7 @@ def _add_receipt_schema(path: Path) -> None:
         )
         counts = {
             "cashEntries": 0,
+            "cashboxes": 0,
             "coinTypes": 0,
             "currencyTypes": 0,
             "deals": 0,

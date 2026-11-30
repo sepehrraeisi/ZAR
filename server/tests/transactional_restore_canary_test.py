@@ -221,6 +221,7 @@ class _Handler(BaseHTTPRequestHandler):
                         "settlements",
                         "coinTypes",
                         "currencyTypes",
+                        "cashboxes",
                         "paymentAllocations",
                         "cashEntries",
                     }

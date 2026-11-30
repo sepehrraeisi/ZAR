@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
-readonly pinned_expected_manifest_sha=9cad987e076d80ff9ca4f1bddf93ee6ddf1360752ee3cd4e5eb5e333053710ea
+readonly pinned_expected_manifest_sha=ba0284eb7061d4a3dd4f2dd56e32f6aca059d9f4095c6731fdb1af298018b31d
 
 # Forward-only containment: disable only the HTTP route while preserving the
 # migration, helper, rate policy, membership lock and every receipt.

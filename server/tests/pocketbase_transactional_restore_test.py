@@ -206,6 +206,19 @@ def _currency_type_row() -> dict[str, Any]:
     }
 
 
+def _cashbox_row(cashbox_id: str = "cashbox-main") -> dict[str, Any]:
+    return {
+        "id": cashbox_id,
+        "data": {
+            "id": cashbox_id,
+            "name": "Main cashbox",
+            "archived": False,
+            "createdAt": "2026-11-01T00:00:00.000Z",
+            "updatedAt": "2026-11-01T00:00:00.000Z",
+        },
+    }
+
+
 def _deal_row() -> dict[str, Any]:
     return {
         "id": "deal-full",
@@ -352,6 +365,7 @@ def _snapshot(
     settlements: list[dict[str, Any]] | None = None,
     coin_types: list[dict[str, Any]] | None = None,
     currency_types: list[dict[str, Any]] | None = None,
+    cashboxes: list[dict[str, Any]] | None = None,
     payment_allocations: list[dict[str, Any]] | None = None,
     cash_entries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -361,6 +375,7 @@ def _snapshot(
         "settlements": settlements or [],
         "coinTypes": coin_types or [],
         "currencyTypes": currency_types or [],
+        "cashboxes": cashboxes or [],
         "paymentAllocations": payment_allocations or [],
         "cashEntries": cash_entries or [],
     }
@@ -466,6 +481,7 @@ def run(pocketbase: Path) -> None:
                     settlements=[_settlement_row(), _coin_settlement_row()],
                     coin_types=[_coin_type_row()],
                     currency_types=[_currency_type_row()],
+                    cashboxes=[_cashbox_row()],
                     payment_allocations=[_allocation_row()],
                     cash_entries=[_cash_row("cash-restored", workspace1)],
                 )
@@ -509,9 +525,10 @@ def run(pocketbase: Path) -> None:
                     "settlements": 2,
                     "coinTypes": 1,
                     "currencyTypes": 1,
+                    "cashboxes": 1,
                     "paymentAllocations": 1,
                     "cashEntries": 1,
-                    "total": 12,
+                    "total": 13,
                 }
                 if receipt1["counts"] != expected_counts:
                     raise AssertionError("restore receipt collection counts are malformed")

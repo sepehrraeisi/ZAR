@@ -1223,9 +1223,10 @@ for document, action, replayed in ((commit, "commit", False), (replay, "replay",
         "settlements": 1,
         "coinTypes": 1,
         "currencyTypes": 1,
+        "cashboxes": 1,
         "paymentAllocations": 1,
         "cashEntries": 1,
-        "total": 7,
+        "total": 8,
     }
 
 commit_metadata = dict(commit["receipt"])
