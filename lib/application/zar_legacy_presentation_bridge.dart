@@ -86,6 +86,7 @@ class ZarLegacyPresentationBridge {
         settlement.coinValuation?.lines,
       ),
       cashboxId: settlement.cashboxId,
+      deviceLabel: settlement.createdFromDevice?.label,
     );
   }
 
@@ -125,6 +126,7 @@ class ZarLegacyPresentationBridge {
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
+      cashboxId: record.cashboxId ?? existing?.cashboxId,
     );
   }
 
@@ -192,6 +194,7 @@ class ZarLegacyPresentationBridge {
             : null,
       ),
       cashboxId: deal.cashboxId,
+      deviceLabel: deal.createdFromDevice?.label,
     );
   }
 
@@ -214,6 +217,7 @@ class ZarLegacyPresentationBridge {
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
+      cashboxId: record.cashboxId ?? existing?.cashboxId,
     );
   }
 

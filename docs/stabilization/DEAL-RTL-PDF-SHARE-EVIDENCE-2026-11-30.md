@@ -17,5 +17,5 @@ the same field set as text share (`recordShareText`). Not a restore path.
 
 ## Follow-ups
 
-Optional cashbox/device stamp lines when presentation bridge exposes them on
-`AppRecord`; prettier multi-page invoices later.
+Cashbox/device stamp lines shipped in slice 2
+(`DEAL-RTL-PDF-ATTRIBUTION-EVIDENCE-2026-11-30.md`). Prettier multi-page invoices later.

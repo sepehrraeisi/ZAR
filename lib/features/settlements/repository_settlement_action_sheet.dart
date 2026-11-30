@@ -19,6 +19,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
     this.onAllocate,
     this.allocationSummary,
     this.cashboxAttribution,
+    this.cashboxName,
   });
 
   final AppRecord record;
@@ -33,6 +34,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
   final VoidCallback? onAllocate;
   final String? allocationSummary;
   final String? cashboxAttribution;
+  final String? cashboxName;
 
   @override
   Widget build(BuildContext context) {
@@ -73,7 +75,11 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                RecordShareButton(record: record, personName: personName),
+                RecordShareButton(
+                  record: record,
+                  personName: personName,
+                  cashboxName: cashboxName,
+                ),
                 const SizedBox(width: 4),
                 _StatusPill(record: record),
               ],

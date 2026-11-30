@@ -64,10 +64,11 @@
 - چند `ZarCashbox` با نام دلخواه
 - هر ثبت صندوق و اسناد مرتبط به `cashboxId`
 - slice 2: فیلتر/نمایش «از صندوق …» روی صندوق، تاریخچه، جزئیات معامله/تعهد
+- slice 3 (editor picker): انتخاب صندوق در Quick Entry و ویرایش تعهد ارز/نقد
 - بدون transfer روز اول
 
-جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md`  
-باقیمانده: picker در ادیتور معامله/تعهد، گزارش روزانه per-cashbox، transfer
+جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · slice 3: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md`  
+باقیمانده: گزارش روزانه per-cashbox، transfer
 
 ---
 
@@ -113,8 +114,8 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
    #111/#116؛ evidence `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`,
    `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ بقیهٔ گزارش‌های بلند بعد از RC2
 2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب (**shipped** #112؛
-   evidence `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ صندوق/دستگاه در
-   اسلایس بعدی
+   evidence `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ **اسلایس ۲ صندوق/دستگاه**
+   coded (`DEAL-RTL-PDF-ATTRIBUTION-EVIDENCE-2026-11-30.md`)
 3. قالب بصری باید با `DESIGN.md` هم‌خوان باشد
 
 ---
@@ -125,9 +126,9 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 1) Offline cold-start + outbox     (P0 — می‌تواند قبل از RC2 close شروع شود)
 2) Default catalog seed سکه/ارز
 3) Silver domain slice 1
-4) Multi-cashbox slice 1 merged (#109); slice 2 filter/label UI next; prod deploy pending
+4) Multi-cashbox slice 1+2 UI merged (#109/#120); editor picker next; prod deploy pending
 5) Membership slice 1 merged (#118); prod deploy pending
-6) Excel/CSV + PDF share shipped (#111/#112/#116)
+6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution slice 2 coded
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
 

@@ -13,6 +13,8 @@ class ZarRecordPdf {
   Future<Uint8List> build({
     required AppRecord record,
     required String personName,
+    String? cashboxName,
+    String? deviceLabel,
   }) async {
     final regularData = await rootBundle.load(
       'assets/fonts/Vazirmatn-Regular.ttf',
@@ -24,6 +26,8 @@ class ZarRecordPdf {
     final title = record.type == RecordType.deal
         ? 'جزئیات معامله'
         : 'جزئیات تسویه';
+    final tillName = _pdfCashboxName(record, cashboxName);
+    final device = _pdfDeviceLabel(record, deviceLabel);
     final rows = <(String, String)>[
       ('عملیات', record.operationDisplayLabel),
       if (record.type == RecordType.settlement)
@@ -32,6 +36,8 @@ class ZarRecordPdf {
       ('دارایی', recordAssetSummary(record)),
       ('تاریخ', formatJalaliDate(record.date)),
       ('ساعت', record.timeLabel()),
+      if (tillName != null) ('صندوق', tillName),
+      if (device != null) ('دستگاه', device),
       if (record.tomanRate != null)
         ('نرخ/قیمت واحد', '${toPersianNumberText(record.tomanRate!)} تومان'),
       if (record.totalToman != null)
@@ -125,4 +131,18 @@ class ZarRecordPdf {
     );
     return doc.save();
   }
+}
+
+String? _pdfCashboxName(AppRecord record, String? resolvedName) {
+  final id = record.cashboxId?.trim();
+  if (id == null || id.isEmpty) return null;
+  final name = resolvedName?.trim();
+  if (name == null || name.isEmpty) return null;
+  return name;
+}
+
+String? _pdfDeviceLabel(AppRecord record, String? override) {
+  final label = (override ?? record.deviceLabel)?.trim();
+  if (label == null || label.isEmpty) return null;
+  return label;
 }
