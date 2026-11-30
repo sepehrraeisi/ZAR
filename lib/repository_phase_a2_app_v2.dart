@@ -564,7 +564,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           : null,
       tomanRate: tomanRate,
       totalToman: totalToman,
-      cashboxId: draft.cashboxId,
     );
     final runtimePlan = isSettlement
         ? _quickAddReminderPlan(draft)
@@ -637,8 +636,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             reminderPlan: reminderPlanToDomain(runtimePlan),
             coinValuation: draft.coinSettlementValuation,
             note: draft.note.isEmpty ? null : draft.note,
-            cashboxId: draft.cashboxId,
-            createdBy: _bridge.userId,
+                  createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -656,8 +654,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             pricing: draft.coinDealPricing,
             dealAt: eventAt,
             note: draft.note.isEmpty ? null : draft.note,
-            cashboxId: draft.cashboxId,
-            createdBy: _bridge.userId,
+                  createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -748,7 +745,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         currencies: _store.currencyTypes,
         balanceFor: _store.balanceFor,
         deals: _store.deals,
-        cashboxes: _store.cashboxes,
         initialOperation: initialOperation,
         initialAsset: initialAsset,
         initialCurrencyCode: initialCurrencyCode,
@@ -1057,8 +1053,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     record: current,
                     personName: _store.personName(current.personId),
                     currencies: _store.currencyTypes,
-                    cashboxes: _store.cashboxes,
-                    onSave: (updated) => _saveRecordOrThrow(updated),
+                                onSave: (updated) => _saveRecordOrThrow(updated),
                     onReload: _refreshFromServer,
                   ),
                 );
@@ -1517,7 +1512,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         records: historyRecords,
         personName: _store.personName,
         people: _store.people,
-        cashboxes: _store.cashboxes,
         onTapRecord: _openRecord,
       ),
     ];
