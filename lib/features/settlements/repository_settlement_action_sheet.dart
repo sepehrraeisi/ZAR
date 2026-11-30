@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
 import '../../widgets/zar_amount_display.dart';
@@ -20,6 +21,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
     this.allocationSummary,
     this.cashboxAttribution,
     this.cashboxName,
+    this.actorEmails,
   });
 
   final AppRecord record;
@@ -35,6 +37,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
   final String? allocationSummary;
   final String? cashboxAttribution;
   final String? cashboxName;
+  final Map<String, String>? actorEmails;
 
   @override
   Widget build(BuildContext context) {
@@ -130,8 +133,51 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                           icon: CupertinoIcons.money_dollar_circle,
                           text: cashboxAttribution!,
                         ),
+                      if (record.createdBy != null)
+                        _Meta(
+                          icon: CupertinoIcons.person,
+                          text: zarActorDisplayLabel(
+                            record.createdBy,
+                            actorEmails,
+                          ),
+                          ltr: true,
+                        ),
+                      if ((record.deviceLabel ?? '').trim().isNotEmpty)
+                        _Meta(
+                          icon: CupertinoIcons.device_phone_portrait,
+                          text: record.deviceLabel!.trim(),
+                        ),
+                      if (record.updatedBy != null &&
+                          record.updatedBy != record.createdBy)
+                        _Meta(
+                          icon: CupertinoIcons.pencil,
+                          text: zarActorDisplayLabel(
+                            record.updatedBy,
+                            actorEmails,
+                          ),
+                          ltr: true,
+                        ),
                     ],
                   ),
+                  if (record.activityLog.isNotEmpty) ...[
+                    const Divider(height: 22),
+                    Text('فعالیت', style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 8),
+                    for (final event in record.activityLog.reversed) ...[
+                      Text(event.summary, style: theme.textTheme.bodyLarge),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          zarActorDisplayLabel(event.actorUserId, actorEmails),
+                          if ((event.deviceLabel ?? '').trim().isNotEmpty)
+                            event.deviceLabel!.trim(),
+                          formatJalaliDate(Jalali.fromDateTime(event.at.toLocal())),
+                        ].join(' · '),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ],
                   if ((record.note ?? '').trim().isNotEmpty) ...[
                     const Divider(height: 22),
                     Text('یادداشت', style: theme.textTheme.bodyMedium),

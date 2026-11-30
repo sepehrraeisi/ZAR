@@ -121,4 +121,56 @@ void main() {
     expect(mapped.archived, isTrue);
     expect(mapped.phone, '09121234567');
   });
+
+  test('deal create stamps updatedBy and create activity', () {
+    final record = AppRecord(
+      id: 'd-attr',
+      type: RecordType.deal,
+      operationLabel: 'خرید',
+      personId: 'p1',
+      amountDisplay: '۱۰',
+      assetLabel: 'گرم طلا',
+      date: Jalali(1405, 6, 5),
+    );
+    final domain = bridge.dealFromUi(record, now: now);
+    expect(domain.createdBy, 'u1');
+    expect(domain.updatedBy, 'u1');
+    expect(domain.activityLog, hasLength(1));
+    expect(domain.activityLog.single.kind, ZarDocumentActivityKind.create);
+    expect(domain.activityLog.single.summary, 'ثبت معامله');
+  });
+
+  test('settlement update appends activity and preserves createdBy', () {
+    final existing = bridge.settlementFromUi(
+      AppRecord(
+        id: 's-attr',
+        type: RecordType.settlement,
+        operationLabel: 'دریافت',
+        personId: 'p1',
+        amountDisplay: '۱۰۰',
+        assetLabel: 'گرم طلا',
+        date: Jalali(1405, 6, 5),
+      ),
+      now: now,
+    );
+    final edited = bridge.settlementFromUi(
+      AppRecord(
+        id: 's-attr',
+        type: RecordType.settlement,
+        operationLabel: 'دریافت',
+        personId: 'p1',
+        amountDisplay: '۱۰۰',
+        assetLabel: 'گرم طلا',
+        date: Jalali(1405, 6, 5),
+        note: 'ویرایش',
+      ),
+      existing: existing,
+      now: now.add(const Duration(minutes: 5)),
+    );
+    expect(edited.createdBy, 'u1');
+    expect(edited.updatedBy, 'u1');
+    expect(edited.activityLog, hasLength(2));
+    expect(edited.activityLog.last.kind, ZarDocumentActivityKind.update);
+    expect(edited.note, 'ویرایش');
+  });
 }

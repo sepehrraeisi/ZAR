@@ -144,3 +144,17 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 - 2026-11-30 — backlog اولیه ثبت شد (#103)
 - 2026-11-30 — جواب‌های مالک قفل + ADRهای Offline / multi-cashbox / silver
   Accepted؛ خروجی Excel+PDF به‌روزرسانی شد
+- 2026-12-01 — continuum attribution + settings hub؛ soft deferred در §۵ قفل شد
+
+---
+
+## ۵. Soft deferred — تا Pass رها نشوند
+
+| Item | Gate | Status |
+|---|---|---|
+| RC2 calendar close + public multi-device advertise | ≥2026-12-02 UTC + checklist | open (prep Pass) |
+| Period lock / posted-history correction | accountant sign-off | deferred |
+| Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | deferred (not day-1) |
+| Membership invite new user + ownership transfer | after admin revoke soak | deferred |
+| Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
+| Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | pending build |

@@ -317,6 +317,26 @@ def run(pocketbase: Path) -> None:
                         "idempotencyKey": secrets.token_hex(16),
                         "data": {
                             **_person(person_id, user_id),
+                            "updatedBy": "forged-updater",
+                            "note": "forged update actor",
+                        },
+                    },
+                    token=token,
+                )
+                _expect("person forged updatedBy denied", status, 400)
+
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/write/upsert",
+                    body={
+                        "collection": "zar_people",
+                        "id": person_id,
+                        "workspaceId": workspace_id,
+                        "expectedRevision": int(created_person["revision"]),
+                        "idempotencyKey": secrets.token_hex(16),
+                        "data": {
+                            **_person(person_id, user_id),
                             "createdAt": "1999-01-01T00:00:00.000Z",
                             "note": "backdated",
                         },

@@ -297,14 +297,26 @@ function zarDomainEnforceActor(data, existingCreatedBy, actorId, fieldPrefix) {
     if (data.createdBy !== existingCreatedBy) {
       throw new BadRequestError(fieldPrefix + ' createdBy is immutable.');
     }
+  } else if (data.createdBy !== actorId) {
+    throw new BadRequestError(
+      fieldPrefix + ' createdBy must match the authenticated user.',
+    );
+  }
+  zarDomainEnforceUpdatedBy(data, actorId, fieldPrefix);
+}
+
+/// Optional on create for older clients; when present must equal the
+/// authenticated actor. Fresh clients stamp updatedBy on every upsert.
+function zarDomainEnforceUpdatedBy(data, actorId, fieldPrefix) {
+  if (data.updatedBy === null || data.updatedBy === undefined) {
     return;
   }
-  if (data.createdBy === actorId) {
-    return;
+  zarDomainRequiredString(data.updatedBy, fieldPrefix + ' updatedBy');
+  if (data.updatedBy !== actorId) {
+    throw new BadRequestError(
+      fieldPrefix + ' updatedBy must match the authenticated user.',
+    );
   }
-  throw new BadRequestError(
-    fieldPrefix + ' createdBy must match the authenticated user.',
-  );
 }
 
 /// Optional ADR Option B device stamp: { installationId, label }.
@@ -353,12 +365,59 @@ function zarDomainEnforceCreatedFromDevice(data, existingData, fieldPrefix) {
   }
 }
 
+/// Optional capped activity timeline (attribution slice B). Structural only —
+/// day-1 clients may omit the field entirely.
+function zarDomainOptionalActivityLog(data, fieldPrefix) {
+  const raw = data.activityLog;
+  if (raw === null || raw === undefined) {
+    return;
+  }
+  if (!Array.isArray(raw)) {
+    throw new BadRequestError(fieldPrefix + ' activityLog must be an array.');
+  }
+  if (raw.length > 40) {
+    throw new BadRequestError(fieldPrefix + ' activityLog exceeds 40 events.');
+  }
+  const kinds = {
+    create: true,
+    update: true,
+    complete: true,
+    cancel: true,
+  };
+  for (let i = 0; i < raw.length; i++) {
+    const row = raw[i];
+    if (!zarDomainIsObject(row)) {
+      throw new BadRequestError(fieldPrefix + ' activityLog entry is invalid.');
+    }
+    zarDomainRequiredString(row.kind, fieldPrefix + ' activityLog.kind');
+    if (!kinds[row.kind]) {
+      throw new BadRequestError(fieldPrefix + ' activityLog.kind is invalid.');
+    }
+    zarDomainRequiredString(
+      row.actorUserId,
+      fieldPrefix + ' activityLog.actorUserId',
+    );
+    zarDomainRequiredString(row.at, fieldPrefix + ' activityLog.at');
+    zarDomainRequiredString(row.summary, fieldPrefix + ' activityLog.summary');
+    if (row.summary.length > 160) {
+      throw new BadRequestError(
+        fieldPrefix + ' activityLog.summary is too long.',
+      );
+    }
+    zarDomainOptionalDeviceRef(
+      row.deviceRef,
+      fieldPrefix + ' activityLog.deviceRef',
+    );
+  }
+}
+
 function zarDomainValidateDealPayload(app, workspaceId, data, actorId, existingCreatedBy, existingData) {
   const coinTypes = zarDomainLoadCoinTypeIds(app, workspaceId);
   const amount = zarDomainParseAssetAmount(data.amount, coinTypes, 'deal');
   zarDomainValidateDealPricing(data.pricing, amount, 'deal');
   zarDomainEnforceActor(data, existingCreatedBy, actorId, 'deal');
   zarDomainEnforceCreatedFromDevice(data, existingData, 'deal');
+  zarDomainOptionalActivityLog(data, 'deal');
 }
 
 function zarDomainValidateSettlementPayload(
@@ -382,6 +441,7 @@ function zarDomainValidateSettlementPayload(
   }
   zarDomainEnforceActor(data, existingCreatedBy, actorId, 'settlement');
   zarDomainEnforceCreatedFromDevice(data, existingData, 'settlement');
+  zarDomainOptionalActivityLog(data, 'settlement');
 }
 
 function zarDomainValidatePersonPayload(data, actorId, existingCreatedBy, existingData) {

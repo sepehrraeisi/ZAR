@@ -26,6 +26,31 @@ class ZarLegacyPresentationBridge {
   /// Current installation stamp (ADR Option B). Mutated after Keystore load.
   ZarDeviceRef? deviceRef;
 
+  List<AppDocumentActivity> _activityToUi(
+    List<ZarDocumentActivityEvent> events,
+  ) => [
+    for (final event in events)
+      AppDocumentActivity(
+        kind: event.kind.name,
+        actorUserId: event.actorUserId,
+        at: event.at,
+        summary: event.summary,
+        deviceLabel: event.deviceRef?.label,
+      ),
+  ];
+
+  ZarDocumentActivityEvent _activityEvent({
+    required ZarDocumentActivityKind kind,
+    required String summary,
+    required DateTime at,
+  }) => ZarDocumentActivityEvent(
+    kind: kind,
+    actorUserId: userId,
+    at: at,
+    summary: summary,
+    deviceRef: deviceRef,
+  );
+
   AppPerson personToUi(ZarPerson person) => AppPerson(
     id: person.id,
     name: person.displayName,
@@ -49,6 +74,7 @@ class ZarLegacyPresentationBridge {
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
       createdBy: existing?.createdBy ?? userId,
+      updatedBy: userId,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
     );
@@ -89,6 +115,10 @@ class ZarLegacyPresentationBridge {
       ),
       cashboxId: settlement.cashboxId,
       deviceLabel: settlement.createdFromDevice?.label,
+      updatedDeviceLabel: settlement.updatedFromDevice?.label,
+      createdBy: settlement.createdBy,
+      updatedBy: settlement.updatedBy,
+      activityLog: _activityToUi(settlement.activityLog),
     );
   }
 
@@ -104,6 +134,22 @@ class ZarLegacyPresentationBridge {
     final completion = status == ZarSettlementStatus.completed
         ? (wasCompleted ? existing!.completedAt : timestamp)
         : null;
+    final previousStatus = existing?.status;
+    final activityKind = existing == null
+        ? ZarDocumentActivityKind.create
+        : status == ZarSettlementStatus.completed &&
+              previousStatus != ZarSettlementStatus.completed
+        ? ZarDocumentActivityKind.complete
+        : status == ZarSettlementStatus.cancelled &&
+              previousStatus != ZarSettlementStatus.cancelled
+        ? ZarDocumentActivityKind.cancel
+        : ZarDocumentActivityKind.update;
+    final activitySummary = switch (activityKind) {
+      ZarDocumentActivityKind.create => 'ثبت تعهد',
+      ZarDocumentActivityKind.complete => 'انجام تعهد',
+      ZarDocumentActivityKind.cancel => 'لغو تعهد',
+      ZarDocumentActivityKind.update => 'ویرایش تعهد',
+    };
 
     return ZarSettlement(
       id: record.id,
@@ -124,11 +170,20 @@ class ZarLegacyPresentationBridge {
           : null,
       note: record.note,
       createdBy: existing?.createdBy ?? userId,
+      updatedBy: userId,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
       cashboxId: record.cashboxId ?? existing?.cashboxId,
+      activityLog: zarAppendDocumentActivity(
+        previous: existing?.activityLog ?? const [],
+        event: _activityEvent(
+          kind: activityKind,
+          summary: activitySummary,
+          at: timestamp,
+        ),
+      ),
     );
   }
 
@@ -223,11 +278,29 @@ class ZarLegacyPresentationBridge {
       ),
       cashboxId: deal.cashboxId,
       deviceLabel: deal.createdFromDevice?.label,
+      updatedDeviceLabel: deal.updatedFromDevice?.label,
+      createdBy: deal.createdBy,
+      updatedBy: deal.updatedBy,
+      activityLog: _activityToUi(deal.activityLog),
     );
   }
 
   ZarDeal dealFromUi(AppRecord record, {ZarDeal? existing, DateTime? now}) {
     final timestamp = (now ?? DateTime.now()).toUtc();
+    final status = _dealStatusFromUi(record.status);
+    final previousStatus = existing?.status;
+    final activityKind = existing == null
+        ? ZarDocumentActivityKind.create
+        : status == ZarDealStatus.cancelled &&
+              previousStatus != ZarDealStatus.cancelled
+        ? ZarDocumentActivityKind.cancel
+        : ZarDocumentActivityKind.update;
+    final activitySummary = switch (activityKind) {
+      ZarDocumentActivityKind.create => 'ثبت معامله',
+      ZarDocumentActivityKind.cancel => 'لغو معامله',
+      ZarDocumentActivityKind.update => 'ویرایش معامله',
+      ZarDocumentActivityKind.complete => 'تکمیل معامله',
+    };
     return ZarDeal(
       id: record.id,
       businessId: existing?.businessId ?? businessId,
@@ -238,14 +311,23 @@ class ZarLegacyPresentationBridge {
       amount: _amountFromUi(record),
       pricing: _dealPricingFromUi(record),
       dealAt: _uiDateTime(record).toUtc(),
-      status: _dealStatusFromUi(record.status),
+      status: status,
       note: record.note,
       createdBy: existing?.createdBy ?? userId,
+      updatedBy: userId,
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
       cashboxId: record.cashboxId ?? existing?.cashboxId,
+      activityLog: zarAppendDocumentActivity(
+        previous: existing?.activityLog ?? const [],
+        event: _activityEvent(
+          kind: activityKind,
+          summary: activitySummary,
+          at: timestamp,
+        ),
+      ),
     );
   }
 

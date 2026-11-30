@@ -279,28 +279,48 @@ class _BackupScreenState extends State<BackupScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _openCsvExports() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => _CsvExportsPage(
+          onExportPeopleBalance: _exportPeopleCsv,
+          onExportPeopleList: _exportPeopleListCsv,
+          onExportDealsList: _exportDealsListCsv,
+          onExportSettlementsList: _exportSettlementsListCsv,
+          onExportCashJournal: _exportCashJournalCsv,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hasCatalogs =
+        widget.onOpenCoinCatalog != null || widget.onOpenCurrencyCatalog != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('پشتیبان‌گیری و داده‌ها')),
+      appBar: AppBar(title: const Text('تنظیمات و داده‌ها')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           if (widget.account != null) ...[
+            const _SettingsSectionLabel('حساب'),
             _AccountCard(account: widget.account!),
-            const Divider(height: 40),
+            const SizedBox(height: 20),
           ],
           if (widget.workspaceMembership != null &&
               widget.account?.userId != null) ...[
+            const _SettingsSectionLabel('فضای کاری'),
             _WorkspaceMembersCard(
               membership: widget.workspaceMembership!,
               currentUserId: widget.account!.userId!,
             ),
-            const Divider(height: 40),
+            const SizedBox(height: 20),
           ],
           if (widget.deviceAttribution != null &&
               _deviceLabel != null &&
               _deviceInstallationId != null) ...[
+            const _SettingsSectionLabel('این دستگاه'),
             _DeviceLabelCard(
               label: _deviceLabel!,
               installationId: _deviceInstallationId!,
@@ -311,162 +331,300 @@ class _BackupScreenState extends State<BackupScreen> {
                 _message('نام این دستگاه ذخیره شد.');
               },
             ),
-            const Divider(height: 40),
+            const SizedBox(height: 20),
           ],
-          Text(
-            'نسخه پشتیبان کامل',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'افراد، معاملات طلا، سکه و ارز، دریافت و پرداخت، صندوق، وضعیت بایگانی و برنامه‌های یادآوری در فایل JSON نسخه ۸ نگهداری می‌شوند. فایل‌های نسخه ۲ تا ۷ همچنان قابل بازیابی هستند.',
-          ),
-          const SizedBox(height: 20),
-          if (widget.onOpenCoinCatalog != null ||
-              widget.onOpenCurrencyCatalog != null) ...[
-            Row(
+          if (hasCatalogs) ...[
+            const _SettingsSectionLabel('فهرست‌ها'),
+            _SettingsGroupCard(
               children: [
                 if (widget.onOpenCoinCatalog != null)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : widget.onOpenCoinCatalog,
-                      icon: const Icon(CupertinoIcons.circle_grid_hex),
-                      label: const Text('مدیریت انواع سکه'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(54),
-                      ),
-                    ),
+                  _SettingsNavTile(
+                    icon: CupertinoIcons.circle_grid_hex,
+                    title: 'انواع سکه',
+                    subtitle: 'وزن و عیار سکه‌های فروشگاه',
+                    onTap: _busy ? null : widget.onOpenCoinCatalog,
                   ),
                 if (widget.onOpenCoinCatalog != null &&
                     widget.onOpenCurrencyCatalog != null)
-                  const SizedBox(width: 12),
+                  const Divider(height: 1),
                 if (widget.onOpenCurrencyCatalog != null)
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _busy ? null : widget.onOpenCurrencyCatalog,
-                      icon: const Icon(CupertinoIcons.money_dollar_circle),
-                      label: const Text('مدیریت ارزها'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(54),
-                      ),
-                    ),
+                  _SettingsNavTile(
+                    icon: CupertinoIcons.money_dollar_circle,
+                    title: 'ارزها',
+                    subtitle: 'کد و مقیاس واحدهای ارزی',
+                    onTap: _busy ? null : widget.onOpenCurrencyCatalog,
                   ),
               ],
             ),
-            const Divider(height: 40),
+            const SizedBox(height: 20),
           ],
-          FilledButton.icon(
-            onPressed: _busy ? null : () => _export(share: false),
-            icon: const Icon(CupertinoIcons.arrow_down_doc),
-            label: const Text('ساخت و ذخیره نسخه پشتیبان'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _export(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('ساخت و اشتراک‌گذاری'),
-          ),
-          if (_lastExport != null) ...[
-            const SizedBox(height: 18),
-            _BackupSummary(preview: _lastExport!),
-          ],
-          const Divider(height: 40),
-          Text(
-            'بازیابی اطلاعات',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'فایل ابتدا بدون تغییر اطلاعات بررسی می‌شود. پس از نمایش خلاصه و تأیید شما، داده‌های فعلی به‌طور کامل جایگزین می‌شوند.',
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : _import,
-            icon: const Icon(CupertinoIcons.arrow_up_doc),
-            label: const Text('انتخاب و بررسی فایل پشتیبان'),
+          const _SettingsSectionLabel('پشتیبان و بازیابی'),
+          _SettingsGroupCard(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Text(
+                  'نسخه کامل JSON برای بازیابی ابری و محلی. CSV جایگزین بکاپ نیست.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: FilledButton.icon(
+                  onPressed: _busy ? null : () => _export(share: false),
+                  icon: const Icon(CupertinoIcons.arrow_down_doc),
+                  label: const Text('ساخت و ذخیره نسخه پشتیبان'),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _export(share: true),
+                  icon: const Icon(CupertinoIcons.share),
+                  label: const Text('ساخت و اشتراک‌گذاری'),
+                ),
+              ),
+              if (_lastExport != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                  child: _BackupSummary(preview: _lastExport!),
+                ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Text(
+                  'بازیابی کل داده‌ها را جایگزین می‌کند؛ ابتدا فایل بررسی می‌شود.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _import,
+                  icon: const Icon(CupertinoIcons.arrow_up_doc),
+                  label: const Text('انتخاب و بررسی فایل پشتیبان'),
+                ),
+              ),
+            ],
           ),
           if (_busy) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             const Center(child: CupertinoActivityIndicator()),
           ],
-          const Divider(height: 40),
-          Text(
-            'خروجی CSV مانده اشخاص',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'CSV فقط برای گزارش است و برای بازیابی کامل استفاده نمی‌شود. فایل با کدگذاری UTF-8 و BOM برای باز شدن درست در Excel ساخته می‌شود.',
-          ),
-          const SizedBox(height: 16),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _exportPeopleCsv(share: false),
-            icon: const Icon(CupertinoIcons.table),
-            label: const Text('ذخیره گزارش مانده اشخاص (CSV)'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _exportPeopleCsv(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('اشتراک‌گذاری گزارش CSV'),
-          ),
-          const SizedBox(height: 18),
-          Text(
-            'لیست اشخاص، معاملات، تعهدات و صندوق',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _exportPeopleListCsv(share: false),
-            icon: const Icon(CupertinoIcons.person_2),
-            label: const Text('ذخیره لیست اشخاص (CSV)'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _exportPeopleListCsv(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('اشتراک‌گذاری لیست اشخاص'),
-          ),
-          const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _exportDealsListCsv(share: false),
-            icon: const Icon(CupertinoIcons.arrow_right_arrow_left),
-            label: const Text('ذخیره لیست معاملات (CSV)'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _exportDealsListCsv(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('اشتراک‌گذاری لیست معاملات'),
-          ),
-          const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            onPressed:
-                _busy ? null : () => _exportSettlementsListCsv(share: false),
-            icon: const Icon(CupertinoIcons.calendar),
-            label: const Text('ذخیره لیست تعهدات (CSV)'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed:
-                _busy ? null : () => _exportSettlementsListCsv(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('اشتراک‌گذاری لیست تعهدات'),
-          ),
-          const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _exportCashJournalCsv(share: false),
-            icon: const Icon(CupertinoIcons.money_dollar),
-            label: const Text('ذخیره دفتر صندوق (CSV)'),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _exportCashJournalCsv(share: true),
-            icon: const Icon(CupertinoIcons.share),
-            label: const Text('اشتراک‌گذاری دفتر صندوق'),
+          const SizedBox(height: 20),
+          const _SettingsSectionLabel('گزارش‌ها'),
+          _SettingsGroupCard(
+            children: [
+              _SettingsNavTile(
+                icon: CupertinoIcons.table,
+                title: 'خروجی CSV / Excel',
+                subtitle: 'مانده اشخاص، لیست‌ها و دفتر صندوق',
+                onTap: _busy ? null : _openCsvExports,
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SettingsSectionLabel extends StatelessWidget {
+  const _SettingsSectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8, right: 4, left: 4),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+      ),
+    );
+  }
+}
+
+class _SettingsGroupCard extends StatelessWidget {
+  const _SettingsGroupCard({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: theme.dividerColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
+  }
+}
+
+class _SettingsNavTile extends StatelessWidget {
+  const _SettingsNavTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      enabled: onTap != null,
+      onTap: onTap,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      leading: Icon(icon, color: theme.colorScheme.primary),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: Icon(
+        CupertinoIcons.chevron_left,
+        size: 18,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _CsvExportsPage extends StatelessWidget {
+  const _CsvExportsPage({
+    required this.onExportPeopleBalance,
+    required this.onExportPeopleList,
+    required this.onExportDealsList,
+    required this.onExportSettlementsList,
+    required this.onExportCashJournal,
+  });
+
+  final Future<void> Function({required bool share}) onExportPeopleBalance;
+  final Future<void> Function({required bool share}) onExportPeopleList;
+  final Future<void> Function({required bool share}) onExportDealsList;
+  final Future<void> Function({required bool share}) onExportSettlementsList;
+  final Future<void> Function({required bool share}) onExportCashJournal;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('خروجی CSV / Excel')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        children: [
+          Text(
+            'گزارش‌ها فقط برای اکسل و اشتراک هستند و جایگزین نسخهٔ پشتیبان کامل نمی‌شوند. فایل‌ها UTF-8 با BOM هستند.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 16),
+          _CsvReportCard(
+            title: 'مانده اشخاص',
+            subtitle: 'جمع‌بندی مانده به تفکیک شخص',
+            saveLabel: 'ذخیره گزارش مانده اشخاص (CSV)',
+            shareLabel: 'اشتراک‌گذاری گزارش CSV',
+            onSave: () => onExportPeopleBalance(share: false),
+            onShare: () => onExportPeopleBalance(share: true),
+          ),
+          const SizedBox(height: 12),
+          _CsvReportCard(
+            title: 'لیست اشخاص',
+            subtitle: 'فهرست اشخاص فضای کاری',
+            saveLabel: 'ذخیره لیست اشخاص (CSV)',
+            shareLabel: 'اشتراک‌گذاری لیست اشخاص',
+            onSave: () => onExportPeopleList(share: false),
+            onShare: () => onExportPeopleList(share: true),
+          ),
+          const SizedBox(height: 12),
+          _CsvReportCard(
+            title: 'لیست معاملات',
+            subtitle: 'خرید و فروش ثبت‌شده',
+            saveLabel: 'ذخیره لیست معاملات (CSV)',
+            shareLabel: 'اشتراک‌گذاری لیست معاملات',
+            onSave: () => onExportDealsList(share: false),
+            onShare: () => onExportDealsList(share: true),
+          ),
+          const SizedBox(height: 12),
+          _CsvReportCard(
+            title: 'لیست تعهدات',
+            subtitle: 'دریافت و پرداخت باز و بسته‌شده',
+            saveLabel: 'ذخیره لیست تعهدات (CSV)',
+            shareLabel: 'اشتراک‌گذاری لیست تعهدات',
+            onSave: () => onExportSettlementsList(share: false),
+            onShare: () => onExportSettlementsList(share: true),
+          ),
+          const SizedBox(height: 12),
+          _CsvReportCard(
+            title: 'دفتر صندوق',
+            subtitle: 'ثبت‌های دریافت و پرداخت صندوق',
+            saveLabel: 'ذخیره دفتر صندوق (CSV)',
+            shareLabel: 'اشتراک‌گذاری دفتر صندوق',
+            onSave: () => onExportCashJournal(share: false),
+            onShare: () => onExportCashJournal(share: true),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CsvReportCard extends StatelessWidget {
+  const _CsvReportCard({
+    required this.title,
+    required this.subtitle,
+    required this.saveLabel,
+    required this.shareLabel,
+    required this.onSave,
+    required this.onShare,
+  });
+
+  final String title;
+  final String subtitle;
+  final String saveLabel;
+  final String shareLabel;
+  final VoidCallback onSave;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return _SettingsGroupCard(
+      children: [
+        ListTile(
+          contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          title: Text(title, style: theme.textTheme.titleMedium),
+          subtitle: Text(subtitle),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: FilledButton.tonalIcon(
+            onPressed: onSave,
+            icon: const Icon(CupertinoIcons.table),
+            label: Text(saveLabel),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          child: OutlinedButton.icon(
+            onPressed: onShare,
+            icon: const Icon(CupertinoIcons.share),
+            label: Text(shareLabel),
+          ),
+        ),
+      ],
     );
   }
 }
