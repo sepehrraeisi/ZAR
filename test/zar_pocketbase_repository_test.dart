@@ -1,4 +1,4 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/data/pocketbase/zar_pocketbase_client.dart';
@@ -109,7 +109,7 @@ Map<String, int> _restoreCounts({
 };
 
 void main() {
-  Map<String, Object?> _emptySnapshot({String workspaceId = 'w1'}) => {
+  Map<String, Object?> emptySnapshot({String workspaceId = 'w1'}) => {
     'workspaceId': workspaceId,
     'epoch': 1,
     'people': <Object?>[],
@@ -127,7 +127,7 @@ void main() {
       expect(request.method, 'GET');
       expect(request.url.path, '/api/zar/read/snapshot');
       return _json({
-        ..._emptySnapshot(),
+        ...emptySnapshot(),
         'people': [_personRow('p1', 'مشتری یک')],
       });
     });
@@ -168,7 +168,7 @@ void main() {
       final client = MockClient((request) async {
         routeCalls.add('${request.method} ${request.url.path}');
         if (request.url.path == '/api/zar/read/snapshot') {
-          return _json(_emptySnapshot());
+          return _json(emptySnapshot());
         }
         if (request.url.path == '/api/zar/restore/state') {
           return _json(_restoreState());
@@ -242,7 +242,7 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.path == '/api/zar/read/snapshot') {
         return _json({
-          ..._emptySnapshot(),
+          ...emptySnapshot(),
           'people': [_personRow('p1', 'مشتری', revision: 3)],
         });
       }
@@ -283,7 +283,7 @@ void main() {
     final client = MockClient((request) async {
       if (request.url.path == '/api/zar/read/snapshot') {
         return _json({
-          ..._emptySnapshot(),
+          ...emptySnapshot(),
           'deals': [
             {
               'id': 'd1',
