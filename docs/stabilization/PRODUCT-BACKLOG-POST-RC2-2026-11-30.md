@@ -98,14 +98,15 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 ---
 
-### P2 — نقره وزنی — ADR Accepted · slice 1 merged (#108) + restore parity (#117)
+### P2 — نقره وزنی — ADR Accepted · slice 1 (#108) + restore (#117) + quick-add UI
 
 `ZarAssetType.silver`؛ وزن+عیار؛ جدا از طلا؛ بدون SKU جواهر؛ restore hook
-هم‌تراز validate.
+هم‌تراز validate؛ ثبت سریع نقره (۹۲۵/۹۹۹).
 
 جزئیات: `SILVER-ASSET-ADR-2026-11-30.md`  
 شواهد: `SILVER-ASSET-SLICE1-EVIDENCE-2026-11-30.md`,
-`SILVER-RESTORE-PARITY-EVIDENCE-2026-11-30.md`
+`SILVER-RESTORE-PARITY-EVIDENCE-2026-11-30.md`,
+`SILVER-QUICK-ADD-UI-EVIDENCE-2026-11-30.md`
 
 ---
 

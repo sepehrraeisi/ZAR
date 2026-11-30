@@ -92,6 +92,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
   bool get _isGold => _asset == 'طلا';
+  bool get _isSilver => _asset == 'نقره';
+  bool get _isWeightMetal => _isGold || _isSilver;
   bool get _isCash => _asset == 'وجه نقد';
   bool get _isCurrency => _asset == 'ارز' || _isCash;
   bool get _isCoin => _asset == 'سکه';
@@ -145,6 +147,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     }
     if (widget.initialAsset == 'طلا') {
       _fineness.text = widget.initialGoldFineness ?? '';
+    } else if (widget.initialAsset == 'نقره') {
+      _fineness.text =
+          widget.initialGoldFineness ??
+          toPersianNumberText(zarDefaultSilverFineness);
     }
     _preferenceStore =
         widget.preferenceStore ?? SharedPreferencesQuickEntryPreferenceStore();
@@ -170,7 +176,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           _weightUnit = preferences.weightUnit;
           _priceUnit = preferences.priceUnit;
         }
-        if (widget.initialAsset != 'طلا') {
+        if (widget.initialAsset == 'نقره') {
+          _fineness.text = toPersianNumberText(zarDefaultSilverFineness);
+        } else if (widget.initialAsset != 'طلا') {
           _fineness.text = toPersianNumberText(preferences.goldPurity);
         }
         _reference.text = preferences.priceUnit == ZarGoldUnit.gram
@@ -279,6 +287,20 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           ),
         );
       }
+      if (_isSilver) {
+        return ZarSilverDealPricing.calculate(
+          fineness: _fineness.text,
+          priceReferenceFineness: _reference.text.trim().isEmpty
+              ? _fineness.text
+              : _reference.text,
+          inputWeight: _amount.text,
+          inputWeightUnit: _weightUnit,
+          priceUnit: _priceUnit,
+          pricePerUnitToman: ZarTomanAmount(
+            int.parse(normalizeDecimal(_rate.text)),
+          ),
+        );
+      }
       return ZarCurrencyDealPricing.calculate(
         amount: _amount.text,
         tomanPerUnit: _rate.text,
@@ -309,7 +331,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       return true;
     }
     if (_amountError() != null ||
-        (_isGold && _finenessError(_fineness.text) != null) ||
+        (_isWeightMetal && _finenessError(_fineness.text) != null) ||
         (_asset == 'ارز' && _currencyCode == null) ||
         _rateError() != null) {
       return false;
@@ -339,7 +361,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _rate.clear();
       _more = false;
       _customPurity = false;
-      if (value != 'طلا') {
+      if (value == 'نقره') {
+        _fineness.text = toPersianNumberText(zarDefaultSilverFineness);
+        _reference.text = toPersianNumberText(zarDefaultSilverFineness);
+        _weightUnit = ZarGoldUnit.gram;
+        _priceUnit = ZarGoldUnit.gram;
+      } else if (value != 'طلا') {
         _fineness.text = '۷۵۰';
         _reference.text = '۷۵۰';
         _weightUnit = ZarGoldUnit.gram;
@@ -514,12 +541,20 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       customReminderAt: _isSettlement ? _customReminderAt : null,
       note: _note.text.trim(),
       currencyCode: _isCurrency ? (_currencyCode ?? 'TOMAN') : null,
-      goldFineness: _isGold ? normalizeGoldFineness(_fineness.text) : null,
-      goldPriceReferenceFineness: _isGold && pricing != null
-          ? normalizeGoldFineness(_reference.text)
+      goldFineness: _isWeightMetal
+          ? normalizeGoldFineness(_fineness.text)
           : null,
-      goldInputUnit: _isGold ? _weightUnit.name : null,
-      goldPriceUnit: _isGold && pricing != null ? _priceUnit.name : null,
+      goldPriceReferenceFineness: _isWeightMetal && pricing != null
+          ? normalizeGoldFineness(
+              _isSilver && _reference.text.trim().isEmpty
+                  ? _fineness.text
+                  : _reference.text,
+            )
+          : null,
+      goldInputUnit: _isWeightMetal ? _weightUnit.name : null,
+      goldPriceUnit: _isWeightMetal && pricing != null
+          ? _priceUnit.name
+          : null,
       tomanRate: pricing is ZarGoldDealPricing
           ? pricing.pricePerUnitToman.wholeTomans.toString()
           : pricing is ZarCurrencyDealPricing
@@ -620,7 +655,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           .trim();
   String _toman(int value) => toPersianNumberText(value.toString());
   String _confirmation(ZarDealPricing? pricing) {
-    final unit = _isGold
+    final unit = _isWeightMetal
         ? (_weightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال')
         : (_currencyCode == 'TOMAN' ? 'تومان' : _currencyCode ?? '');
     return '${_person!.name}\n${toPersianDigits(normalizeDecimal(_amount.text))} $unit'
@@ -803,8 +838,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           _label('نوع دارایی'),
           _choices(
             _isSettlement
-                ? ['طلا', 'سکه', 'ارز', 'وجه نقد']
-                : ['طلا', 'سکه', 'ارز'],
+                ? ['طلا', 'نقره', 'سکه', 'ارز', 'وجه نقد']
+                : ['طلا', 'نقره', 'سکه', 'ارز'],
             _asset,
             _selectAsset,
           ),
@@ -957,11 +992,11 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     ],
     if (_isCoin)
       _coinEditor()
-    else if (_isGold)
+    else if (_isWeightMetal)
       _goldInputRow()
     else
       _amountField(),
-    if (_isGold) _goldPurityPicker(),
+    if (_isWeightMetal) _metalPurityPicker(),
   ]);
 
   Widget _amountField() => TextField(
@@ -1052,19 +1087,24 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     ),
   );
 
-  Widget _goldPurityPicker() => Padding(
+  Widget _metalPurityPicker() => Padding(
     padding: const EdgeInsets.only(top: 10),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _label('عیار واقعی'),
         _choices(
-          ['705', '740', '750', '875', '916', '999.9'],
+          _isSilver
+              ? const ['925', '999']
+              : const ['705', '740', '750', '875', '916', '999.9'],
           _customPurity ? null : _fineness.text,
           (value) => setState(() {
             _startedInput = true;
             _customPurity = false;
             _fineness.text = toPersianNumberText(value);
+            if (_isSilver) {
+              _reference.text = toPersianNumberText(value);
+            }
           }),
         ),
         const SizedBox(height: 6),
@@ -1104,14 +1144,17 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             controller: _rate,
             focusNode: _rateFocus,
             inputFormatters: [
-              PersianNumericInputFormatter(decimal: !_isGold, group: true),
+              PersianNumericInputFormatter(
+                decimal: !_isWeightMetal,
+                group: true,
+              ),
             ],
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textInputAction: TextInputAction.done,
             textDirection: TextDirection.ltr,
             textAlign: TextAlign.right,
             decoration: InputDecoration(
-              labelText: _isGold
+              labelText: _isWeightMetal
                   ? 'قیمت هر ${_priceUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال'} (تومان)'
                   : 'نرخ هر واحد ارز (تومان)',
               errorText: _rateError(),
@@ -1122,13 +1165,13 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             },
           ),
         ),
-        if (_isGold) ...[
+        if (_isWeightMetal) ...[
           const SizedBox(width: 8),
           _unitDropdown(_priceUnit, _selectPriceUnit, price: true),
         ],
       ],
     ),
-    if (_isGold) ...[
+    if (_isWeightMetal) ...[
       const SizedBox(height: 6),
       Wrap(
         spacing: 8,

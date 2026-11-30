@@ -514,6 +514,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       return;
     }
     final isCurrency = draft.asset == 'ارز' || draft.asset == 'وجه نقد';
+    final isSilver = draft.asset == 'نقره';
+    final isWeightMetal = draft.asset == 'طلا' || isSilver;
     final currencyCode = draft.currencyCode;
 
     if (isCurrency && currencyCode == null) {
@@ -528,12 +530,30 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
       tomanRate = normalizeDecimal(draft.tomanRate!);
       if (!isCurrency && tomanRate.contains('.')) {
-        throw const FormatException('Gold price must be a whole Toman amount.');
+        throw FormatException(
+          isSilver
+              ? 'Silver price must be a whole Toman amount.'
+              : 'Gold price must be a whole Toman amount.',
+        );
       }
       if (isCurrency) {
         totalToman = ZarCurrencyDealPricing.calculate(
           amount: draft.amount,
           tomanPerUnit: tomanRate,
+        ).totalToman.wholeTomans;
+      } else if (isSilver) {
+        totalToman = ZarSilverDealPricing.calculate(
+          fineness: draft.goldFineness!,
+          priceReferenceFineness:
+              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+          inputWeight: draft.amount,
+          inputWeightUnit: ZarGoldUnit.values.byName(
+            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+          ),
+          priceUnit: ZarGoldUnit.values.byName(
+            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+          ),
+          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
         ).totalToman.wholeTomans;
       } else {
         totalToman = ZarGoldDealPricing.calculate(
@@ -574,20 +594,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ? 'وجه نقد'
           : isCurrency
           ? 'ارز'
+          : isSilver
+          ? 'گرم نقره'
           : 'گرم طلا',
       currencyCode: currencyCode,
       date: draft.date,
       time: transactionTime,
       note: draft.note.isEmpty ? null : draft.note,
-      goldFineness: !isCurrency ? draft.goldFineness : null,
-      goldPriceReferenceFineness: !isCurrency
+      goldFineness: isWeightMetal ? draft.goldFineness : null,
+      goldPriceReferenceFineness: isWeightMetal
           ? draft.goldPriceReferenceFineness
           : null,
-      goldInputWeight: !isCurrency ? normalizeDecimal(draft.amount) : null,
-      goldInputUnit: !isCurrency
+      goldInputWeight: isWeightMetal ? normalizeDecimal(draft.amount) : null,
+      goldInputUnit: isWeightMetal
           ? (draft.goldInputUnit ?? ZarGoldUnit.gram.name)
           : null,
-      goldPriceUnit: !isSettlement && !isCurrency
+      goldPriceUnit: !isSettlement && isWeightMetal
           ? (draft.goldPriceUnit ?? ZarGoldUnit.gram.name)
           : null,
       tomanRate: tomanRate,

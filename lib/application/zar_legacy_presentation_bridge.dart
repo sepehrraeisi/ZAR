@@ -78,9 +78,11 @@ class ZarLegacyPresentationBridge {
       status: _settlementStatusToUi(settlement.status),
       note: settlement.note,
       dealId: settlement.dealId,
-      goldFineness: settlement.amount is ZarGoldAssetAmount
-          ? (settlement.amount as ZarGoldAssetAmount).value.purity
-          : null,
+      goldFineness: switch (settlement.amount) {
+        ZarGoldAssetAmount(:final value) => value.purity,
+        ZarSilverAssetAmount(:final value) => value.purity,
+        _ => null,
+      },
       coinLines: _coinLinesToUi(
         settlement.amount,
         settlement.coinValuation?.lines,
@@ -145,35 +147,61 @@ class ZarLegacyPresentationBridge {
       calendarAt: deal.dealAt.toLocal(),
       status: _dealStatusToUi(deal.status),
       note: deal.note,
-      goldFineness: deal.pricing is ZarGoldDealPricing
-          ? (deal.pricing! as ZarGoldDealPricing).fineness
-          : null,
-      goldPriceReferenceFineness: deal.pricing is ZarGoldDealPricing
-          ? (deal.pricing! as ZarGoldDealPricing).priceReferenceFineness
-          : null,
-      goldInputWeight: deal.pricing is ZarGoldDealPricing
-          ? (deal.pricing! as ZarGoldDealPricing).inputWeight
-          : null,
-      goldInputUnit: deal.pricing is ZarGoldDealPricing
-          ? (deal.pricing! as ZarGoldDealPricing).inputWeightUnit.name
-          : null,
-      goldPriceUnit: deal.pricing is ZarGoldDealPricing
-          ? (deal.pricing! as ZarGoldDealPricing).priceUnit.name
-          : null,
-      goldEquivalentWeight: deal.pricing is ZarGoldDealPricing
-          ? ((deal.pricing! as ZarGoldDealPricing).inputWeightUnit ==
-                    ZarGoldUnit.mesghal
-                ? (deal.pricing! as ZarGoldDealPricing).normalizedWeightGrams
-                : (deal.pricing! as ZarGoldDealPricing).equivalentWeightMesghal)
-          : null,
-      goldEquivalentPrice: deal.pricing is ZarGoldDealPricing
-          ? ((deal.pricing! as ZarGoldDealPricing).priceUnit ==
-                    ZarGoldUnit.mesghal
-                ? (deal.pricing! as ZarGoldDealPricing)
-                      .equivalentPricePerGramToman
-                : (deal.pricing! as ZarGoldDealPricing)
-                      .equivalentPricePerMesghalToman)
-          : null,
+      goldFineness: switch (deal.pricing) {
+        ZarGoldDealPricing(:final fineness) => fineness,
+        ZarSilverDealPricing(:final fineness) => fineness,
+        _ => deal.amount is ZarSilverAssetAmount
+            ? (deal.amount as ZarSilverAssetAmount).value.purity
+            : deal.amount is ZarGoldAssetAmount
+            ? (deal.amount as ZarGoldAssetAmount).value.purity
+            : null,
+      },
+      goldPriceReferenceFineness: switch (deal.pricing) {
+        ZarGoldDealPricing(:final priceReferenceFineness) =>
+          priceReferenceFineness,
+        ZarSilverDealPricing(:final priceReferenceFineness) =>
+          priceReferenceFineness,
+        _ => null,
+      },
+      goldInputWeight: switch (deal.pricing) {
+        ZarGoldDealPricing(:final inputWeight) => inputWeight,
+        ZarSilverDealPricing(:final inputWeight) => inputWeight,
+        _ => null,
+      },
+      goldInputUnit: switch (deal.pricing) {
+        ZarGoldDealPricing(:final inputWeightUnit) => inputWeightUnit.name,
+        ZarSilverDealPricing(:final inputWeightUnit) => inputWeightUnit.name,
+        _ => null,
+      },
+      goldPriceUnit: switch (deal.pricing) {
+        ZarGoldDealPricing(:final priceUnit) => priceUnit.name,
+        ZarSilverDealPricing(:final priceUnit) => priceUnit.name,
+        _ => null,
+      },
+      goldEquivalentWeight: switch (deal.pricing) {
+        ZarGoldDealPricing(
+          :final inputWeightUnit,
+          :final normalizedWeightGrams,
+          :final equivalentWeightMesghal,
+        ) =>
+          inputWeightUnit == ZarGoldUnit.mesghal
+              ? normalizedWeightGrams
+              : equivalentWeightMesghal,
+        ZarSilverDealPricing(:final normalizedWeightGrams) =>
+          normalizedWeightGrams,
+        _ => null,
+      },
+      goldEquivalentPrice: switch (deal.pricing) {
+        ZarGoldDealPricing(
+          :final priceUnit,
+          :final equivalentPricePerGramToman,
+          :final equivalentPricePerMesghalToman,
+        ) =>
+          priceUnit == ZarGoldUnit.mesghal
+              ? equivalentPricePerGramToman
+              : equivalentPricePerMesghalToman,
+        _ => null,
+      },
       tomanRate: switch (deal.pricing) {
         ZarGoldDealPricing() =>
           (deal.pricing! as ZarGoldDealPricing).pricePerUnitToman.wholeTomans
@@ -221,6 +249,9 @@ class ZarLegacyPresentationBridge {
     );
   }
 
+  bool _isSilverUi(AppRecord record) =>
+      record.assetLabel == 'گرم نقره' || record.assetLabel == 'نقره';
+
   ZarAssetAmount _amountFromUi(AppRecord record) {
     if (record.currencyCode != null ||
         record.assetLabel == 'ارز' ||
@@ -240,9 +271,19 @@ class ZarLegacyPresentationBridge {
     final inputUnit = ZarGoldUnit.values.byName(
       record.goldInputUnit ?? ZarGoldUnit.gram.name,
     );
+    final grams = zarGoldWeightInGrams(inputWeight, inputUnit);
+    if (_isSilverUi(record)) {
+      return ZarSilverAssetAmount(
+        ZarSilverQuantity(
+          decimal: grams,
+          unit: ZarGoldUnit.gram,
+          purity: record.goldFineness ?? zarDefaultSilverFineness,
+        ),
+      );
+    }
     return ZarGoldAssetAmount(
       ZarGoldQuantity(
-        decimal: zarGoldWeightInGrams(inputWeight, inputUnit),
+        decimal: grams,
         unit: ZarGoldUnit.gram,
         purity: record.goldFineness,
       ),
@@ -258,23 +299,44 @@ class ZarLegacyPresentationBridge {
       );
     }
     if (record.goldFineness == null) {
-      throw const FormatException('Gold fineness is required.');
+      throw FormatException(
+        _isSilverUi(record)
+            ? 'Silver fineness is required.'
+            : 'Gold fineness is required.',
+      );
+    }
+    final inputWeight =
+        record.goldInputWeight ??
+        ZarAmountParser.gold(record.amountDisplay).decimal;
+    final inputWeightUnit = ZarGoldUnit.values.byName(
+      record.goldInputUnit ?? ZarGoldUnit.gram.name,
+    );
+    final priceUnit = ZarGoldUnit.values.byName(
+      record.goldPriceUnit ?? ZarGoldUnit.gram.name,
+    );
+    final pricePerUnitToman = ZarTomanAmount(int.parse(record.tomanRate!));
+    final totalToman = ZarTomanAmount(record.totalToman!);
+    if (_isSilverUi(record)) {
+      return ZarSilverDealPricing(
+        fineness: record.goldFineness!,
+        priceReferenceFineness:
+            record.goldPriceReferenceFineness ?? record.goldFineness!,
+        inputWeight: inputWeight,
+        inputWeightUnit: inputWeightUnit,
+        priceUnit: priceUnit,
+        pricePerUnitToman: pricePerUnitToman,
+        totalToman: totalToman,
+      );
     }
     return ZarGoldDealPricing(
       fineness: record.goldFineness!,
       priceReferenceFineness:
           record.goldPriceReferenceFineness ?? record.goldFineness!,
-      inputWeight:
-          record.goldInputWeight ??
-          ZarAmountParser.gold(record.amountDisplay).decimal,
-      inputWeightUnit: ZarGoldUnit.values.byName(
-        record.goldInputUnit ?? ZarGoldUnit.gram.name,
-      ),
-      priceUnit: ZarGoldUnit.values.byName(
-        record.goldPriceUnit ?? ZarGoldUnit.gram.name,
-      ),
-      pricePerUnitToman: ZarTomanAmount(int.parse(record.tomanRate!)),
-      totalToman: ZarTomanAmount(record.totalToman!),
+      inputWeight: inputWeight,
+      inputWeightUnit: inputWeightUnit,
+      priceUnit: priceUnit,
+      pricePerUnitToman: pricePerUnitToman,
+      totalToman: totalToman,
     );
   }
 
