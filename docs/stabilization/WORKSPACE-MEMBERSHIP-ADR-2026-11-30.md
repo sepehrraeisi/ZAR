@@ -1,7 +1,7 @@
 # ADR — workspace membership admin (add / invite / revoke)
 
 تاریخ: 2026-11-30  
-وضعیت: **Proposed** (engineering recommendation; owner product answers open)  
+وضعیت: **Accepted** (owner soft-gate answers locked 2026-11-30; continuous product pass)  
 مرجع: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` §P1 membership
 
 ## Context
@@ -46,14 +46,19 @@
 - نقش‌های ریز (فقط‌خواندنی، فقط صندوق X)
 - انتقال مالکیت / حذف workspace
 
-## سوال‌های باز برای مالک
+## جواب‌های قفل‌شده مالک (۲۰۲۶-۱۱-۳۰)
 
-1. آیا دعوت فقط برای کاربرانی که قبلاً ثبت‌نام کرده‌اند کافی است؟
-2. آیا بیش از یک owner لازم است؟
-3. پس از revoke، آیا باید همان لحظه روی گوشی عضو جلسه‌اش قطع شود؟
+1. **دعوت فقط کاربران ثبت‌نام‌شده:** بله برای slice 1 (بدون ساخت حساب از
+   روی دعوت — abuse کمتر).
+2. **چند owner:** خیر در slice 1؛ فقط یک `owner` (= سازنده bootstrap).
+   انتقال مالکیت خارج از slice 1.
+3. **قطع جلسه‌ی فوری پس از revoke:** نه در slice 1. کافی است cold-start /
+   hydrate بعدی عضویت را چک کند و عضو لغو‌شده وارد نشود. blocklist /
+   kill فوری = slice 2.
 
 ## Consequences
 
 - migration کوچک برای فیلد نقش (یا نگه‌داشتن `members: string[]` و
   `owners: string[]` جدا)
 - تست authz: member نمی‌تواند عضو اضافه کند؛ owner می‌تواند
+- پیاده‌سازی slice 1 می‌تواند شروع شود: hooks add/remove + UI لیست اعضا

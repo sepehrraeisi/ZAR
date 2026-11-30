@@ -54,7 +54,8 @@
 جزئیات: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`  
 شواهد: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`,
 `OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`  
-باقیمانده: device QA airplane (ADR slice 4).
+باقیمانده: device QA airplane (ADR slice 4) — چک‌لیست
+`OFFLINE-AIRPLANE-DEVICE-QA-CHECKLIST-2026-11-30.md`.
 
 ---
 
@@ -69,11 +70,12 @@
 
 ---
 
-### P1 — membership ادمین workspace — ADR Proposed
+### P1 — membership ادمین workspace — ADR Accepted
 
-افزودن/دعوت/نقش/لغو. device label ≠ ACL.
+افزودن/دعوت/نقش/لغو. device label ≠ ACL. جواب‌های مالک قفل
+(فقط کاربر ثبت‌نام‌شده؛ یک owner؛ revoke فوری = slice 2).
 
-جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` (سوال‌های باز مالک)
+جزئیات: `WORKSPACE-MEMBERSHIP-ADR-2026-11-30.md` — پیاده‌سازی slice 1 باز
 
 ---
 
