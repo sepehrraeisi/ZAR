@@ -164,13 +164,14 @@ sync/lifecycle soak Pass
 - Phase 0/1/2 of `docs/stabilization/ROADMAP-2026-11.md` are complete.
   Physical dual-USB soak + device attribution Option B **Pass**; public
   advertise waits RC2 calendar soak close.
-- Post-RC2 client slices largely coded on `master` (offline outbox, silver,
-  default catalogs, CSV/PDF, multi-cashbox UI+picker+daily filter, membership
-  admin + revoke kick). **Prod still gated** for `1793604705` /
-  `1793604706` / silver restore hooks — `PROD-DEPLOY-PENDING-2026-11-30.md`.
-- Remaining: RC2 close ≥2026-12-02 + public advertise; period lock
-  (accountant); airplane device QA; multi-cashbox transfer (not day-1);
-  membership invite/ownership later. Detail:
+- Post-RC2 client slices on `master` (offline outbox, silver, default
+  catalogs, CSV/PDF including settlements #142 + cash journal #143,
+  multi-cashbox UI+picker+daily filter, membership admin + revoke kick).
+  **Prod still gated** for `1793604705` / `1793604706` / silver restore
+  hooks — `PROD-DEPLOY-PENDING-2026-11-30.md`.
+- Remaining soft gates: RC2 close ≥2026-12-02 + public advertise; period
+  lock (accountant); airplane device QA; multi-cashbox transfer (not
+  day-1); membership invite/ownership later. Detail:
   `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / HANDOFF §0.
 - Android phone for device QA: Samsung + moto e13, versionCode ≥ **20092**
   (installed versionCode = build-number + 2000), release-signed with the
