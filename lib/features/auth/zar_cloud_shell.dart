@@ -45,6 +45,9 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
         pinStore: ZarWorkspacePinStore(tokenStore: widget._tokenStore),
       );
 
+  /// Bumped by the cold-fail retry button so [FutureBuilder] remounts.
+  int _mountRetry = 0;
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<ZarAuthUser?>(
@@ -55,23 +58,41 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
           return const SizedBox.shrink();
         }
         return FutureBuilder<_CloudMount>(
-          key: ValueKey('cloud-user-${user.uid}'),
+          key: ValueKey('cloud-user-${user.uid}-retry-$_mountRetry'),
           future: _resolveMount(user),
           builder: (context, workspaceSnapshot) {
             if (workspaceSnapshot.hasError) {
               // Outside RepositoryZarPlusAppV2 MaterialApp — need local
               // Directionality/Material so Scaffold does not null-check.
-              return const Directionality(
+              return Directionality(
                 textDirection: TextDirection.rtl,
                 child: Material(
+                  color: const Color(0xFFFBFAF8),
                   child: Scaffold(
+                    backgroundColor: const Color(0xFFFBFAF8),
                     body: Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'اتصال به سرور برقرار نشد و نسخهٔ محلی آماده‌ای هم نیست. '
-                          'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
-                          textAlign: TextAlign.center,
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'اتصال به سرور برقرار نشد و نسخهٔ محلی آماده‌ای هم نیست. '
+                              'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 20),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFC08A3D),
+                                foregroundColor: const Color(0xFF1F1300),
+                              ),
+                              onPressed: () {
+                                setState(() => _mountRetry += 1);
+                              },
+                              child: const Text('تلاش دوباره'),
+                            ),
+                          ],
                         ),
                       ),
                     ),

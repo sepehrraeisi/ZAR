@@ -271,6 +271,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.textContaining('نسخهٔ محلی آماده‌ای هم نیست'), findsOneWidget);
+      expect(find.text('تلاش دوباره'), findsOneWidget);
     });
 
     testWidgets(
@@ -284,13 +285,17 @@ void main() {
             uid: 'u1',
             email: 'user@example.test',
           );
+        var attempts = 0;
         final client = _client(
           MockClient(
-            (_) async => http.Response(
-              jsonEncode({'message': 'down'}),
-              503,
-              headers: {'content-type': 'application/json'},
-            ),
+            (_) async {
+              attempts += 1;
+              return http.Response(
+                jsonEncode({'message': 'down'}),
+                503,
+                headers: {'content-type': 'application/json'},
+              );
+            },
           ),
         );
         final db = _memoryDb();
@@ -312,6 +317,15 @@ void main() {
           find.textContaining('نسخهٔ محلی آماده‌ای هم نیست'),
           findsOneWidget,
         );
+        expect(find.text('تلاش دوباره'), findsOneWidget);
+        expect(attempts, greaterThanOrEqualTo(1));
+
+        await tester.tap(find.text('تلاش دوباره'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.takeException(), isNull);
+        expect(find.text('تلاش دوباره'), findsOneWidget);
+        expect(attempts, greaterThanOrEqualTo(2));
       },
     );
 
