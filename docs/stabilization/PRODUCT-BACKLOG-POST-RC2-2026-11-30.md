@@ -107,8 +107,10 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 1. **Excel/CSV:** مانده اشخاص + گزارش روزانه (**slice 1 coded** — UTF-8 BOM در
    Backup و AppBar گزارش روزانه؛ evidence
-   `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`)، لیست‌های ۱۰۰+ ردیفی برای
-   گزارش‌گیری بیرونی
+   `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`)؛ **لیست اشخاص + معاملات**
+   (**slice 2 coded** — Backup settings؛ evidence
+   `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ لیست‌های ۱۰۰+ ردیفی برای
+   گزارش‌گیری بیرونی؛ بقیهٔ گزارش‌های بلند بعد از RC2
 2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب (**slice 1 coded** —
    Vazirmatn تک‌صفحه‌ای از share sheet؛ evidence
    `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ کادر و سلسله‌مراتب اطلاعات
