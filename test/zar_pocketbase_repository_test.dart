@@ -144,6 +144,21 @@ void main() {
     expect(repository.lastKnownEpoch, 1);
   });
 
+  test('loadCompleteSnapshot tolerates missing cashboxes before prod migrate',
+      () async {
+    final payload = Map<String, Object?>.from(emptySnapshot())
+      ..remove('cashboxes');
+    final client = MockClient((request) async => _json(payload));
+    final repository = ZarPocketBaseRepository(
+      client: ZarPocketBaseClient(baseUrl: 'http://pb.local', client: client),
+      workspaceId: 'w1',
+      businessId: 'w1',
+    );
+    final snapshot = await repository.loadCompleteSnapshot();
+    expect(snapshot.cashboxes, isEmpty);
+    expect(snapshot.people, isEmpty);
+  });
+
   test('peekRemoteEpoch reads workspace record epoch', () async {
     final client = MockClient((request) async {
       expect(request.method, 'GET');

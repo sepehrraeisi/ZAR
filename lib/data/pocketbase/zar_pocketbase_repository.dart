@@ -344,9 +344,16 @@ class ZarPocketBaseRepository
       );
     }
     _lastKnownEpoch = _parseEpoch(payload['epoch']);
-    List<Map<String, Object?>> rows(String key) {
+    List<Map<String, Object?>> rows(
+      String key, {
+      bool required = true,
+    }) {
       final raw = payload[key];
       if (raw is! List) {
+        // Prod may lag client for gated collections (e.g. cashboxes before
+        // 1793604705 deploy). Treat optional misses as empty rather than
+        // blocking the whole workspace load.
+        if (!required) return const [];
         throw ZarPocketBaseProtocolException(
           'Snapshot is missing collection "$key".',
         );
@@ -361,7 +368,7 @@ class ZarPocketBaseRepository
     final settlements = rows('settlements');
     final coinTypes = rows('coinTypes');
     final currencyTypes = rows('currencyTypes');
-    final cashboxes = rows('cashboxes');
+    final cashboxes = rows('cashboxes', required: false);
     final allocations = rows('allocations');
     final cashEntries = rows('cashEntries');
     _ingestRevisions(_people, people);

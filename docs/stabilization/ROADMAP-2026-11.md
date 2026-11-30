@@ -87,7 +87,7 @@
 مرجع: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`  
 ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 
-- [x] آفلاین: cold-start + outbox writes (`OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`) — slices 1–3 on master؛ مانده: airplane device QA
+- [x] آفلاین: cold-start + outbox writes (`OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`) — slices 1–3 + airplane QA Pass (APK ≥20095)
 - [x] کاتالوگ پیش‌فرض سکه/ارز (seed ایران؛ بدون overwrite دستی کاربر)
 - [x] نقره وزنی/عیار (`SILVER-ASSET-ADR-2026-11-30.md`) — بدون جواهر ساخته؛ restore hooks prod pending
 - [x] چندصندوق نام‌دار + attribution سند (`MULTI-CASHBOX-ADR-2026-11-30.md`) — client shipped؛ transfer بعداً؛ migrate `1793604705` prod pending
