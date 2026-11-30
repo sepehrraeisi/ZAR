@@ -49,8 +49,11 @@ class ZarAuthGate extends StatelessWidget {
           home: LoginScreen(
             onSignIn: (email, password) =>
                 service.signIn(email: email, password: password),
-            onSignUp: (email, password) =>
-                service.signUp(email: email, password: password),
+            onSignUp: (email, password, {displayName}) => service.signUp(
+              email: email,
+              password: password,
+              displayName: displayName,
+            ),
             onResetPassword: service.sendPasswordReset,
           ),
         );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -115,19 +117,28 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
               client: widget.client,
               workspaceId: mount.workspaceId,
             );
-            return RepositoryZarPlusAppV2(
-              businessId: mount.workspaceId,
-              key: ValueKey(
-                'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
-              ),
-              repository: mount.repository,
-              syncStatus: mount.syncStatus,
-              workspaceMembership: membership,
-              account: ZarAccountSection(
-                email: user.email ?? '',
-                serverUrl: widget.client.baseUrl,
-                userId: user.uid,
-                onSignOut: widget.auth.signOut,
+            return _PendingInvitesHost(
+              membership: membership,
+              child: RepositoryZarPlusAppV2(
+                businessId: mount.workspaceId,
+                key: ValueKey(
+                  'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
+                ),
+                repository: mount.repository,
+                syncStatus: mount.syncStatus,
+                workspaceMembership: membership,
+                account: ZarAccountSection(
+                  email: user.email ?? '',
+                  serverUrl: widget.client.baseUrl,
+                  userId: user.uid,
+                  onSignOut: widget.auth.signOut,
+                  loadProfile: membership.getProfile,
+                  saveProfile: ({required displayName, required phone}) =>
+                      membership.updateProfile(
+                        displayName: displayName,
+                        phone: phone,
+                      ),
+                ),
               ),
             );
           },
@@ -248,5 +259,136 @@ class ZarPocketBaseWorkspaceBootstrapper {
       }
       rethrow;
     }
+  }
+}
+class _PendingInvitesHost extends StatefulWidget {
+  const _PendingInvitesHost({
+    required this.membership,
+    required this.child,
+  });
+
+  final ZarWorkspaceMembershipClient membership;
+  final Widget child;
+
+  @override
+  State<_PendingInvitesHost> createState() => _PendingInvitesHostState();
+}
+
+class _PendingInvitesHostState extends State<_PendingInvitesHost> {
+  List<ZarWorkspaceInviteRow> _invites = const [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final invites = await widget.membership.listMyInvites();
+      if (!mounted) return;
+      setState(() => _invites = invites);
+    } catch (_) {
+      // Best-effort; owner path does not depend on this banner.
+    }
+  }
+
+  Future<void> _accept(ZarWorkspaceInviteRow invite) async {
+    setState(() => _busy = true);
+    try {
+      await widget.membership.acceptInvite(
+        inviteId: invite.id,
+        expectedEpoch: invite.workspaceEpoch,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'دعوت پذیرفته شد. برای ورود به فضای کاری جدید یک‌بار از حساب خارج و دوباره وارد شوید.',
+          ),
+        ),
+      );
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('پذیرش دعوت ناموفق بود: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _decline(ZarWorkspaceInviteRow invite) async {
+    setState(() => _busy = true);
+    try {
+      await widget.membership.declineInvite(inviteId: invite.id);
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('رد دعوت ناموفق بود: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_invites.isEmpty) return widget.child;
+    final invite = _invites.first;
+    final name = invite.workspaceDisplayName ?? 'فضای کاری';
+    return Stack(
+      children: [
+        widget.child,
+        Positioned(
+          left: 12,
+          right: 12,
+          bottom: 88,
+          child: Material(
+            elevation: 6,
+            borderRadius: BorderRadius.circular(14),
+            color: const Color(0xFFFFF8EF),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'دعوت به «$name»',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'در انتظار پذیرفتن — می‌توانید بپذیرید یا رد کنید.',
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _busy ? null : () => _decline(invite),
+                          child: const Text('رد'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _busy ? null : () => _accept(invite),
+                          child: const Text('پذیرش'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

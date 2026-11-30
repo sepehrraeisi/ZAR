@@ -157,4 +157,6 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 | Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | deferred (not day-1) |
 | Membership invite new user + ownership transfer | after admin revoke soak | deferred |
 | Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
-| Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | pending build |
+| Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | install/home Pass; meta manual optional |
+| Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | implementing |
+| Invite token for unregistered emails | after invite v2 soak | deferred |

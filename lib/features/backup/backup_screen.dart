@@ -19,6 +19,8 @@ class ZarAccountSection {
     required this.onSignOut,
     this.serverUrl,
     this.userId,
+    this.loadProfile,
+    this.saveProfile,
   });
 
   final String email;
@@ -27,6 +29,12 @@ class ZarAccountSection {
   /// Cloud shells pass the PocketBase user id; local preview may omit it.
   final String? userId;
   final Future<void> Function() onSignOut;
+  final Future<ZarUserProfile> Function()? loadProfile;
+  final Future<ZarUserProfile> Function({
+    required String displayName,
+    required String phone,
+  })?
+  saveProfile;
 }
 
 class BackupScreen extends StatefulWidget {
@@ -797,10 +805,107 @@ class _DeviceLabelCard extends StatelessWidget {
   }
 }
 
-class _AccountCard extends StatelessWidget {
+class _AccountCard extends StatefulWidget {
   const _AccountCard({required this.account});
 
   final ZarAccountSection account;
+
+  @override
+  State<_AccountCard> createState() => _AccountCardState();
+}
+
+class _AccountCardState extends State<_AccountCard> {
+  ZarUserProfile? _profile;
+  bool _loadingProfile = false;
+
+  ZarAccountSection get account => widget.account;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadProfile());
+  }
+
+  Future<void> _loadProfile() async {
+    final loader = account.loadProfile;
+    if (loader == null) return;
+    setState(() => _loadingProfile = true);
+    try {
+      final profile = await loader();
+      if (!mounted) return;
+      setState(() {
+        _profile = profile;
+        _loadingProfile = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingProfile = false);
+    }
+  }
+
+  Future<void> _editProfile() async {
+    final saver = account.saveProfile;
+    if (saver == null) return;
+    final nameController = TextEditingController(
+      text: _profile?.displayName ?? '',
+    );
+    final phoneController = TextEditingController(text: _profile?.phone ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('ویرایش پروفایل'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(labelText: 'نام نمایشی'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: phoneController,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              decoration: const InputDecoration(labelText: 'شماره موبایل'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) {
+      nameController.dispose();
+      phoneController.dispose();
+      return;
+    }
+    try {
+      final next = await saver(
+        displayName: nameController.text,
+        phone: phoneController.text,
+      );
+      if (!mounted) return;
+      setState(() => _profile = next);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('پروفایل ذخیره شد.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ذخیره پروفایل ناموفق بود: $error')),
+      );
+    } finally {
+      nameController.dispose();
+      phoneController.dispose();
+    }
+  }
 
   Future<void> _confirmSignOut(BuildContext context) async {
     final theme = Theme.of(context);
@@ -833,9 +938,10 @@ class _AccountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final initial = account.email.isEmpty
-        ? '?'
-        : account.email.characters.first.toUpperCase();
+    final label = (_profile?.displayName ?? '').trim().isNotEmpty
+        ? _profile!.displayName!.trim()
+        : account.email;
+    final initial = label.isEmpty ? '?' : label.characters.first.toUpperCase();
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -869,12 +975,34 @@ class _AccountCard extends StatelessWidget {
                     Directionality(
                       textDirection: TextDirection.ltr,
                       child: Text(
-                        account.email,
+                        label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
+                    if ((_profile?.displayName ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          account.email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                    if ((_profile?.phone ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Text(
+                          _profile!.phone!,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
                     if (account.serverUrl != null) ...[
                       const SizedBox(height: 2),
                       Directionality(
@@ -892,7 +1020,18 @@ class _AccountCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          if (account.saveProfile != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              onPressed: _loadingProfile ? null : _editProfile,
+              icon: const Icon(CupertinoIcons.pencil),
+              label: const Text('ویرایش پروفایل'),
+            ),
+          ],
+          const SizedBox(height: 10),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
@@ -928,7 +1067,12 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
   bool _actorIsOwner = false;
   int _epoch = 0;
   List<ZarWorkspaceMemberRow> _rows = const [];
-  final _emailController = TextEditingController();
+  List<ZarWorkspaceInviteRow> _pending = const [];
+  List<ZarUserLookupMatch> _matches = const [];
+  ZarUserLookupMatch? _selected;
+  bool _lookupEmpty = false;
+  Timer? _lookupDebounce;
+  final _queryController = TextEditingController();
 
   @override
   void initState() {
@@ -938,7 +1082,8 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _lookupDebounce?.cancel();
+    _queryController.dispose();
     super.dispose();
   }
 
@@ -946,11 +1091,16 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
     setState(() => _loading = true);
     try {
       final snapshot = await widget.membership.listMembers();
+      List<ZarWorkspaceInviteRow> pending = const [];
+      if (snapshot.actorIsOwner) {
+        pending = await widget.membership.listPendingInvites();
+      }
       if (!mounted) return;
       setState(() {
         _actorIsOwner = snapshot.actorIsOwner;
         _epoch = snapshot.epoch;
         _rows = snapshot.members;
+        _pending = pending;
         _loading = false;
       });
     } catch (error) {
@@ -965,25 +1115,54 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _addMember() async {
-    final email = _emailController.text.trim();
-    if (email.isEmpty) {
-      _snack('ایمیل عضو را وارد کنید.');
+  void _onQueryChanged(String value) {
+    _lookupDebounce?.cancel();
+    final q = value.trim();
+    setState(() {
+      _selected = null;
+      _matches = const [];
+      _lookupEmpty = false;
+    });
+    if (q.length < 3) return;
+    _lookupDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_runLookup(q));
+    });
+  }
+
+  Future<void> _runLookup(String q) async {
+    try {
+      final matches = await widget.membership.lookupUsers(q);
+      if (!mounted || _queryController.text.trim() != q) return;
+      setState(() {
+        _matches = matches;
+        _lookupEmpty = matches.isEmpty;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      _snack('جستجو ناموفق بود: $error');
+    }
+  }
+
+  Future<void> _sendInvite() async {
+    final selected = _selected;
+    if (selected == null) {
+      _snack('ابتدا یک کاربر را از پیشنهادها انتخاب کنید.');
       return;
     }
     setState(() => _busy = true);
     try {
-      final nextEpoch = await widget.membership.addMemberByEmail(
-        email: email,
-        expectedEpoch: _epoch,
-      );
+      await widget.membership.createInvite(inviteeUserId: selected.userId);
       if (!mounted) return;
-      _emailController.clear();
-      setState(() => _epoch = nextEpoch);
+      _queryController.clear();
+      setState(() {
+        _selected = null;
+        _matches = const [];
+        _lookupEmpty = false;
+      });
       await _refresh();
-      _snack('عضو اضافه شد.');
+      _snack('دعوت ارسال شد — در انتظار پذیرش.');
     } catch (error) {
-      _snack('افزودن عضو ناموفق بود: $error');
+      _snack('ارسال دعوت ناموفق بود: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1050,57 +1229,153 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
           const SizedBox(height: 4),
           Text(
             _actorIsOwner
-                ? 'فقط مالک می‌تواند کاربر ثبت‌نام‌شده را با ایمیل اضافه یا لغو کند.'
+                ? 'کاربر ثبت‌نام‌شده را جستجو کنید، با تیک سبز تأیید کنید، سپس دعوت بفرستید.'
                 : 'لیست اعضا فقط برای مشاهده است.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
           if (_loading)
             const Center(child: CupertinoActivityIndicator())
-          else
-            ...[
-              for (final row in _rows)
+          else ...[
+            for (final row in _rows)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  (row.displayName ?? '').trim().isNotEmpty
+                      ? row.displayName!
+                      : (row.email ?? row.userId),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    [
+                      if (row.email != null) row.email!,
+                      row.isOwner ? 'مالک' : 'عضو',
+                    ].join(' · '),
+                  ),
+                ),
+                trailing: _actorIsOwner &&
+                        !row.isOwner &&
+                        row.userId != widget.currentUserId
+                    ? IconButton(
+                        tooltip: 'لغو دسترسی',
+                        onPressed: _busy ? null : () => _removeMember(row),
+                        icon: const Icon(CupertinoIcons.person_badge_minus),
+                      )
+                    : null,
+              ),
+            if (_pending.isNotEmpty) ...[
+              const Divider(height: 24),
+              Text('دعوت‌های در انتظار', style: theme.textTheme.titleSmall),
+              for (final invite in _pending)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Text(
-                      row.email ?? row.userId,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  title: Text(
+                    invite.inviteeDisplayName ??
+                        invite.inviteeEmail ??
+                        invite.inviteeUserId,
                   ),
-                  subtitle: Text(
-                    row.isOwner ? 'مالک' : 'عضو',
+                  subtitle: const Text('در انتظار پذیرفتن'),
+                  trailing: IconButton(
+                    tooltip: 'لغو دعوت',
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            setState(() => _busy = true);
+                            try {
+                              await widget.membership.cancelInvite(
+                                inviteId: invite.id,
+                              );
+                              await _refresh();
+                              _snack('دعوت لغو شد.');
+                            } catch (error) {
+                              _snack('لغو دعوت ناموفق بود: $error');
+                            } finally {
+                              if (mounted) setState(() => _busy = false);
+                            }
+                          },
+                    icon: const Icon(CupertinoIcons.xmark_circle),
                   ),
-                  trailing: _actorIsOwner &&
-                          !row.isOwner &&
-                          row.userId != widget.currentUserId
-                      ? IconButton(
-                          tooltip: 'لغو دسترسی',
-                          onPressed: _busy ? null : () => _removeMember(row),
-                          icon: const Icon(CupertinoIcons.person_badge_minus),
-                        )
-                      : null,
                 ),
             ],
+          ],
           if (_actorIsOwner) ...[
             const SizedBox(height: 8),
             TextField(
-              controller: _emailController,
+              controller: _queryController,
               enabled: !_busy,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.done,
+              textInputAction: TextInputAction.search,
               decoration: const InputDecoration(
-                labelText: 'ایمیل کاربر ثبت‌نام‌شده',
+                labelText: 'جستجوی ایمیل، نام یا موبایل',
+                helperText: 'حداقل ۳ نویسه',
               ),
-              onSubmitted: (_) => _addMember(),
+              onChanged: _onQueryChanged,
             ),
+            if (_matches.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final match in _matches)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    _selected?.userId == match.userId
+                        ? CupertinoIcons.checkmark_seal_fill
+                        : CupertinoIcons.person_crop_circle,
+                    color: _selected?.userId == match.userId
+                        ? Colors.green
+                        : null,
+                  ),
+                  title: Text(
+                    (match.displayName ?? '').trim().isNotEmpty
+                        ? match.displayName!
+                        : match.email,
+                  ),
+                  subtitle: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      [
+                        match.email,
+                        if ((match.phone ?? '').trim().isNotEmpty) match.phone!,
+                      ].join(' · '),
+                    ),
+                  ),
+                  onTap: () => setState(() => _selected = match),
+                ),
+            ],
+            if (_lookupEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'کاربری یافت نشد. ابتدا باید در اپ ثبت‌نام کند.',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            if (_selected != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                  children: [
+                    const Icon(
+                      CupertinoIcons.checkmark_seal_fill,
+                      color: Colors.green,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'انتخاب شد: ${_selected!.email}',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             const SizedBox(height: 10),
             FilledButton.icon(
-              onPressed: _busy ? null : _addMember,
+              onPressed: _busy || _selected == null ? null : _sendInvite,
               icon: const Icon(CupertinoIcons.person_badge_plus),
-              label: const Text('افزودن عضو'),
+              label: const Text('ارسال دعوت'),
             ),
           ],
         ],

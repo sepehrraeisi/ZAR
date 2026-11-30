@@ -236,6 +236,7 @@ function zarMembersList(e) {
     rows.push({
       userId: userId,
       email: actorIsOwner ? email : null,
+      displayName: user.getString('displayName') || null,
       role: ownerId === userId ? 'owner' : 'member',
     });
   }
@@ -495,8 +496,430 @@ function zarMembersRemove(e) {
   return e.json(200, response);
 }
 
+/// --- Membership invite v2: lookup + pending invites + profile ---
+
+const zarLookupRecent = {};
+
+function zarMembersNormalizePhone(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[^\d+]/g, '').trim();
+}
+
+function zarMembersNormalizeDisplayName(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, 80);
+}
+
+function zarMembersPublicUser(user) {
+  const phone = user.getString('phone');
+  const displayName = user.getString('displayName');
+  return {
+    userId: user.getString('id'),
+    email: user.getString('email'),
+    displayName: displayName || null,
+    phone: phone || null,
+  };
+}
+
+function zarMembersLookupUsers(e) {
+  const actorId = e.auth.id;
+  const query = e.requestInfo().query;
+  const workspaceId = query.workspaceId;
+  let q = query.q;
+  if (
+    typeof workspaceId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(workspaceId)
+  ) {
+    throw new BadRequestError('workspaceId is invalid.');
+  }
+  if (typeof q !== 'string') {
+    throw new BadRequestError('q is required.');
+  }
+  q = q.trim();
+  if (q.length < 3) {
+    throw new BadRequestError('q must be at least 3 characters.');
+  }
+  if (q.length > 80) {
+    throw new BadRequestError('q is too long.');
+  }
+
+  const now = Date.now();
+  const last = zarLookupRecent[actorId] || 0;
+  if (now - last < 250) {
+    throw new ApiError(429, 'Lookup limited.');
+  }
+  zarLookupRecent[actorId] = now;
+
+  const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
+  zarMembersEnsureOwner(e.app, workspace, actorId);
+
+  const phoneQ = zarMembersNormalizePhone(q);
+  const filterParts = ['email ~ {:q}', 'displayName ~ {:q}'];
+  const params = { q: q };
+  if (phoneQ.length >= 3) {
+    filterParts.push('phone ~ {:phone}');
+    params.phone = phoneQ;
+  }
+  const matches = e.app.findRecordsByFilter(
+    'users',
+    '(' + filterParts.join(' || ') + ')',
+    'email',
+    5,
+    0,
+    params,
+  );
+  const rows = [];
+  for (let i = 0; i < matches.length; i++) {
+    rows.push(zarMembersPublicUser(matches[i]));
+  }
+  return e.json(200, { matches: rows });
+}
+
+function zarMembersEnrichInvite(app, invite, actorIsOwner) {
+  const row = {
+    id: invite.getString('id'),
+    workspaceId: invite.getString('workspace'),
+    inviteeUserId: invite.getString('invitee'),
+    invitedByUserId: invite.getString('invitedBy'),
+    status: invite.getString('status'),
+    created: invite.get('created'),
+    respondedAt: invite.get('respondedAt') || null,
+    inviteeEmail: null,
+    inviteeDisplayName: null,
+    workspaceDisplayName: null,
+  };
+  try {
+    const invitee = app.findRecordById('users', row.inviteeUserId);
+    if (actorIsOwner) {
+      row.inviteeEmail = invitee.getString('email');
+    }
+    row.inviteeDisplayName = invitee.getString('displayName') || null;
+  } catch (_) {}
+  try {
+    const ws = app.findRecordById('zar_workspaces', row.workspaceId);
+    row.workspaceDisplayName = ws.getString('displayName') || null;
+    row.workspaceEpoch = zarMembersReadEpoch(ws);
+  } catch (_) {
+    row.workspaceEpoch = 0;
+  }
+  return row;
+}
+
+function zarMembersListWorkspaceInvites(e) {
+  const actorId = e.auth.id;
+  const workspaceId = e.requestInfo().query.workspaceId;
+  if (
+    typeof workspaceId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(workspaceId)
+  ) {
+    throw new BadRequestError('workspaceId is invalid.');
+  }
+  const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
+  zarMembersEnsureOwner(e.app, workspace, actorId);
+  const rows = e.app.findRecordsByFilter(
+    'zar_workspace_invites',
+    'workspace = {:workspace} && status = "pending"',
+    '-created',
+    50,
+    0,
+    { workspace: workspaceId },
+  );
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    out.push(zarMembersEnrichInvite(e.app, rows[i], true));
+  }
+  return e.json(200, { invites: out, epoch: zarMembersReadEpoch(workspace) });
+}
+
+function zarMembersListMyInvites(e) {
+  const actorId = e.auth.id;
+  const rows = e.app.findRecordsByFilter(
+    'zar_workspace_invites',
+    'invitee = {:invitee} && status = "pending"',
+    '-created',
+    20,
+    0,
+    { invitee: actorId },
+  );
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    out.push(zarMembersEnrichInvite(e.app, rows[i], false));
+  }
+  return e.json(200, { invites: out });
+}
+
+function zarMembersCreateInvite(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const workspaceId = body.workspaceId;
+  const inviteeUserId = body.inviteeUserId;
+  const idempotencyKey = body.idempotencyKey;
+  if (
+    typeof workspaceId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(workspaceId)
+  ) {
+    throw new BadRequestError('workspaceId is invalid.');
+  }
+  if (
+    typeof inviteeUserId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(inviteeUserId)
+  ) {
+    throw new BadRequestError('inviteeUserId is invalid.');
+  }
+  if (
+    typeof idempotencyKey !== 'string' ||
+    !ZAR_MEMBERS_KEY_PATTERN.test(idempotencyKey)
+  ) {
+    throw new BadRequestError('Idempotency key is invalid.');
+  }
+  if (inviteeUserId === actorId) {
+    throw new BadRequestError('Cannot invite yourself.');
+  }
+
+  const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
+  zarMembersEnsureOwner(e.app, workspace, actorId);
+  const members = zarMembersStringIds(workspace.get('members'));
+  if (zarMembersContains(members, inviteeUserId)) {
+    throw new BadRequestError('User is already a workspace member.');
+  }
+
+  let invitee = null;
+  try {
+    invitee = e.app.findRecordById('users', inviteeUserId);
+  } catch (_) {
+    invitee = null;
+  }
+  if (!invitee) {
+    throw new NotFoundError('Invitee user was not found.');
+  }
+
+  const pending = e.app.findRecordsByFilter(
+    'zar_workspace_invites',
+    'workspace = {:workspace} && invitee = {:invitee} && status = "pending"',
+    'id',
+    1,
+    0,
+    { workspace: workspaceId, invitee: inviteeUserId },
+  );
+  if (pending.length > 0) {
+    return e.json(200, {
+      invite: zarMembersEnrichInvite(e.app, pending[0], true),
+      alreadyPending: true,
+    });
+  }
+
+  const collection = e.app.findCollectionByNameOrId('zar_workspace_invites');
+  const invite = new Record(collection);
+  invite.set('workspace', workspaceId);
+  invite.set('invitee', inviteeUserId);
+  invite.set('invitedBy', actorId);
+  invite.set('status', 'pending');
+  e.app.save(invite);
+
+  return e.json(200, {
+    invite: zarMembersEnrichInvite(e.app, invite, true),
+    alreadyPending: false,
+  });
+}
+
+function zarMembersCancelInvite(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const inviteId = body.inviteId;
+  if (typeof inviteId !== 'string' || !ZAR_MEMBERS_ID_PATTERN.test(inviteId)) {
+    throw new BadRequestError('inviteId is invalid.');
+  }
+  const invite = e.app.findRecordById('zar_workspace_invites', inviteId);
+  const workspace = e.app.findRecordById(
+    'zar_workspaces',
+    invite.getString('workspace'),
+  );
+  zarMembersEnsureOwner(e.app, workspace, actorId);
+  if (invite.getString('status') !== 'pending') {
+    throw new BadRequestError('Only pending invites can be cancelled.');
+  }
+  invite.set('status', 'cancelled');
+  invite.set('respondedAt', new Date().toISOString());
+  e.app.save(invite);
+  return e.json(200, {
+    invite: zarMembersEnrichInvite(e.app, invite, true),
+  });
+}
+
+function zarMembersRespondInvite(e, accept) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const inviteId = body.inviteId;
+  const expectedEpoch = body.expectedEpoch;
+  const idempotencyKey = body.idempotencyKey;
+  if (typeof inviteId !== 'string' || !ZAR_MEMBERS_ID_PATTERN.test(inviteId)) {
+    throw new BadRequestError('inviteId is invalid.');
+  }
+  if (accept) {
+    if (!Number.isSafeInteger(expectedEpoch) || expectedEpoch < 0) {
+      throw new BadRequestError('expectedEpoch is invalid.');
+    }
+    if (
+      typeof idempotencyKey !== 'string' ||
+      !ZAR_MEMBERS_KEY_PATTERN.test(idempotencyKey)
+    ) {
+      throw new BadRequestError('Idempotency key is invalid.');
+    }
+  }
+
+  let response = null;
+  e.app.runInTransaction((txApp) => {
+    const invite = txApp.findRecordById('zar_workspace_invites', inviteId);
+    if (invite.getString('invitee') !== actorId) {
+      throw new ForbiddenError('Only the invitee can respond.');
+    }
+    if (invite.getString('status') !== 'pending') {
+      throw new BadRequestError('Invite is not pending.');
+    }
+    const workspaceId = invite.getString('workspace');
+    const workspace = txApp.findRecordById('zar_workspaces', workspaceId);
+
+    if (!accept) {
+      invite.set('status', 'declined');
+      invite.set('respondedAt', new Date().toISOString());
+      txApp.save(invite);
+      response = {
+        invite: zarMembersEnrichInvite(txApp, invite, false),
+        declined: true,
+      };
+      return;
+    }
+
+    const currentEpoch = zarMembersReadEpoch(workspace);
+    if (currentEpoch !== expectedEpoch) {
+      throw new ApiError(
+        409,
+        JSON.stringify({
+          code: 'stale_epoch',
+          workspaceId: workspaceId,
+          expectedEpoch: expectedEpoch,
+          currentEpoch: currentEpoch,
+        }),
+      );
+    }
+
+    const requestHash = zarMembersRequestHash('invite_accept', workspaceId, {
+      inviteId: inviteId,
+      expectedEpoch: expectedEpoch,
+    });
+    const existingReceipt = zarMembersFindReceipt(
+      txApp,
+      workspaceId,
+      idempotencyKey,
+    );
+    if (existingReceipt) {
+      if (existingReceipt.getString('requestHash') !== requestHash) {
+        throw new ApiError(
+          409,
+          JSON.stringify({
+            code: 'idempotency_payload_mismatch',
+            workspaceId: workspaceId,
+          }),
+        );
+      }
+      response = zarMembersReceiptResponse(existingReceipt, true);
+      return;
+    }
+
+    const members = zarMembersStringIds(workspace.get('members'));
+    const owners = zarMembersStringIds(workspace.get('owners'));
+    if (!zarMembersContains(members, actorId)) {
+      members.push(actorId);
+      workspace.set('members', members);
+    }
+    if (owners.length === 0) {
+      workspace.set('owners', [zarMembersInferOwnerId(workspace) || actorId]);
+    }
+    const nextEpoch = currentEpoch + 1;
+    workspace.set('epoch', nextEpoch);
+    txApp.save(workspace);
+
+    const targetUser = txApp.findRecordById('users', actorId);
+    zarMembersPinUser(txApp, targetUser, workspaceId);
+
+    invite.set('status', 'accepted');
+    invite.set('respondedAt', new Date().toISOString());
+    txApp.save(invite);
+
+    const publicRecord = zarMembersPublicWorkspace(workspace);
+    zarMembersSaveReceipt(
+      txApp,
+      workspaceId,
+      actorId,
+      idempotencyKey,
+      'invite_accept',
+      requestHash,
+      publicRecord,
+    );
+    response = {
+      replayed: false,
+      collection: 'zar_workspaces',
+      record: publicRecord,
+      revision: nextEpoch,
+      invite: zarMembersEnrichInvite(txApp, invite, false),
+    };
+  });
+
+  return e.json(200, response);
+}
+
+function zarMembersUpdateProfile(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const displayName = zarMembersNormalizeDisplayName(
+    body.displayName === undefined || body.displayName === null
+      ? ''
+      : String(body.displayName),
+  );
+  const phone = zarMembersNormalizePhone(
+    body.phone === undefined || body.phone === null
+      ? ''
+      : String(body.phone),
+  );
+  if (phone.length > 20) {
+    throw new BadRequestError('phone is too long.');
+  }
+  const user = e.app.findRecordById('users', actorId);
+  user.set('displayName', displayName);
+  user.set('phone', phone);
+  e.app.save(user);
+  return e.json(200, { profile: zarMembersPublicUser(user) });
+}
+
+function zarMembersGetProfile(e) {
+  const actorId = e.auth.id;
+  const user = e.app.findRecordById('users', actorId);
+  return e.json(200, { profile: zarMembersPublicUser(user) });
+}
+
 module.exports = {
   listMembers: zarMembersList,
   addMember: zarMembersAdd,
   removeMember: zarMembersRemove,
+  lookupUsers: zarMembersLookupUsers,
+  listWorkspaceInvites: zarMembersListWorkspaceInvites,
+  listMyInvites: zarMembersListMyInvites,
+  createInvite: zarMembersCreateInvite,
+  cancelInvite: zarMembersCancelInvite,
+  acceptInvite: (e) => zarMembersRespondInvite(e, true),
+  declineInvite: (e) => zarMembersRespondInvite(e, false),
+  updateProfile: zarMembersUpdateProfile,
+  getProfile: zarMembersGetProfile,
 };
