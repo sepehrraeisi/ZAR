@@ -44,7 +44,7 @@
 
 ## ۲. backlog محصول (اولویت)
 
-### P0 — آفلاین + outbox — ADR Accepted · slices 1–3 shipped
+### P0 — آفلاین + outbox — ADR Accepted · slices 1–4 shipped
 
 عارضه: `ZarCloudShell` بدون شبکه خانه را نشان نمی‌دهد.
 
@@ -53,9 +53,8 @@
 
 جزئیات: `OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`  
 شواهد: `OFFLINE-COLD-START-OUTBOX-SLICE1-EVIDENCE-2026-11-30.md`,
-`OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`  
-باقیمانده: device QA airplane (ADR slice 4) — چک‌لیست
-`OFFLINE-AIRPLANE-DEVICE-QA-CHECKLIST-2026-11-30.md`.
+`OFFLINE-OUTBOX-CATALOG-CASH-EVIDENCE-2026-11-30.md`,
+`OFFLINE-AIRPLANE-DEVICE-QA-EVIDENCE-2026-11-30.md` (#145؛ APK ≥20095)
 
 ---
 
@@ -127,7 +126,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 ## ۳. ترتیب اجرا
 
 ```text
-1) Offline cold-start + outbox     DONE (#105/#106); airplane device QA remains
+1) Offline cold-start + outbox     DONE (#105/#106/#145 airplane QA)
 2) Default catalog seed سکه/ارز     DONE
 3) Silver domain slice 1 + UI      DONE (#108/#117/#131+); restore hooks prod pending
 4) Multi-cashbox UI+picker+#123 PDF + daily filter DONE; migrate 4705 prod pending

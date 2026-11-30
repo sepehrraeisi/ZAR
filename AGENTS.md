@@ -170,9 +170,9 @@ sync/lifecycle soak Pass
   **Prod still gated** for `1793604705` / `1793604706` / silver restore
   hooks — `PROD-DEPLOY-PENDING-2026-11-30.md`.
 - Remaining soft gates: RC2 close ≥2026-12-02 + public advertise; period
-  lock (accountant); airplane device QA; multi-cashbox transfer (not
-  day-1); membership invite/ownership later. Detail:
-  `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / HANDOFF §0.
+  lock (accountant); multi-cashbox transfer (not day-1); membership
+  invite/ownership later. Airplane offline QA Pass (APK ≥20095, #145).
+  Detail: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` / HANDOFF §0.
 - Android phone for device QA: Samsung + moto e13, versionCode ≥ **20092**
   (installed versionCode = build-number + 2000), release-signed with the
   owner's keystore (cert pinned in `RELEASE-SIGNING-EVIDENCE`). adb notes:
