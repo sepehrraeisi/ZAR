@@ -6,6 +6,8 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (overnight) — RC2 soak probe: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-overnight.md`). Disposable PB close-prep suites **Pass** on local 0.40.4 (authz / hard-delete / lineage / transactional restore / multi-device CAS soak) — `SOAK-RC2-PB-SUITES-2026-11-30-overnight.md`. Soft gate: RC2 calendar close ≥2026-12-02.
+- 2026-11-30 (late night) — APK **20097** evidence merged (#151 / `f150f7c`): install Pass on moto e13; retry UI screencap deferred (stuck NotificationShade). Evidence: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (late night) — APK **20097** built + installed on moto e13 (cloud-shell retry). SHA-256 `C0781793…95EBB`. UI screencap blocked by stuck NotificationShade; install Pass. Evidence: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (late night) — Cloud-shell cold-fail scaffold gains «تلاش دوباره» remount (`_mountRetry`). Evidence: `CLOUD-SHELL-RETRY-BUTTON-EVIDENCE-2026-11-30.md`. Late-night RC2 soak after prod deploy: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-late-night.md`). Soft gate: RC2 calendar close ≥2026-12-02.
 - 2026-11-30 (night) — **Prod deploy Pass**: `1793604705` (zar_cashboxes) + `1793604706` (owners) + membership hooks + silver/cashbox restore/read/write/bootstrap/validate hooks after backup `zar-20261130T182446Z` (off-site hash match). Postflight active/NRestarts=0/loopback+external 200; lineage tip still `1793604800`. Evidence: `PROD-DEPLOY-4705-4706-SILVER-EVIDENCE-2026-11-30.md`. Remaining soft gate: RC2 calendar close ≥2026-12-02.
