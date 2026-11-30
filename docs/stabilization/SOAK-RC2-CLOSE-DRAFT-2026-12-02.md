@@ -14,8 +14,8 @@ Do **not** mark Pass before `2026-12-02T00:00:00Z`. Checklist source:
 | External probe (TLS days, offsite age) | |
 | Off-site latest `zar-*` | |
 | Dual-phone cold start | |
-| Disposable PB suites | |
-| P0/P1 in window | none / list |
+| Disposable PB suites | overnight 2026-11-30 Pass (min 5; `SOAK-RC2-PB-SUITES-2026-11-30-overnight.md`) — re-run on close day |
+| P0/P1 in window | none attributed through 2026-11-30 overnight |
 
 ## HANDOFF §0 line (template)
 
@@ -27,4 +27,6 @@ Do **not** mark Pass before `2026-12-02T00:00:00Z`. Checklist source:
 2. LAUNCH «RC soak ≥7d»
 3. Owner may public-advertise multi-device
 4. Period lock remains accountant-only
-5. Prod pending migrations still use `PROD-DEPLOY-PENDING-2026-11-30.md`
+5. Prod `1793604705`/`1793604706` + silver hooks already deployed
+   (`PROD-DEPLOY-4705-4706-SILVER-EVIDENCE-2026-11-30.md`);
+   `PROD-DEPLOY-PENDING-2026-11-30.md` is historical only
