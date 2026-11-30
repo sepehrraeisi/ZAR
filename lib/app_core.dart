@@ -80,6 +80,7 @@ class AppRecord {
     this.tomanRate,
     this.totalToman,
     this.coinLines = const [],
+    this.cashboxId,
   });
 
   final String id;
@@ -119,6 +120,9 @@ class AppRecord {
   final int? totalToman;
   final List<AppCoinLine> coinLines;
 
+  /// Optional operational till attribution (multi-cashbox slice 1+).
+  final String? cashboxId;
+
   bool get isObligation =>
       type == RecordType.settlement &&
       (operationLabel == 'دریافت' || operationLabel == 'تحویل');
@@ -145,6 +149,8 @@ class AppRecord {
     String? goldEquivalentPrice,
     String? tomanRate,
     int? totalToman,
+    String? cashboxId,
+    bool clearCashboxId = false,
   }) {
     return AppRecord(
       id: id,
@@ -172,6 +178,7 @@ class AppRecord {
       tomanRate: tomanRate ?? this.tomanRate,
       totalToman: totalToman ?? this.totalToman,
       coinLines: coinLines,
+      cashboxId: clearCashboxId ? null : (cashboxId ?? this.cashboxId),
     );
   }
 
@@ -2216,6 +2223,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
     required this.onOpenSettlement,
     this.accountingStatus,
     this.onCancelDeal,
+    this.cashboxAttribution,
   });
 
   final AppRecord record;
@@ -2224,6 +2232,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
   final ValueChanged<AppRecord> onOpenSettlement;
   final String? accountingStatus;
   final Future<void> Function()? onCancelDeal;
+  final String? cashboxAttribution;
 
   @override
   Widget build(BuildContext context) {
@@ -2426,6 +2435,8 @@ class HistoryDealDetailSheet extends StatelessWidget {
           _metaRow(context, 'ساعت ثبت', record.timeLabel()),
           if (accountingStatus != null)
             _metaRow(context, 'اثر روی حساب', accountingStatus!),
+          if (cashboxAttribution != null)
+            _metaRow(context, 'صندوق', cashboxAttribution!),
         ],
       ),
     );

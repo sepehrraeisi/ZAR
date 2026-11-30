@@ -5,14 +5,15 @@ import '../domain/zar_payment_allocation.dart';
 
 class ZarCashLine {
   const ZarCashLine({required this.id, required this.asset, required this.quantity,
-    required this.direction, required this.at, required this.label, this.personId,
-    this.entry, this.settlement, this.running = '0'});
+    required this.direction, required this.at, required this.label, required this.cashboxId,
+    this.personId, this.entry, this.settlement, this.running = '0'});
   final String id;
   final ZarAssetAmount asset;
   final String quantity;
   final ZarSettlementDirection direction;
   final DateTime at;
   final String label;
+  final String cashboxId;
   final String? personId;
   final ZarCashEntry? entry;
   final ZarSettlement? settlement;
@@ -77,7 +78,8 @@ class ZarCashProjector {
         }
         rows.add(ZarCashLine(id: entry.id, asset: asset, quantity: q.value,
           direction: entry.direction, at: entry.occurredAt,
-          label: '${cashEntryLabel(entry.kind)} · ${entry.note}', entry: entry));
+          label: '${cashEntryLabel(entry.kind)} · ${entry.note}',
+          cashboxId: entry.cashboxId, entry: entry));
       }
     }
     for (final settlement in allSettlements) {
@@ -94,6 +96,7 @@ class ZarCashProjector {
         rows.add(ZarCashLine(id: settlement.id, asset: asset,
           quantity: cashQuantities(asset).values.single, direction: settlement.direction,
           at: at, label: settlement.direction == ZarSettlementDirection.receive ? 'دریافت' : 'پرداخت',
+          cashboxId: settlement.cashboxId ?? zarDefaultCashboxId,
           personId: settlement.personId, settlement: settlement));
       }
     }
@@ -119,8 +122,9 @@ class ZarCashProjector {
       balance.quantity = cashAdd(balance.quantity, row.quantity,
         sign: row.direction == ZarSettlementDirection.receive ? 1 : -1);
       final line = ZarCashLine(id: row.id, asset: row.asset, quantity: row.quantity,
-        direction: row.direction, at: row.at, label: row.label, personId: row.personId,
-        entry: row.entry, settlement: row.settlement, running: balance.quantity);
+        direction: row.direction, at: row.at, label: row.label, cashboxId: row.cashboxId,
+        personId: row.personId, entry: row.entry, settlement: row.settlement,
+        running: balance.quantity);
       balance.lines.add(line);
       lines.add(line);
     }

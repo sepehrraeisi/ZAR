@@ -59,14 +59,15 @@
 
 ---
 
-### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 merged (#109; prod deploy pending)
+### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 (#109) + slice 2 UI (PR pending; prod deploy pending)
 
 - چند `ZarCashbox` با نام دلخواه
 - هر ثبت صندوق و اسناد مرتبط به `cashboxId`
-- فیلتر/نمایش «از صندوق تهران/اصفهان»
+- slice 2: فیلتر/نمایش «از صندوق …» روی صندوق، تاریخچه، جزئیات معامله/تعهد
 - بدون transfer روز اول
 
-جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md`
+جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md`  
+باقیمانده: picker در ادیتور معامله/تعهد، گزارش روزانه per-cashbox، transfer
 
 ---
 

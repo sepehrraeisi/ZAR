@@ -18,6 +18,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
     required this.onCancel,
     this.onAllocate,
     this.allocationSummary,
+    this.cashboxAttribution,
   });
 
   final AppRecord record;
@@ -31,6 +32,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback? onAllocate;
   final String? allocationSummary;
+  final String? cashboxAttribution;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +119,11 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                         ltr: true,
                       ),
                       _Meta(icon: CupertinoIcons.bell, text: reminderSummary),
+                      if (cashboxAttribution != null)
+                        _Meta(
+                          icon: CupertinoIcons.money_dollar_circle,
+                          text: cashboxAttribution!,
+                        ),
                     ],
                   ),
                   if ((record.note ?? '').trim().isNotEmpty) ...[
