@@ -155,6 +155,7 @@ def _cash_row(cash_id: str, workspace_id: str) -> dict[str, Any]:
         "data": {
             "id": cash_id,
             "businessId": workspace_id,
+            "cashboxId": "cashbox-main",
             "kind": "contribution",
             "direction": "receive",
             "amount": {

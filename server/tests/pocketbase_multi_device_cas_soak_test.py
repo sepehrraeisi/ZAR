@@ -107,6 +107,7 @@ def _cash_data(cash_id: str, workspace_id: str, note: str) -> dict[str, Any]:
     return {
         "id": cash_id,
         "businessId": workspace_id,
+        "cashboxId": "cashbox-main",
         "kind": "contribution",
         "direction": "receive",
         "amount": {

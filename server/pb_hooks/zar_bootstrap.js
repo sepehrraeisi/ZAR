@@ -108,6 +108,38 @@ function zarBootstrapLoadOrCreate(app, userId, displayName) {
   return { workspace: workspace, created: true };
 }
 
+const ZAR_DEFAULT_CASHBOX_ID = 'cashbox-main';
+
+function zarBootstrapEnsureDefaultCashbox(app, workspaceId) {
+  let existing = null;
+  try {
+    existing = app.findRecordById('zar_cashboxes', ZAR_DEFAULT_CASHBOX_ID);
+  } catch (_) {
+    existing = null;
+  }
+  if (existing) {
+    if (existing.getString('workspace') !== workspaceId) {
+      // Global seed id already claimed by another workspace — leave alone.
+      return;
+    }
+    return;
+  }
+  const collection = app.findCollectionByNameOrId('zar_cashboxes');
+  const record = new Record(collection);
+  const now = new Date().toISOString();
+  record.set('id', ZAR_DEFAULT_CASHBOX_ID);
+  record.set('workspace', workspaceId);
+  record.set('revision', 1);
+  record.set('data', {
+    id: ZAR_DEFAULT_CASHBOX_ID,
+    name: 'صندوق اصلی',
+    archived: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+  app.save(record);
+}
+
 function zarBootstrapWorkspace(e) {
   const actorId = e.auth.id;
   if (typeof actorId !== 'string' || !ZAR_BOOTSTRAP_ID_PATTERN.test(actorId)) {
@@ -161,6 +193,7 @@ function zarBootstrapWorkspace(e) {
     const result = zarBootstrapLoadOrCreate(txApp, actorId, displayName);
     const workspaceId = result.workspace.getString('id');
     const pinnedNow = zarBootstrapPinUser(txApp, user, workspaceId);
+    zarBootstrapEnsureDefaultCashbox(txApp, workspaceId);
     response = {
       workspaceId: workspaceId,
       created: result.created,

@@ -245,6 +245,7 @@ def run(pocketbase: Path) -> None:
                 cash_data = {
                     "id": cash_id,
                     "businessId": workspace_id,
+                    "cashboxId": "cashbox-main",
                     "kind": "contribution",
                     "direction": "receive",
                     "amount": cash_amount,
@@ -317,6 +318,7 @@ def run(pocketbase: Path) -> None:
                         "data": {
                             "id": reversal_id,
                             "businessId": workspace_id,
+                            "cashboxId": "cashbox-main",
                             "kind": "reversal",
                             "direction": "deliver",
                             "amount": cash_amount,
