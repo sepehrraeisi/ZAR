@@ -139,6 +139,22 @@ void main() {
     expect(find.text('لیست تعهدات CSV ذخیره شد.'), findsOneWidget);
   });
 
+  testWidgets('cash journal CSV save writes BOM and snackbar', (tester) async {
+    await pumpScreen(tester);
+
+    final button = find.text('ذخیره دفتر صندوق (CSV)');
+    await tester.scrollUntilVisible(button, 400);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(files.savedNames.single, contains('zar-plus-cash-journal-'));
+    expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
+    expect(files.savedContents.single, contains('بدون ثبت صندوق'));
+    expect(find.text('دفتر صندوق CSV ذخیره شد.'), findsOneWidget);
+  });
+
   testWidgets('share export invokes shareJson and shows share snackbar', (
     tester,
   ) async {
