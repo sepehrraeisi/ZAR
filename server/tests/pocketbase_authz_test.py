@@ -438,6 +438,38 @@ def run(pocketbase: Path) -> None:
                     token=token,
                 )
                 _expect("owner remove member", status, 200)
+
+                status, _ = _request(
+                    base_url,
+                    "GET",
+                    "/api/zar/read/snapshot",
+                    token=invitee_token,
+                )
+                _expect("revoked invitee snapshot denied", status, 403)
+
+                revoked_person_id = "p" + secrets.token_hex(6)
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/write/upsert",
+                    body={
+                        "collection": "zar_people",
+                        "id": revoked_person_id,
+                        "workspaceId": workspace_id,
+                        "expectedRevision": 0,
+                        "idempotencyKey": secrets.token_hex(16),
+                        "data": {
+                            "id": revoked_person_id,
+                            "displayName": "revoked",
+                            "archived": False,
+                            "createdBy": invitee_id,
+                            "createdAt": "2026-11-30T00:00:00.000Z",
+                            "updatedAt": "2026-11-30T00:00:00.000Z",
+                        },
+                    },
+                    token=invitee_token,
+                )
+                _expect("revoked invitee upsert denied", status, 403)
             except Exception:
                 log.flush()
                 details = log_path.read_text(encoding="utf-8", errors="replace")

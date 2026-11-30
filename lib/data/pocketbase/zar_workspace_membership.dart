@@ -2,6 +2,33 @@ import 'dart:math';
 
 import 'zar_pocketbase_client.dart';
 
+/// Thrown when the signed-in user is no longer a workspace member (403).
+class ZarMembershipRevokedException implements Exception {
+  const ZarMembershipRevokedException([
+    this.message = 'عضویت شما در این فضای کاری لغو شده است.',
+  ]);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+bool zarIsMembershipDenied(Object error) {
+  if (error is! ZarPocketBaseException) return false;
+  if (error.statusCode != 403) return false;
+  final message = error.message.toLowerCase();
+  return message.contains('not a workspace member') ||
+      message.contains('workspace member');
+}
+
+Never zarThrowIfMembershipDenied(ZarPocketBaseException error) {
+  if (zarIsMembershipDenied(error)) {
+    throw const ZarMembershipRevokedException();
+  }
+  throw error;
+}
+
 /// Snapshot of one workspace member row from `/api/zar/workspace/members/list`.
 class ZarWorkspaceMemberRow {
   const ZarWorkspaceMemberRow({

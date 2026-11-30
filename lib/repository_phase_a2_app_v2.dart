@@ -264,6 +264,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           duration: Duration(seconds: 4),
         ),
       );
+    } on ZarMembershipRevokedException catch (error) {
+      await _handleMembershipRevoked(error);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -272,6 +274,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           duration: Duration(seconds: 4),
         ),
       );
+    }
+  }
+
+  Future<void> _handleMembershipRevoked(
+    ZarMembershipRevokedException error,
+  ) async {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(error.message),
+        duration: const Duration(seconds: 6),
+      ),
+    );
+    final signOut = widget.account?.onSignOut;
+    if (signOut != null) {
+      await signOut();
     }
   }
 
@@ -324,6 +342,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
 
     final conflict = result.error;
+    if (conflict is ZarMembershipRevokedException) {
+      await _handleMembershipRevoked(conflict);
+      return false;
+    }
     final message = conflict is ZarCloudWriteConflictException
         ? conflict.message
         : 'اطلاعات ثبت نشد. دوباره تلاش کنید.';
@@ -353,11 +375,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   }
 
   Future<void> _refreshFromServer() async {
-    await _store.refresh();
     try {
-      await _persistedReminders.reconcileAll(records);
-    } catch (_) {}
-    if (mounted) setState(() {});
+      await _store.refresh();
+      try {
+        await _persistedReminders.reconcileAll(records);
+      } catch (_) {}
+      if (mounted) setState(() {});
+    } on ZarMembershipRevokedException catch (error) {
+      await _handleMembershipRevoked(error);
+      rethrow;
+    }
   }
 
   Future<void> _reloadAfterConflict() async {
