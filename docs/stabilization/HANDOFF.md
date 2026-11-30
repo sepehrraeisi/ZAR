@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (overnight) — RC2 **close-prep** fill: health exit 0, NRestarts=0, external probe tlsDays=54 / offsite `zar-20261130T182446Z` age≈1.6h, local off-site pull ok. Draft packet updated (`SOAK-RC2-CLOSE-PREP-2026-11-30-overnight.md`, `SOAK-RC2-CLOSE-DRAFT-2026-12-02.md`). Still do **not** close before 2026-12-02 UTC.
 - 2026-11-30 (overnight) — RC2 soak probe: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-overnight.md`). Disposable PB close-prep suites **Pass** on local 0.40.4 (authz / hard-delete / lineage / transactional restore / multi-device CAS soak) — `SOAK-RC2-PB-SUITES-2026-11-30-overnight.md`. Soft gate: RC2 calendar close ≥2026-12-02.
 - 2026-11-30 (late night) — APK **20097** evidence merged (#151 / `f150f7c`): install Pass on moto e13; retry UI screencap deferred (stuck NotificationShade). Evidence: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (late night) — APK **20097** built + installed on moto e13 (cloud-shell retry). SHA-256 `C0781793…95EBB`. UI screencap blocked by stuck NotificationShade; install Pass. Evidence: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
