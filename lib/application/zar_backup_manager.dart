@@ -1,5 +1,6 @@
 import '../data/zar_domain_backup_codec.dart';
 import '../data/zar_domain_repository.dart';
+import 'zar_cash_journal_csv.dart';
 import 'zar_deals_list_csv.dart';
 import 'zar_people_balance_csv.dart';
 import 'zar_people_list_csv.dart';
@@ -99,6 +100,17 @@ class ZarBackupManager {
         settlements: _store.settlements,
         personName: _store.personName,
       );
+
+  /// Report-only UTF-8 BOM CSV of cash journal entries (long list).
+  String createCashJournalCsv() {
+    final names = {
+      for (final box in _store.cashboxes) box.id: box.name,
+    };
+    return const ZarCashJournalCsv().build(
+      entries: _store.cashEntries,
+      cashboxName: (id) => names[id] ?? '',
+    );
+  }
 
   Future<void> restore(
     ZarBackupPreview preview, {

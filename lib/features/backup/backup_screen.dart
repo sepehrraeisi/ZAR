@@ -172,6 +172,14 @@ class _BackupScreenState extends State<BackupScreen> {
         shareMessage: 'لیست تعهدات CSV آماده اشتراک‌گذاری است.',
       );
 
+  Future<void> _exportCashJournalCsv({required bool share}) => _exportCsv(
+        share: share,
+        build: widget.manager.createCashJournalCsv,
+        prefix: 'cash-journal',
+        savedMessage: 'دفتر صندوق CSV ذخیره شد.',
+        shareMessage: 'دفتر صندوق CSV آماده اشتراک‌گذاری است.',
+      );
+
   Future<void> _import() async {
     await _run(() async {
       final json = await widget.files.pickJson();
@@ -404,7 +412,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            'لیست اشخاص، معاملات و تعهدات',
+            'لیست اشخاص، معاملات، تعهدات و صندوق',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -444,6 +452,18 @@ class _BackupScreenState extends State<BackupScreen> {
                 _busy ? null : () => _exportSettlementsListCsv(share: true),
             icon: const Icon(CupertinoIcons.share),
             label: const Text('اشتراک‌گذاری لیست تعهدات'),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : () => _exportCashJournalCsv(share: false),
+            icon: const Icon(CupertinoIcons.money_dollar),
+            label: const Text('ذخیره دفتر صندوق (CSV)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _exportCashJournalCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+            label: const Text('اشتراک‌گذاری دفتر صندوق'),
           ),
         ],
       ),
