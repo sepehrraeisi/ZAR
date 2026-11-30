@@ -66,8 +66,8 @@
 - slice 2: فیلتر/نمایش «از صندوق …» روی صندوق، تاریخچه، جزئیات معامله/تعهد
 - بدون transfer روز اول
 
-جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md`  
-باقیمانده: picker در ادیتور معامله/تعهد، گزارش روزانه per-cashbox، transfer
+جزئیات: `MULTI-CASHBOX-ADR-2026-11-30.md` · شواهد slice 2: `MULTI-CASHBOX-SLICE2-EVIDENCE-2026-11-30.md` · editor picker: `MULTI-CASHBOX-EDITOR-PICKER-EVIDENCE-2026-11-30.md` (کد آماده؛ PR)  
+باقیمانده: گزارش روزانه per-cashbox، transfer
 
 ---
 

@@ -125,6 +125,7 @@ class ZarLegacyPresentationBridge {
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
+      cashboxId: record.cashboxId ?? existing?.cashboxId,
     );
   }
 
@@ -214,6 +215,7 @@ class ZarLegacyPresentationBridge {
       updatedAt: timestamp,
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
+      cashboxId: record.cashboxId ?? existing?.cashboxId,
     );
   }
 
