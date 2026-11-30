@@ -1391,7 +1391,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
-  Future<void> _openDailyReport() async {
+  Future<void> _openDailyReport([Jalali? day]) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => OperationalDailyReportScreen(
@@ -1401,6 +1401,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           cashboxes: _store.cashboxes,
           personName: _store.personName,
           onOpenRecord: _openRecord,
+          initialDay: day?.toDateTime(),
           stateListenable: _store,
           dealsBuilder: () => _store.deals,
           settlementsBuilder: () => _store.settlements,
@@ -1481,6 +1482,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           if (record != null) _openRecord(record);
         },
         onOpenDailyReport: _openDailyReport,
+        onOpenDailyReportForDate: _openDailyReport,
         tabNotifier: _cashboxTab,
         onReload: _refreshFromServer,
         onChanged: () {
