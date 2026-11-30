@@ -549,7 +549,7 @@ function zarRestoreParseAssetAmount(rawAmount, coinTypes, field) {
   }
   const assetType = zarRestoreEnum(
     rawAmount.assetType,
-    ['gold', 'currency', 'coin'],
+    ['gold', 'silver', 'currency', 'coin'],
     field + ' asset type',
   );
   const quantities = Object.create(null);
@@ -604,6 +604,39 @@ function zarRestoreParseAssetAmount(rawAmount, coinTypes, field) {
       });
     }
     if (grams !== null) quantities['gold:' + purity] = grams;
+    return { assetType, quantities: grams === null ? null : quantities, purity };
+  }
+  if (assetType === 'silver') {
+    const value = rawAmount.silver;
+    if (!zarRestoreIsObject(value)) {
+      throw new BadRequestError('Restore ' + field + ' silver is invalid.');
+    }
+    const decimal = zarRestoreUnsignedDecimal(
+      value.decimal,
+      field + ' silver quantity',
+      false,
+    );
+    const unit = zarRestoreEnum(
+      value.unit,
+      ['gram', 'mesghal', 'coin', 'item'],
+      field + ' silver unit',
+    );
+    let purity = '925';
+    if (value.purity !== null && value.purity !== undefined) {
+      purity = zarRestoreRequiredString(value.purity, field + ' silver purity').trim();
+    }
+    let grams = null;
+    if (unit === 'gram') {
+      grams = decimal;
+    } else if (unit === 'mesghal') {
+      const parts = zarRestoreDecimalParts(decimal, false, field + ' silver quantity');
+      grams = zarRestoreFormatDecimal({
+        negative: false,
+        digits: zarRestoreMultiplyNaturalSmall(parts.digits, 46083),
+        scale: parts.scale + 4,
+      });
+    }
+    if (grams !== null) quantities['silver:' + purity] = grams;
     return { assetType, quantities: grams === null ? null : quantities, purity };
   }
 
@@ -737,8 +770,8 @@ function zarRestoreValidateDealPricing(raw, amount, field) {
   // Domain gate already enforced kind/shape/purity; restore extracts the
   // accounting total and applies perGram coin metadata that upsert skips.
   const total = zarRestorePricingTotal(raw, field);
-  if (raw.kind === 'gold') {
-    // Re-walk gold fields for unsigned-decimal / integer accounting shape.
+  if (raw.kind === 'gold' || raw.kind === 'silver') {
+    // Re-walk metal fields for unsigned-decimal / integer accounting shape.
     zarRestoreValidateFineness(raw.fineness, field + ' fineness');
     zarRestoreValidateFineness(
       raw.priceReferenceFineness,

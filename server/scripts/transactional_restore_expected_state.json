@@ -8,7 +8,7 @@
     },
     "helperHook": {
       "name": "zar_restore.js",
-      "sha256": "05774debdc95db41077f55ab7e7809f2c7a9a6508d440fc96396b50f84cda72c"
+      "sha256": "042d05f7027522ffae8dbbe8c0b5e9f53df5fffd35af12b3b4c03b38c40efe3d"
     },
     "routeHook": {
       "name": "zar_restore_routes.pb.js",

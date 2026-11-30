@@ -220,6 +220,72 @@ def _cashbox_row(cashbox_id: str = "cashbox-main") -> dict[str, Any]:
     }
 
 
+def _silver_deal_row() -> dict[str, Any]:
+    return {
+        "id": "deal-silver",
+        "data": {
+            "id": "deal-silver",
+            "type": "buy",
+            "personId": "person-new",
+            "amount": {
+                "assetType": "silver",
+                "silver": {
+                    "decimal": "100",
+                    "unit": "gram",
+                    "purity": "925",
+                },
+            },
+            "pricing": {
+                "kind": "silver",
+                "fineness": "925",
+                "priceReferenceFineness": "925",
+                "inputWeight": "100",
+                "inputWeightUnit": "gram",
+                "priceUnit": "gram",
+                "pricePerUnitToman": {"wholeTomans": 50000},
+                "totalToman": {"wholeTomans": 5000000},
+            },
+            "dealAt": "2026-11-01T12:00:00.000Z",
+            "status": "active",
+            "note": "Silver restore parity",
+            "createdBy": "restore-test",
+            "createdAt": "2026-11-01T12:00:00.000Z",
+            "updatedAt": "2026-11-01T12:00:00.000Z",
+        },
+    }
+
+
+def _silver_settlement_row() -> dict[str, Any]:
+    return {
+        "id": "settlement-silver",
+        "data": {
+            "id": "settlement-silver",
+            "dealId": "deal-silver",
+            "personId": "person-new",
+            "direction": "deliver",
+            "amount": {
+                "assetType": "silver",
+                "silver": {
+                    "decimal": "25",
+                    "unit": "gram",
+                    "purity": None,
+                },
+            },
+            "scheduledAt": "2026-11-03T00:00:00.000Z",
+            "hasTime": False,
+            "status": "open",
+            "reminderPlan": {"rules": [], "snoozedUntil": None},
+            "coinValuation": None,
+            "completedAt": None,
+            "completedBy": None,
+            "note": None,
+            "createdBy": "restore-test",
+            "createdAt": "2026-11-03T00:00:00.000Z",
+            "updatedAt": "2026-11-03T00:00:00.000Z",
+        },
+    }
+
+
 def _deal_row() -> dict[str, Any]:
     return {
         "id": "deal-full",
@@ -478,8 +544,12 @@ def run(pocketbase: Path) -> None:
                         _person_row("_a", "Underscore"),
                         _person_row("-a", "Dash"),
                     ],
-                    deals=[_deal_row()],
-                    settlements=[_settlement_row(), _coin_settlement_row()],
+                    deals=[_deal_row(), _silver_deal_row()],
+                    settlements=[
+                        _settlement_row(),
+                        _coin_settlement_row(),
+                        _silver_settlement_row(),
+                    ],
                     coin_types=[_coin_type_row()],
                     currency_types=[_currency_type_row()],
                     cashboxes=[_cashbox_row()],
@@ -522,14 +592,14 @@ def run(pocketbase: Path) -> None:
                     raise AssertionError("restore post-write hash was not verified")
                 expected_counts = {
                     "people": 5,
-                    "deals": 1,
-                    "settlements": 2,
+                    "deals": 2,
+                    "settlements": 3,
                     "coinTypes": 1,
                     "currencyTypes": 1,
                     "cashboxes": 1,
                     "paymentAllocations": 1,
                     "cashEntries": 1,
-                    "total": 13,
+                    "total": 15,
                 }
                 if receipt1["counts"] != expected_counts:
                     raise AssertionError("restore receipt collection counts are malformed")
@@ -548,6 +618,33 @@ def run(pocketbase: Path) -> None:
                     token=token1,
                 )
                 _expect("restored person present", status, 200)
+                status, restored_silver_deal = _request(
+                    base_url,
+                    "GET",
+                    "/api/collections/zar_deals/records/deal-silver",
+                    token=token1,
+                )
+                _expect("restored silver deal present", status, 200)
+                silver_amount = restored_silver_deal["data"]["amount"]
+                if (
+                    silver_amount["assetType"] != "silver"
+                    or silver_amount["silver"]["purity"] != "925"
+                ):
+                    raise AssertionError("restored silver deal amount is malformed")
+                status, restored_silver_settlement = _request(
+                    base_url,
+                    "GET",
+                    "/api/collections/zar_settlements/records/settlement-silver",
+                    token=token1,
+                )
+                _expect("restored silver settlement present", status, 200)
+                default_purity = restored_silver_settlement["data"]["amount"]["silver"][
+                    "purity"
+                ]
+                if default_purity is not None and default_purity != "925":
+                    raise AssertionError(
+                        "restored silver settlement default purity is malformed"
+                    )
                 cash_path = "/api/collections/zar_cash_entries/records/cash-restored"
                 status, restored_cash = _request(
                     base_url, "GET", cash_path, token=token1
