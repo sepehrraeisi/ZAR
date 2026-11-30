@@ -121,6 +121,24 @@ void main() {
     expect(find.text('لیست اشخاص CSV ذخیره شد.'), findsOneWidget);
   });
 
+  testWidgets('settlements list CSV save writes BOM and snackbar', (
+    tester,
+  ) async {
+    await pumpScreen(tester);
+
+    final button = find.text('ذخیره لیست تعهدات (CSV)');
+    await tester.scrollUntilVisible(button, 400);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(files.savedNames.single, contains('zar-plus-settlements-list-'));
+    expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
+    expect(files.savedContents.single, contains('بدون تعهد'));
+    expect(find.text('لیست تعهدات CSV ذخیره شد.'), findsOneWidget);
+  });
+
   testWidgets('share export invokes shareJson and shows share snackbar', (
     tester,
   ) async {

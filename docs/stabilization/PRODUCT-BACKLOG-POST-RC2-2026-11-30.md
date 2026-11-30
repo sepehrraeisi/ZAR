@@ -114,7 +114,9 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 1. **Excel/CSV:** مانده اشخاص + گزارش روزانه + لیست اشخاص/معاملات (**shipped**
    #111/#116؛ evidence `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`,
-   `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ بقیهٔ گزارش‌های بلند بعد از RC2
+   `CSV-PEOPLE-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ لیست تعهدات
+   (`CSV-SETTLEMENTS-LIST-EXPORT-EVIDENCE-2026-11-30.md`)؛ اختیاری بعداً:
+   cash-journal CSV
 2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب (**shipped** #112؛
    evidence `DEAL-RTL-PDF-SHARE-EVIDENCE-2026-11-30.md`)؛ ردیف صندوق/دستگاه
    (#123؛ `DEAL-RTL-PDF-ATTRIBUTION-EVIDENCE-2026-11-30.md`)
