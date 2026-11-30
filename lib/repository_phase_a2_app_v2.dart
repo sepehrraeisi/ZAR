@@ -641,7 +641,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             reminderPlan: reminderPlanToDomain(runtimePlan),
             coinValuation: draft.coinSettlementValuation,
             note: draft.note.isEmpty ? null : draft.note,
-            createdBy: _bridge.userId,
+                  createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -659,7 +659,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             pricing: draft.coinDealPricing,
             dealAt: eventAt,
             note: draft.note.isEmpty ? null : draft.note,
-            createdBy: _bridge.userId,
+                  createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -934,6 +934,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             record.cashboxId,
             _store.cashboxes,
           ),
+          cashboxName: record.cashboxId?.trim().isNotEmpty == true
+              ? zarResolveCashboxName(record.cashboxId, _store.cashboxes)
+              : null,
           accountingStatus: _dealAccountingStatus(record),
           linkedSettlements: records
               .where((item) =>
@@ -976,6 +979,12 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 current.cashboxId,
                 _store.cashboxes,
               ),
+              cashboxName: current.cashboxId?.trim().isNotEmpty == true
+                  ? zarResolveCashboxName(
+                      current.cashboxId,
+                      _store.cashboxes,
+                    )
+                  : null,
               reminderSummary: _reminderSummary(current),
               allocationSummary:
                   _store.settlementById(current.id) != null &&

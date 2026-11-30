@@ -81,6 +81,7 @@ class AppRecord {
     this.totalToman,
     this.coinLines = const [],
     this.cashboxId,
+    this.deviceLabel,
   });
 
   final String id;
@@ -123,6 +124,9 @@ class AppRecord {
   /// Optional operational till attribution (multi-cashbox slice 1+).
   final String? cashboxId;
 
+  /// Optional device stamp label from domain `createdFromDevice` (share/PDF).
+  final String? deviceLabel;
+
   bool get isObligation =>
       type == RecordType.settlement &&
       (operationLabel == 'دریافت' || operationLabel == 'تحویل');
@@ -151,6 +155,8 @@ class AppRecord {
     int? totalToman,
     String? cashboxId,
     bool clearCashboxId = false,
+    String? deviceLabel,
+    bool clearDeviceLabel = false,
   }) {
     return AppRecord(
       id: id,
@@ -179,6 +185,7 @@ class AppRecord {
       totalToman: totalToman ?? this.totalToman,
       coinLines: coinLines,
       cashboxId: clearCashboxId ? null : (cashboxId ?? this.cashboxId),
+      deviceLabel: clearDeviceLabel ? null : (deviceLabel ?? this.deviceLabel),
     );
   }
 
@@ -2228,6 +2235,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
     this.accountingStatus,
     this.onCancelDeal,
     this.cashboxAttribution,
+    this.cashboxName,
   });
 
   final AppRecord record;
@@ -2237,6 +2245,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
   final String? accountingStatus;
   final Future<void> Function()? onCancelDeal;
   final String? cashboxAttribution;
+  final String? cashboxName;
 
   @override
   Widget build(BuildContext context) {
@@ -2281,7 +2290,11 @@ class HistoryDealDetailSheet extends StatelessWidget {
                     ],
                   ),
                 ),
-                RecordShareButton(record: record, personName: personName),
+                RecordShareButton(
+                  record: record,
+                  personName: personName,
+                  cashboxName: cashboxName,
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -2935,16 +2948,22 @@ class RecordShareButton extends StatelessWidget {
     super.key,
     required this.record,
     required this.personName,
+    this.cashboxName,
   });
 
   final AppRecord record;
   final String personName;
+  final String? cashboxName;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: 'اشتراک‌گذاری',
-    onPressed: () =>
-        showRecordShareOptions(context, record: record, personName: personName),
+    onPressed: () => showRecordShareOptions(
+      context,
+      record: record,
+      personName: personName,
+      cashboxName: cashboxName,
+    ),
     icon: const Icon(CupertinoIcons.share, size: 20),
     constraints: const BoxConstraints.tightFor(width: 44, height: 44),
     padding: EdgeInsets.zero,
@@ -3015,6 +3034,7 @@ Future<void> showRecordShareOptions(
   BuildContext context, {
   required AppRecord record,
   required String personName,
+  String? cashboxName,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
@@ -3056,7 +3076,12 @@ Future<void> showRecordShareOptions(
               title: const Text('ارسال PDF'),
               onTap: () async {
                 Navigator.of(sheetContext).pop();
-                await _shareRecordPdf(context, record, personName);
+                await _shareRecordPdf(
+                  context,
+                  record,
+                  personName,
+                  cashboxName: cashboxName,
+                );
               },
             ),
           ],
@@ -3069,12 +3094,15 @@ Future<void> showRecordShareOptions(
 Future<void> _shareRecordPdf(
   BuildContext context,
   AppRecord record,
-  String personName,
-) async {
+  String personName, {
+  String? cashboxName,
+}) async {
   try {
     final bytes = await const ZarRecordPdf().build(
       record: record,
       personName: personName,
+      cashboxName: cashboxName,
+      deviceLabel: record.deviceLabel,
     );
     if (!context.mounted) return;
     await SharePlus.instance.share(
