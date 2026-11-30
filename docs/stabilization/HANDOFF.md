@@ -6,6 +6,7 @@ Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → 
 
 ## 0. Post-handoff action log
 
+- 2026-11-30 (late night) — APK **20097** built + installed on moto e13 (cloud-shell retry). SHA-256 `C0781793…95EBB`. UI screencap blocked by stuck NotificationShade; install Pass. Evidence: `DEVICE-QA-APK-20097-EVIDENCE-2026-11-30.md`.
 - 2026-11-30 (late night) — Cloud-shell cold-fail scaffold gains «تلاش دوباره» remount (`_mountRetry`). Evidence: `CLOUD-SHELL-RETRY-BUTTON-EVIDENCE-2026-11-30.md`. Late-night RC2 soak after prod deploy: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-late-night.md`). Soft gate: RC2 calendar close ≥2026-12-02.
 - 2026-11-30 (night) — **Prod deploy Pass**: `1793604705` (zar_cashboxes) + `1793604706` (owners) + membership hooks + silver/cashbox restore/read/write/bootstrap/validate hooks after backup `zar-20261130T182446Z` (off-site hash match). Postflight active/NRestarts=0/loopback+external 200; lineage tip still `1793604800`. Evidence: `PROD-DEPLOY-4705-4706-SILVER-EVIDENCE-2026-11-30.md`. Remaining soft gate: RC2 calendar close ≥2026-12-02.
 - 2026-11-30 (night) — APK **20096** device QA Pass: moto blank-gray was `Directionality.of` on cloud-shell Scaffold; #147 fix verified (RTL error scaffold, no crash). Samsung home OK. Evidence: `DEVICE-QA-APK-20096-EVIDENCE-2026-11-30.md`. Night RC2 soak probe: active, NRestarts=0, loopback+external health 200 (`SOAK-RC2-PROBE-2026-11-30-night.md`). Soft gates unchanged: prod migrate + RC2 calendar ≥2026-12-02.
