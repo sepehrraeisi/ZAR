@@ -27,4 +27,5 @@ one zero row with `بدون مانده`. Archived people are omitted.
 
 ## Follow-ups (backlog P2)
 
-Daily report CSV, long list exports, RTL PDF share for a single deal/invoice.
+Daily report CSV (same PR: AppBar on گزارش روزانه), long list exports, RTL PDF
+share for a single deal/invoice.

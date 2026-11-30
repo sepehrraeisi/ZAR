@@ -103,9 +103,10 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 ### P2 — خروجی حرفه‌ای (Excel + PDF)
 
-1. **Excel/CSV:** مانده اشخاص (**slice 1 coded** — UTF-8 BOM CSV در Backup؛
-   evidence `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`)، گزارش روزانه،
-   لیست‌های ۱۰۰+ ردیفی برای گزارش‌گیری بیرونی
+1. **Excel/CSV:** مانده اشخاص + گزارش روزانه (**slice 1 coded** — UTF-8 BOM در
+   Backup و AppBar گزارش روزانه؛ evidence
+   `CSV-PEOPLE-BALANCE-EXPORT-EVIDENCE-2026-11-30.md`)، لیست‌های ۱۰۰+ ردیفی برای
+   گزارش‌گیری بیرونی
 2. **PDF طراحی‌شده (RTL):** شیر یک معامله/صورت‌حساب با فونت فارسی خوانا،
    کادر، سلسله‌مراتب اطلاعات کلیدی (طرف، دارایی، مبلغ، تاریخ، صندوق،
    دستگاه) — نه JSON خام
