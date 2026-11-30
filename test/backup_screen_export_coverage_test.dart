@@ -88,17 +88,34 @@ void main() {
     expect(find.text('نسخه پشتیبان ذخیره شد.'), findsOneWidget);
   });
 
+  Future<void> openCsvExports(WidgetTester tester) async {
+    final hub = find.text('خروجی CSV / Excel').first;
+    await tester.ensureVisible(hub);
+    await tester.pump();
+    await tester.tap(hub);
+    await tester.pumpAndSettle();
+    expect(find.text('مانده اشخاص'), findsOneWidget);
+  }
+
+  Future<void> tapCsvSave(WidgetTester tester, String label) async {
+    final button = find.text(label);
+    await tester.scrollUntilVisible(
+      button,
+      400,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump();
+    await tester.tap(button.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+
   testWidgets('people balance CSV save writes BOM CSV and snackbar', (
     tester,
   ) async {
     await pumpScreen(tester);
-
-    final csvButton = find.text('ذخیره گزارش مانده اشخاص (CSV)');
-    await tester.scrollUntilVisible(csvButton, 400);
-    await tester.pump();
-    await tester.tap(csvButton);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await openCsvExports(tester);
+    await tapCsvSave(tester, 'ذخیره گزارش مانده اشخاص (CSV)');
 
     expect(files.savedNames.single, contains('zar-plus-people-balances-'));
     expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
@@ -108,13 +125,8 @@ void main() {
 
   testWidgets('people list CSV save writes BOM and snackbar', (tester) async {
     await pumpScreen(tester);
-
-    final button = find.text('ذخیره لیست اشخاص (CSV)');
-    await tester.scrollUntilVisible(button, 400);
-    await tester.pump();
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await openCsvExports(tester);
+    await tapCsvSave(tester, 'ذخیره لیست اشخاص (CSV)');
 
     expect(files.savedNames.single, contains('zar-plus-people-list-'));
     expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
@@ -125,13 +137,8 @@ void main() {
     tester,
   ) async {
     await pumpScreen(tester);
-
-    final button = find.text('ذخیره لیست تعهدات (CSV)');
-    await tester.scrollUntilVisible(button, 400);
-    await tester.pump();
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await openCsvExports(tester);
+    await tapCsvSave(tester, 'ذخیره لیست تعهدات (CSV)');
 
     expect(files.savedNames.single, contains('zar-plus-settlements-list-'));
     expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
@@ -141,13 +148,8 @@ void main() {
 
   testWidgets('cash journal CSV save writes BOM and snackbar', (tester) async {
     await pumpScreen(tester);
-
-    final button = find.text('ذخیره دفتر صندوق (CSV)');
-    await tester.scrollUntilVisible(button, 400);
-    await tester.pump();
-    await tester.tap(button);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
+    await openCsvExports(tester);
+    await tapCsvSave(tester, 'ذخیره دفتر صندوق (CSV)');
 
     expect(files.savedNames.single, contains('zar-plus-cash-journal-'));
     expect(files.savedContents.single.startsWith('\uFEFF'), isTrue);
@@ -229,8 +231,8 @@ void main() {
       onOpenCurrencyCatalog: () => currencies++,
     );
 
-    await tester.tap(find.text('مدیریت انواع سکه'));
-    await tester.tap(find.text('مدیریت ارزها'));
+    await tester.tap(find.text('انواع سکه'));
+    await tester.tap(find.text('ارزها'));
     await tester.pump();
 
     expect(coins, 1);
@@ -256,7 +258,7 @@ void main() {
     await store.writeLabel('موتور');
     await pumpScreen(tester, deviceAttribution: store);
 
-    expect(find.text('این دستگاه'), findsOneWidget);
+    expect(find.text('این دستگاه'), findsWidgets);
     expect(find.text('موتور'), findsOneWidget);
 
     await tester.tap(find.text('ویرایش نام دستگاه'));
