@@ -127,12 +127,12 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 ## ۳. ترتیب اجرا
 
 ```text
-1) Offline cold-start + outbox     (P0 — می‌تواند قبل از RC2 close شروع شود)
-2) Default catalog seed سکه/ارز
-3) Silver domain slice 1
-4) Multi-cashbox UI+picker+#123 PDF + daily filter; prod deploy pending
-5) Membership slice 1 merged (#118); prod deploy pending
-6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution #123
+1) Offline cold-start + outbox     DONE (#105/#106); airplane device QA remains
+2) Default catalog seed سکه/ارز     DONE
+3) Silver domain slice 1 + UI      DONE (#108/#117/#131+); restore hooks prod pending
+4) Multi-cashbox UI+picker+#123 PDF + daily filter DONE; migrate 4705 prod pending
+5) Membership slices 1–2 DONE (#118/#128); migrate 4706 prod pending
+6) Excel/CSV + PDF DONE (#111/#112/#116/#123/#142/#143)
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
 

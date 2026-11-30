@@ -87,12 +87,12 @@
 مرجع: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md`  
 ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 
-- [ ] آفلاین: cold-start + outbox writes (`OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`)
-- [ ] کاتالوگ پیش‌فرض سکه/ارز (seed ایران؛ بدون overwrite دستی کاربر)
-- [ ] نقره وزنی/عیار (`SILVER-ASSET-ADR-2026-11-30.md`) — بدون جواهر ساخته
-- [ ] چندصندوق نام‌دار + attribution سند (`MULTI-CASHBOX-ADR-2026-11-30.md`) — transfer بعداً
-- [ ] membership ادمین workspace (device label ≠ ACL)
-- [ ] Excel گزارش‌های بلند + PDF RTL طراحی‌شده برای شیر معامله/صورت‌حساب
+- [x] آفلاین: cold-start + outbox writes (`OFFLINE-COLD-START-OUTBOX-ADR-2026-11-30.md`) — slices 1–3 on master؛ مانده: airplane device QA
+- [x] کاتالوگ پیش‌فرض سکه/ارز (seed ایران؛ بدون overwrite دستی کاربر)
+- [x] نقره وزنی/عیار (`SILVER-ASSET-ADR-2026-11-30.md`) — بدون جواهر ساخته؛ restore hooks prod pending
+- [x] چندصندوق نام‌دار + attribution سند (`MULTI-CASHBOX-ADR-2026-11-30.md`) — client shipped؛ transfer بعداً؛ migrate `1793604705` prod pending
+- [x] membership ادمین workspace (device label ≠ ACL) — slices 1–2 client； migrate `1793604706` prod pending؛ invite-unregistered / ownership later
+- [x] Excel گزارش‌های بلند + PDF RTL طراحی‌شده برای شیر معامله/صورت‌حساب (#111/#112/#116/#123/#142/#143)
 - [ ] بستن RC2 + تبلیغ عمومی multi-device (≥2026-12-02)
 - [ ] period lock — فقط حسابدار
 
