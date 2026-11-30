@@ -28,7 +28,7 @@
     },
     "canary": {
       "name": "transactional_restore_canary.py",
-      "sha256": "e12fd37bf9ab88bd0b0ac83611c7061e30aea232ff9a9d061a89c21ec8a042ae"
+      "sha256": "0918bab6e77a45ab23d41e0211c397f144693c1d76037635597df0b08fa91ff4"
     }
   },
   "productionBaseline": {

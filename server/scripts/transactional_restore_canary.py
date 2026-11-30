@@ -44,6 +44,12 @@ COUNT_KEYS = (
     "total",
 )
 EMPTY_COUNTS = {key: 0 for key in COUNT_KEYS}
+# Workspace bootstrap seeds the default till (`cashbox-main`).
+INITIAL_COUNTS = {
+    **EMPTY_COUNTS,
+    "cashboxes": 1,
+    "total": 1,
+}
 EXPECTED_COUNTS = {
     "people": 1,
     "deals": 1,
@@ -805,7 +811,7 @@ def run_commit(
     initial_state = _verify_restore_state(
         state_response,
         workspace_id=workspace_id,
-        expected_counts=EMPTY_COUNTS,
+        expected_counts=INITIAL_COUNTS,
     )
 
     request_id = secrets.token_hex(16)

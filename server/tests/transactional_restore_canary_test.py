@@ -133,7 +133,11 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 self._send(401, {"message": "unauthorized"})
                 return
-            counts = canary.EXPECTED_COUNTS if self.backend.committed else canary.EMPTY_COUNTS
+            counts = (
+                canary.EXPECTED_COUNTS
+                if self.backend.committed
+                else canary.INITIAL_COUNTS
+            )
             state_hash = "b" * 64 if self.backend.committed else "a" * 64
             self._send(
                 200,

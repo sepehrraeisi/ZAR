@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 umask 077
-readonly pinned_expected_manifest_sha=ba0284eb7061d4a3dd4f2dd56e32f6aca059d9f4095c6731fdb1af298018b31d
+readonly pinned_expected_manifest_sha=0c927e88b27f05b6dd893724d2156694cc572cc2af215f2df770a46e1f96ed2c
 
 # Pre-receipt rollback only. Any receipt or known ambiguous client result makes
 # migration down forbidden; use forward-only containment instead.
