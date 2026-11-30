@@ -491,6 +491,47 @@ def run(pocketbase: Path) -> None:
                 if int(unknown_ok.get("revision", -1)) < 1:
                     raise AssertionError("unknown purity deal missing revision")
 
+                silver_deal_id = "dealslv01xxxx"
+                status, silver_ok = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/write/upsert",
+                    body={
+                        "collection": "zar_deals",
+                        "id": silver_deal_id,
+                        "workspaceId": workspace_id,
+                        "expectedRevision": 0,
+                        "idempotencyKey": secrets.token_hex(16),
+                        "data": _deal(
+                            silver_deal_id,
+                            person_id,
+                            user_id,
+                            amount={
+                                "assetType": "silver",
+                                "silver": {
+                                    "decimal": "10",
+                                    "unit": "gram",
+                                    "purity": "925",
+                                },
+                            },
+                            pricing={
+                                "kind": "silver",
+                                "fineness": "925",
+                                "priceReferenceFineness": "925",
+                                "inputWeight": "10",
+                                "inputWeightUnit": "gram",
+                                "priceUnit": "gram",
+                                "pricePerUnitToman": {"wholeTomans": 1000},
+                                "totalToman": {"wholeTomans": 10000},
+                            },
+                        ),
+                    },
+                    token=token,
+                )
+                _expect("silver deal upsert accepted", status, 200)
+                if int(silver_ok.get("revision", -1)) < 1:
+                    raise AssertionError("silver deal missing revision")
+
                 status, _ = _request(
                     base_url,
                     "POST",
