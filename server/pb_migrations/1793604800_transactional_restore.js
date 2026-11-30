@@ -8,7 +8,8 @@
 const memberUpdateRule =
   '@request.auth.id != "" && members.id ?= @request.auth.id';
 const lockedMemberUpdateRule =
-  memberUpdateRule + ' && @request.body.members:changed = false';
+  memberUpdateRule +
+  ' && @request.body.members:changed = false && @request.body.owners:changed = false';
 
 const preRestoreRateRules = [
   { label: '*:auth', audience: '', duration: 60, maxRequests: 5 },

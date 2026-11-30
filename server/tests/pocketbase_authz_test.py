@@ -333,6 +333,111 @@ def run(pocketbase: Path) -> None:
                     token=token,
                 )
                 _expect("member reversal create remains allowed", status, 200)
+
+                invitee_suffix = secrets.token_hex(8)
+                invitee_email = f"invite-{invitee_suffix}@example.test"
+                invitee_password = f"Staging-{invitee_suffix}-Bb2!"
+                invitee_id, _ = signup_public_member(
+                    base_url,
+                    email=invitee_email,
+                    password=invitee_password,
+                )
+
+                status, list_body = _request(
+                    base_url,
+                    "GET",
+                    f"/api/zar/workspace/members/list?workspaceId={workspace_id}",
+                    token=token,
+                )
+                _expect("owner list members", status, 200)
+                if not list_body.get("actorIsOwner"):
+                    raise AssertionError("bootstrap user should be workspace owner")
+                owner_epoch = int(list_body["epoch"])
+
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/workspace/members/add",
+                    body={
+                        "workspaceId": workspace_id,
+                        "email": invitee_email,
+                        "expectedEpoch": owner_epoch,
+                        "idempotencyKey": secrets.token_hex(16),
+                    },
+                    token=token,
+                )
+                _expect("owner add member", status, 200)
+
+                status, list_after = _request(
+                    base_url,
+                    "GET",
+                    f"/api/zar/workspace/members/list?workspaceId={workspace_id}",
+                    token=token,
+                )
+                _expect("owner list members after add", status, 200)
+                member_ids = [
+                    row["userId"] for row in list_after.get("members", [])
+                ]
+                if invitee_id not in member_ids:
+                    raise AssertionError("invitee missing after add")
+
+                status, invitee_auth = _request(
+                    base_url,
+                    "POST",
+                    "/api/collections/users/auth-with-password",
+                    body={"identity": invitee_email, "password": invitee_password},
+                )
+                _expect("invitee authentication", status, 200)
+                invitee_token = invitee_auth["token"]
+
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/workspace/members/add",
+                    body={
+                        "workspaceId": workspace_id,
+                        "email": email,
+                        "expectedEpoch": int(list_after["epoch"]),
+                        "idempotencyKey": secrets.token_hex(16),
+                    },
+                    token=invitee_token,
+                )
+                _expect("non-owner add denied", status, 403)
+
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/workspace/members/remove",
+                    body={
+                        "workspaceId": workspace_id,
+                        "userId": user_id,
+                        "expectedEpoch": int(list_after["epoch"]),
+                        "idempotencyKey": secrets.token_hex(16),
+                    },
+                    token=token,
+                )
+                _expect("remove last owner denied", status, 403)
+
+                status, fresh_list = _request(
+                    base_url,
+                    "GET",
+                    f"/api/zar/workspace/members/list?workspaceId={workspace_id}",
+                    token=token,
+                )
+                _expect("list after denied owner removal", status, 200)
+                status, _ = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/workspace/members/remove",
+                    body={
+                        "workspaceId": workspace_id,
+                        "userId": invitee_id,
+                        "expectedEpoch": int(fresh_list["epoch"]),
+                        "idempotencyKey": secrets.token_hex(16),
+                    },
+                    token=token,
+                )
+                _expect("owner remove member", status, 200)
             except Exception:
                 log.flush()
                 details = log_path.read_text(encoding="utf-8", errors="replace")

@@ -7,6 +7,7 @@ import '../../data/local/zar_sync_outbox.dart';
 import '../../data/pocketbase/zar_cloud_offline_repository.dart';
 import '../../data/pocketbase/zar_pocketbase_client.dart';
 import '../../data/pocketbase/zar_pocketbase_repository.dart';
+import '../../data/pocketbase/zar_workspace_membership.dart';
 import '../../repository_phase_a2_app_v2.dart';
 import '../backup/backup_screen.dart';
 import 'zar_auth_service.dart';
@@ -77,6 +78,10 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
               );
             }
             final mount = workspaceSnapshot.data!;
+            final membership = ZarWorkspaceMembershipClient(
+              client: widget.client,
+              workspaceId: mount.workspaceId,
+            );
             return RepositoryZarPlusAppV2(
               businessId: mount.workspaceId,
               key: ValueKey(
@@ -84,6 +89,7 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
               ),
               repository: mount.repository,
               syncStatus: mount.syncStatus,
+              workspaceMembership: membership,
               account: ZarAccountSection(
                 email: user.email ?? '',
                 serverUrl: widget.client.baseUrl,

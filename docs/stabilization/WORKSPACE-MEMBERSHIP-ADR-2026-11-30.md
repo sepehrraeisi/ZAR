@@ -1,7 +1,7 @@
 # ADR — workspace membership admin (add / invite / revoke)
 
 تاریخ: 2026-11-30  
-وضعیت: **Accepted** (owner soft-gate answers locked 2026-11-30; continuous product pass)  
+وضعیت: **Accepted** (owner answers locked 2026-11-30; slice 1 engineering)  
 مرجع: `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` §P1 membership
 
 ## Context
