@@ -126,9 +126,9 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 1) Offline cold-start + outbox     (P0 — می‌تواند قبل از RC2 close شروع شود)
 2) Default catalog seed سکه/ارز
 3) Silver domain slice 1
-4) Multi-cashbox slice 1 merged (#109); slice 2 filter/label UI next; prod deploy pending
+4) Multi-cashbox slice 1+2 UI merged (#109/#120); editor picker next; prod deploy pending
 5) Membership slice 1 merged (#118); prod deploy pending
-6) Excel/CSV + PDF share shipped (#111/#112/#116)
+6) Excel/CSV + PDF share shipped (#111/#112/#116); PDF attribution next
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
 
