@@ -164,6 +164,14 @@ class _BackupScreenState extends State<BackupScreen> {
         shareMessage: 'لیست معاملات CSV آماده اشتراک‌گذاری است.',
       );
 
+  Future<void> _exportSettlementsListCsv({required bool share}) => _exportCsv(
+        share: share,
+        build: widget.manager.createSettlementsListCsv,
+        prefix: 'settlements-list',
+        savedMessage: 'لیست تعهدات CSV ذخیره شد.',
+        shareMessage: 'لیست تعهدات CSV آماده اشتراک‌گذاری است.',
+      );
+
   Future<void> _import() async {
     await _run(() async {
       final json = await widget.files.pickJson();
@@ -396,7 +404,7 @@ class _BackupScreenState extends State<BackupScreen> {
           ),
           const SizedBox(height: 18),
           Text(
-            'لیست اشخاص و معاملات',
+            'لیست اشخاص، معاملات و تعهدات',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 8),
@@ -422,6 +430,20 @@ class _BackupScreenState extends State<BackupScreen> {
             onPressed: _busy ? null : () => _exportDealsListCsv(share: true),
             icon: const Icon(CupertinoIcons.share),
             label: const Text('اشتراک‌گذاری لیست معاملات'),
+          ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            onPressed:
+                _busy ? null : () => _exportSettlementsListCsv(share: false),
+            icon: const Icon(CupertinoIcons.calendar),
+            label: const Text('ذخیره لیست تعهدات (CSV)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed:
+                _busy ? null : () => _exportSettlementsListCsv(share: true),
+            icon: const Icon(CupertinoIcons.share),
+            label: const Text('اشتراک‌گذاری لیست تعهدات'),
           ),
         ],
       ),

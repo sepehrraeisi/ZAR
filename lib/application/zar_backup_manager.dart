@@ -4,6 +4,7 @@ import 'zar_deals_list_csv.dart';
 import 'zar_people_balance_csv.dart';
 import 'zar_people_list_csv.dart';
 import 'zar_phase_a2_store.dart';
+import 'zar_settlements_list_csv.dart';
 
 class ZarBackupPreview {
   const ZarBackupPreview(this.bundle);
@@ -90,6 +91,12 @@ class ZarBackupManager {
   /// Report-only UTF-8 BOM CSV of deals (long list).
   String createDealsListCsv() => const ZarDealsListCsv().build(
         deals: _store.deals,
+        personName: _store.personName,
+      );
+
+  /// Report-only UTF-8 BOM CSV of settlements/commitments (long list).
+  String createSettlementsListCsv() => const ZarSettlementsListCsv().build(
+        settlements: _store.settlements,
         personName: _store.personName,
       );
 
