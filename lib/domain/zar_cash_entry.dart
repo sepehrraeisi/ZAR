@@ -1,3 +1,4 @@
+import 'zar_cashbox.dart';
 import 'zar_domain_models.dart';
 
 enum ZarCashEntryKind { opening, adjustment, contribution, withdrawal, expense, delivery, reversal }
@@ -8,6 +9,7 @@ class ZarCashEntry {
   ZarCashEntry({
     required this.id,
     required this.businessId,
+    required this.cashboxId,
     required this.kind,
     required this.direction,
     required this.amount,
@@ -18,7 +20,10 @@ class ZarCashEntry {
     this.countedQuantity,
     this.expectedQuantity,
   }) {
-    if (id.trim().isEmpty || businessId.trim().isEmpty || note.trim().isEmpty) {
+    if (id.trim().isEmpty ||
+        businessId.trim().isEmpty ||
+        cashboxId.trim().isEmpty ||
+        note.trim().isEmpty) {
       throw const FormatException('Cash entry identity and reason are required.');
     }
     if ((kind == ZarCashEntryKind.delivery) != (dealId != null) ||
@@ -48,6 +53,7 @@ class ZarCashEntry {
 
   final String id;
   final String businessId;
+  final String cashboxId;
   final ZarCashEntryKind kind;
   final ZarSettlementDirection direction;
   final ZarAssetAmount amount;
@@ -59,7 +65,10 @@ class ZarCashEntry {
   final String? expectedQuantity;
 
   Map<String, Object?> toMap() => {
-    'id': id, 'businessId': businessId, 'kind': kind.name,
+    'id': id,
+    'businessId': businessId,
+    'cashboxId': cashboxId,
+    'kind': kind.name,
     'direction': direction.name, 'amount': amount.toMap(),
     'occurredAt': occurredAt.toUtc().toIso8601String(), 'note': note,
     'dealId': dealId, 'reversesId': reversesId,
@@ -67,7 +76,11 @@ class ZarCashEntry {
   };
 
   factory ZarCashEntry.fromMap(Map<String, Object?> map) => ZarCashEntry(
-    id: map['id']! as String, businessId: map['businessId']! as String,
+    id: map['id']! as String,
+    businessId: map['businessId']! as String,
+    cashboxId: (map['cashboxId'] as String?)?.trim().isNotEmpty == true
+        ? map['cashboxId']! as String
+        : zarDefaultCashboxId,
     kind: ZarCashEntryKind.values.byName(map['kind']! as String),
     direction: ZarSettlementDirection.values.byName(map['direction']! as String),
     amount: ZarAssetAmount.fromMap(Map<String, Object?>.from(map['amount']! as Map)),
@@ -201,14 +214,18 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
   for (final e in list) {
     if (e.kind == ZarCashEntryKind.opening) {
       for (final key in cashQuantities(e.amount).keys) {
-        if (!openings.add('${e.businessId}:$key')) throw const FormatException('Opening already exists for this asset.');
+        if (!openings.add('${e.cashboxId}:${e.businessId}:$key')) {
+          throw const FormatException('Opening already exists for this asset.');
+        }
       }
     }
     if (e.reversesId != null) {
       final original = byId[e.reversesId];
       if (original == null || original.kind == ZarCashEntryKind.reversal ||
           original.kind == ZarCashEntryKind.opening || !reversed.add(original.id) ||
-          e.businessId != original.businessId || e.direction == original.direction ||
+          e.businessId != original.businessId ||
+          e.cashboxId != original.cashboxId ||
+          e.direction == original.direction ||
           e.occurredAt.isBefore(original.occurredAt)) {
         throw const FormatException('Invalid reversal.');
       }
@@ -257,7 +274,12 @@ void validateNewCashEntry(ZarCashEntry entry, Iterable<ZarCashEntry> existing,
   }
   if (entry.kind == ZarCashEntryKind.opening) {
     final keys = cashQuantities(entry.amount).keys.toSet();
-    if (existing.any((e) => e.businessId == entry.businessId && cashQuantities(e.amount).keys.any(keys.contains))) {
+    if (existing.any(
+      (e) =>
+          e.businessId == entry.businessId &&
+          e.cashboxId == entry.cashboxId &&
+          cashQuantities(e.amount).keys.any(keys.contains),
+    )) {
       throw const FormatException('برای این دارایی گردش ثبت شده است؛ از شمارش و تطبیق استفاده کنید.');
     }
   }

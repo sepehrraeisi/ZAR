@@ -38,20 +38,28 @@ COUNT_KEYS = (
     "settlements",
     "coinTypes",
     "currencyTypes",
+    "cashboxes",
     "paymentAllocations",
     "cashEntries",
     "total",
 )
 EMPTY_COUNTS = {key: 0 for key in COUNT_KEYS}
+# Workspace bootstrap seeds the default till (`cashbox-main`).
+INITIAL_COUNTS = {
+    **EMPTY_COUNTS,
+    "cashboxes": 1,
+    "total": 1,
+}
 EXPECTED_COUNTS = {
     "people": 1,
     "deals": 1,
     "settlements": 1,
     "coinTypes": 1,
     "currencyTypes": 1,
+    "cashboxes": 1,
     "paymentAllocations": 1,
     "cashEntries": 1,
-    "total": 7,
+    "total": 8,
 }
 RECEIPT_KEYS = {
     "protocolVersion",
@@ -517,6 +525,7 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
     settlement_id = f"canary-settlement-{suffix}"
     coin_type_id = f"canary-coin-{suffix}"
     currency_type_id = f"canary-currency-{suffix}"
+    cashbox_id = "cashbox-main"
     allocation_id = f"alloc-{settlement_id}-deal-{deal_id}"
     cash_id = f"canary-cash-{suffix}"
     return {
@@ -623,6 +632,18 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
                 },
             }
         ],
+        "cashboxes": [
+            {
+                "id": cashbox_id,
+                "data": {
+                    "id": cashbox_id,
+                    "name": "Clone canary cashbox",
+                    "archived": False,
+                    "createdAt": timestamp,
+                    "updatedAt": timestamp,
+                },
+            }
+        ],
         "paymentAllocations": [
             {
                 "id": allocation_id,
@@ -656,6 +677,7 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
                     "reversesId": None,
                     "countedQuantity": None,
                     "expectedQuantity": None,
+                    "cashboxId": cashbox_id,
                 },
             }
         ],
@@ -789,7 +811,7 @@ def run_commit(
     initial_state = _verify_restore_state(
         state_response,
         workspace_id=workspace_id,
-        expected_counts=EMPTY_COUNTS,
+        expected_counts=INITIAL_COUNTS,
     )
 
     request_id = secrets.token_hex(16)

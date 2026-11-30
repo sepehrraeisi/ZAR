@@ -1,3 +1,4 @@
+import '../domain/zar_cashbox.dart';
 import '../domain/zar_cash_entry.dart';
 import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
@@ -54,17 +55,26 @@ String cashAssetLabel(ZarAssetAmount asset) => switch (asset) {
 class ZarCashProjector {
   const ZarCashProjector();
 
-  ZarCashProjection project({required Iterable<ZarCashEntry> entries,
-      required Iterable<ZarSettlement> settlements,
-      Iterable<ZarPaymentAllocation> allocations = const [], DateTime? asOf}) {
+  ZarCashProjection project({
+    required Iterable<ZarCashEntry> entries,
+    required Iterable<ZarSettlement> settlements,
+    Iterable<ZarPaymentAllocation> allocations = const [],
+    DateTime? asOf,
+    String? cashboxId,
+  }) {
     final rows = <ZarCashLine>[];
     final openings = <String, DateTime>{};
     final allSettlements = settlements.toList();
+    String openingScopeKey(String cashbox, String assetKey) =>
+        cashboxId == null ? '$cashbox|$assetKey' : assetKey;
     for (final entry in entries) {
       if (asOf != null && entry.occurredAt.isAfter(asOf)) continue;
+      if (cashboxId != null && entry.cashboxId != cashboxId) continue;
       for (final asset in cashSplitAssets(entry.amount)) {
         final q = cashQuantities(asset).entries.single;
-        if (entry.kind == ZarCashEntryKind.opening) openings[q.key] = entry.occurredAt;
+        if (entry.kind == ZarCashEntryKind.opening) {
+          openings[openingScopeKey(entry.cashboxId, q.key)] = entry.occurredAt;
+        }
         rows.add(ZarCashLine(id: entry.id, asset: asset, quantity: q.value,
           direction: entry.direction, at: entry.occurredAt,
           label: '${cashEntryLabel(entry.kind)} · ${entry.note}', entry: entry));
@@ -72,6 +82,10 @@ class ZarCashProjector {
     }
     for (final settlement in allSettlements) {
       if (settlement.status != ZarSettlementStatus.completed) continue;
+      if (cashboxId != null) {
+        final attributed = settlement.cashboxId ?? zarDefaultCashboxId;
+        if (attributed != cashboxId) continue;
+      }
       final at = settlement.completedAt!;
       if (asOf != null && at.isAfter(asOf)) continue;
       final effective = zarEffectiveSettlementAmount(settlement, allSettlements, allocations);
@@ -83,7 +97,14 @@ class ZarCashProjector {
           personId: settlement.personId, settlement: settlement));
       }
     }
-    rows.removeWhere((row) => openings[row.key] != null && row.at.isBefore(openings[row.key]!));
+    rows.removeWhere((row) {
+      final scope = openingScopeKey(
+        row.entry?.cashboxId ?? zarDefaultCashboxId,
+        row.key,
+      );
+      final openingAt = openings[scope];
+      return openingAt != null && row.at.isBefore(openingAt);
+    });
     rows.sort((a, b) {
       final time = a.at.compareTo(b.at);
       if (time != 0) return time;

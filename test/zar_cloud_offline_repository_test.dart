@@ -21,6 +21,7 @@ Map<String, Object?> _emptySnapshot({String workspaceId = 'w1'}) => {
   'settlements': <Object?>[],
   'coinTypes': <Object?>[],
   'currencyTypes': <Object?>[],
+  'cashboxes': <Object?>[],
   'allocations': <Object?>[],
   'cashEntries': <Object?>[],
 };
@@ -284,6 +285,7 @@ void main() {
     final entry = ZarCashEntry(
       id: 'cash-1',
       businessId: 'w1',
+      cashboxId: 'cashbox-main',
       kind: ZarCashEntryKind.contribution,
       direction: ZarSettlementDirection.receive,
       amount: ZarCurrencyAssetAmount(

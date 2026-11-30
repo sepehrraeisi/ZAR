@@ -76,7 +76,7 @@ def _validate_common(state: dict[str, Any]) -> None:
     _require(cash_rules.get("deleteRule") is None, "cash delete lock drifted")
 
     domain = state.get("domainTables")
-    _require(isinstance(domain, dict) and len(domain) == 8, "domain table state is incomplete")
+    _require(isinstance(domain, dict) and len(domain) == 9, "domain table state is incomplete")
     for name, value in domain.items():
         _require(isinstance(name, str) and isinstance(value, dict), "invalid domain state")
         _require(isinstance(value.get("count"), int), f"invalid count for {name}")

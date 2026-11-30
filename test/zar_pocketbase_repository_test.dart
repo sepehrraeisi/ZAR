@@ -41,6 +41,7 @@ ZarPerson _person(String id, String name) => ZarPerson(
 ZarCashEntry _cashEntry() => ZarCashEntry(
   id: 'cash-1',
   businessId: 'w1',
+  cashboxId: 'cashbox-main',
   kind: ZarCashEntryKind.contribution,
   direction: ZarSettlementDirection.receive,
   amount: ZarCurrencyAssetAmount(
@@ -84,6 +85,7 @@ Map<String, int> _restoreCounts({
   int settlements = 0,
   int coinTypes = 0,
   int currencyTypes = 0,
+  int cashboxes = 0,
   int paymentAllocations = 0,
   int cashEntries = 0,
 }) => {
@@ -92,6 +94,7 @@ Map<String, int> _restoreCounts({
   'settlements': settlements,
   'coinTypes': coinTypes,
   'currencyTypes': currencyTypes,
+  'cashboxes': cashboxes,
   'paymentAllocations': paymentAllocations,
   'cashEntries': cashEntries,
   'total':
@@ -100,6 +103,7 @@ Map<String, int> _restoreCounts({
       settlements +
       coinTypes +
       currencyTypes +
+      cashboxes +
       paymentAllocations +
       cashEntries,
 };
@@ -113,6 +117,7 @@ void main() {
     'settlements': <Object?>[],
     'coinTypes': <Object?>[],
     'currencyTypes': <Object?>[],
+    'cashboxes': <Object?>[],
     'allocations': <Object?>[],
     'cashEntries': <Object?>[],
   };

@@ -23,6 +23,7 @@ DOMAIN_TABLES = (
     "zar_settlements",
     "zar_coin_types",
     "zar_currency_types",
+    "zar_cashboxes",
     "zar_allocations",
     "zar_cash_entries",
 )
@@ -144,6 +145,12 @@ def _create_data_database(path: Path) -> None:
               data TEXT NOT NULL,
               created TEXT NOT NULL
             );
+            CREATE TABLE zar_cashboxes (
+              id TEXT PRIMARY KEY,
+              workspace TEXT NOT NULL,
+              data TEXT NOT NULL,
+              created TEXT NOT NULL
+            );
             CREATE TABLE zar_allocations (
               id TEXT PRIMARY KEY,
               workspace TEXT NOT NULL,
@@ -241,6 +248,7 @@ def _add_receipt_schema(path: Path) -> None:
         )
         counts = {
             "cashEntries": 0,
+            "cashboxes": 0,
             "coinTypes": 0,
             "currencyTypes": 0,
             "deals": 0,

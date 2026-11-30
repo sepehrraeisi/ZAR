@@ -8,7 +8,7 @@
     },
     "helperHook": {
       "name": "zar_restore.js",
-      "sha256": "1dc656fe7229a385e34a64c7fd200fb1c118bbc600393e3aa88f8b457b6109ef"
+      "sha256": "05774debdc95db41077f55ab7e7809f2c7a9a6508d440fc96396b50f84cda72c"
     },
     "routeHook": {
       "name": "zar_restore_routes.pb.js",
@@ -20,15 +20,15 @@
     },
     "stateTool": {
       "name": "transactional_restore_state.py",
-      "sha256": "ebed1154c93c9cdfdf5d192dd1774a7112171e538458385c21b5258c7261a91b"
+      "sha256": "1eb6d8e1e556cfd6d427cc25ff3ccdfd29f0ac7f300adb5469944a26d01b5478"
     },
     "stateGuard": {
       "name": "transactional_restore_state_guard.py",
-      "sha256": "27a35ce7f1b104d6ae7739c75e9bf2cd642b124db05bdb1a0d7a98ccb2794fd5"
+      "sha256": "20da678490dc902208d90973377b1a5e686242151cc680fcd098b677a60b2b26"
     },
     "canary": {
       "name": "transactional_restore_canary.py",
-      "sha256": "dbcd35de5570958d503f48261f181c7de4e1f2712c4605c5b5fd3056498cb102"
+      "sha256": "0918bab6e77a45ab23d41e0211c397f144693c1d76037635597df0b08fa91ff4"
     }
   },
   "productionBaseline": {

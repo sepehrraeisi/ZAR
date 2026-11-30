@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -50,6 +52,7 @@ class ZarDeals extends Table {
   TextColumn get createdBy => text()();
   IntColumn get createdAtMicros => integer()();
   IntColumn get updatedAtMicros => integer()();
+  TextColumn get cashboxId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -83,6 +86,7 @@ class ZarSettlements extends Table {
   TextColumn get createdBy => text()();
   IntColumn get createdAtMicros => integer()();
   IntColumn get updatedAtMicros => integer()();
+  TextColumn get cashboxId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -114,6 +118,19 @@ class ZarCoinTypes extends Table {
   BoolColumn get archived => boolean().withDefault(const Constant(false))();
   IntColumn get createdAtMicros => integer()();
   IntColumn get updatedAtMicros => integer()();
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('LocalCashboxRow')
+class ZarCashboxes extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
+  IntColumn get createdAtMicros => integer()();
+  IntColumn get updatedAtMicros => integer()();
+  TextColumn get createdBy => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -219,6 +236,7 @@ class ZarSyncOutboxEntries extends Table {
     ZarSettlementCoinLines,
     ZarPaymentAllocations,
     ZarCurrencyTypes,
+    ZarCashboxes,
     ZarSyncOutboxEntries,
   ],
 )
@@ -245,7 +263,7 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
     return db;
   }
 
-  static const currentSchemaVersion = 10;
+  static const currentSchemaVersion = 11;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -258,9 +276,10 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
       await into(zarLocalMetadata).insert(
         ZarLocalMetadataCompanion.insert(
           key: 'domain_schema_version',
-          value: '10',
+          value: '11',
         ),
       );
+      await _seedDefaultCashboxes();
     },
     onUpgrade: (migrator, from, to) async {
       if (from < 2) {
@@ -358,6 +377,38 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
           "UPDATE zar_local_metadata SET value = '10' WHERE key = 'domain_schema_version'",
         );
       }
+      if (from < 11) {
+        final tables = await customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table'",
+        ).get();
+        final tableNames = tables.map((row) => row.read<String>('name')).toSet();
+        if (!tableNames.contains('zar_cashboxes')) {
+          await migrator.createTable(zarCashboxes);
+        }
+        if (tableNames.contains('zar_deals')) {
+          final dealCols = await customSelect('PRAGMA table_info(zar_deals)').get();
+          final dealNames = dealCols.map((row) => row.read<String>('name')).toSet();
+          if (!dealNames.contains('cashbox_id')) {
+            await migrator.addColumn(zarDeals, zarDeals.cashboxId);
+          }
+        }
+        if (tableNames.contains('zar_settlements')) {
+          final settlementCols =
+              await customSelect('PRAGMA table_info(zar_settlements)').get();
+          final settlementNames =
+              settlementCols.map((row) => row.read<String>('name')).toSet();
+          if (!settlementNames.contains('cashbox_id')) {
+            await migrator.addColumn(zarSettlements, zarSettlements.cashboxId);
+          }
+        }
+        if (tableNames.contains('zar_cash_entries')) {
+          await _backfillCashEntryCashboxIds();
+        }
+        await _seedDefaultCashboxes();
+        await customStatement(
+          "UPDATE zar_local_metadata SET value = '11' WHERE key = 'domain_schema_version'",
+        );
+      }
       if (to > currentSchemaVersion) {
         throw StateError(
           'Unsupported ZAR+ local database migration from $from to $to.',
@@ -384,4 +435,35 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
       payload TEXT NOT NULL
     )
   ''');
+
+  Future<void> _seedDefaultCashboxes() async {
+    const id = 'cashbox-main';
+    const name = 'صندوق اصلی';
+    final existing = await (select(zarCashboxes)..where((row) => row.id.equals(id))).get();
+    if (existing.isNotEmpty) return;
+    final stamp = DateTime.utc(2026, 1, 1).microsecondsSinceEpoch;
+    await into(zarCashboxes).insert(
+      ZarCashboxesCompanion.insert(
+        id: id,
+        name: name,
+        archived: const Value(false),
+        createdAtMicros: stamp,
+        updatedAtMicros: stamp,
+        createdBy: const Value('system'),
+      ),
+    );
+  }
+
+  Future<void> _backfillCashEntryCashboxIds() async {
+    final rows = await customSelect('SELECT id, payload FROM zar_cash_entries').get();
+    for (final row in rows) {
+      final decoded = jsonDecode(row.read<String>('payload')) as Map<String, dynamic>;
+      if (decoded['cashboxId'] != null) continue;
+      decoded['cashboxId'] = 'cashbox-main';
+      await customStatement(
+        'UPDATE zar_cash_entries SET payload = ? WHERE id = ?',
+        [jsonEncode(decoded), row.read<String>('id')],
+      );
+    }
+  }
 }

@@ -6,6 +6,7 @@ import '../../application/zar_cash_projector.dart';
 import '../../application/zar_phase_a2_store.dart';
 import '../../data/zar_domain_repository.dart';
 import '../../domain/zar_cash_entry.dart';
+import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import '../../domain/zar_payment_allocation.dart';
@@ -33,14 +34,23 @@ class CashboxScreen extends StatefulWidget {
 class _CashboxScreenState extends State<CashboxScreen>
     with TickerProviderStateMixin {
   String? _assetFilter;
+  String _activeCashboxId = zarDefaultCashboxId;
   bool _todayOnly = false;
   DateTime? _from, _through;
   TabController? _tabs;
   ValueNotifier<int>? _listenedTab;
   ZarPhaseA2Store get store => widget.store;
   ZarCashProjection get projection => const ZarCashProjector().project(
-    entries: store.cashEntries, settlements: store.settlements,
-    allocations: store.paymentAllocations);
+    entries: store.cashEntries,
+    settlements: store.settlements,
+    allocations: store.paymentAllocations,
+    cashboxId: _activeCashboxId,
+  );
+
+  String get _activeCashboxLabel {
+  final match = store.cashboxes.where((c) => c.id == _activeCashboxId);
+    return match.isEmpty ? zarDefaultCashboxName : match.first.name;
+  }
 
   String number(String value) => toPersianNumberText(value);
   String assetLabel(ZarAssetAmount asset) => toPersianNumberText(cashAssetLabel(asset));
@@ -101,7 +111,29 @@ class _CashboxScreenState extends State<CashboxScreen>
           (_from == null || !row.at.isBefore(_from!)) &&
           (_through == null || row.at.isBefore(_through!))).toList();
         return Scaffold(
-        appBar: AppBar(title: const Text('صندوق'), actions: [
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('صندوق'),
+              Text(
+                _activeCashboxLabel,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ],
+          ),
+          actions: [
+          if (store.cashboxes.length > 1)
+            PopupMenuButton<String>(
+              tooltip: 'انتخاب صندوق',
+              initialValue: _activeCashboxId,
+              onSelected: (value) => setState(() => _activeCashboxId = value),
+              itemBuilder: (_) => [
+                for (final cashbox in store.cashboxes)
+                  PopupMenuItem(value: cashbox.id, child: Text(cashbox.name)),
+              ],
+              icon: const Icon(Icons.account_balance_wallet_outlined),
+            ),
           IconButton(
             key: const ValueKey('cashbox-date-shortcut'),
             tooltip: 'گزارش یک روز',
@@ -449,19 +481,39 @@ class _CashboxScreenState extends State<CashboxScreen>
   Future<void> _entry(String operation, {ZarAssetAmount? asset, String? expected,
     ZarDeal? deliveryDeal, ZarDeal? financialDeal, String? maximum, ZarCashEntry? reversal}) async {
     final saved = await showModalBottomSheet<bool>(context: context, isScrollControlled: true, useSafeArea: true,
-      builder: (_) => _CashEntrySheet(store: store, businessId: widget.businessId, operation: operation,
-        initialAsset: asset, expected: expected, deliveryDeal: deliveryDeal, financialDeal: financialDeal,
-        maximum: maximum, reversal: reversal, onReload: widget.onReload));
+      builder: (_) => _CashEntrySheet(
+        store: store,
+        businessId: widget.businessId,
+        cashboxId: _activeCashboxId,
+        operation: operation,
+        initialAsset: asset,
+        expected: expected,
+        deliveryDeal: deliveryDeal,
+        financialDeal: financialDeal,
+        maximum: maximum,
+        reversal: reversal,
+        onReload: widget.onReload,
+      ));
     if (saved == true) widget.onChanged();
   }
 }
 
 class _CashEntrySheet extends StatefulWidget {
-  const _CashEntrySheet({required this.store, required this.businessId, required this.operation,
-    this.initialAsset, this.expected, this.deliveryDeal, this.financialDeal, this.maximum, this.reversal,
-    this.onReload});
+  const _CashEntrySheet({
+    required this.store,
+    required this.businessId,
+    required this.cashboxId,
+    required this.operation,
+    this.initialAsset,
+    this.expected,
+    this.deliveryDeal,
+    this.financialDeal,
+    this.maximum,
+    this.reversal,
+    this.onReload,
+  });
   final ZarPhaseA2Store store;
-  final String businessId, operation;
+  final String businessId, cashboxId, operation;
   final ZarAssetAmount? initialAsset;
   final String? expected, maximum;
   final ZarDeal? deliveryDeal, financialDeal;
@@ -682,9 +734,18 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
           'withdrawal' => ZarCashEntryKind.withdrawal, 'expense' => ZarCashEntryKind.expense,
           _ => ZarCashEntryKind.contribution,
         };
-        _pendingEntry = ZarCashEntry(id: _id,
-          businessId: widget.deliveryDeal?.businessId ?? widget.reversal?.businessId ?? widget.businessId,
-          kind: kind, direction: direction, amount: amount, occurredAt: now, note: _reason.text.trim(),
+        _pendingEntry = ZarCashEntry(
+          id: _id,
+          businessId:
+              widget.deliveryDeal?.businessId ??
+              widget.reversal?.businessId ??
+              widget.businessId,
+          cashboxId: widget.reversal?.cashboxId ?? widget.cashboxId,
+          kind: kind,
+          direction: direction,
+          amount: amount,
+          occurredAt: now,
+          note: _reason.text.trim(),
           dealId: widget.deliveryDeal?.id, reversesId: widget.reversal?.id,
           countedQuantity: expected == null ? null : raw, expectedQuantity: expected);
       }

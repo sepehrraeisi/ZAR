@@ -35,6 +35,7 @@ DOMAIN_TABLES = (
     "zar_settlements",
     "zar_coin_types",
     "zar_currency_types",
+    "zar_cashboxes",
     "zar_allocations",
     "zar_cash_entries",
 )
@@ -46,6 +47,7 @@ JSON_COLUMNS = {
     "zar_settlements": {"data"},
     "zar_coin_types": {"data"},
     "zar_currency_types": {"data"},
+    "zar_cashboxes": {"data"},
     "zar_allocations": {"data"},
     "zar_cash_entries": {"data"},
 }
@@ -60,6 +62,7 @@ RECEIPT_COUNT_KEYS = {
     "settlements",
     "coinTypes",
     "currencyTypes",
+    "cashboxes",
     "paymentAllocations",
     "cashEntries",
     "total",

@@ -203,6 +203,7 @@ void main() {
         'zar-v1-migrate-',
       );
       final file = File('${directory.path}${Platform.pathSeparator}zar.sqlite');
+      ZarLocalDatabase? holder;
       try {
         final database = ZarLocalDatabase(
           NativeDatabase(
@@ -255,6 +256,7 @@ void main() {
             },
           ),
         );
+        holder = database;
 
         await database.ensureReady();
         final columns = await database
@@ -272,6 +274,7 @@ void main() {
             'gold_input_decimal',
             'gold_input_unit',
             'gold_price_unit',
+            'cashbox_id',
           }),
         );
         final legacy = await database
@@ -281,8 +284,8 @@ void main() {
             .getSingle();
         expect(legacy.read<String>('id'), 'legacy-deal');
         expect(legacy.readNullable<String>('pricing_kind'), isNull);
-        await database.close();
       } finally {
+        await holder?.close();
         await directory.delete(recursive: true);
       }
     },

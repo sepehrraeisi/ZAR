@@ -812,6 +812,17 @@ class $ZarDealsTable extends ZarDeals
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cashboxIdMeta = const VerificationMeta(
+    'cashboxId',
+  );
+  @override
+  late final GeneratedColumn<String> cashboxId = GeneratedColumn<String>(
+    'cashbox_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -840,6 +851,7 @@ class $ZarDealsTable extends ZarDeals
     createdBy,
     createdAtMicros,
     updatedAtMicros,
+    cashboxId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1071,6 +1083,12 @@ class $ZarDealsTable extends ZarDeals
     } else if (isInserting) {
       context.missing(_updatedAtMicrosMeta);
     }
+    if (data.containsKey('cashbox_id')) {
+      context.handle(
+        _cashboxIdMeta,
+        cashboxId.isAcceptableOrUnknown(data['cashbox_id']!, _cashboxIdMeta),
+      );
+    }
     return context;
   }
 
@@ -1184,6 +1202,10 @@ class $ZarDealsTable extends ZarDeals
         DriftSqlType.int,
         data['${effectivePrefix}updated_at_micros'],
       )!,
+      cashboxId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cashbox_id'],
+      ),
     );
   }
 
@@ -1220,6 +1242,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
   final String createdBy;
   final int createdAtMicros;
   final int updatedAtMicros;
+  final String? cashboxId;
   const LocalDealRow({
     required this.id,
     required this.businessId,
@@ -1247,6 +1270,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
     required this.createdBy,
     required this.createdAtMicros,
     required this.updatedAtMicros,
+    this.cashboxId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1311,6 +1335,9 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
     map['created_by'] = Variable<String>(createdBy);
     map['created_at_micros'] = Variable<int>(createdAtMicros);
     map['updated_at_micros'] = Variable<int>(updatedAtMicros);
+    if (!nullToAbsent || cashboxId != null) {
+      map['cashbox_id'] = Variable<String>(cashboxId);
+    }
     return map;
   }
 
@@ -1373,6 +1400,9 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
       createdBy: Value(createdBy),
       createdAtMicros: Value(createdAtMicros),
       updatedAtMicros: Value(updatedAtMicros),
+      cashboxId: cashboxId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashboxId),
     );
   }
 
@@ -1414,6 +1444,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
       createdBy: serializer.fromJson<String>(json['createdBy']),
       createdAtMicros: serializer.fromJson<int>(json['createdAtMicros']),
       updatedAtMicros: serializer.fromJson<int>(json['updatedAtMicros']),
+      cashboxId: serializer.fromJson<String?>(json['cashboxId']),
     );
   }
   @override
@@ -1448,6 +1479,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
       'createdBy': serializer.toJson<String>(createdBy),
       'createdAtMicros': serializer.toJson<int>(createdAtMicros),
       'updatedAtMicros': serializer.toJson<int>(updatedAtMicros),
+      'cashboxId': serializer.toJson<String?>(cashboxId),
     };
   }
 
@@ -1478,6 +1510,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
     String? createdBy,
     int? createdAtMicros,
     int? updatedAtMicros,
+    Value<String?> cashboxId = const Value.absent(),
   }) => LocalDealRow(
     id: id ?? this.id,
     businessId: businessId ?? this.businessId,
@@ -1521,6 +1554,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
     createdBy: createdBy ?? this.createdBy,
     createdAtMicros: createdAtMicros ?? this.createdAtMicros,
     updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+    cashboxId: cashboxId.present ? cashboxId.value : this.cashboxId,
   );
   LocalDealRow copyWithCompanion(ZarDealsCompanion data) {
     return LocalDealRow(
@@ -1586,6 +1620,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
       updatedAtMicros: data.updatedAtMicros.present
           ? data.updatedAtMicros.value
           : this.updatedAtMicros,
+      cashboxId: data.cashboxId.present ? data.cashboxId.value : this.cashboxId,
     );
   }
 
@@ -1617,7 +1652,8 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
           ..write('note: $note, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAtMicros: $createdAtMicros, ')
-          ..write('updatedAtMicros: $updatedAtMicros')
+          ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('cashboxId: $cashboxId')
           ..write(')'))
         .toString();
   }
@@ -1650,6 +1686,7 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
     createdBy,
     createdAtMicros,
     updatedAtMicros,
+    cashboxId,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -1680,7 +1717,8 @@ class LocalDealRow extends DataClass implements Insertable<LocalDealRow> {
           other.note == this.note &&
           other.createdBy == this.createdBy &&
           other.createdAtMicros == this.createdAtMicros &&
-          other.updatedAtMicros == this.updatedAtMicros);
+          other.updatedAtMicros == this.updatedAtMicros &&
+          other.cashboxId == this.cashboxId);
 }
 
 class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
@@ -1710,6 +1748,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
   final Value<String> createdBy;
   final Value<int> createdAtMicros;
   final Value<int> updatedAtMicros;
+  final Value<String?> cashboxId;
   final Value<int> rowid;
   const ZarDealsCompanion({
     this.id = const Value.absent(),
@@ -1738,6 +1777,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
     this.createdBy = const Value.absent(),
     this.createdAtMicros = const Value.absent(),
     this.updatedAtMicros = const Value.absent(),
+    this.cashboxId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ZarDealsCompanion.insert({
@@ -1767,6 +1807,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
     required String createdBy,
     required int createdAtMicros,
     required int updatedAtMicros,
+    this.cashboxId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        businessId = Value(businessId),
@@ -1805,6 +1846,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
     Expression<String>? createdBy,
     Expression<int>? createdAtMicros,
     Expression<int>? updatedAtMicros,
+    Expression<String>? cashboxId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1838,6 +1880,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
       if (createdBy != null) 'created_by': createdBy,
       if (createdAtMicros != null) 'created_at_micros': createdAtMicros,
       if (updatedAtMicros != null) 'updated_at_micros': updatedAtMicros,
+      if (cashboxId != null) 'cashbox_id': cashboxId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1869,6 +1912,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
     Value<String>? createdBy,
     Value<int>? createdAtMicros,
     Value<int>? updatedAtMicros,
+    Value<String?>? cashboxId,
     Value<int>? rowid,
   }) {
     return ZarDealsCompanion(
@@ -1900,6 +1944,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
       createdBy: createdBy ?? this.createdBy,
       createdAtMicros: createdAtMicros ?? this.createdAtMicros,
       updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+      cashboxId: cashboxId ?? this.cashboxId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1991,6 +2036,9 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
     if (updatedAtMicros.present) {
       map['updated_at_micros'] = Variable<int>(updatedAtMicros.value);
     }
+    if (cashboxId.present) {
+      map['cashbox_id'] = Variable<String>(cashboxId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2026,6 +2074,7 @@ class ZarDealsCompanion extends UpdateCompanion<LocalDealRow> {
           ..write('createdBy: $createdBy, ')
           ..write('createdAtMicros: $createdAtMicros, ')
           ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('cashboxId: $cashboxId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2278,6 +2327,17 @@ class $ZarSettlementsTable extends ZarSettlements
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _cashboxIdMeta = const VerificationMeta(
+    'cashboxId',
+  );
+  @override
+  late final GeneratedColumn<String> cashboxId = GeneratedColumn<String>(
+    'cashbox_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2302,6 +2362,7 @@ class $ZarSettlementsTable extends ZarSettlements
     createdBy,
     createdAtMicros,
     updatedAtMicros,
+    cashboxId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2496,6 +2557,12 @@ class $ZarSettlementsTable extends ZarSettlements
     } else if (isInserting) {
       context.missing(_updatedAtMicrosMeta);
     }
+    if (data.containsKey('cashbox_id')) {
+      context.handle(
+        _cashboxIdMeta,
+        cashboxId.isAcceptableOrUnknown(data['cashbox_id']!, _cashboxIdMeta),
+      );
+    }
     return context;
   }
 
@@ -2593,6 +2660,10 @@ class $ZarSettlementsTable extends ZarSettlements
         DriftSqlType.int,
         data['${effectivePrefix}updated_at_micros'],
       )!,
+      cashboxId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cashbox_id'],
+      ),
     );
   }
 
@@ -2626,6 +2697,7 @@ class LocalSettlementRow extends DataClass
   final String createdBy;
   final int createdAtMicros;
   final int updatedAtMicros;
+  final String? cashboxId;
   const LocalSettlementRow({
     required this.id,
     required this.businessId,
@@ -2649,6 +2721,7 @@ class LocalSettlementRow extends DataClass
     required this.createdBy,
     required this.createdAtMicros,
     required this.updatedAtMicros,
+    this.cashboxId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2697,6 +2770,9 @@ class LocalSettlementRow extends DataClass
     map['created_by'] = Variable<String>(createdBy);
     map['created_at_micros'] = Variable<int>(createdAtMicros);
     map['updated_at_micros'] = Variable<int>(updatedAtMicros);
+    if (!nullToAbsent || cashboxId != null) {
+      map['cashbox_id'] = Variable<String>(cashboxId);
+    }
     return map;
   }
 
@@ -2744,6 +2820,9 @@ class LocalSettlementRow extends DataClass
       createdBy: Value(createdBy),
       createdAtMicros: Value(createdAtMicros),
       updatedAtMicros: Value(updatedAtMicros),
+      cashboxId: cashboxId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashboxId),
     );
   }
 
@@ -2777,6 +2856,7 @@ class LocalSettlementRow extends DataClass
       createdBy: serializer.fromJson<String>(json['createdBy']),
       createdAtMicros: serializer.fromJson<int>(json['createdAtMicros']),
       updatedAtMicros: serializer.fromJson<int>(json['updatedAtMicros']),
+      cashboxId: serializer.fromJson<String?>(json['cashboxId']),
     );
   }
   @override
@@ -2805,6 +2885,7 @@ class LocalSettlementRow extends DataClass
       'createdBy': serializer.toJson<String>(createdBy),
       'createdAtMicros': serializer.toJson<int>(createdAtMicros),
       'updatedAtMicros': serializer.toJson<int>(updatedAtMicros),
+      'cashboxId': serializer.toJson<String?>(cashboxId),
     };
   }
 
@@ -2831,6 +2912,7 @@ class LocalSettlementRow extends DataClass
     String? createdBy,
     int? createdAtMicros,
     int? updatedAtMicros,
+    Value<String?> cashboxId = const Value.absent(),
   }) => LocalSettlementRow(
     id: id ?? this.id,
     businessId: businessId ?? this.businessId,
@@ -2862,6 +2944,7 @@ class LocalSettlementRow extends DataClass
     createdBy: createdBy ?? this.createdBy,
     createdAtMicros: createdAtMicros ?? this.createdAtMicros,
     updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+    cashboxId: cashboxId.present ? cashboxId.value : this.cashboxId,
   );
   LocalSettlementRow copyWithCompanion(ZarSettlementsCompanion data) {
     return LocalSettlementRow(
@@ -2911,6 +2994,7 @@ class LocalSettlementRow extends DataClass
       updatedAtMicros: data.updatedAtMicros.present
           ? data.updatedAtMicros.value
           : this.updatedAtMicros,
+      cashboxId: data.cashboxId.present ? data.cashboxId.value : this.cashboxId,
     );
   }
 
@@ -2938,7 +3022,8 @@ class LocalSettlementRow extends DataClass
           ..write('note: $note, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAtMicros: $createdAtMicros, ')
-          ..write('updatedAtMicros: $updatedAtMicros')
+          ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('cashboxId: $cashboxId')
           ..write(')'))
         .toString();
   }
@@ -2967,6 +3052,7 @@ class LocalSettlementRow extends DataClass
     createdBy,
     createdAtMicros,
     updatedAtMicros,
+    cashboxId,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2993,7 +3079,8 @@ class LocalSettlementRow extends DataClass
           other.note == this.note &&
           other.createdBy == this.createdBy &&
           other.createdAtMicros == this.createdAtMicros &&
-          other.updatedAtMicros == this.updatedAtMicros);
+          other.updatedAtMicros == this.updatedAtMicros &&
+          other.cashboxId == this.cashboxId);
 }
 
 class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
@@ -3019,6 +3106,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
   final Value<String> createdBy;
   final Value<int> createdAtMicros;
   final Value<int> updatedAtMicros;
+  final Value<String?> cashboxId;
   final Value<int> rowid;
   const ZarSettlementsCompanion({
     this.id = const Value.absent(),
@@ -3043,6 +3131,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
     this.createdBy = const Value.absent(),
     this.createdAtMicros = const Value.absent(),
     this.updatedAtMicros = const Value.absent(),
+    this.cashboxId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ZarSettlementsCompanion.insert({
@@ -3068,6 +3157,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
     required String createdBy,
     required int createdAtMicros,
     required int updatedAtMicros,
+    this.cashboxId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        businessId = Value(businessId),
@@ -3103,6 +3193,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
     Expression<String>? createdBy,
     Expression<int>? createdAtMicros,
     Expression<int>? updatedAtMicros,
+    Expression<String>? cashboxId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3131,6 +3222,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
       if (createdBy != null) 'created_by': createdBy,
       if (createdAtMicros != null) 'created_at_micros': createdAtMicros,
       if (updatedAtMicros != null) 'updated_at_micros': updatedAtMicros,
+      if (cashboxId != null) 'cashbox_id': cashboxId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3158,6 +3250,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
     Value<String>? createdBy,
     Value<int>? createdAtMicros,
     Value<int>? updatedAtMicros,
+    Value<String?>? cashboxId,
     Value<int>? rowid,
   }) {
     return ZarSettlementsCompanion(
@@ -3184,6 +3277,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
       createdBy: createdBy ?? this.createdBy,
       createdAtMicros: createdAtMicros ?? this.createdAtMicros,
       updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+      cashboxId: cashboxId ?? this.cashboxId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3259,6 +3353,9 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
     if (updatedAtMicros.present) {
       map['updated_at_micros'] = Variable<int>(updatedAtMicros.value);
     }
+    if (cashboxId.present) {
+      map['cashbox_id'] = Variable<String>(cashboxId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3290,6 +3387,7 @@ class ZarSettlementsCompanion extends UpdateCompanion<LocalSettlementRow> {
           ..write('createdBy: $createdBy, ')
           ..write('createdAtMicros: $createdAtMicros, ')
           ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('cashboxId: $cashboxId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6922,6 +7020,432 @@ class ZarCurrencyTypesCompanion extends UpdateCompanion<LocalCurrencyTypeRow> {
   }
 }
 
+class $ZarCashboxesTable extends ZarCashboxes
+    with TableInfo<$ZarCashboxesTable, LocalCashboxRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ZarCashboxesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _archivedMeta = const VerificationMeta(
+    'archived',
+  );
+  @override
+  late final GeneratedColumn<bool> archived = GeneratedColumn<bool>(
+    'archived',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("archived" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMicrosMeta = const VerificationMeta(
+    'createdAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMicros = GeneratedColumn<int>(
+    'created_at_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMicrosMeta = const VerificationMeta(
+    'updatedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMicros = GeneratedColumn<int>(
+    'updated_at_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    archived,
+    createdAtMicros,
+    updatedAtMicros,
+    createdBy,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'zar_cashboxes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalCashboxRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('archived')) {
+      context.handle(
+        _archivedMeta,
+        archived.isAcceptableOrUnknown(data['archived']!, _archivedMeta),
+      );
+    }
+    if (data.containsKey('created_at_micros')) {
+      context.handle(
+        _createdAtMicrosMeta,
+        createdAtMicros.isAcceptableOrUnknown(
+          data['created_at_micros']!,
+          _createdAtMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMicrosMeta);
+    }
+    if (data.containsKey('updated_at_micros')) {
+      context.handle(
+        _updatedAtMicrosMeta,
+        updatedAtMicros.isAcceptableOrUnknown(
+          data['updated_at_micros']!,
+          _updatedAtMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMicrosMeta);
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalCashboxRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalCashboxRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      archived: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}archived'],
+      )!,
+      createdAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_micros'],
+      )!,
+      updatedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_micros'],
+      )!,
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
+    );
+  }
+
+  @override
+  $ZarCashboxesTable createAlias(String alias) {
+    return $ZarCashboxesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalCashboxRow extends DataClass implements Insertable<LocalCashboxRow> {
+  final String id;
+  final String name;
+  final bool archived;
+  final int createdAtMicros;
+  final int updatedAtMicros;
+  final String? createdBy;
+  const LocalCashboxRow({
+    required this.id,
+    required this.name,
+    required this.archived,
+    required this.createdAtMicros,
+    required this.updatedAtMicros,
+    this.createdBy,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['archived'] = Variable<bool>(archived);
+    map['created_at_micros'] = Variable<int>(createdAtMicros);
+    map['updated_at_micros'] = Variable<int>(updatedAtMicros);
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
+    return map;
+  }
+
+  ZarCashboxesCompanion toCompanion(bool nullToAbsent) {
+    return ZarCashboxesCompanion(
+      id: Value(id),
+      name: Value(name),
+      archived: Value(archived),
+      createdAtMicros: Value(createdAtMicros),
+      updatedAtMicros: Value(updatedAtMicros),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
+    );
+  }
+
+  factory LocalCashboxRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalCashboxRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      archived: serializer.fromJson<bool>(json['archived']),
+      createdAtMicros: serializer.fromJson<int>(json['createdAtMicros']),
+      updatedAtMicros: serializer.fromJson<int>(json['updatedAtMicros']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'archived': serializer.toJson<bool>(archived),
+      'createdAtMicros': serializer.toJson<int>(createdAtMicros),
+      'updatedAtMicros': serializer.toJson<int>(updatedAtMicros),
+      'createdBy': serializer.toJson<String?>(createdBy),
+    };
+  }
+
+  LocalCashboxRow copyWith({
+    String? id,
+    String? name,
+    bool? archived,
+    int? createdAtMicros,
+    int? updatedAtMicros,
+    Value<String?> createdBy = const Value.absent(),
+  }) => LocalCashboxRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    archived: archived ?? this.archived,
+    createdAtMicros: createdAtMicros ?? this.createdAtMicros,
+    updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
+  );
+  LocalCashboxRow copyWithCompanion(ZarCashboxesCompanion data) {
+    return LocalCashboxRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      archived: data.archived.present ? data.archived.value : this.archived,
+      createdAtMicros: data.createdAtMicros.present
+          ? data.createdAtMicros.value
+          : this.createdAtMicros,
+      updatedAtMicros: data.updatedAtMicros.present
+          ? data.updatedAtMicros.value
+          : this.updatedAtMicros,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalCashboxRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('archived: $archived, ')
+          ..write('createdAtMicros: $createdAtMicros, ')
+          ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('createdBy: $createdBy')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    archived,
+    createdAtMicros,
+    updatedAtMicros,
+    createdBy,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalCashboxRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.archived == this.archived &&
+          other.createdAtMicros == this.createdAtMicros &&
+          other.updatedAtMicros == this.updatedAtMicros &&
+          other.createdBy == this.createdBy);
+}
+
+class ZarCashboxesCompanion extends UpdateCompanion<LocalCashboxRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<bool> archived;
+  final Value<int> createdAtMicros;
+  final Value<int> updatedAtMicros;
+  final Value<String?> createdBy;
+  final Value<int> rowid;
+  const ZarCashboxesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.archived = const Value.absent(),
+    this.createdAtMicros = const Value.absent(),
+    this.updatedAtMicros = const Value.absent(),
+    this.createdBy = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ZarCashboxesCompanion.insert({
+    required String id,
+    required String name,
+    this.archived = const Value.absent(),
+    required int createdAtMicros,
+    required int updatedAtMicros,
+    this.createdBy = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       createdAtMicros = Value(createdAtMicros),
+       updatedAtMicros = Value(updatedAtMicros);
+  static Insertable<LocalCashboxRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<bool>? archived,
+    Expression<int>? createdAtMicros,
+    Expression<int>? updatedAtMicros,
+    Expression<String>? createdBy,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (archived != null) 'archived': archived,
+      if (createdAtMicros != null) 'created_at_micros': createdAtMicros,
+      if (updatedAtMicros != null) 'updated_at_micros': updatedAtMicros,
+      if (createdBy != null) 'created_by': createdBy,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ZarCashboxesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<bool>? archived,
+    Value<int>? createdAtMicros,
+    Value<int>? updatedAtMicros,
+    Value<String?>? createdBy,
+    Value<int>? rowid,
+  }) {
+    return ZarCashboxesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      archived: archived ?? this.archived,
+      createdAtMicros: createdAtMicros ?? this.createdAtMicros,
+      updatedAtMicros: updatedAtMicros ?? this.updatedAtMicros,
+      createdBy: createdBy ?? this.createdBy,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (archived.present) {
+      map['archived'] = Variable<bool>(archived.value);
+    }
+    if (createdAtMicros.present) {
+      map['created_at_micros'] = Variable<int>(createdAtMicros.value);
+    }
+    if (updatedAtMicros.present) {
+      map['updated_at_micros'] = Variable<int>(updatedAtMicros.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ZarCashboxesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('archived: $archived, ')
+          ..write('createdAtMicros: $createdAtMicros, ')
+          ..write('updatedAtMicros: $updatedAtMicros, ')
+          ..write('createdBy: $createdBy, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ZarSyncOutboxEntriesTable extends ZarSyncOutboxEntries
     with TableInfo<$ZarSyncOutboxEntriesTable, ZarSyncOutboxEntryRow> {
   @override
@@ -7615,6 +8139,7 @@ abstract class _$ZarLocalDatabase extends GeneratedDatabase {
   late final $ZarCurrencyTypesTable zarCurrencyTypes = $ZarCurrencyTypesTable(
     this,
   );
+  late final $ZarCashboxesTable zarCashboxes = $ZarCashboxesTable(this);
   late final $ZarSyncOutboxEntriesTable zarSyncOutboxEntries =
       $ZarSyncOutboxEntriesTable(this);
   @override
@@ -7632,6 +8157,7 @@ abstract class _$ZarLocalDatabase extends GeneratedDatabase {
     zarSettlementCoinLines,
     zarPaymentAllocations,
     zarCurrencyTypes,
+    zarCashboxes,
     zarSyncOutboxEntries,
   ];
   @override
@@ -8151,6 +8677,7 @@ typedef $$ZarDealsTableCreateCompanionBuilder =
       required String createdBy,
       required int createdAtMicros,
       required int updatedAtMicros,
+      Value<String?> cashboxId,
       Value<int> rowid,
     });
 typedef $$ZarDealsTableUpdateCompanionBuilder =
@@ -8181,6 +8708,7 @@ typedef $$ZarDealsTableUpdateCompanionBuilder =
       Value<String> createdBy,
       Value<int> createdAtMicros,
       Value<int> updatedAtMicros,
+      Value<String?> cashboxId,
       Value<int> rowid,
     });
 
@@ -8377,6 +8905,11 @@ class $$ZarDealsTableFilterComposer
 
   ColumnFilters<int> get updatedAtMicros => $composableBuilder(
     column: $table.updatedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cashboxId => $composableBuilder(
+    column: $table.cashboxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8588,6 +9121,11 @@ class $$ZarDealsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cashboxId => $composableBuilder(
+    column: $table.cashboxId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ZarPeopleTableOrderingComposer get personId {
     final $$ZarPeopleTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8732,6 +9270,9 @@ class $$ZarDealsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get cashboxId =>
+      $composableBuilder(column: $table.cashboxId, builder: (column) => column);
+
   $$ZarPeopleTableAnnotationComposer get personId {
     final $$ZarPeopleTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -8865,6 +9406,7 @@ class $$ZarDealsTableTableManager
                 Value<String> createdBy = const Value.absent(),
                 Value<int> createdAtMicros = const Value.absent(),
                 Value<int> updatedAtMicros = const Value.absent(),
+                Value<String?> cashboxId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ZarDealsCompanion(
                 id: id,
@@ -8893,6 +9435,7 @@ class $$ZarDealsTableTableManager
                 createdBy: createdBy,
                 createdAtMicros: createdAtMicros,
                 updatedAtMicros: updatedAtMicros,
+                cashboxId: cashboxId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8924,6 +9467,7 @@ class $$ZarDealsTableTableManager
                 required String createdBy,
                 required int createdAtMicros,
                 required int updatedAtMicros,
+                Value<String?> cashboxId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ZarDealsCompanion.insert(
                 id: id,
@@ -8952,6 +9496,7 @@ class $$ZarDealsTableTableManager
                 createdBy: createdBy,
                 createdAtMicros: createdAtMicros,
                 updatedAtMicros: updatedAtMicros,
+                cashboxId: cashboxId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9100,6 +9645,7 @@ typedef $$ZarSettlementsTableCreateCompanionBuilder =
       required String createdBy,
       required int createdAtMicros,
       required int updatedAtMicros,
+      Value<String?> cashboxId,
       Value<int> rowid,
     });
 typedef $$ZarSettlementsTableUpdateCompanionBuilder =
@@ -9126,6 +9672,7 @@ typedef $$ZarSettlementsTableUpdateCompanionBuilder =
       Value<String> createdBy,
       Value<int> createdAtMicros,
       Value<int> updatedAtMicros,
+      Value<String?> cashboxId,
       Value<int> rowid,
     });
 
@@ -9356,6 +9903,11 @@ class $$ZarSettlementsTableFilterComposer
 
   ColumnFilters<int> get updatedAtMicros => $composableBuilder(
     column: $table.updatedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cashboxId => $composableBuilder(
+    column: $table.cashboxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9592,6 +10144,11 @@ class $$ZarSettlementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get cashboxId => $composableBuilder(
+    column: $table.cashboxId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ZarDealsTableOrderingComposer get dealId {
     final $$ZarDealsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9731,6 +10288,9 @@ class $$ZarSettlementsTableAnnotationComposer
     column: $table.updatedAtMicros,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get cashboxId =>
+      $composableBuilder(column: $table.cashboxId, builder: (column) => column);
 
   $$ZarDealsTableAnnotationComposer get dealId {
     final $$ZarDealsTableAnnotationComposer composer = $composerBuilder(
@@ -9914,6 +10474,7 @@ class $$ZarSettlementsTableTableManager
                 Value<String> createdBy = const Value.absent(),
                 Value<int> createdAtMicros = const Value.absent(),
                 Value<int> updatedAtMicros = const Value.absent(),
+                Value<String?> cashboxId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ZarSettlementsCompanion(
                 id: id,
@@ -9938,6 +10499,7 @@ class $$ZarSettlementsTableTableManager
                 createdBy: createdBy,
                 createdAtMicros: createdAtMicros,
                 updatedAtMicros: updatedAtMicros,
+                cashboxId: cashboxId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9964,6 +10526,7 @@ class $$ZarSettlementsTableTableManager
                 required String createdBy,
                 required int createdAtMicros,
                 required int updatedAtMicros,
+                Value<String?> cashboxId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ZarSettlementsCompanion.insert(
                 id: id,
@@ -9988,6 +10551,7 @@ class $$ZarSettlementsTableTableManager
                 createdBy: createdBy,
                 createdAtMicros: createdAtMicros,
                 updatedAtMicros: updatedAtMicros,
+                cashboxId: cashboxId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -12501,6 +13065,235 @@ typedef $$ZarCurrencyTypesTableProcessedTableManager =
       LocalCurrencyTypeRow,
       PrefetchHooks Function()
     >;
+typedef $$ZarCashboxesTableCreateCompanionBuilder =
+    ZarCashboxesCompanion Function({
+      required String id,
+      required String name,
+      Value<bool> archived,
+      required int createdAtMicros,
+      required int updatedAtMicros,
+      Value<String?> createdBy,
+      Value<int> rowid,
+    });
+typedef $$ZarCashboxesTableUpdateCompanionBuilder =
+    ZarCashboxesCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<bool> archived,
+      Value<int> createdAtMicros,
+      Value<int> updatedAtMicros,
+      Value<String?> createdBy,
+      Value<int> rowid,
+    });
+
+class $$ZarCashboxesTableFilterComposer
+    extends Composer<_$ZarLocalDatabase, $ZarCashboxesTable> {
+  $$ZarCashboxesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ZarCashboxesTableOrderingComposer
+    extends Composer<_$ZarLocalDatabase, $ZarCashboxesTable> {
+  $$ZarCashboxesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get archived => $composableBuilder(
+    column: $table.archived,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ZarCashboxesTableAnnotationComposer
+    extends Composer<_$ZarLocalDatabase, $ZarCashboxesTable> {
+  $$ZarCashboxesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<bool> get archived =>
+      $composableBuilder(column: $table.archived, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMicros => $composableBuilder(
+    column: $table.createdAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMicros => $composableBuilder(
+    column: $table.updatedAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
+}
+
+class $$ZarCashboxesTableTableManager
+    extends
+        RootTableManager<
+          _$ZarLocalDatabase,
+          $ZarCashboxesTable,
+          LocalCashboxRow,
+          $$ZarCashboxesTableFilterComposer,
+          $$ZarCashboxesTableOrderingComposer,
+          $$ZarCashboxesTableAnnotationComposer,
+          $$ZarCashboxesTableCreateCompanionBuilder,
+          $$ZarCashboxesTableUpdateCompanionBuilder,
+          (
+            LocalCashboxRow,
+            BaseReferences<
+              _$ZarLocalDatabase,
+              $ZarCashboxesTable,
+              LocalCashboxRow
+            >,
+          ),
+          LocalCashboxRow,
+          PrefetchHooks Function()
+        > {
+  $$ZarCashboxesTableTableManager(
+    _$ZarLocalDatabase db,
+    $ZarCashboxesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ZarCashboxesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ZarCashboxesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ZarCashboxesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<bool> archived = const Value.absent(),
+                Value<int> createdAtMicros = const Value.absent(),
+                Value<int> updatedAtMicros = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ZarCashboxesCompanion(
+                id: id,
+                name: name,
+                archived: archived,
+                createdAtMicros: createdAtMicros,
+                updatedAtMicros: updatedAtMicros,
+                createdBy: createdBy,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                Value<bool> archived = const Value.absent(),
+                required int createdAtMicros,
+                required int updatedAtMicros,
+                Value<String?> createdBy = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ZarCashboxesCompanion.insert(
+                id: id,
+                name: name,
+                archived: archived,
+                createdAtMicros: createdAtMicros,
+                updatedAtMicros: updatedAtMicros,
+                createdBy: createdBy,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ZarCashboxesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ZarLocalDatabase,
+      $ZarCashboxesTable,
+      LocalCashboxRow,
+      $$ZarCashboxesTableFilterComposer,
+      $$ZarCashboxesTableOrderingComposer,
+      $$ZarCashboxesTableAnnotationComposer,
+      $$ZarCashboxesTableCreateCompanionBuilder,
+      $$ZarCashboxesTableUpdateCompanionBuilder,
+      (
+        LocalCashboxRow,
+        BaseReferences<_$ZarLocalDatabase, $ZarCashboxesTable, LocalCashboxRow>,
+      ),
+      LocalCashboxRow,
+      PrefetchHooks Function()
+    >;
 typedef $$ZarSyncOutboxEntriesTableCreateCompanionBuilder =
     ZarSyncOutboxEntriesCompanion Function({
       required String id,
@@ -12868,6 +13661,8 @@ class $ZarLocalDatabaseManager {
       $$ZarPaymentAllocationsTableTableManager(_db, _db.zarPaymentAllocations);
   $$ZarCurrencyTypesTableTableManager get zarCurrencyTypes =>
       $$ZarCurrencyTypesTableTableManager(_db, _db.zarCurrencyTypes);
+  $$ZarCashboxesTableTableManager get zarCashboxes =>
+      $$ZarCashboxesTableTableManager(_db, _db.zarCashboxes);
   $$ZarSyncOutboxEntriesTableTableManager get zarSyncOutboxEntries =>
       $$ZarSyncOutboxEntriesTableTableManager(_db, _db.zarSyncOutboxEntries);
 }
