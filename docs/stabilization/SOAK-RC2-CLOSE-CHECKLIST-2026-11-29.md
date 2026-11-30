@@ -26,6 +26,7 @@ Do **not** close before `2026-12-02T00:00:00Z`. Optional extend to 14d.
 ## Explicitly not required for close
 
 - Period lock implementation
-- Workspace membership admin (client shipped #118/#128; prod migrate still pending)
-- Post-RC2 product slices already on master (cashbox/silver/export) — prod hooks pending
+- Workspace membership invite-unregistered / ownership transfer (admin slices
+  1–2 + prod `1793604706` already deployed 2026-11-30)
+- Multi-cashbox till-to-till transfer (not day-1; `1793604705` deployed)
 - Second-operator drills (already Pass 2026-11-29)

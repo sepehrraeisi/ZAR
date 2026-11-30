@@ -58,7 +58,7 @@
 
 ---
 
-### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 (#109) + slice 2 UI (#120; prod deploy pending)
+### P1 — چندصندوق نام‌دار — ADR Accepted · slice 1 (#109) + slice 2 UI (#120; prod deployed)
 
 - چند `ZarCashbox` با نام دلخواه
 - هر ثبت صندوق و اسناد مرتبط به `cashboxId`
@@ -71,7 +71,7 @@ migrate `1793604705` **deployed** 2026-11-30
 
 ---
 
-### P1 — membership ادمین workspace — slice 1 (#118) + revoke enforcement slice 2; prod deploy pending
+### P1 — membership ادمین workspace — slice 1 (#118) + revoke enforcement slice 2; prod deployed
 
 افزودن/لغو عضو ثبت‌نام‌شده؛ owner واحد؛ مسیر hook + UI backup. device label ≠ ACL.
 Slice 2: kick روی 403 عضویت + پاک‌کردن pin (بدون migration جدید).
@@ -128,9 +128,9 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 ```text
 1) Offline cold-start + outbox     DONE (#105/#106/#145 airplane QA)
 2) Default catalog seed سکه/ارز     DONE
-3) Silver domain slice 1 + UI      DONE (#108/#117/#131+); restore hooks prod pending
-4) Multi-cashbox UI+picker+#123 PDF + daily filter DONE; migrate 4705 prod pending
-5) Membership slices 1–2 DONE (#118/#128); migrate 4706 prod pending
+3) Silver domain slice 1 + UI      DONE (#108/#117/#131+); restore hooks deployed
+4) Multi-cashbox UI+picker+#123 PDF + daily filter DONE; migrate 4705 deployed
+5) Membership slices 1–2 DONE (#118/#128); migrate 4706 deployed
 6) Excel/CSV + PDF DONE (#111/#112/#116/#123/#142/#143)
 7) RC2 close + public advertise    (تقویم ≥2026-12-02)
 ```
