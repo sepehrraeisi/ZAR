@@ -1092,8 +1092,14 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
     try {
       final snapshot = await widget.membership.listMembers();
       List<ZarWorkspaceInviteRow> pending = const [];
+      Object? pendingError;
       if (snapshot.actorIsOwner) {
-        pending = await widget.membership.listPendingInvites();
+        try {
+          pending = await widget.membership.listPendingInvites();
+        } catch (error) {
+          // Members list must still render if invites endpoint fails.
+          pendingError = error;
+        }
       }
       if (!mounted) return;
       setState(() {
@@ -1103,6 +1109,9 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
         _pending = pending;
         _loading = false;
       });
+      if (pendingError != null) {
+        _snack('بارگذاری دعوت‌ها ناموفق بود: $pendingError');
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _loading = false);
