@@ -132,7 +132,20 @@ class ZarCloudOfflineRepository
       await _persistRevisionMap();
       await ensureDefaultCatalogs(pushRemote: true);
       await drainOutbox();
-      return await _local.loadCompleteSnapshot();
+      // Drift mappers still omit updatedBy / activityLog / device refs.
+      // Keep cloud people/deals/settlements/cash (attribution intact) and take
+      // catalogs from local so default seeds are visible after ensureDefaultCatalogs.
+      final catalogs = await _local.loadCompleteSnapshot();
+      return ZarDomainSnapshot(
+        people: remote.people,
+        deals: remote.deals,
+        settlements: remote.settlements,
+        paymentAllocations: remote.paymentAllocations,
+        cashEntries: remote.cashEntries,
+        coinTypes: catalogs.coinTypes,
+        currencyTypes: catalogs.currencyTypes,
+        cashboxes: catalogs.cashboxes,
+      );
     } catch (error) {
       if (_isTransport(error)) {
         _markOffline();

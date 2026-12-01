@@ -458,7 +458,13 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   void _selectPriceUnit(ZarGoldUnit value) => setState(() {
     _startedInput = true;
     _priceUnit = value;
-    _reference.text = value == ZarGoldUnit.gram ? '۷۵۰' : '۷۰۵';
+    if (_isSilver) {
+      _reference.text = _fineness.text.trim().isEmpty
+          ? toPersianNumberText(zarDefaultSilverFineness)
+          : _fineness.text;
+    } else {
+      _reference.text = value == ZarGoldUnit.gram ? '۷۵۰' : '۷۰۵';
+    }
   });
 
   bool get _hasMeaningfulInput =>
@@ -560,11 +566,13 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       goldPriceUnit: _isWeightMetal && pricing != null
           ? _priceUnit.name
           : null,
-      tomanRate: pricing is ZarGoldDealPricing
-          ? pricing.pricePerUnitToman.wholeTomans.toString()
-          : pricing is ZarCurrencyDealPricing
-          ? pricing.tomanPerUnit
-          : null,
+      tomanRate: switch (pricing) {
+        ZarGoldDealPricing(:final pricePerUnitToman) ||
+        ZarSilverDealPricing(:final pricePerUnitToman) =>
+          pricePerUnitToman.wholeTomans.toString(),
+        ZarCurrencyDealPricing(:final tomanPerUnit) => tomanPerUnit,
+        _ => null,
+      },
       totalToman: pricing?.totalToman.wholeTomans.toString(),
       coinLines: coinData?.lines ?? const [],
       coinDealPricing: coinData?.dealPricing,
@@ -692,7 +700,17 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     if (pricing is ZarCurrencyDealPricing) {
       return 'مبلغ کل: ${_toman(pricing.totalToman.wholeTomans)} تومان';
     }
-    final gold = pricing as ZarGoldDealPricing;
+    if (pricing is ZarSilverDealPricing) {
+      final unit = pricing.inputWeightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال';
+      final priceUnit =
+          pricing.priceUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال';
+      return '${toPersianDigits(pricing.inputWeight)} $unit '
+          '(${toPersianDigits(pricing.normalizedWeightGrams)} گرم)\n'
+          'مقدار تعدیل‌شده: ${toPersianDigits(pricing.equivalentQuantityInPriceUnit)} $priceUnit\n'
+          'مبلغ کل: ${_toman(pricing.totalToman.wholeTomans)} تومان';
+    }
+    if (pricing is! ZarGoldDealPricing) return null;
+    final gold = pricing;
     final other = gold.inputWeightUnit == ZarGoldUnit.gram
         ? gold.equivalentWeightMesghal
         : gold.normalizedWeightGrams;
