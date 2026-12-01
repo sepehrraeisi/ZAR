@@ -2263,14 +2263,16 @@ class AmountText extends StatelessWidget {
   }
 }
 
-/// Resolve a PocketBase actor id to a workspace member email when known.
+/// Resolve a PocketBase actor id to a member display label when known.
+///
+/// [actorLabels] maps userId → preferred label (displayName, else email).
 String zarActorDisplayLabel(
   String? userId, [
-  Map<String, String>? actorEmails,
+  Map<String, String>? actorLabels,
 ]) {
   if (userId == null || userId.trim().isEmpty) return '—';
-  final email = actorEmails?[userId]?.trim();
-  if (email != null && email.isNotEmpty) return email;
+  final label = actorLabels?[userId]?.trim();
+  if (label != null && label.isNotEmpty) return label;
   if (userId.length <= 12) return userId;
   return '${userId.substring(0, 8)}…';
 }
@@ -2530,16 +2532,14 @@ class HistoryDealDetailSheet extends StatelessWidget {
               zarActorDisplayLabel(record.createdBy, actorEmails),
             ),
           if ((record.deviceLabel ?? '').trim().isNotEmpty)
-            _metaRow(context, 'دستگاه', record.deviceLabel!.trim()),
-          if (record.updatedBy != null &&
-              record.updatedBy != record.createdBy)
+            _metaRow(context, 'دستگاه ثبت', record.deviceLabel!.trim()),
+          if (record.updatedBy != null)
             _metaRow(
               context,
-              'آخرین ویرایش',
+              'آخرین ویرایش‌کننده',
               zarActorDisplayLabel(record.updatedBy, actorEmails),
             ),
-          if ((record.updatedDeviceLabel ?? '').trim().isNotEmpty &&
-              record.updatedDeviceLabel != record.deviceLabel)
+          if ((record.updatedDeviceLabel ?? '').trim().isNotEmpty)
             _metaRow(
               context,
               'دستگاه ویرایش',

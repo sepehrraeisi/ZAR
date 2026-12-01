@@ -10,6 +10,26 @@ void main() {
   final bridge = ZarLegacyPresentationBridge(businessId: 'b1', userId: 'u1');
   final now = DateTime.utc(2026, 8, 27, 10);
 
+  test('TOMAN cash display with تومان suffix round-trips', () {
+    final record = AppRecord(
+      id: 's-toman',
+      type: RecordType.settlement,
+      operationLabel: 'دریافت',
+      personId: 'p1',
+      amountDisplay: '۱٬۰۰۰٬۰۰۰ تومان',
+      assetLabel: 'وجه نقد',
+      currencyCode: 'TOMAN',
+      date: Jalali(1405, 6, 5),
+      time: const TimeOfDay(hour: 11, minute: 30),
+    );
+
+    final domain = bridge.settlementFromUi(record, now: now);
+    final amount = (domain.amount as ZarCurrencyAssetAmount).value;
+    expect(amount.code, 'TOMAN');
+    expect(amount.minorUnits, 1000000);
+    expect(amount.minorUnitScale, 0);
+  });
+
   test('currency settlement round-trips without losing exact cents', () {
     final record = AppRecord(
       id: 's1',

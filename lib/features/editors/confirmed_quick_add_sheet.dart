@@ -520,6 +520,11 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     });
     if (!_ready || _saving) {
       _focusFirstInvalid();
+      if (!_ready && mounted) {
+        setState(() {
+          _error = 'لطفاً مقدار، عیار و قیمت را کامل و درست وارد کنید.';
+        });
+      }
       return;
     }
     final pricing = _pricing();
@@ -700,30 +705,38 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   @override
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final maxHeight = MediaQuery.sizeOf(context).height * .92 - keyboard;
+    // Cap sheet height only; pad for the keyboard separately. Subtracting
+    // keyboard from maxHeight *and* padding the same inset collapses the
+    // scroll body to a white strip (especially on short phones + silver form).
+    final maxHeight = MediaQuery.sizeOf(context).height * .92;
     // WillPopScope also intercepts barrier/drag dismissal so a dirty draft is never lost.
     // ignore: deprecated_member_use
     return WillPopScope(
       onWillPop: _confirmDismiss,
       child: SafeArea(
         top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: (maxHeight + keyboard).clamp(120, double.infinity)),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(20, 10, 20, keyboard),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _sheetHeader(),
-                Flexible(
-                  fit: FlexFit.loose,
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 14),
-                    child: _formContent(),
+        child: Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: maxHeight.clamp(120, double.infinity),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _sheetHeader(),
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: _formContent(),
+                    ),
                   ),
-                ),
-                _stickySubmit(),
-              ],
+                  _stickySubmit(),
+                ],
+              ),
             ),
           ),
         ),
