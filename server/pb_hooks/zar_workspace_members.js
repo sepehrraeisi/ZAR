@@ -182,6 +182,7 @@ function zarMembersFindUserByEmail(app, email) {
   return matches[0];
 }
 
+/// First-time pin only (bootstrap / legacy add). Rejects switching away.
 function zarMembersPinUser(txApp, user, workspaceId) {
   const current = user.getString('workspace');
   if (current && current !== workspaceId) {
@@ -199,6 +200,41 @@ function zarMembersPinUser(txApp, user, workspaceId) {
     user.set('workspace', workspaceId);
     txApp.save(user);
   }
+}
+
+/// Active-pin switch: membership may span many workspaces; pin is the open one.
+function zarMembersSwitchPin(txApp, user, workspaceId) {
+  const current = user.getString('workspace');
+  if (current === workspaceId) {
+    return;
+  }
+  user.set('workspace', workspaceId);
+  txApp.save(user);
+}
+
+function zarMembersMaskEmail(email) {
+  if (typeof email !== 'string' || !email) return null;
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  const local = email.substring(0, at);
+  const domain = email.substring(at + 1);
+  if (local.length <= 2) {
+    return local.charAt(0) + '***@' + domain;
+  }
+  return local.substring(0, 3) + '***@' + domain;
+}
+
+function zarMembersMaskPhone(phone) {
+  const digits = zarMembersNormalizePhone(phone || '');
+  if (digits.length < 4) return null;
+  return '******' + digits.substring(digits.length - 4);
+}
+
+function zarMembersIsSyntheticPhoneEmail(email) {
+  return (
+    typeof email === 'string' &&
+    email.toLowerCase().endsWith('@phone.zar.local')
+  );
 }
 
 function zarMembersUnpinUser(txApp, user, workspaceId) {
@@ -513,11 +549,26 @@ function zarMembersNormalizeDisplayName(raw) {
 function zarMembersPublicUser(user) {
   const phone = user.getString('phone');
   const displayName = user.getString('displayName');
+  const email = user.getString('email');
   return {
     userId: user.getString('id'),
-    email: user.getString('email'),
+    email: zarMembersIsSyntheticPhoneEmail(email) ? null : email,
     displayName: displayName || null,
     phone: phone || null,
+  };
+}
+
+function zarMembersLookupMaskedUser(user) {
+  const phone = user.getString('phone');
+  const email = user.getString('email');
+  const displayName = user.getString('displayName');
+  return {
+    userId: user.getString('id'),
+    displayName: displayName || null,
+    email: zarMembersIsSyntheticPhoneEmail(email)
+      ? null
+      : zarMembersMaskEmail(email),
+    phone: zarMembersMaskPhone(phone),
   };
 }
 
@@ -536,9 +587,6 @@ function zarMembersLookupUsers(e) {
     throw new BadRequestError('q is required.');
   }
   q = q.trim();
-  if (q.length < 3) {
-    throw new BadRequestError('q must be at least 3 characters.');
-  }
   if (q.length > 80) {
     throw new BadRequestError('q is too long.');
   }
@@ -554,23 +602,53 @@ function zarMembersLookupUsers(e) {
   zarMembersEnsureOwner(e.app, workspace, actorId);
 
   const phoneQ = zarMembersNormalizePhone(q);
-  const filterParts = ['email ~ {:q}', 'displayName ~ {:q}'];
-  const params = { q: q };
-  if (phoneQ.length >= 3) {
-    filterParts.push('phone ~ {:phone}');
-    params.phone = phoneQ;
+  const looksEmail = q.indexOf('@') > 0 && q.indexOf('.') > 0;
+  let matches = [];
+  if (looksEmail) {
+    matches = e.app.findRecordsByFilter(
+      'users',
+      'email = {:email}',
+      'id',
+      2,
+      0,
+      { email: q.toLowerCase() },
+    );
+  } else if (phoneQ.length >= 10) {
+    matches = e.app.findRecordsByFilter(
+      'users',
+      'phone = {:phone}',
+      'id',
+      2,
+      0,
+      { phone: phoneQ },
+    );
+    if (matches.length === 0) {
+      // Also try common local form 0********** when stored that way.
+      const localForm =
+        phoneQ.indexOf('98') === 0 && phoneQ.length >= 12
+          ? '0' + phoneQ.substring(2)
+          : '';
+      if (localForm) {
+        matches = e.app.findRecordsByFilter(
+          'users',
+          'phone = {:phone}',
+          'id',
+          2,
+          0,
+          { phone: localForm },
+        );
+      }
+    }
+  } else {
+    return e.json(200, {
+      matches: [],
+      hint: 'ایمیل کامل یا شماره موبایل کامل (حداقل ۱۰ رقم) لازم است.',
+    });
   }
-  const matches = e.app.findRecordsByFilter(
-    'users',
-    '(' + filterParts.join(' || ') + ')',
-    'email',
-    5,
-    0,
-    params,
-  );
+
   const rows = [];
-  for (let i = 0; i < matches.length; i++) {
-    rows.push(zarMembersPublicUser(matches[i]));
+  for (let i = 0; i < matches.length && rows.length < 5; i++) {
+    rows.push(zarMembersLookupMaskedUser(matches[i]));
   }
   return e.json(200, { matches: rows });
 }
@@ -719,6 +797,22 @@ function zarMembersCreateInvite(e) {
   invite.set('status', 'pending');
   e.app.save(invite);
 
+  try {
+    const mail = require(`${__hooks}/zar_mail.js`);
+    const inviteeEmail = invitee.getString('email');
+    const inviter = e.app.findRecordById('users', actorId);
+    const inviterLabel =
+      inviter.getString('displayName') ||
+      (zarMembersIsSyntheticPhoneEmail(inviter.getString('email'))
+        ? 'یک کاربر'
+        : inviter.getString('email'));
+    mail.invite(
+      inviteeEmail,
+      workspace.getString('displayName') || 'فضای کاری',
+      inviterLabel,
+    );
+  } catch (_) {}
+
   return e.json(200, {
     invite: zarMembersEnrichInvite(e.app, invite, true),
     alreadyPending: false,
@@ -849,7 +943,7 @@ function zarMembersRespondInvite(e, accept) {
     txApp.save(workspace);
 
     const targetUser = txApp.findRecordById('users', actorId);
-    zarMembersPinUser(txApp, targetUser, workspaceId);
+    zarMembersSwitchPin(txApp, targetUser, workspaceId);
 
     invite.set('status', 'accepted');
     invite.set('respondedAt', new Date().toISOString());
@@ -871,10 +965,150 @@ function zarMembersRespondInvite(e, accept) {
       record: publicRecord,
       revision: nextEpoch,
       invite: zarMembersEnrichInvite(txApp, invite, false),
+      activeWorkspaceId: workspaceId,
     };
   });
 
   return e.json(200, response);
+}
+
+function zarMembersListMyWorkspaces(e) {
+  const actorId = e.auth.id;
+  const user = e.app.findRecordById('users', actorId);
+  const active = user.getString('workspace') || '';
+  const rows = e.app.findRecordsByFilter(
+    'zar_workspaces',
+    'members.id ?= {:uid}',
+    'displayName',
+    50,
+    0,
+    { uid: actorId },
+  );
+  const out = [];
+  for (let i = 0; i < rows.length; i++) {
+    const ws = rows[i];
+    const owners = zarMembersStringIds(ws.get('owners'));
+    const ownerId = zarMembersInferOwnerId(ws);
+    out.push({
+      id: ws.getString('id'),
+      displayName: ws.getString('displayName') || 'فضای کاری',
+      role: ownerId === actorId || zarMembersContains(owners, actorId)
+        ? 'owner'
+        : 'member',
+      isActive: ws.getString('id') === active,
+    });
+  }
+  return e.json(200, { workspaces: out, activeWorkspaceId: active || null });
+}
+
+function zarMembersSwitchWorkspace(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const workspaceId = body.workspaceId;
+  if (
+    typeof workspaceId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(workspaceId)
+  ) {
+    throw new BadRequestError('workspaceId is invalid.');
+  }
+  const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
+  const members = zarMembersStringIds(workspace.get('members'));
+  if (!zarMembersContains(members, actorId)) {
+    throw new ForbiddenError('Not a workspace member.');
+  }
+  const user = e.app.findRecordById('users', actorId);
+  zarMembersSwitchPin(e.app, user, workspaceId);
+  return e.json(200, {
+    activeWorkspaceId: workspaceId,
+    displayName: workspace.getString('displayName') || 'فضای کاری',
+  });
+}
+
+const zarAuthResolveRecent = {};
+
+function zarAuthResolveIdentity(e) {
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  let raw = body.identity;
+  if (typeof raw !== 'string') {
+    throw new BadRequestError('identity is required.');
+  }
+  raw = raw.trim();
+  if (!raw || raw.length > 80) {
+    throw new BadRequestError('identity is invalid.');
+  }
+
+  const ip =
+    (e.requestInfo().headers || {})['x-zar-client-ip'] ||
+    e.realIP ||
+    'unknown';
+  const now = Date.now();
+  const last = zarAuthResolveRecent[ip] || 0;
+  if (now - last < 400) {
+    throw new ApiError(429, 'Lookup limited.');
+  }
+  zarAuthResolveRecent[ip] = now;
+
+  const looksEmail = raw.indexOf('@') > 0 && raw.indexOf('.') > 0;
+  if (looksEmail) {
+    return e.json(200, { identity: raw.toLowerCase(), usedPhone: false });
+  }
+
+  const phoneQ = zarMembersNormalizePhone(raw);
+  if (phoneQ.length < 10) {
+    throw new BadRequestError('Enter a full email or phone number.');
+  }
+
+  let matches = e.app.findRecordsByFilter(
+    'users',
+    'phone = {:phone}',
+    'id',
+    2,
+    0,
+    { phone: phoneQ },
+  );
+  if (matches.length === 0) {
+    const localForm =
+      phoneQ.indexOf('98') === 0 && phoneQ.length >= 12
+        ? '0' + phoneQ.substring(2)
+        : '';
+    if (localForm) {
+      matches = e.app.findRecordsByFilter(
+        'users',
+        'phone = {:phone}',
+        'id',
+        2,
+        0,
+        { phone: localForm },
+      );
+    }
+  }
+  if (matches.length === 0) {
+    const synthetic = 'p' + phoneQ + '@phone.zar.local';
+    matches = e.app.findRecordsByFilter(
+      'users',
+      'email = {:email}',
+      'id',
+      2,
+      0,
+      { email: synthetic },
+    );
+  }
+  if (matches.length === 0) {
+    throw new NotFoundError('No account found for that phone.');
+  }
+  if (matches.length > 1) {
+    throw new BadRequestError('Phone is ambiguous.');
+  }
+  return e.json(200, {
+    identity: matches[0].getString('email'),
+    usedPhone: true,
+  });
 }
 
 function zarMembersUpdateProfile(e) {
@@ -922,4 +1156,7 @@ module.exports = {
   declineInvite: (e) => zarMembersRespondInvite(e, false),
   updateProfile: zarMembersUpdateProfile,
   getProfile: zarMembersGetProfile,
+  listMyWorkspaces: zarMembersListMyWorkspaces,
+  switchWorkspace: zarMembersSwitchWorkspace,
+  resolveIdentity: zarAuthResolveIdentity,
 };

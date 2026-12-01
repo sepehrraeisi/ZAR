@@ -58,22 +58,57 @@ class ZarWorkspaceMemberRow {
 class ZarUserLookupMatch {
   const ZarUserLookupMatch({
     required this.userId,
-    required this.email,
+    this.email,
     this.displayName,
     this.phone,
   });
 
   final String userId;
-  final String email;
+  /// Masked email from lookup (never full PII in typeahead).
+  final String? email;
   final String? displayName;
+  /// Masked phone from lookup.
   final String? phone;
+
+  String get primaryLabel {
+    final name = (displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    if ((email ?? '').trim().isNotEmpty) return email!.trim();
+    if ((phone ?? '').trim().isNotEmpty) return phone!.trim();
+    return userId;
+  }
 
   factory ZarUserLookupMatch.fromJson(Map<String, Object?> json) {
     return ZarUserLookupMatch(
       userId: json['userId']! as String,
-      email: json['email']! as String,
+      email: json['email'] as String?,
       displayName: json['displayName'] as String?,
       phone: json['phone'] as String?,
+    );
+  }
+}
+
+class ZarWorkspaceSummary {
+  const ZarWorkspaceSummary({
+    required this.id,
+    required this.displayName,
+    required this.role,
+    required this.isActive,
+  });
+
+  final String id;
+  final String displayName;
+  final String role;
+  final bool isActive;
+
+  factory ZarWorkspaceSummary.fromJson(Map<String, Object?> json) {
+    return ZarWorkspaceSummary(
+      id: json['id']! as String,
+      displayName: (json['displayName'] as String?)?.trim().isNotEmpty == true
+          ? json['displayName']! as String
+          : 'فضای کاری',
+      role: json['role']! as String,
+      isActive: json['isActive'] == true,
     );
   }
 }
@@ -138,7 +173,7 @@ class ZarUserProfile {
   factory ZarUserProfile.fromJson(Map<String, Object?> json) {
     return ZarUserProfile(
       userId: json['userId']! as String,
-      email: json['email']! as String,
+      email: (json['email'] as String?) ?? '',
       displayName: json['displayName'] as String?,
       phone: json['phone'] as String?,
     );
@@ -283,7 +318,7 @@ class ZarWorkspaceMembershipClient {
     );
   }
 
-  Future<int> acceptInvite({
+  Future<({int revision, String activeWorkspaceId})> acceptInvite({
     required String inviteId,
     required int expectedEpoch,
   }) async {
@@ -296,11 +331,20 @@ class ZarWorkspaceMembershipClient {
         'idempotencyKey': _idempotencyKey(),
       },
     );
-    if (result['revision'] is num) {
-      return (result['revision'] as num).toInt();
+    final active =
+        (result['activeWorkspaceId'] as String?) ??
+        (result['record'] is Map
+            ? (Map<String, Object?>.from(result['record']! as Map)['id']
+                  as String?)
+            : null);
+    if (active == null || active.isEmpty) {
+      throw const ZarPocketBaseProtocolException('missing activeWorkspaceId');
     }
-    final record = Map<String, Object?>.from(result['record']! as Map);
-    return (record['epoch'] as num).toInt();
+    final revision = result['revision'] is num
+        ? (result['revision'] as num).toInt()
+        : (Map<String, Object?>.from(result['record']! as Map)['epoch'] as num)
+              .toInt();
+    return (revision: revision, activeWorkspaceId: active);
   }
 
   Future<void> declineInvite({required String inviteId}) async {
@@ -333,5 +377,30 @@ class ZarWorkspaceMembershipClient {
     return ZarUserProfile.fromJson(
       Map<String, Object?>.from(result['profile']! as Map),
     );
+  }
+
+  Future<List<ZarWorkspaceSummary>> listMyWorkspaces() async {
+    final result = await _client.requestJson(
+      'GET',
+      '/api/zar/workspace/mine',
+    );
+    final raw = result['workspaces']! as List;
+    return [
+      for (final row in raw)
+        ZarWorkspaceSummary.fromJson(Map<String, Object?>.from(row! as Map)),
+    ];
+  }
+
+  Future<String> switchWorkspace(String nextWorkspaceId) async {
+    final result = await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/switch',
+      body: {'workspaceId': nextWorkspaceId},
+    );
+    final id = result['activeWorkspaceId'];
+    if (id is! String || id.isEmpty) {
+      throw const ZarPocketBaseProtocolException('missing activeWorkspaceId');
+    }
+    return id;
   }
 }

@@ -1,11 +1,12 @@
 ﻿# ZAR+ Stabilization Handoff
 
 Last updated: 2026-12-01 (Asia/Tehran)
-Status: **v1.0.0 shipped. Membership invite v2 merged (#158) + prod `1793604707`/`1793604708` deployed; APK 20099 dual-phone home smoke Pass. Public advertise waits RC2 close (≥2026-12-02 UTC). Soft deferred still tracked: period lock (accountant), cashbox transfer, ownership transfer, invite-token. See `PRODUCT-BACKLOG-POST-RC2-2026-11-30.md` §۵.**
+Status: **v1.0.0 shipped. Invite privacy + active-pin switch + phone/email login UX on continuum. Public advertise waits RC2 close (≥2026-12-02 UTC). Soft deferred: period lock, cashbox/ownership transfer, invite-token, SMS OTP. See backlog §۵.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
 
+- 2026-12-01 (afternoon) — Invite privacy UX: login CTA fix; exact email/phone lookup with masked PII; Accept switches active pin (personal workspace kept); mine/switch routes; invite dialog + settings inbox; phone-or-email auth; welcome/invite Postfix mail. ADR `WORKSPACE-ACTIVE-PIN-AND-INVITE-PRIVACY-ADR-2026-12-01.md`. Evidence: `INVITE-PRIVACY-PIN-SWITCH-EVIDENCE-2026-12-01.md`. Soft gate: RC2 ≥2026-12-02.
 - 2026-12-01 (midday) — **Prod deploy Pass**: `1793604707` (users profile) + `1793604708` (workspace invites) + membership invite hooks + `zar_domain_validate.js` after backup `zar-20261201T092545Z` (off-site hash match). Postflight active/NRestarts=0/loopback+external 200; tip still `1793604800`. Evidence: `PROD-DEPLOY-4707-4708-INVITE-V2-EVIDENCE-2026-12-01.md`. APK **20099** dual-phone home smoke Pass (`DEVICE-QA-APK-20099-DUAL-PHONE-EVIDENCE-2026-12-01.md`). Soft gate: RC2 calendar ≥2026-12-02.
 - 2026-12-01 — Membership invite v2 **merged** (#158 / `2908a7b`): ADR Accepted; migrations `1793604707`/`1793604708`; lookup+pending invite+profile routes; login CTA + account profile edit; settings members typeahead. Soft gates remain in backlog §۵.
 - 2026-12-01 — Dual-phone APK **20098** install + home parity Pass (Samsung+moto). Evidence: `DEVICE-QA-APK-20098-DUAL-PHONE-EVIDENCE-2026-12-01.md`. Manual gear/meta stamp still optional.
