@@ -170,9 +170,9 @@ void main() {
       expect(find.byTooltip('اشتراک‌گذاری'), findsOneWidget);
       expect(find.text('ثبت‌کننده'), findsOneWidget);
       expect(find.text('ali@zarplus.cloud'), findsWidgets);
-      expect(find.text('دستگاه'), findsOneWidget);
+      expect(find.text('دستگاه ثبت'), findsOneWidget);
       expect(find.text('Samsung'), findsWidgets);
-      expect(find.text('آخرین ویرایش'), findsOneWidget);
+      expect(find.text('آخرین ویرایش‌کننده'), findsOneWidget);
       expect(find.text('shahab@zarplus.cloud'), findsWidgets);
       expect(find.text('دستگاه ویرایش'), findsOneWidget);
       expect(find.text('moto-e13'), findsWidgets);
