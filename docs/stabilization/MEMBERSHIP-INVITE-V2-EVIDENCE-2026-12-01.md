@@ -13,8 +13,9 @@ ADR: `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` (**Accepted** defaults)
 
 ## Tests
 
-- Local: `flutter analyze`, focused widget/auth tests; PB authz suite to extend with lookup/invite cases when binary available
-- Prod deploy of migrations/hooks: **owner ok + backup** required (not done in this packet)
+- Local: `flutter analyze`, focused widget/auth tests; CI flutter-checks + pocketbase-authorization Pass on #158
+- Prod deploy of migrations/hooks: **Pass** 2026-12-01 — see `PROD-DEPLOY-4707-4708-INVITE-V2-EVIDENCE-2026-12-01.md`
+- Device QA APK **20099** dual-phone home smoke Pass — `DEVICE-QA-APK-20099-DUAL-PHONE-EVIDENCE-2026-12-01.md`
 
 ## Non-goals day-1
 

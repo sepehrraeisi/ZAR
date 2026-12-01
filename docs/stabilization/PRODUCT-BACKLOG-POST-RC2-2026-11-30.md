@@ -155,8 +155,8 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 | RC2 calendar close + public multi-device advertise | ≥2026-12-02 UTC + checklist | open (prep Pass) |
 | Period lock / posted-history correction | accountant sign-off | deferred |
 | Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | deferred (not day-1) |
-| Membership invite new user + ownership transfer | after admin revoke soak | deferred |
+| Membership ownership transfer | after invite v2 soak | deferred |
 | Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
 | Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | install/home Pass; meta manual optional |
-| Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | implementing |
+| Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | **merged #158 + prod `4707`/`4708` + APK 20099 home Pass** |
 | Invite token for unregistered emails | after invite v2 soak | deferred |
