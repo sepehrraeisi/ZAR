@@ -1,5 +1,13 @@
 import 'zar_domain_models.dart';
 
+/// Persian UI label for a stored currency code (`TOMAN` → `تومان`).
+String zarCurrencyCodeLabel(String? code) {
+  final raw = (code ?? '').trim();
+  if (raw.isEmpty) return '';
+  if (raw.toUpperCase() == 'TOMAN') return 'تومان';
+  return raw.toUpperCase();
+}
+
 /// Formats exact currency minor units without converting through `double`.
 class ZarAmountFormatter {
   const ZarAmountFormatter._();
@@ -19,9 +27,7 @@ class ZarAmountFormatter {
     // Keep the numeric value first and the unit/code second. Callers place
     // this string in an explicit LTR span when it is mixed with Persian text,
     // so bidi reordering cannot turn `۱۰٬۰۰۰ USD` into an ambiguous display.
-    final formatted = value.code == 'TOMAN'
-        ? '$number تومان'
-        : '$number ${value.code}';
+    final formatted = '$number ${zarCurrencyCodeLabel(value.code)}';
     return _persianDigits(formatted).replaceAll(',', '٬');
   }
 

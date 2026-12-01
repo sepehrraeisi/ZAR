@@ -50,7 +50,7 @@ void main() {
     expect(find.text('در انتظار'), findsOneWidget);
     expect(find.text('سپهر'), findsOneWidget);
     expect(find.text('روژیه'), findsOneWidget);
-    expect(find.text('USD ۶٬۰۰۰٫۵۰'), findsOneWidget);
+    expect(find.text('۶٬۰۰۰٫۵۰ USD'), findsOneWidget);
     expect(find.text('۵٬۰۰۰ گرم طلا • عیار ۷۵۰'), findsOneWidget);
     expect(find.text('۲ مورد · ۱ عقب‌افتاده'), findsOneWidget);
     expect(find.text('موعد: ۱۱ شهریور ۱۴۰۵ · ۱۹:۵۶'), findsOneWidget);
@@ -103,7 +103,7 @@ void main() {
         find.text('دریافت'),
         operation == 'دریافت' ? findsOneWidget : findsNothing,
       );
-      expect(find.text('USD ۴٬۰۰۰'), findsOneWidget);
+      expect(find.text('۴٬۰۰۰ USD'), findsOneWidget);
       expect(find.text('موعد: ۱۱ شهریور ۱۴۰۵ · ۱۳:۳۳'), findsOneWidget);
       expect(find.text('۱۳:۳۳'), findsNothing);
       expect(

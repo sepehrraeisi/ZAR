@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../application/customer_operational_balance_projector.dart';
+import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
 
@@ -338,9 +339,9 @@ class CustomerBalanceCard extends StatelessWidget {
     return switch (bucket.assetType) {
       ZarAssetType.currency => (
         amount: amount,
-        unit: bucket.currencyCode == 'TOMAN'
-            ? 'تومان'
-            : bucket.currencyCode ?? 'ارز',
+        unit: zarCurrencyCodeLabel(bucket.currencyCode).isEmpty
+            ? 'ارز'
+            : zarCurrencyCodeLabel(bucket.currencyCode),
         purity: null,
       ),
       ZarAssetType.gold => (amount: amount, unit: 'گرم طلا', purity: null),

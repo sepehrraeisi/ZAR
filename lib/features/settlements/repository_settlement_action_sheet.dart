@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
+import '../../domain/zar_amount_formatter.dart';
 import '../../widgets/zar_amount_display.dart';
 
 class RepositorySettlementActionSheet extends StatelessWidget {
@@ -303,13 +304,13 @@ class RepositorySettlementActionSheet extends StatelessWidget {
         toPersianNumberText(record.amountDisplay);
     final amount = toPersianNumberText(numeric);
     final negative = amount.startsWith('-');
-    final unit =
-        record.currencyCode ??
-        (record.assetLabel == 'وجه نقد'
-            ? 'تومان'
-            : record.assetLabel == 'سکه'
-            ? 'عدد'
-            : record.assetLabel);
+    final unit = record.currencyCode != null
+        ? zarCurrencyCodeLabel(record.currencyCode)
+        : (record.assetLabel == 'وجه نقد'
+              ? 'تومان'
+              : record.assetLabel == 'سکه'
+              ? 'عدد'
+              : record.assetLabel);
     return Row(
       textDirection: TextDirection.rtl,
       crossAxisAlignment: CrossAxisAlignment.center,

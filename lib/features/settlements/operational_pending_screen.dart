@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
+import '../../domain/zar_amount_formatter.dart';
 
 class OperationalPendingScreen extends StatelessWidget {
   const OperationalPendingScreen({
@@ -336,7 +337,8 @@ String _assetSummary(AppRecord record) {
     return '${toPersianNumberText(_numericPart(record.amountDisplay))} تومان';
   }
   if (record.currencyCode != null) {
-    return '${record.currencyCode} ${toPersianNumberText(_numericPart(record.amountDisplay))}';
+    final amount = toPersianNumberText(_numericPart(record.amountDisplay));
+    return '$amount ${zarCurrencyCodeLabel(record.currencyCode)}';
   }
   if (record.goldFineness != null) {
     return '${toPersianNumberText(_numericPart(record.amountDisplay))} گرم طلا • عیار ${toPersianNumberText(record.goldFineness!)}';

@@ -4,6 +4,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart' show formatJalaliDate, monthName, toPersianDigits;
 import '../../application/operational_inventory_projector.dart';
+import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
 
@@ -627,7 +628,7 @@ class _InventoryDisclosureChevron extends StatelessWidget {
   ),
   ZarCurrencyInventoryItem(:final code, :final decimalAmount) => (
     amount: _formatDecimal(decimalAmount.replaceFirst('-', '')),
-    unit: code == 'TOMAN' ? 'تومان' : code,
+    unit: zarCurrencyCodeLabel(code),
     negative: decimalAmount.startsWith('-'),
   ),
 };

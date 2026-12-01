@@ -5,6 +5,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../app_core.dart';
 import '../../application/operational_daily_report_projector.dart';
 import '../../application/zar_daily_report_csv.dart';
+import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
@@ -724,13 +725,13 @@ class _OperationalDailyReportScreenState
         ).firstMatch(record.amountDisplay)?.group(0) ??
         toPersianNumberText(record.amountDisplay);
     final amount = toPersianNumberText(numeric);
-    final unit =
-        record.currencyCode ??
-        (record.assetLabel == 'وجه نقد'
-            ? 'تومان'
-            : record.assetLabel == 'سکه'
-            ? 'عدد'
-            : record.assetLabel);
+    final unit = record.currencyCode != null
+        ? zarCurrencyCodeLabel(record.currencyCode)
+        : (record.assetLabel == 'وجه نقد'
+              ? 'تومان'
+              : record.assetLabel == 'سکه'
+              ? 'عدد'
+              : record.assetLabel);
     final negative = amount.startsWith('-');
     return ZarAmountDisplay(
       amount: negative ? amount.substring(1) : amount,

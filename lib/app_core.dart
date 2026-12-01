@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'features/reminders/reminder_model.dart';
+import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_domain_models.dart';
 import 'widgets/zar_amount_display.dart';
 
@@ -2109,7 +2110,7 @@ class _PersonRecordAmount extends StatelessWidget {
   if (record.currencyCode != null) {
     return (
       amount: toPersianNumberText(numeric),
-      unit: record.currencyCode == 'TOMAN' ? 'تومان' : record.currencyCode!,
+      unit: zarCurrencyCodeLabel(record.currencyCode),
       purity: null,
     );
   }
@@ -3152,7 +3153,7 @@ String _shareAssetSummary(AppRecord record) {
           r'[-+]?[0-9۰-۹٬,٫.]+',
         ).firstMatch(record.amountDisplay)?.group(0) ??
         record.amountDisplay;
-    return '${toPersianNumberText(numeric)} ${record.currencyCode}';
+    return '${toPersianNumberText(numeric)} ${zarCurrencyCodeLabel(record.currencyCode)}';
   }
   if (record.assetLabel.contains('نقره')) {
     final numeric =
@@ -4048,9 +4049,7 @@ String _shareBucketLine(ZarCustomerBalanceAssetBucket bucket) {
   final amount = toPersianNumberText(bucket.amount);
   return switch (bucket.assetType) {
     ZarAssetType.currency =>
-      bucket.currencyCode == 'TOMAN'
-          ? 'تومان $amount'
-          : '${bucket.currencyCode ?? ''} $amount',
+      '${zarCurrencyCodeLabel(bucket.currencyCode)} $amount'.trim(),
     ZarAssetType.gold =>
       'گرم طلا $amount — ${bucket.goldFineness == null ? 'عیار نامشخص' : 'عیار ${toPersianNumberText(bucket.goldFineness!)}'}',
     ZarAssetType.silver =>

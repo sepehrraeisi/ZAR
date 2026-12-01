@@ -5,6 +5,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
 import 'persian_numeric_input_formatter.dart';
+import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
@@ -670,7 +671,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   String _confirmation(ZarDealPricing? pricing) {
     final unit = _isWeightMetal
         ? (_weightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال')
-        : (_currencyCode == 'TOMAN' ? 'تومان' : _currencyCode ?? '');
+        : zarCurrencyCodeLabel(_currencyCode);
     return '${_person!.name}\n${toPersianDigits(normalizeDecimal(_amount.text))} $unit'
         '${pricing == null ? '' : '\nمبلغ کل: ${_toman(pricing.totalToman.wholeTomans)} تومان'}';
   }
