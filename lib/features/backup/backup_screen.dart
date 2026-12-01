@@ -47,6 +47,7 @@ class BackupScreen extends StatefulWidget {
     this.account,
     this.deviceAttribution,
     this.workspaceMembership,
+    this.onSwitchWorkspace,
   });
 
   final ZarBackupManager manager;
@@ -58,6 +59,7 @@ class BackupScreen extends StatefulWidget {
   /// When set, settings show an editable device label for Option B stamps.
   final ZarDeviceAttributionStore? deviceAttribution;
   final ZarWorkspaceMembershipClient? workspaceMembership;
+  final Future<void> Function(String workspaceId)? onSwitchWorkspace;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -319,6 +321,16 @@ class _BackupScreenState extends State<BackupScreen> {
           if (widget.workspaceMembership != null &&
               widget.account?.userId != null) ...[
             const _SettingsSectionLabel('فضای کاری'),
+            _MyWorkspacesCard(
+              membership: widget.workspaceMembership!,
+              onSwitchWorkspace: widget.onSwitchWorkspace,
+            ),
+            const SizedBox(height: 12),
+            _MyInvitesCard(
+              membership: widget.workspaceMembership!,
+              onAcceptedWorkspace: widget.onSwitchWorkspace,
+            ),
+            const SizedBox(height: 12),
             _WorkspaceMembersCard(
               membership: widget.workspaceMembership!,
               currentUserId: widget.account!.userId!,
@@ -940,7 +952,11 @@ class _AccountCardState extends State<_AccountCard> {
     final theme = Theme.of(context);
     final label = (_profile?.displayName ?? '').trim().isNotEmpty
         ? _profile!.displayName!.trim()
-        : account.email;
+        : (account.email.trim().isNotEmpty
+              ? account.email
+              : ((_profile?.phone ?? '').trim().isNotEmpty
+                    ? _profile!.phone!.trim()
+                    : 'حساب ZAR+'));
     final initial = label.isEmpty ? '?' : label.characters.first.toUpperCase();
     return Container(
       padding: const EdgeInsets.all(16),
@@ -981,7 +997,8 @@ class _AccountCardState extends State<_AccountCard> {
                         style: theme.textTheme.titleSmall,
                       ),
                     ),
-                    if ((_profile?.displayName ?? '').trim().isNotEmpty) ...[
+                    if (account.email.trim().isNotEmpty &&
+                        (_profile?.displayName ?? '').trim().isNotEmpty) ...[
                       const SizedBox(height: 2),
                       Directionality(
                         textDirection: TextDirection.ltr,
@@ -1042,6 +1059,224 @@ class _AccountCardState extends State<_AccountCard> {
             icon: const Icon(CupertinoIcons.square_arrow_right),
             label: const Text('خروج از حساب'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MyWorkspacesCard extends StatefulWidget {
+  const _MyWorkspacesCard({
+    required this.membership,
+    this.onSwitchWorkspace,
+  });
+
+  final ZarWorkspaceMembershipClient membership;
+  final Future<void> Function(String workspaceId)? onSwitchWorkspace;
+
+  @override
+  State<_MyWorkspacesCard> createState() => _MyWorkspacesCardState();
+}
+
+class _MyWorkspacesCardState extends State<_MyWorkspacesCard> {
+  bool _loading = true;
+  List<ZarWorkspaceSummary> _rows = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _loading = true);
+    try {
+      final rows = await widget.membership.listMyWorkspaces();
+      if (!mounted) return;
+      setState(() {
+        _rows = rows;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _switchTo(ZarWorkspaceSummary row) async {
+    if (row.isActive || widget.onSwitchWorkspace == null) return;
+    try {
+      final id = await widget.membership.switchWorkspace(row.id);
+      await widget.onSwitchWorkspace!(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('فضای کاری «${row.displayName}» فعال شد.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تعویض فضای کاری ناموفق بود: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('فضاهای کاری من', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            'عضویت در چند فضا ممکن است؛ فقط یکی هم‌زمان فعال است.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (_loading)
+            const Center(child: CupertinoActivityIndicator())
+          else if (_rows.isEmpty)
+            Text('فضایی یافت نشد.', style: theme.textTheme.bodySmall)
+          else
+            for (final row in _rows)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(row.displayName),
+                subtitle: Text(row.isActive ? 'فعال · ${row.role == 'owner' ? 'مالک' : 'عضو'}' : (row.role == 'owner' ? 'مالک' : 'عضو')),
+                trailing: row.isActive
+                    ? const Icon(CupertinoIcons.checkmark_seal_fill, color: Colors.green)
+                    : TextButton(
+                        onPressed: () => _switchTo(row),
+                        child: const Text('فعال‌سازی'),
+                      ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MyInvitesCard extends StatefulWidget {
+  const _MyInvitesCard({
+    required this.membership,
+    this.onAcceptedWorkspace,
+  });
+
+  final ZarWorkspaceMembershipClient membership;
+  final Future<void> Function(String workspaceId)? onAcceptedWorkspace;
+
+  @override
+  State<_MyInvitesCard> createState() => _MyInvitesCardState();
+}
+
+class _MyInvitesCardState extends State<_MyInvitesCard> {
+  bool _loading = true;
+  bool _busy = false;
+  List<ZarWorkspaceInviteRow> _invites = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _loading = true);
+    try {
+      final invites = await widget.membership.listMyInvites();
+      if (!mounted) return;
+      setState(() {
+        _invites = invites;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _accept(ZarWorkspaceInviteRow invite) async {
+    setState(() => _busy = true);
+    try {
+      final accepted = await widget.membership.acceptInvite(
+        inviteId: invite.id,
+        expectedEpoch: invite.workspaceEpoch,
+      );
+      if (widget.onAcceptedWorkspace != null) {
+        await widget.onAcceptedWorkspace!(accepted.activeWorkspaceId);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('پذیرش دعوت ناموفق بود: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _decline(ZarWorkspaceInviteRow invite) async {
+    setState(() => _busy = true);
+    try {
+      await widget.membership.declineInvite(inviteId: invite.id);
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('رد دعوت ناموفق بود: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    if (!_loading && _invites.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('دعوت‌های من', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
+          if (_loading)
+            const Center(child: CupertinoActivityIndicator())
+          else
+            for (final invite in _invites)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(invite.workspaceDisplayName ?? 'فضای کاری'),
+                subtitle: const Text('در انتظار پذیرفتن'),
+                trailing: Wrap(
+                  spacing: 4,
+                  children: [
+                    TextButton(
+                      onPressed: _busy ? null : () => _decline(invite),
+                      child: const Text('رد'),
+                    ),
+                    FilledButton(
+                      onPressed: _busy ? null : () => _accept(invite),
+                      child: const Text('پذیرش'),
+                    ),
+                  ],
+                ),
+              ),
         ],
       ),
     );
@@ -1132,7 +1367,9 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
       _matches = const [];
       _lookupEmpty = false;
     });
-    if (q.length < 3) return;
+    final looksEmail = q.contains('@') && q.contains('.');
+    final digits = q.replaceAll(RegExp(r'[^\d]'), '');
+    if (!looksEmail && digits.length < 10) return;
     _lookupDebounce = Timer(const Duration(milliseconds: 350), () {
       unawaited(_runLookup(q));
     });
@@ -1317,8 +1554,8 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
               enabled: !_busy,
               textInputAction: TextInputAction.search,
               decoration: const InputDecoration(
-                labelText: 'جستجوی ایمیل، نام یا موبایل',
-                helperText: 'حداقل ۳ نویسه',
+                labelText: 'ایمیل کامل یا موبایل کامل',
+                helperText: 'برای حفظ حریم، جستجوی ناقص پشتیبانی نمی‌شود',
               ),
               onChanged: _onQueryChanged,
             ),
@@ -1335,16 +1572,12 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
                         ? Colors.green
                         : null,
                   ),
-                  title: Text(
-                    (match.displayName ?? '').trim().isNotEmpty
-                        ? match.displayName!
-                        : match.email,
-                  ),
+                  title: Text(match.primaryLabel),
                   subtitle: Directionality(
                     textDirection: TextDirection.ltr,
                     child: Text(
                       [
-                        match.email,
+                        if ((match.email ?? '').trim().isNotEmpty) match.email!,
                         if ((match.phone ?? '').trim().isNotEmpty) match.phone!,
                       ].join(' · '),
                     ),
@@ -1356,7 +1589,7 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'کاربری یافت نشد. ابتدا باید در اپ ثبت‌نام کند.',
+                  'کاربری یافت نشد. ایمیل/موبایل کامل بزنید؛ طرف باید قبلاً ثبت‌نام کرده باشد.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -1373,7 +1606,7 @@ class _WorkspaceMembersCardState extends State<_WorkspaceMembersCard> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'انتخاب شد: ${_selected!.email}',
+                        'انتخاب شد: ${_selected!.primaryLabel}',
                         style: theme.textTheme.bodySmall,
                       ),
                     ),

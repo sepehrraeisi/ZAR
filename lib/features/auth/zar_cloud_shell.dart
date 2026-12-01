@@ -12,6 +12,7 @@ import '../../data/pocketbase/zar_pocketbase_repository.dart';
 import '../../data/pocketbase/zar_workspace_membership.dart';
 import '../../repository_phase_a2_app_v2.dart';
 import '../backup/backup_screen.dart';
+import 'zar_auth_identity.dart';
 import 'zar_auth_service.dart';
 import 'zar_token_store.dart';
 import 'zar_workspace_pin_store.dart';
@@ -42,13 +43,20 @@ class ZarCloudShell extends StatefulWidget {
 }
 
 class _ZarCloudShellState extends State<ZarCloudShell> {
+  late final ZarWorkspacePinStore _pinStore = ZarWorkspacePinStore(
+    tokenStore: widget._tokenStore,
+  );
   late final ZarPocketBaseWorkspaceBootstrapper _bootstrapper =
-      ZarPocketBaseWorkspaceBootstrapper(
-        pinStore: ZarWorkspacePinStore(tokenStore: widget._tokenStore),
-      );
+      ZarPocketBaseWorkspaceBootstrapper(pinStore: _pinStore);
 
-  /// Bumped by the cold-fail retry button so [FutureBuilder] remounts.
+  /// Bumped by cold-fail retry, invite accept, or workspace switch.
   int _mountRetry = 0;
+
+  Future<void> _remountActiveWorkspace(String workspaceId) async {
+    await _pinStore.write(workspaceId);
+    if (!mounted) return;
+    setState(() => _mountRetry += 1);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,8 +72,6 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
           future: _resolveMount(user),
           builder: (context, workspaceSnapshot) {
             if (workspaceSnapshot.hasError) {
-              // Outside RepositoryZarPlusAppV2 MaterialApp — need local
-              // Directionality/Material so Scaffold does not null-check.
               return Directionality(
                 textDirection: TextDirection.rtl,
                 child: Material(
@@ -117,8 +123,12 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
               client: widget.client,
               workspaceId: mount.workspaceId,
             );
+            final accountEmail = zarIsSyntheticPhoneEmail(user.email)
+                ? ''
+                : (user.email ?? '');
             return _PendingInvitesHost(
               membership: membership,
+              onActiveWorkspaceChanged: _remountActiveWorkspace,
               child: RepositoryZarPlusAppV2(
                 businessId: mount.workspaceId,
                 key: ValueKey(
@@ -127,8 +137,9 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                 repository: mount.repository,
                 syncStatus: mount.syncStatus,
                 workspaceMembership: membership,
+                onSwitchWorkspace: _remountActiveWorkspace,
                 account: ZarAccountSection(
-                  email: user.email ?? '',
+                  email: accountEmail,
                   serverUrl: widget.client.baseUrl,
                   userId: user.uid,
                   onSignOut: widget.auth.signOut,
@@ -261,55 +272,121 @@ class ZarPocketBaseWorkspaceBootstrapper {
     }
   }
 }
+
 class _PendingInvitesHost extends StatefulWidget {
   const _PendingInvitesHost({
     required this.membership,
     required this.child,
+    required this.onActiveWorkspaceChanged,
   });
 
   final ZarWorkspaceMembershipClient membership;
   final Widget child;
+  final Future<void> Function(String workspaceId) onActiveWorkspaceChanged;
 
   @override
   State<_PendingInvitesHost> createState() => _PendingInvitesHostState();
 }
 
-class _PendingInvitesHostState extends State<_PendingInvitesHost> {
+class _PendingInvitesHostState extends State<_PendingInvitesHost>
+    with WidgetsBindingObserver {
   List<ZarWorkspaceInviteRow> _invites = const [];
   bool _busy = false;
+  bool _dialogShown = false;
+  Timer? _poll;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_refresh());
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_refresh(showDialogIfNeeded: true));
+    _poll = Timer.periodic(const Duration(seconds: 45), (_) {
+      unawaited(_refresh(showDialogIfNeeded: false));
+    });
   }
 
-  Future<void> _refresh() async {
+  @override
+  void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_refresh(showDialogIfNeeded: true));
+    }
+  }
+
+  Future<void> _refresh({required bool showDialogIfNeeded}) async {
     try {
       final invites = await widget.membership.listMyInvites();
       if (!mounted) return;
       setState(() => _invites = invites);
+      if (showDialogIfNeeded && invites.isNotEmpty && !_dialogShown) {
+        _dialogShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_showInviteDialog(invites.first));
+        });
+      }
     } catch (_) {
       // Best-effort; owner path does not depend on this banner.
+    }
+  }
+
+  Future<void> _showInviteDialog(ZarWorkspaceInviteRow invite) async {
+    final name = invite.workspaceDisplayName ?? 'فضای کاری';
+    final action = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Text('دعوت به «$name»'),
+        content: const Text(
+          'یک دعوت عضویت دارید. با پذیرش، این فضای کاری فعال می‌شود؛ '
+          'فضای شخصی‌تان حذف نمی‌شود و از تنظیمات قابل بازگشت است.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'later'),
+            child: const Text('بعداً'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, 'decline'),
+            child: const Text('رد'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, 'accept'),
+            child: const Text('پذیرش'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'accept') {
+      await _accept(invite);
+    } else if (action == 'decline') {
+      await _decline(invite);
     }
   }
 
   Future<void> _accept(ZarWorkspaceInviteRow invite) async {
     setState(() => _busy = true);
     try {
-      await widget.membership.acceptInvite(
+      final accepted = await widget.membership.acceptInvite(
         inviteId: invite.id,
         expectedEpoch: invite.workspaceEpoch,
       );
       if (!mounted) return;
+      final name = invite.workspaceDisplayName ?? 'فضای کاری';
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'دعوت پذیرفته شد. برای ورود به فضای کاری جدید یک‌بار از حساب خارج و دوباره وارد شوید.',
+            'دعوت «$name» پذیرفته شد. فضای شخصی‌تان در تنظیمات قابل بازگشت است.',
           ),
         ),
       );
-      await _refresh();
+      await widget.onActiveWorkspaceChanged(accepted.activeWorkspaceId);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -324,7 +401,7 @@ class _PendingInvitesHostState extends State<_PendingInvitesHost> {
     setState(() => _busy = true);
     try {
       await widget.membership.declineInvite(inviteId: invite.id);
-      await _refresh();
+      await _refresh(showDialogIfNeeded: false);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'zar_auth_identity.dart';
+
 /// Sign-in / sign-up experience for cloud mode, styled with the ZAR+ tokens
 /// (gold seed #C08A3D, Vazirmatn, input fill #F6F4F1 r14) so it reads as the
 /// front door of the same app that mounts after sign-in.
@@ -21,7 +23,7 @@ class LoginScreen extends StatefulWidget {
   final Future<void> Function(String email) onResetPassword;
 
   /// When provided (cloud mode) a sign-up toggle appears so the workspace
-  /// owner can create their account with the same email+password.
+  /// owner can create their account with email-or-phone + password.
   final Future<void> Function(
     String email,
     String password, {
@@ -34,10 +36,10 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _email = TextEditingController();
+  final _identity = TextEditingController();
   final _password = TextEditingController();
   final _displayName = TextEditingController();
-  final _emailFocus = FocusNode();
+  final _identityFocus = FocusNode();
   bool _obscure = true;
   bool _busy = false;
   bool _signUpMode = false;
@@ -45,18 +47,24 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    _email.dispose();
+    _identity.dispose();
     _password.dispose();
     _displayName.dispose();
-    _emailFocus.dispose();
+    _identityFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    final email = _email.text.trim();
+    final identity = _identity.text.trim();
     final password = _password.text;
-    if (email.isEmpty || password.isEmpty) {
-      setState(() => _error = 'ایمیل و رمز عبور را وارد کنید.');
+    if (identity.isEmpty || password.isEmpty) {
+      setState(() => _error = 'ایمیل یا موبایل و رمز عبور را وارد کنید.');
+      return;
+    }
+    if (!zarLooksLikeEmail(identity) && !zarLooksLikePhoneIdentity(identity)) {
+      setState(
+        () => _error = 'یک ایمیل معتبر یا شماره موبایل کامل وارد کنید.',
+      );
       return;
     }
     if (_signUpMode && password.length < 8) {
@@ -66,23 +74,23 @@ class _LoginScreenState extends State<LoginScreen> {
     await _run(
       _signUpMode
           ? () => widget.onSignUp!(
-              email,
+              identity,
               password,
               displayName: _displayName.text.trim().isEmpty
                   ? null
                   : _displayName.text.trim(),
             )
-          : () => widget.onSignIn(email, password),
+          : () => widget.onSignIn(identity, password),
     );
   }
 
   Future<void> _resetPassword() async {
-    final email = _email.text.trim();
-    if (email.isEmpty) {
-      setState(() => _error = 'ابتدا ایمیل خود را وارد کنید.');
+    final identity = _identity.text.trim();
+    if (identity.isEmpty || !zarLooksLikeEmail(identity)) {
+      setState(() => _error = 'برای بازیابی رمز، ایمیل حساب را وارد کنید.');
       return;
     }
-    final sent = await _run(() => widget.onResetPassword(email));
+    final sent = await _run(() => widget.onResetPassword(identity));
     if (sent && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('لینک بازیابی رمز عبور ارسال شد.')),
@@ -162,7 +170,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        _signUpMode ? 'ساخت فضای کاری مشترک' : 'ورود به فضای کاری',
+                        _signUpMode
+                            ? 'ساخت فضای کاری مشترک'
+                            : 'ورود به فضای کاری',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium,
                       ),
@@ -180,16 +190,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 12),
                       ],
                       TextField(
-                        controller: _email,
-                        focusNode: _emailFocus,
+                        controller: _identity,
+                        focusNode: _identityFocus,
                         enabled: !_busy,
                         keyboardType: TextInputType.emailAddress,
                         textDirection: TextDirection.ltr,
-                        autofillHints: const [AutofillHints.username, AutofillHints.email],
+                        autofillHints: const [
+                          AutofillHints.username,
+                          AutofillHints.email,
+                          AutofillHints.telephoneNumber,
+                        ],
                         onSubmitted: (_) => _submit(),
                         decoration: const InputDecoration(
-                          labelText: 'ایمیل',
-                          prefixIcon: Icon(CupertinoIcons.mail),
+                          labelText: 'ایمیل یا موبایل',
+                          helperText: 'مثلاً نام@دامنه یا ۰۹۱۲xxxxxxx',
+                          prefixIcon: Icon(CupertinoIcons.person_crop_circle),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -205,8 +220,14 @@ class _LoginScreenState extends State<LoginScreen> {
                           prefixIcon: const Icon(CupertinoIcons.lock),
                           suffixIcon: IconButton(
                             tooltip: _obscure ? 'نمایش رمز' : 'پنهان کردن رمز',
-                            onPressed: _busy ? null : () => setState(() => _obscure = !_obscure),
-                            icon: Icon(_obscure ? CupertinoIcons.eye : CupertinoIcons.eye_slash),
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() => _obscure = !_obscure),
+                            icon: Icon(
+                              _obscure
+                                  ? CupertinoIcons.eye
+                                  : CupertinoIcons.eye_slash,
+                            ),
                           ),
                         ),
                       ),
@@ -215,15 +236,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         Semantics(
                           liveRegion: true,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
                             decoration: BoxDecoration(
                               color: theme.colorScheme.errorContainer,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.error_outline,
-                                    size: 18, color: theme.colorScheme.onErrorContainer),
+                                Icon(
+                                  Icons.error_outline,
+                                  size: 18,
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -241,13 +268,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
                       const SizedBox(height: 20),
                       FilledButton(
-                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(52),
+                        ),
                         onPressed: _busy ? null : _submit,
                         child: _busy
                             ? const SizedBox(
                                 width: 20,
                                 height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
                             : Text(_signUpMode ? 'ساخت حساب' : 'ورود'),
                       ),
@@ -260,7 +291,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _busy
                               ? null
                               : () {
-                                  _emailFocus.requestFocus();
+                                  _identityFocus.requestFocus();
                                   setState(() {
                                     _signUpMode = true;
                                     _error = null;
@@ -269,22 +300,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: const Text('ساخت حساب جدید'),
                         ),
                       ],
-                      if (widget.onSignUp != null)
+                      if (widget.onSignUp != null && _signUpMode)
                         TextButton(
                           onPressed: _busy
                               ? null
                               : () {
-                                  _emailFocus.requestFocus();
+                                  _identityFocus.requestFocus();
                                   setState(() {
-                                    _signUpMode = !_signUpMode;
+                                    _signUpMode = false;
                                     _error = null;
                                   });
                                 },
-                          child: Text(
-                            _signUpMode
-                                ? 'قبلاً حساب ساخته‌اید؟ وارد شوید'
-                                : 'حساب دارید؟ وارد شوید',
-                          ),
+                          child: const Text('قبلاً حساب ساخته‌اید؟ وارد شوید'),
                         ),
                       const SizedBox(height: 8),
                       if (!_signUpMode)
@@ -296,7 +323,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            'با ساخت حساب، یک فضای کاری اختصاصی برای شما ساخته می‌شود.',
+                            'با ساخت حساب، یک فضای کاری اختصاصی برای شما ساخته می‌شود. '
+                            'می‌توانید با ایمیل یا شماره موبایل ثبت‌نام کنید.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall,
                           ),

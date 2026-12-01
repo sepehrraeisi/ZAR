@@ -64,6 +64,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     this.account,
     this.syncStatus,
     this.workspaceMembership,
+    this.onSwitchWorkspace,
   });
 
   final ZarDomainRepository? repository;
@@ -71,6 +72,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
   final ZarAccountSection? account;
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
   final ZarWorkspaceMembershipClient? workspaceMembership;
+  final Future<void> Function(String workspaceId)? onSwitchWorkspace;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +99,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
         account: account,
         syncStatus: syncStatus,
         workspaceMembership: workspaceMembership,
+        onSwitchWorkspace: onSwitchWorkspace,
       ),
     );
   }
@@ -111,6 +114,7 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     this.account,
     this.syncStatus,
     this.workspaceMembership,
+    this.onSwitchWorkspace,
   });
 
   final ZarDomainRepository repository;
@@ -118,6 +122,7 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
   final ZarAccountSection? account;
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
   final ZarWorkspaceMembershipClient? workspaceMembership;
+  final Future<void> Function(String workspaceId)? onSwitchWorkspace;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -1365,6 +1370,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           account: widget.account,
           deviceAttribution: _deviceAttribution,
           workspaceMembership: widget.workspaceMembership,
+          onSwitchWorkspace: widget.onSwitchWorkspace,
         ),
       ),
     );

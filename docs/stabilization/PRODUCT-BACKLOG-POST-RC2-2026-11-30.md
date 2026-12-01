@@ -159,4 +159,6 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 | Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
 | Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | install/home Pass; meta manual optional |
 | Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | **merged #158 + prod `4707`/`4708` + APK 20099 home Pass** |
+| Invite privacy + active-pin switch + phone/email UX | ADR `WORKSPACE-ACTIVE-PIN-AND-INVITE-PRIVACY-ADR-2026-12-01.md` | **PR #161 + prod hooks; APK 20100** |
 | Invite token for unregistered emails | after invite v2 soak | deferred |
+| SMS OTP for phone verify | after phone-identity soak | deferred |

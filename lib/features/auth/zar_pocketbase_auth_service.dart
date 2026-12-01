@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/pocketbase/zar_pocketbase_client.dart';
+import 'zar_auth_identity.dart';
 import 'zar_auth_service.dart';
 import 'zar_token_store.dart';
 import 'zar_workspace_pin_store.dart';
@@ -95,21 +96,56 @@ class ZarPocketBaseAuthService implements ZarAuthService {
     await prefs.remove(_userEmailKey);
   }
 
+  Future<String> _resolveAuthIdentity(String raw) async {
+    final trimmed = raw.trim();
+    if (zarLooksLikeEmail(trimmed)) {
+      return trimmed.toLowerCase();
+    }
+    if (!zarLooksLikePhoneIdentity(trimmed)) {
+      throw const ZarAuthException(
+        'یک ایمیل معتبر یا شماره موبایل کامل وارد کنید.',
+      );
+    }
+    try {
+      final result = await _client.requestJson(
+        'POST',
+        '/api/zar/auth/resolve-identity',
+        body: {'identity': trimmed},
+      );
+      final identity = result['identity'];
+      if (identity is! String || identity.isEmpty) {
+        throw const ZarAuthException('شناسه ورود نامعتبر است.');
+      }
+      return identity;
+    } on ZarPocketBaseException catch (error) {
+      if (error.statusCode == 404) {
+        // New phone-only accounts authenticate with the synthetic identity.
+        return zarResolveAuthIdentity(trimmed).identity;
+      }
+      if (error.statusCode == 400) {
+        throw const ZarAuthException('ایمیل یا رمز عبور صحیح نیست.');
+      }
+      throw ZarAuthException(_friendlyMessage(error));
+    }
+  }
+
   @override
   Future<ZarAuthUser> signIn({
     required String email,
     required String password,
   }) async {
     try {
+      final identity = await _resolveAuthIdentity(email);
       final result = await _client.authWithPassword(
         'users',
-        identity: email,
+        identity: identity,
         password: password,
       );
       await _persist(result.token, result.record);
+      final recordEmail = result.record['email'] as String?;
       final user = ZarAuthUser(
         uid: result.record['id']! as String,
-        email: result.record['email'] as String?,
+        email: zarIsSyntheticPhoneEmail(recordEmail) ? null : recordEmail,
       );
       _emit(user);
       return user;
@@ -127,12 +163,16 @@ class ZarPocketBaseAuthService implements ZarAuthService {
     required String password,
     String? displayName,
   }) async {
+    final resolved = zarResolveAuthIdentity(email);
     try {
       final body = <String, Object?>{
-        'email': email,
+        'email': resolved.identity,
         'password': password,
         'passwordConfirm': password,
       };
+      if (resolved.usedPhone && resolved.phone != null) {
+        body['phone'] = resolved.phone;
+      }
       final name = displayName?.trim();
       if (name != null && name.isNotEmpty) {
         body['displayName'] = name;
@@ -141,7 +181,7 @@ class ZarPocketBaseAuthService implements ZarAuthService {
     } on ZarPocketBaseException catch (error) {
       if (error.statusCode == 400) {
         throw const ZarAuthException(
-          'ثبت‌نام انجام نشد. این ایمیل ممکن است قبلاً ثبت شده باشد یا رمز عبور کوتاه باشد.',
+          'ثبت‌نام انجام نشد. این شناسه ممکن است قبلاً ثبت شده باشد یا رمز عبور کوتاه باشد.',
         );
       }
       throw ZarAuthException(_friendlyMessage(error));
@@ -151,8 +191,13 @@ class ZarPocketBaseAuthService implements ZarAuthService {
 
   @override
   Future<void> sendPasswordReset(String email) async {
+    if (!zarLooksLikeEmail(email)) {
+      throw const ZarAuthException(
+        'بازیابی رمز فقط با ایمیل واقعی پشتیبانی می‌شود.',
+      );
+    }
     try {
-      await _client.requestPasswordReset('users', email: email);
+      await _client.requestPasswordReset('users', email: email.trim());
     } on ZarPocketBaseException catch (error) {
       throw ZarAuthException(_friendlyMessage(error));
     }

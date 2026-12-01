@@ -126,3 +126,34 @@ routerAdd(
   $apis.requireAuth('users'),
   $apis.bodyLimit(64 * 1024),
 );
+
+routerAdd(
+  'GET',
+  '/api/zar/workspace/mine',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.listMyWorkspaces(e);
+  },
+  $apis.requireAuth('users'),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/workspace/switch',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.switchWorkspace(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(16 * 1024),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/auth/resolve-identity',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.resolveIdentity(e);
+  },
+  $apis.bodyLimit(8 * 1024),
+);
