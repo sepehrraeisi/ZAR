@@ -10,6 +10,7 @@ import 'application/operational_inventory_projector.dart';
 import 'application/zar_cash_projector.dart';
 import 'domain/zar_cash_entry.dart';
 import 'features/reminders/reminder_model.dart';
+import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_domain_models.dart';
 
 
@@ -668,7 +669,7 @@ class _HomeInventoryLine extends StatelessWidget {
       ZarGoldInventoryItem(:final fineness, :final grams) => _HomeAmountParts(toPersianNumberText(grams), 'گرم طلا', fineness == null ? 'عیار نامشخص' : 'عیار ${toPersianDigits(fineness)}'),
       ZarSilverInventoryItem(:final fineness, :final grams) => _HomeAmountParts(toPersianNumberText(grams), 'گرم نقره', 'عیار ${toPersianDigits(fineness ?? zarDefaultSilverFineness)}'),
       ZarCoinInventoryItem(:final displayName, :final quantity) => _HomeAmountParts(toPersianDigits(quantity.toString()), 'عدد ${toPersianDigits(displayName)}', null),
-      ZarCurrencyInventoryItem(:final code, :final decimalAmount) => _HomeAmountParts(toPersianNumberText(decimalAmount), code == 'TOMAN' ? 'تومان' : code, null),
+      ZarCurrencyInventoryItem(:final code, :final decimalAmount) => _HomeAmountParts(toPersianNumberText(decimalAmount), zarCurrencyCodeLabel(code), null),
     };
     return _HomeAmountText(amount: display.amount, unit: display.unit, color: accent, purity: display.detail);
   }
@@ -885,7 +886,7 @@ _HomeAmountParts _homeRecordParts(AppRecord record) {
   }
   if (record.currencyCode != null) {
     final numeric = RegExp(r'[-+]?[0-9۰-۹٬,٫.]+').firstMatch(record.amountDisplay)?.group(0) ?? record.amountDisplay;
-    return _HomeAmountParts(toPersianNumberText(numeric), record.currencyCode == 'TOMAN' ? 'تومان' : record.currencyCode!, null);
+    return _HomeAmountParts(toPersianNumberText(numeric), zarCurrencyCodeLabel(record.currencyCode), null);
   }
   if (record.assetLabel == 'وجه نقد') {
     final numeric = RegExp(r'[-+]?[0-9۰-۹٬,٫.]+').firstMatch(record.amountDisplay)?.group(0) ?? record.amountDisplay;

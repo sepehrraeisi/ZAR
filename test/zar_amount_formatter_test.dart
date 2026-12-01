@@ -28,4 +28,11 @@ void main() {
     );
     expect(ZarAmountFormatter.currency(toman), '۹۲۰٬۰۰۰٬۰۰۰ تومان');
   });
+
+  test('maps TOMAN code to Persian unit label', () {
+    expect(zarCurrencyCodeLabel('TOMAN'), 'تومان');
+    expect(zarCurrencyCodeLabel('toman'), 'تومان');
+    expect(zarCurrencyCodeLabel('USD'), 'USD');
+    expect(zarCurrencyCodeLabel(null), '');
+  });
 }
