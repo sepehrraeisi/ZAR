@@ -279,13 +279,21 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       if (!mounted) return;
       final next = <String, String>{
         for (final member in snap.members)
-          if ((member.email ?? '').trim().isNotEmpty)
-            member.userId: member.email!.trim(),
+          if (_actorLabelForMember(member) != null)
+            member.userId: _actorLabelForMember(member)!,
       };
       setState(() => _actorEmails = next);
     } catch (_) {
-      // Email resolution is best-effort; UI falls back to truncated user id.
+      // Label resolution is best-effort; UI falls back to truncated user id.
     }
+  }
+
+  static String? _actorLabelForMember(ZarWorkspaceMemberRow member) {
+    final name = (member.displayName ?? '').trim();
+    if (name.isNotEmpty) return name;
+    final email = (member.email ?? '').trim();
+    if (email.isNotEmpty) return email;
+    return null;
   }
 
   void _startEpochWatcher() {
@@ -305,6 +313,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     if (!mounted || _writing) return;
     try {
       await _refreshFromServer();
+      unawaited(_refreshActorEmails());
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

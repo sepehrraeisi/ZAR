@@ -422,11 +422,14 @@ class ZarLegacyPresentationBridge {
     );
   }
 
+  /// Strip currency labels / Latin letters so formatted displays like
+  /// `۱٬۰۰۰٬۰۰۰ تومان` or `$10,000.50` round-trip through [ZarAmountParser].
+  /// Keep Persian/Arabic digits — they live in the same Unicode block as letters.
   String _numericOnly(String display) {
     return display
+        .replaceAll('تومان', '')
+        .replaceAll(RegExp(r'AED|CAD|USD|EUR|TRY|GBP', caseSensitive: false), '')
         .replaceAll(RegExp(r'[A-Za-z$€£₺]'), '')
-        .replaceAll('AED', '')
-        .replaceAll('CAD', '')
         .trim();
   }
 

@@ -147,8 +147,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                           icon: CupertinoIcons.device_phone_portrait,
                           text: record.deviceLabel!.trim(),
                         ),
-                      if (record.updatedBy != null &&
-                          record.updatedBy != record.createdBy)
+                      if (record.updatedBy != null)
                         _Meta(
                           icon: CupertinoIcons.pencil,
                           text: zarActorDisplayLabel(
