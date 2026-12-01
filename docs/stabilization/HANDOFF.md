@@ -5,6 +5,7 @@ Status: **v1.0.0 shipped. Invite privacy + active-pin switch + phone/email login
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
+- 2026-12-01 (evening) — Invitee UX fixes merged (#165): cash تومان parse, silver sheet keyboard, actor displayName + always show last editor. APK **20102** built (SHA `C7A3D259…F794`); dual-phone install pending reconnect. Evidence: `DEVICE-QA-APK-20102-INVITEE-UX-FIXES-EVIDENCE-2026-12-01.md`.
 
 - 2026-12-01 (late afternoon) — APK **20101** dual-phone: moto invite-host freeze fixed (#163); invite dialog Pass; workspace switch personal↔`ZAR+ آزمایش shahab` Pass on moto (`sepehr.raeisi@gmail.com`); Samsung owner membership list Pass (`shahab@zarplus.cloud`). Evidence: `DEVICE-QA-APK-20101-DUAL-PHONE-EVIDENCE-2026-12-01.md`. RC2 afternoon probe Pass (`SOAK-RC2-PROBE-2026-12-01-afternoon.md`); close-prep updated — still **do not close** before 2026-12-02 UTC.
 - 2026-12-01 (afternoon) — Invite privacy UX: login CTA fix; exact email/phone lookup with masked PII; Accept switches active pin (personal workspace kept); mine/switch routes; invite dialog + settings inbox; phone-or-email auth; welcome/invite Postfix mail. ADR `WORKSPACE-ACTIVE-PIN-AND-INVITE-PRIVACY-ADR-2026-12-01.md`. Evidence: `INVITE-PRIVACY-PIN-SWITCH-EVIDENCE-2026-12-01.md`. Soft gate: RC2 ≥2026-12-02.
