@@ -31,6 +31,7 @@ import 'application/customer_operational_balance_projector.dart';
 import 'features/settlements/payment_allocation_sheet.dart';
 import 'features/editors/confirmed_editors.dart';
 import 'features/auth/zar_device_attribution_store.dart';
+import 'features/auth/zar_pending_invites_host.dart';
 import 'features/backup/backup_screen.dart';
 import 'features/coins/coin_catalog_screen.dart';
 import 'features/currencies/currency_catalog_screen.dart';
@@ -93,18 +94,39 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: child ?? const SizedBox.shrink(),
       ),
-      home: _RepositoryPhaseA2ShellV2(
-        repository: repository ?? buildPhaseA2PreviewRepository(),
-        businessId: businessId,
-        account: account,
-        syncStatus: syncStatus,
-        workspaceMembership: workspaceMembership,
+      home: _wrapPendingInvites(
+        membership: workspaceMembership,
         onSwitchWorkspace: onSwitchWorkspace,
+        child: _RepositoryPhaseA2ShellV2(
+          repository: repository ?? buildPhaseA2PreviewRepository(),
+          businessId: businessId,
+          account: account,
+          syncStatus: syncStatus,
+          workspaceMembership: workspaceMembership,
+          onSwitchWorkspace: onSwitchWorkspace,
+        ),
       ),
     );
   }
 
   ThemeData _theme(Brightness brightness) => zarBuildTheme(brightness);
+
+  /// Invite UI needs Navigator/Directionality from [MaterialApp], so it wraps
+  /// [home] rather than sitting above this widget.
+  Widget _wrapPendingInvites({
+    required ZarWorkspaceMembershipClient? membership,
+    required Future<void> Function(String workspaceId)? onSwitchWorkspace,
+    required Widget child,
+  }) {
+    final client = membership;
+    final switcher = onSwitchWorkspace;
+    if (client == null || switcher == null) return child;
+    return ZarPendingInvitesHost(
+      membership: client,
+      onActiveWorkspaceChanged: switcher,
+      child: child,
+    );
+  }
 }
 
 class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
