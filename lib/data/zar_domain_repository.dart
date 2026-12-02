@@ -176,6 +176,12 @@ class ZarCloudWriteConflictException implements Exception {
 
 abstract interface class ZarCashRepository {
   Future<void> appendCashEntry(ZarCashEntry entry);
+
+  /// Atomically mirrors till-to-till transfer rows on the journal.
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  });
 }
 
 /// Optional cloud capability: observe workspace mutation epoch so another
@@ -350,6 +356,31 @@ class InMemoryZarDomainRepository
       _paymentAllocations,
     );
     _cashEntries[entry.id] = entry;
+  }
+
+  @override
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  }) async {
+    for (final entry in [out, inEntry]) {
+      final previous = _cashEntries[entry.id];
+      if (previous != null) {
+        if (jsonEncode(previous.toMap()) != jsonEncode(entry.toMap())) {
+          throw StateError('Cash entries are immutable.');
+        }
+      }
+    }
+    if (_cashEntries.containsKey(out.id) && _cashEntries.containsKey(inEntry.id)) {
+      return;
+    }
+    validateCashEntries(
+      entries: [..._cashEntries.values, out, inEntry],
+      deals: _deals.values,
+      settlements: _settlements.values,
+    );
+    _cashEntries[out.id] = out;
+    _cashEntries[inEntry.id] = inEntry;
   }
 
   @override

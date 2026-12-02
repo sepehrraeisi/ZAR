@@ -899,6 +899,7 @@ const ZAR_CASH_KINDS = {
   expense: true,
   delivery: true,
   reversal: true,
+  transfer: true,
 };
 
 function zarWriteNormalizeCashData(workspaceId, id, raw) {
@@ -939,6 +940,28 @@ function zarWriteNormalizeCashData(workspaceId, id, raw) {
     (typeof raw.reversesId === 'string' && raw.reversesId.length > 0)
   ) {
     throw new BadRequestError('Reversal entries require reversesId.');
+  }
+  const transferId =
+    raw.transferId === null || raw.transferId === undefined
+      ? null
+      : raw.transferId;
+  if (kind === 'transfer') {
+    if (typeof transferId !== 'string' || !ZAR_WRITE_ID_PATTERN.test(transferId)) {
+      throw new BadRequestError('Cash transfer id is invalid.');
+    }
+    if (
+      (typeof raw.dealId === 'string' && raw.dealId.length > 0) ||
+      (typeof raw.reversesId === 'string' && raw.reversesId.length > 0) ||
+      raw.countedQuantity !== null && raw.countedQuantity !== undefined ||
+      raw.expectedQuantity !== null && raw.expectedQuantity !== undefined
+    ) {
+      throw new BadRequestError('Transfer entries cannot reference deals or counts.');
+    }
+    raw.transferId = transferId;
+  } else if (transferId !== null && transferId !== undefined && transferId !== '') {
+    throw new BadRequestError('Only transfer entries may carry transferId.');
+  } else {
+    raw.transferId = null;
   }
   if (typeof raw.note !== 'string' || raw.note.trim().length === 0) {
     throw new BadRequestError('Cash entry note is required.');
@@ -1107,10 +1130,215 @@ function zarWriteAppendCash(e) {
   return e.json(200, response);
 }
 
+function zarWriteCashTransferRequestHash(workspaceId, transferId, outRow, inRow) {
+  return $security.sha256(
+    zarWriteCanonicalJson({
+      workspaceId: workspaceId,
+      transferId: transferId,
+      out: outRow,
+      in: inRow,
+    }),
+  );
+}
+
+function zarWriteCashRowsEqual(workspaceId, id, data, record) {
+  if (record.getString('workspace') !== workspaceId) {
+    throw new ForbiddenError('Record belongs to another workspace.');
+  }
+  const existingData = zarWritePlainData(record.get('data'));
+  const existingHash = zarWriteCashRequestHash(workspaceId, id, existingData);
+  const expectedHash = zarWriteCashRequestHash(workspaceId, id, data);
+  return existingHash === expectedHash;
+}
+
+function zarWriteTransferCash(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarWriteIsObject(body)) {
+    throw new BadRequestError('Write body is required.');
+  }
+
+  const workspaceId = body.workspaceId;
+  const transferId = body.transferId;
+  if (typeof transferId !== 'string' || !ZAR_WRITE_ID_PATTERN.test(transferId)) {
+    throw new BadRequestError('Transfer id is invalid.');
+  }
+  const idempotencyKey = body.idempotencyKey;
+  if (
+    typeof idempotencyKey !== 'string' ||
+    !ZAR_WRITE_KEY_PATTERN.test(idempotencyKey)
+  ) {
+    throw new BadRequestError('Idempotency key is invalid.');
+  }
+  if (!zarWriteIsObject(body.out) || !zarWriteIsObject(body.in)) {
+    throw new BadRequestError('Transfer legs are required.');
+  }
+  const outId = body.out.id;
+  const inId = body.in.id;
+  if (
+    typeof outId !== 'string' ||
+    typeof inId !== 'string' ||
+    !ZAR_WRITE_ID_PATTERN.test(outId) ||
+    !ZAR_WRITE_ID_PATTERN.test(inId) ||
+    outId === inId
+  ) {
+    throw new BadRequestError('Transfer entry ids are invalid.');
+  }
+
+  const outData = zarWriteNormalizeCashData(workspaceId, outId, body.out.data);
+  const inData = zarWriteNormalizeCashData(workspaceId, inId, body.in.data);
+  if (
+    outData.kind !== 'transfer' ||
+    inData.kind !== 'transfer' ||
+    outData.transferId !== transferId ||
+    inData.transferId !== transferId ||
+    outData.direction !== 'deliver' ||
+    inData.direction !== 'receive' ||
+    outData.cashboxId === inData.cashboxId ||
+    zarWriteCanonicalJson(outData.amount) !== zarWriteCanonicalJson(inData.amount) ||
+    outData.occurredAt !== inData.occurredAt ||
+    outData.note !== inData.note
+  ) {
+    throw new BadRequestError('Transfer legs are inconsistent.');
+  }
+
+  const outRow = { id: outId, data: outData };
+  const inRow = { id: inId, data: inData };
+  const requestHash = zarWriteCashTransferRequestHash(
+    workspaceId,
+    transferId,
+    outRow,
+    inRow,
+  );
+  if (!ZAR_WRITE_HASH_PATTERN.test(requestHash)) {
+    throw new BadRequestError('Request hash is invalid.');
+  }
+
+  let response = null;
+  e.app.runInTransaction((txApp) => {
+    zarWriteAuthorize(txApp, actorId, workspaceId);
+
+    const existingReceipt = zarWriteFindReceipt(
+      txApp,
+      workspaceId,
+      idempotencyKey,
+    );
+    if (existingReceipt) {
+      if (existingReceipt.getString('requestHash') !== requestHash) {
+        throw new ApiError(
+          409,
+          JSON.stringify({
+            code: 'idempotency_payload_mismatch',
+            collection: 'zar_cash_entries',
+            recordId: transferId,
+          }),
+        );
+      }
+      response = zarWriteReceiptResponse(existingReceipt, true);
+      return;
+    }
+
+    let outRecord = null;
+  let inRecord = null;
+    try {
+      outRecord = txApp.findRecordById('zar_cash_entries', outId);
+    } catch (_) {
+      outRecord = null;
+    }
+    try {
+      inRecord = txApp.findRecordById('zar_cash_entries', inId);
+    } catch (_) {
+      inRecord = null;
+    }
+
+    if (outRecord || inRecord) {
+      if (
+        !outRecord ||
+        !inRecord ||
+        !zarWriteCashRowsEqual(workspaceId, outId, outData, outRecord) ||
+        !zarWriteCashRowsEqual(workspaceId, inId, inData, inRecord)
+      ) {
+        throw new ApiError(
+          409,
+          JSON.stringify({
+            code: 'cash_transfer_immutable',
+            collection: 'zar_cash_entries',
+            recordId: transferId,
+          }),
+        );
+      }
+      const audit = {
+        transferId: transferId,
+        out: { id: outId, workspace: workspaceId, data: outData },
+        in: { id: inId, workspace: workspaceId, data: inData },
+      };
+      const receipts = txApp.findCollectionByNameOrId('zar_write_receipts');
+      const receipt = new Record(receipts);
+      receipt.set('workspace', workspaceId);
+      receipt.set('actor', actorId);
+      receipt.set('idempotencyKey', idempotencyKey);
+      receipt.set('collection', 'zar_cash_entries');
+      receipt.set('recordId', transferId);
+      receipt.set('requestHash', requestHash);
+      receipt.set('responseRevision', 1);
+      receipt.set('responseRecord', audit);
+      txApp.save(receipt);
+      response = {
+        replayed: true,
+        collection: 'zar_cash_entries',
+        record: audit,
+        revision: 1,
+      };
+      return;
+    }
+
+    const collectionModel = txApp.findCollectionByNameOrId('zar_cash_entries');
+    const out = new Record(collectionModel);
+    out.set('id', outId);
+    out.set('workspace', workspaceId);
+    out.set('data', outData);
+    txApp.save(out);
+
+    const inn = new Record(collectionModel);
+    inn.set('id', inId);
+    inn.set('workspace', workspaceId);
+    inn.set('data', inData);
+    txApp.save(inn);
+
+    const audit = {
+      transferId: transferId,
+      out: { id: outId, workspace: workspaceId, data: outData },
+      in: { id: inId, workspace: workspaceId, data: inData },
+    };
+    const receipts = txApp.findCollectionByNameOrId('zar_write_receipts');
+    const receipt = new Record(receipts);
+    receipt.set('workspace', workspaceId);
+    receipt.set('actor', actorId);
+    receipt.set('idempotencyKey', idempotencyKey);
+    receipt.set('collection', 'zar_cash_entries');
+    receipt.set('recordId', transferId);
+    receipt.set('requestHash', requestHash);
+    receipt.set('responseRevision', 1);
+    receipt.set('responseRecord', audit);
+    txApp.save(receipt);
+    zarWriteBumpWorkspaceEpoch(txApp, workspaceId);
+
+    response = {
+      replayed: false,
+      collection: 'zar_cash_entries',
+      record: audit,
+      revision: 1,
+    };
+  });
+
+  return e.json(200, response);
+}
+
 module.exports = {
   upsert: zarWriteUpsert,
   replaceAllocations: zarWriteReplaceAllocations,
   appendCash: zarWriteAppendCash,
+  transferCash: zarWriteTransferCash,
   allocationSetHash: zarWriteAllocationSetHash,
   bumpWorkspaceEpoch: zarWriteBumpWorkspaceEpoch,
 };

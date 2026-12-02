@@ -23,6 +23,39 @@ class ZarLocalRepository
   final ZarLocalDatabase database;
 
   @override
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  }) =>
+      database.transaction(() async {
+        final snapshot = await loadCompleteSnapshot();
+        for (final entry in [out, inEntry]) {
+          for (final existing in snapshot.cashEntries) {
+            if (existing.id == entry.id) {
+              if (jsonEncode(existing.toMap()) != jsonEncode(entry.toMap())) {
+                throw StateError('Cash entries are immutable.');
+              }
+            }
+          }
+        }
+        if (snapshot.cashEntries.any((e) => e.id == out.id) &&
+            snapshot.cashEntries.any((e) => e.id == inEntry.id)) {
+          return;
+        }
+        validateCashEntries(
+          entries: [...snapshot.cashEntries, out, inEntry],
+          deals: snapshot.deals,
+          settlements: snapshot.settlements,
+        );
+        for (final entry in [out, inEntry]) {
+          await database.customStatement(
+            'INSERT INTO zar_cash_entries (id, payload) VALUES (?, ?)',
+            [entry.id, jsonEncode(entry.toMap())],
+          );
+        }
+      });
+
+  @override
   Future<void> appendCashEntry(ZarCashEntry entry) =>
       database.transaction(() async {
         final snapshot = await loadCompleteSnapshot();

@@ -1063,7 +1063,7 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes, c
     }
     const kind = zarRestoreEnum(
       data.kind,
-      ['opening', 'adjustment', 'contribution', 'withdrawal', 'expense', 'delivery', 'reversal'],
+      ['opening', 'adjustment', 'contribution', 'withdrawal', 'expense', 'delivery', 'reversal', 'transfer'],
       'cash kind',
     );
     const direction = zarRestoreEnum(
@@ -1077,9 +1077,19 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes, c
     const reversesId = data.reversesId === null || data.reversesId === undefined
       ? null
       : zarRestoreRequiredString(data.reversesId, 'cash reversal id');
+    const transferId = data.transferId === null || data.transferId === undefined
+      ? null
+      : zarRestoreRequiredString(data.transferId, 'cash transfer id');
     if ((kind === 'delivery') !== (dealId !== null) ||
         (kind === 'reversal') !== (reversesId !== null)) {
       throw new BadRequestError('Restore cash reference is invalid.');
+    }
+    if (kind === 'transfer') {
+      if (transferId === null || dealId !== null || reversesId !== null) {
+        throw new BadRequestError('Restore cash transfer reference is invalid.');
+      }
+    } else if (transferId !== null) {
+      throw new BadRequestError('Restore cash transfer id is unexpected.');
     }
     if ((kind === 'opening' || kind === 'contribution') && direction !== 'receive') {
       throw new BadRequestError('Restore incoming cash direction is invalid.');
@@ -1126,6 +1136,7 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes, c
       countedValue,
       expectedValue,
       cashboxId: cashboxId,
+      transferId: transferId,
     };
   }
 
@@ -1182,6 +1193,37 @@ function zarRestoreParseCash(rows, workspaceId, deals, settlements, coinTypes, c
       if (zarRestoreCompareDecimal(difference, signedQuantity) !== 0) {
         throw new BadRequestError('Restore cash count difference is invalid.');
       }
+    }
+  }
+
+  const transferGroups = Object.create(null);
+  for (const cashId of Object.keys(result)) {
+    const entry = result[cashId];
+    if (entry.kind !== 'transfer') continue;
+    const group = transferGroups[entry.transferId] || [];
+    transferGroups[entry.transferId] = group;
+    group.push(entry);
+  }
+  for (const transferKey of Object.keys(transferGroups)) {
+    const group = transferGroups[transferKey];
+    if (group.length !== 2) {
+      throw new BadRequestError('Restore cash transfer pair is incomplete.');
+    }
+    let outEntry = null;
+    let inEntry = null;
+    for (let i = 0; i < group.length; i++) {
+      const entry = group[i];
+      if (entry.direction === 'deliver') outEntry = entry;
+      if (entry.direction === 'receive') inEntry = entry;
+    }
+    if (
+      !outEntry || !inEntry ||
+      outEntry.cashboxId === inEntry.cashboxId ||
+      outEntry.occurredAt !== inEntry.occurredAt ||
+      outEntry.note !== inEntry.note ||
+      !zarRestoreQuantityMapsEqual(outEntry.amount.quantities, inEntry.amount.quantities)
+    ) {
+      throw new BadRequestError('Restore cash transfer pair is invalid.');
     }
   }
 

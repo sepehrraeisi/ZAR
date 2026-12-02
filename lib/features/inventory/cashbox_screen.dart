@@ -150,9 +150,15 @@ class _CashboxScreenState extends State<CashboxScreen>
             tooltip: 'گزینه‌های بیشتر',
             onSelected: (value) {
               if (value == 'report') widget.onOpenDailyReport?.call();
+              if (value == 'transfer') _openTransfer();
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'report', child: Text('گزارش روزانه امروز')),
+            itemBuilder: (_) => [
+              if (store.cashboxes.length > 1)
+                const PopupMenuItem(
+                  value: 'transfer',
+                  child: Text('انتقال بین صندوق‌ها'),
+                ),
+              const PopupMenuItem(value: 'report', child: Text('گزارش روزانه امروز')),
             ],
           ),
           if (widget.onOpenDailyReport != null)
@@ -506,6 +512,228 @@ class _CashboxScreenState extends State<CashboxScreen>
         onReload: widget.onReload,
       ));
     if (saved == true) widget.onChanged();
+  }
+
+  Future<void> _openTransfer() async {
+    if (store.cashboxes.length < 2) return;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _CashTransferSheet(
+        store: store,
+        businessId: widget.businessId,
+        defaultFromCashboxId: _activeCashboxId,
+        onReload: widget.onReload,
+      ),
+    );
+    if (saved == true) widget.onChanged();
+  }
+}
+
+class _CashTransferSheet extends StatefulWidget {
+  const _CashTransferSheet({
+    required this.store,
+    required this.businessId,
+    required this.defaultFromCashboxId,
+    this.onReload,
+  });
+  final ZarPhaseA2Store store;
+  final String businessId;
+  final String defaultFromCashboxId;
+  final Future<void> Function()? onReload;
+
+  @override
+  State<_CashTransferSheet> createState() => _CashTransferSheetState();
+}
+
+class _CashTransferSheetState extends State<_CashTransferSheet> {
+  final _amount = TextEditingController();
+  final _note = TextEditingController(text: 'انتقال بین صندوق‌ها');
+  late String _fromCashboxId;
+  late String _toCashboxId;
+  String? _error;
+  bool _saving = false;
+  bool _reloading = false;
+  bool _needsReload = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final active = widget.store.cashboxes
+        .where((c) => c.id == widget.defaultFromCashboxId)
+        .firstOrNull;
+    final boxes = widget.store.cashboxes.where((c) => !c.archived).toList();
+    _fromCashboxId = active?.id ?? boxes.first.id;
+    _toCashboxId = boxes.firstWhere((c) => c.id != _fromCashboxId).id;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+      _needsReload = false;
+    });
+    try {
+      if (_fromCashboxId == _toCashboxId) {
+        throw const FormatException('صندوق مبدأ و مقصد باید متفاوت باشند.');
+      }
+      final note = _note.text.trim();
+      if (note.isEmpty) {
+        throw const FormatException('شرح یا دلیل را وارد کنید.');
+      }
+      final raw = normalizeDecimal(_amount.text);
+      final parsed = ZarExactDecimal.parse(raw);
+      if (parsed.scale > 0) {
+        throw const FormatException('مبلغ تومان باید عدد صحیح باشد.');
+      }
+      final minor = parsed.unscaled.toInt();
+      if (minor <= 0) throw const FormatException('مبلغ باید بیشتر از صفر باشد.');
+      final amount = ZarCurrencyAssetAmount(
+        ZarCurrencyAmount(code: 'TOMAN', minorUnits: minor, minorUnitScale: 0),
+      );
+      final transferId = zarNewId('xfer');
+      final pair = zarBuildCashTransferPair(
+        transferId: transferId,
+        outId: zarNewId('cash'),
+        inId: zarNewId('cash'),
+        businessId: widget.businessId,
+        fromCashboxId: _fromCashboxId,
+        toCashboxId: _toCashboxId,
+        amount: amount,
+        occurredAt: DateTime.now().toUtc(),
+        note: note,
+      );
+      await widget.store.transferCashBetweenCashboxes(
+        out: pair.out,
+        inEntry: pair.inEntry,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _error = 'ثبت انجام نشد: ${error.message}');
+    } catch (error) {
+      if (!mounted) return;
+      final conflict = error is ZarCloudWriteConflictException ? error : null;
+      setState(() {
+        _error = conflict?.message ??
+            'تأیید ثبت دریافت نشد؛ تلاش دوباره همان سند را ارسال می‌کند.';
+        _needsReload =
+            conflict?.needsReload == true && widget.onReload != null;
+      });
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final boxes = widget.store.cashboxes.where((c) => !c.archived).toList();
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('انتقال بین صندوق‌ها',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                value: _fromCashboxId,
+                decoration: const InputDecoration(labelText: 'از صندوق'),
+                items: [
+                  for (final box in boxes)
+                    DropdownMenuItem(value: box.id, child: Text(box.name)),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _fromCashboxId = value!),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _toCashboxId,
+                decoration: const InputDecoration(labelText: 'به صندوق'),
+                items: [
+                  for (final box in boxes)
+                    DropdownMenuItem(value: box.id, child: Text(box.name)),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _toCashboxId = value!),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('cash-transfer-amount'),
+                controller: _amount,
+                enabled: !_saving,
+                decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [PersianNumericInputFormatter(group: true)],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                enabled: !_saving,
+                decoration: const InputDecoration(labelText: 'شرح'),
+                minLines: 1,
+                maxLines: 3,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: TextStyle(color: context.zarSemantic.negative)),
+              ],
+              if (_needsReload) ...[
+                const SizedBox(height: 8),
+                OutlinedButton(
+                  key: const ValueKey('cash-transfer-reload'),
+                  onPressed: _reloading
+                      ? null
+                      : () async {
+                          setState(() => _reloading = true);
+                          try {
+                            await widget.onReload?.call();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('اطلاعات از سرور تازه شد.'),
+                                ),
+                              );
+                              Navigator.pop(context, false);
+                            }
+                          } finally {
+                            if (mounted) setState(() => _reloading = false);
+                          }
+                        },
+                  child: const Text('تازه‌سازی از سرور'),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const ValueKey('cash-transfer-save'),
+                onPressed: _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('ثبت انتقال'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

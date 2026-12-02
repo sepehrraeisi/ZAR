@@ -52,6 +52,7 @@ class ZarCloudOfflineRepository
 
   static const opUpsert = 'upsert';
   static const opCashAppend = 'cash_append';
+  static const opCashTransfer = 'cash_transfer';
   static const opAllocReplace = 'alloc_replace';
 
   bool get isOffline => syncStatus.value == ZarCloudSyncStatus.offline;
@@ -273,6 +274,19 @@ class ZarCloudOfflineRepository
               entry: ZarCashEntry.fromMap(payload),
               idempotencyKey: entry.id,
             );
+          case opCashTransfer:
+            final outMap = payload['out'];
+            final inMap = payload['in'];
+            final transferId = payload['transferId'];
+            if (outMap is! Map || inMap is! Map || transferId is! String) {
+              throw const FormatException('Invalid cash transfer outbox payload.');
+            }
+            await _remote.syncCashTransfer(
+              transferId: transferId,
+              out: ZarCashEntry.fromMap(Map<String, Object?>.from(outMap)),
+              inEntry: ZarCashEntry.fromMap(Map<String, Object?>.from(inMap)),
+              idempotencyKey: entry.id,
+            );
           case opAllocReplace:
             final rawAllocs = payload['allocations'];
             final rawBefore = payload['expectedBefore'];
@@ -435,6 +449,41 @@ class ZarCloudOfflineRepository
           op: opCashAppend,
           baseRevision: 0,
           localWrite: () => _local.appendCashEntry(entry),
+        );
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  }) async {
+    final transferId = out.transferId ?? inEntry.transferId;
+    if (transferId == null) {
+      throw const FormatException('Transfer id is required.');
+    }
+    try {
+      await _remote.transferCashBetweenCashboxes(out: out, inEntry: inEntry);
+      _markOnline();
+      await _local.transferCashBetweenCashboxes(out: out, inEntry: inEntry);
+      unawaited(drainOutbox());
+    } catch (error) {
+      if (_isTransport(error)) {
+        await _enqueueAndLocal(
+          collection: cashEntries,
+          id: transferId,
+          data: {
+            'transferId': transferId,
+            'out': out.toMap(),
+            'in': inEntry.toMap(),
+          },
+          op: opCashTransfer,
+          baseRevision: 0,
+          localWrite: () =>
+              _local.transferCashBetweenCashboxes(out: out, inEntry: inEntry),
         );
         return;
       }
