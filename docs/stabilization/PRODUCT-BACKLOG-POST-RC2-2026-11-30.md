@@ -154,7 +154,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 |---|---|---|
 | RC2 calendar close + public multi-device advertise | ≥2026-12-02 UTC + checklist | **RC2 Pass**; advertise unlocked (owner posts) |
 | Period lock / posted-history correction | accountant sign-off | deferred — ADR Proposed `PERIOD-LOCK-REVERSAL-ADR-2026-11-25.md`; no mutate until Accept |
-| Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | **in progress** (post-RC2; atomic `/cash/transfer`) |
+| Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | **prod hooks deployed** 2026-12-02; Device QA APK pending |
 | Membership ownership transfer | after invite v2 soak | deferred |
 | Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
 | Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | install/home Pass; meta manual optional |

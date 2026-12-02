@@ -5,6 +5,7 @@ Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device a
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
+- 2026-12-02 — **Prod deploy Pass**: cash till-transfer hooks (`zar_write*` + `zar_restore.js`) after backup `zar-20261202T110459Z` (off-site SUCCESS). Postflight active/NRestarts=0/loopback+external 200; unauth `/cash/transfer` → 401. Evidence: `PROD-DEPLOY-CASH-TRANSFER-EVIDENCE-2026-12-02.md`. Device QA APK pending.
 - 2026-12-02 — SMS OTP (Melipayamak) **implemented** (migration `1793604710` + hooks + LoginScreen OTP). Evidence: `SMS-OTP-MELIPAYAMAK-EVIDENCE-2026-12-02.md`. Prod deploy still gated on pattern `bodyId` + VPS env (`SMS-OTP-OPS-CHECKLIST-2026-12-02.md`).
 - 2026-12-02 — SMS OTP (Melipayamak) ADR **Accepted**: phone passwordless OTP; email+password unchanged. Ops checklist `SMS-OTP-OPS-CHECKLIST-2026-12-02.md`.
 - 2026-12-02 — RC2 soak close: **Pass**; start 2026-11-25; end **2026-12-02T09:31:00Z**; APK **20106**; no P0/P1. Evidence: `SOAK-RC2-CLOSE-EVIDENCE-2026-12-02.md`. Public advertise gate unlocked (LAUNCH product row for owner). Period lock remains accountant-only.
