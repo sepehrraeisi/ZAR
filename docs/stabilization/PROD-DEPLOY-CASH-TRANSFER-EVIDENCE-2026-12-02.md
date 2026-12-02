@@ -52,7 +52,17 @@ Master tip: `4c43d1a` / includes `#173` (transfer) + later `#174` tip `cb9ddfc`
 2. Or restore backup `zar-20261202T110459Z`
 3. start → health / listener / NRestarts
 
+## Device smoke
+
+| Item | Result |
+|---|---|
+| APK build `--build-number=18107` → versionCode **20107** | Pass |
+| APK SHA-256 | `BCEAA04584151AEAD9785B14F3234A795E435F618625E2064DFF9392916B2898` |
+| moto e13 install | Success; home loads گالری طلای مهر |
+| Samsung | not attached this session |
+| Full till→till UI path | deferred (needs ≥2 cashboxes + Samsung optional) |
+
 ## Follow-up
 
-- Device QA APK with transfer UI (≥20107)
+- Manual transfer Device QA when Samsung attached / multi-till shop
 - SMS OTP prod deploy still waits Melipayamak pattern approval
