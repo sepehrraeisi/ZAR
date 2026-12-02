@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'features/reminders/reminder_model.dart';
+import 'features/theme/zar_brand.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_domain_models.dart';
 import 'widgets/zar_amount_display.dart';
@@ -2515,6 +2516,10 @@ class HistoryDealDetailSheet extends StatelessWidget {
 
   Widget _summaryCard(BuildContext context) {
     final theme = Theme.of(context);
+    final amountStyle = theme.textTheme.titleLarge?.copyWith(
+      fontFamily: 'Vazirmatn',
+      fontWeight: FontWeight.w700,
+    );
     return _sectionCard(
       context,
       key: const ValueKey('deal-detail-summary'),
@@ -2524,31 +2529,41 @@ class HistoryDealDetailSheet extends StatelessWidget {
         children: [
           Text('دارایی', style: theme.textTheme.bodySmall),
           const SizedBox(height: 4),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Directionality(
-              textDirection: record.currencyCode != null
-                  ? TextDirection.ltr
-                  : TextDirection.rtl,
-              child: Text(
-                recordAssetSummary(record),
-                textAlign: record.currencyCode != null
-                    ? TextAlign.left
-                    : TextAlign.right,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+          if (record.currencyCode != null)
+            ZarAmountDisplay(
+              amount: toPersianNumberText(
+                RegExp(r'[-+]?[0-9۰-۹٬,٫.]+')
+                        .firstMatch(record.amountDisplay)
+                        ?.group(0) ??
+                    record.amountDisplay,
               ),
+              unit: zarCurrencyCodeLabel(record.currencyCode),
+              contentAlignment: Alignment.centerRight,
+              amountStyle: amountStyle,
+              unitStyle: amountStyle,
+            )
+          else
+            Text(
+              recordAssetSummary(record),
+              textAlign: TextAlign.right,
+              style: amountStyle,
             ),
-          ),
           if (record.totalToman != null) ...[
             const SizedBox(height: 12),
             Text('مبلغ کل', style: theme.textTheme.bodySmall),
             const SizedBox(height: 2),
-            Text(
-              '${toPersianNumberText(NumberFormat.decimalPattern('en_US').format(record.totalToman))} تومان',
-              textAlign: TextAlign.right,
-              style: theme.textTheme.headlineSmall?.copyWith(
+            ZarAmountDisplay(
+              amount: toPersianNumberText(
+                NumberFormat.decimalPattern('en_US').format(record.totalToman),
+              ),
+              unit: 'تومان',
+              contentAlignment: Alignment.centerRight,
+              amountStyle: theme.textTheme.headlineSmall?.copyWith(
+                fontFamily: 'Vazirmatn',
+                fontWeight: FontWeight.w700,
+              ),
+              unitStyle: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: 'Vazirmatn',
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -2762,20 +2777,28 @@ class HistoryDealDetailSheet extends StatelessWidget {
 
   Widget _metaRow(BuildContext context, String label, String value) {
     final theme = Theme.of(context);
+    // RTL: label at the start (right), value toward the end (left).
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
-        textDirection: TextDirection.rtl,
         children: [
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: theme.textTheme.bodyLarge,
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontFamily: 'Vazirmatn',
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: 12),
-          Text(label, style: theme.textTheme.bodySmall),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontFamily: 'Vazirmatn',
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -3166,9 +3189,14 @@ class RecordShareButton extends StatelessWidget {
 /// Formats one record for messaging without exposing internal enum names or
 /// presenting a Deal as a Settlement. This is intentionally pure so it can be
 /// covered independently of platform share sheets.
-String recordShareText(AppRecord record, String personName) {
+String recordShareText(
+  AppRecord record,
+  String personName, {
+  String? shopName,
+}) {
+  final brand = zarShopNameOrDefault(shopName);
   final lines = <String>[
-    'ZAR+ — ${record.type == RecordType.deal ? 'جزئیات معامله' : 'جزئیات تسویه'}',
+    '$brand — ${record.type == RecordType.deal ? 'جزئیات معامله' : 'جزئیات تسویه'}',
     'عملیات: ${record.operationDisplayLabel}',
     if (record.type == RecordType.settlement) 'وضعیت: ${record.statusLabel()}',
     'طرف حساب: $personName',
@@ -3239,7 +3267,11 @@ Future<void> showRecordShareOptions(
   required AppRecord record,
   required String personName,
   String? cashboxName,
+  String? shopName,
 }) async {
+  final brand = zarShopNameOrDefault(
+    shopName ?? ZarShopScope.maybeOf(context),
+  );
   await showModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
@@ -3261,7 +3293,13 @@ Future<void> showRecordShareOptions(
               onTap: () async {
                 Navigator.of(sheetContext).pop();
                 await SharePlus.instance.share(
-                  ShareParams(text: recordShareText(record, personName)),
+                  ShareParams(
+                    text: recordShareText(
+                      record,
+                      personName,
+                      shopName: brand,
+                    ),
+                  ),
                 );
               },
             ),
@@ -3271,7 +3309,12 @@ Future<void> showRecordShareOptions(
               title: const Text('ارسال تصویر'),
               onTap: () async {
                 Navigator.of(sheetContext).pop();
-                await _shareRecordImage(context, record, personName);
+                await _shareRecordImage(
+                  context,
+                  record,
+                  personName,
+                  shopName: brand,
+                );
               },
             ),
             ListTile(
@@ -3285,6 +3328,7 @@ Future<void> showRecordShareOptions(
                   record,
                   personName,
                   cashboxName: cashboxName,
+                  shopName: brand,
                 );
               },
             ),
@@ -3300,18 +3344,21 @@ Future<void> _shareRecordPdf(
   AppRecord record,
   String personName, {
   String? cashboxName,
+  String? shopName,
 }) async {
+  final brand = zarShopNameOrDefault(shopName);
   try {
     final bytes = await const ZarRecordPdf().build(
       record: record,
       personName: personName,
       cashboxName: cashboxName,
       deviceLabel: record.deviceLabel,
+      shopName: brand,
     );
     if (!context.mounted) return;
     await SharePlus.instance.share(
       ShareParams(
-        text: 'ZAR+ — ${record.operationDisplayLabel}',
+        text: '$brand — ${record.operationDisplayLabel}',
         files: [
           XFile.fromData(
             bytes,
@@ -3333,8 +3380,10 @@ Future<void> _shareRecordPdf(
 Future<void> _shareRecordImage(
   BuildContext context,
   AppRecord record,
-  String personName,
-) async {
+  String personName, {
+  String? shopName,
+}) async {
+  final brand = zarShopNameOrDefault(shopName);
   final boundaryKey = GlobalKey();
   final bytes = await showModalBottomSheet<Uint8List>(
     context: context,
@@ -3344,12 +3393,13 @@ Future<void> _shareRecordImage(
       boundaryKey: boundaryKey,
       record: record,
       personName: personName,
+      shopName: brand,
     ),
   );
   if (!context.mounted || bytes == null) return;
   await SharePlus.instance.share(
     ShareParams(
-      text: 'ZAR+ — ${record.operationDisplayLabel}',
+      text: '$brand — ${record.operationDisplayLabel}',
       files: [
         XFile.fromData(
           bytes,
@@ -3367,11 +3417,13 @@ class _ShareCardCapture extends StatefulWidget {
     required this.boundaryKey,
     required this.record,
     required this.personName,
+    required this.shopName,
   });
 
   final GlobalKey boundaryKey;
   final AppRecord record;
   final String personName;
+  final String shopName;
 
   @override
   State<_ShareCardCapture> createState() => _ShareCardCaptureState();
@@ -3410,6 +3462,7 @@ class _ShareCardCaptureState extends State<_ShareCardCapture> {
         child: _RecordShareCard(
           record: widget.record,
           personName: widget.personName,
+          shopName: widget.shopName,
         ),
       ),
     ),
@@ -3417,10 +3470,15 @@ class _ShareCardCaptureState extends State<_ShareCardCapture> {
 }
 
 class _RecordShareCard extends StatelessWidget {
-  const _RecordShareCard({required this.record, required this.personName});
+  const _RecordShareCard({
+    required this.record,
+    required this.personName,
+    required this.shopName,
+  });
 
   final AppRecord record;
   final String personName;
+  final String shopName;
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -3438,9 +3496,9 @@ class _RecordShareCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'ZAR+',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            Text(
+              shopName,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             Text(
@@ -3490,9 +3548,10 @@ String personBalanceShareText({
   required ZarCustomerOperationalBalance balance,
   DateTime? generatedAt,
   String? lastActivityLabel,
+  String? shopName,
 }) {
   final lines = <String>[
-    'ZAR+',
+    zarShopNameOrDefault(shopName),
     'وضعیت حساب با ${person.name}',
     if ((person.phone ?? '').trim().isNotEmpty) 'شماره تماس: ${person.phone}',
     '',
@@ -3515,6 +3574,7 @@ String personStatementShareText({
   ZarCustomerLedgerProjection? ledger,
   DateTime? generatedAt,
   int? recentLimit,
+  String? shopName,
 }) {
   final personRecords =
       records.where((item) => item.personId == person.id).toList()
@@ -3540,7 +3600,7 @@ String personStatementShareText({
       .where((item) => item.type == RecordType.deal && item.totalToman == null)
       .toList(growable: false);
   final lines = <String>[
-    'ZAR+',
+    zarShopNameOrDefault(shopName),
     'صورتحساب ${person.name}',
     if ((person.phone ?? '').trim().isNotEmpty) 'شماره تماس: ${person.phone}',
     '',
@@ -3589,12 +3649,13 @@ String balanceBucketShareText({
   required AppPerson person,
   required ZarCustomerBalanceAssetBucket bucket,
   DateTime? generatedAt,
+  String? shopName,
 }) {
   final direction = bucket.direction == ZarSettlementDirection.receive
       ? 'باید از ${person.name} دریافت کنم'
       : 'باید به ${person.name} پرداخت کنم';
   return [
-    'ZAR+',
+    zarShopNameOrDefault(shopName),
     'وضعیت حساب با ${person.name}',
     '',
     direction,
@@ -3614,6 +3675,7 @@ Future<void> showPersonStatementShareOptions(
   required List<AppRecord> records,
   ZarCustomerLedgerProjection? ledger,
 }) async {
+  final brand = ZarShopScope.maybeOf(context);
   await showModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
@@ -3639,6 +3701,7 @@ Future<void> showPersonStatementShareOptions(
                     text: personBalanceShareText(
                       person: person,
                       balance: balance,
+                      shopName: brand,
                       lastActivityLabel: _latestShareActivityLabel(
                         person,
                         records,
@@ -3660,6 +3723,7 @@ Future<void> showPersonStatementShareOptions(
                   balance: balance,
                   records: records,
                   full: false,
+                  shopName: brand,
                 );
               },
             ),
@@ -3676,6 +3740,7 @@ Future<void> showPersonStatementShareOptions(
                       balance: balance,
                       records: records,
                       ledger: ledger,
+                      shopName: brand,
                     ),
                   ),
                 );
@@ -3694,6 +3759,7 @@ Future<void> showPersonStatementShareOptions(
                   records: records,
                   ledger: ledger,
                   full: true,
+                  shopName: brand,
                 );
               },
             ),
@@ -3717,6 +3783,7 @@ Future<void> showBalanceBucketShareOptions(
   required AppPerson person,
   required ZarCustomerBalanceAssetBucket bucket,
 }) async {
+  final brand = ZarShopScope.maybeOf(context);
   await showModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
@@ -3742,6 +3809,7 @@ Future<void> showBalanceBucketShareOptions(
                     text: balanceBucketShareText(
                       person: person,
                       bucket: bucket,
+                      shopName: brand,
                     ),
                   ),
                 );
@@ -3757,6 +3825,7 @@ Future<void> showBalanceBucketShareOptions(
                   context,
                   person: person,
                   bucket: bucket,
+                  shopName: brand,
                 );
               },
             ),
@@ -3786,7 +3855,9 @@ Future<void> _sharePersonImage(
   required List<AppRecord> records,
   ZarCustomerLedgerProjection? ledger,
   required bool full,
+  String? shopName,
 }) async {
+  final brand = zarShopNameOrDefault(shopName);
   final bytes = await _captureShareCard(
     context,
     _PersonShareCard(
@@ -3795,12 +3866,15 @@ Future<void> _sharePersonImage(
       records: records,
       ledger: ledger,
       full: full,
+      shopName: brand,
     ),
   );
   if (!context.mounted || bytes == null) return;
   await SharePlus.instance.share(
     ShareParams(
-      text: full ? 'صورتحساب ${person.name}' : 'وضعیت حساب با ${person.name}',
+      text: full
+          ? '$brand — صورتحساب ${person.name}'
+          : '$brand — وضعیت حساب با ${person.name}',
       files: [
         XFile.fromData(
           bytes,
@@ -3817,15 +3891,25 @@ Future<void> _shareBucketImage(
   BuildContext context, {
   required AppPerson person,
   required ZarCustomerBalanceAssetBucket bucket,
+  String? shopName,
 }) async {
+  final brand = zarShopNameOrDefault(shopName);
   final bytes = await _captureShareCard(
     context,
-    _BalanceBucketShareCard(person: person, bucket: bucket),
+    _BalanceBucketShareCard(
+      person: person,
+      bucket: bucket,
+      shopName: brand,
+    ),
   );
   if (!context.mounted || bytes == null) return;
   await SharePlus.instance.share(
     ShareParams(
-      text: balanceBucketShareText(person: person, bucket: bucket),
+      text: balanceBucketShareText(
+        person: person,
+        bucket: bucket,
+        shopName: brand,
+      ),
       files: [
         XFile.fromData(
           bytes,
@@ -3902,12 +3986,14 @@ class _PersonShareCard extends StatelessWidget {
     required this.records,
     this.ledger,
     required this.full,
+    required this.shopName,
   });
   final AppPerson person;
   final ZarCustomerOperationalBalance balance;
   final List<AppRecord> records;
   final ZarCustomerLedgerProjection? ledger;
   final bool full;
+  final String shopName;
 
   @override
   Widget build(BuildContext context) {
@@ -3938,9 +4024,9 @@ class _PersonShareCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'ZAR+',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              Text(
+                shopName,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               Text(
@@ -4013,9 +4099,14 @@ class _PersonShareCard extends StatelessWidget {
 }
 
 class _BalanceBucketShareCard extends StatelessWidget {
-  const _BalanceBucketShareCard({required this.person, required this.bucket});
+  const _BalanceBucketShareCard({
+    required this.person,
+    required this.bucket,
+    required this.shopName,
+  });
   final AppPerson person;
   final ZarCustomerBalanceAssetBucket bucket;
+  final String shopName;
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -4033,9 +4124,9 @@ class _BalanceBucketShareCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'ZAR+',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+            Text(
+              shopName,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             Text(

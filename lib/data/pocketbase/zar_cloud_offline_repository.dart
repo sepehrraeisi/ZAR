@@ -144,6 +144,7 @@ class ZarCloudOfflineRepository
       );
       final cashboxes = await _local.loadCashboxes(includeArchived: true);
       return ZarDomainSnapshot(
+        workspaceDisplayName: remote.workspaceDisplayName,
         people: remote.people,
         deals: remote.deals,
         settlements: remote.settlements,

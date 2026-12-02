@@ -50,7 +50,7 @@ void main() {
       privacy: NotificationPrivacy.private,
     );
 
-    expect(content.title, 'یادآوری ZAR+');
+    expect(content.title, 'یادآوری تایتان گلد');
     expect(content.body, 'یک یادآوری کاری دارید.');
     expect(content.body, isNot(contains('رضا محمدی')));
     expect(content.body, isNot(contains(r'$10,000')));

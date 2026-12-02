@@ -12,6 +12,7 @@ import 'domain/zar_cash_entry.dart';
 import 'features/reminders/reminder_model.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_domain_models.dart';
+import 'features/theme/zar_brand.dart';
 
 
 bool isRecordOverdueAt(AppRecord record, DateTime now) =>
@@ -61,13 +62,14 @@ IconData _homeActivityIcon(AppRecord record) {
 }
 
 class PhaseA2HomeScreen extends StatelessWidget {
-  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
+  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
 
   final List<AppRecord> records;
   final String Function(String) personName;
   final ValueChanged<AppRecord> onTapRecord;
   final VoidCallback onOpenNotifications;
   final int unreadCount;
+  final String? shopName;
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenOverdue;
   final VoidCallback? onOpenHistory;
@@ -91,12 +93,18 @@ class PhaseA2HomeScreen extends StatelessWidget {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: _HomeHeader(
-            currentDate: currentDate,
-            unreadCount: unreadCount,
-            onOpenNotifications: onOpenNotifications,
-            onOpenSettings: onOpenSettings,
-            onOpenSearch: onOpenSearch,
+          child: ValueListenableBuilder<String>(
+            valueListenable: zarActiveShopName,
+            builder: (context, liveShopName, _) => _HomeHeader(
+              currentDate: currentDate,
+              shopName: zarShopNameOrDefault(
+                liveShopName.isEmpty ? shopName : liveShopName,
+              ),
+              unreadCount: unreadCount,
+              onOpenNotifications: onOpenNotifications,
+              onOpenSettings: onOpenSettings,
+              onOpenSearch: onOpenSearch,
+            ),
           ),
         ),
         if (cash != null) SliverToBoxAdapter(child: _HomeCashHero(cash: cash!, onTap: onOpenHistory)),
@@ -204,6 +212,7 @@ class PhaseA2HomeScreen extends StatelessWidget {
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
     required this.currentDate,
+    required this.shopName,
     required this.unreadCount,
     required this.onOpenNotifications,
     required this.onOpenSettings,
@@ -211,6 +220,7 @@ class _HomeHeader extends StatelessWidget {
   });
 
   final Jalali currentDate;
+  final String shopName;
   final int unreadCount;
   final VoidCallback onOpenNotifications;
   final VoidCallback? onOpenSettings;
@@ -232,7 +242,7 @@ class _HomeHeader extends StatelessWidget {
     final gregorian = currentDate.toDateTime();
     final weekday = _weekdayNames[gregorian.weekday] ?? '';
     final subtitle =
-        'گالری طلای مهر · $weekday ${toPersianDigits(currentDate.day.toString())} ${monthName(currentDate.month)}';
+        '$weekday ${toPersianDigits(currentDate.day.toString())} ${monthName(currentDate.month)}';
     return Container(
       key: const ValueKey('home-header'),
       color: theme.scaffoldBackgroundColor,
@@ -243,25 +253,31 @@ class _HomeHeader extends StatelessWidget {
           textDirection: TextDirection.rtl,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              key: const ValueKey('home-header-logo'),
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
+            Tooltip(
+              message: zarProductBrandName,
+              child: ClipRRect(
+                key: const ValueKey('home-header-logo'),
                 borderRadius: BorderRadius.circular(11),
-                gradient: const LinearGradient(
-                  begin: Alignment.bottomLeft,
-                  end: Alignment.topRight,
-                  colors: [Color(0xFFA9762E), Color(0xFFD9A75C)],
-                ),
-              ),
-              child: const Text(
-                'Z+',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
+                child: Image.asset(
+                  zarProductBrandMarkAsset,
+                  width: 36,
+                  height: 36,
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    color: const Color(0xFF1B2A4A),
+                    child: const Text(
+                      'T',
+                      style: TextStyle(
+                        color: Color(0xFFD9A75C),
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -270,22 +286,13 @@ class _HomeHeader extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      text: 'ZAR',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      children: [
-                        TextSpan(
-                          text: '+',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                      ],
+                  Text(
+                    shopName,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     subtitle,

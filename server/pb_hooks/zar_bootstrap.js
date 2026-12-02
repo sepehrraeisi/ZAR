@@ -153,7 +153,7 @@ function zarBootstrapWorkspace(e) {
   }
   let displayName = body.displayName;
   if (displayName === undefined || displayName === null || displayName === '') {
-    displayName = 'ZAR+';
+    displayName = 'فروشگاه من';
   }
   if (typeof displayName !== 'string' || displayName.length < 1 || displayName.length > 120) {
     throw new BadRequestError('displayName is invalid.');

@@ -243,7 +243,7 @@ class ZarPocketBaseWorkspaceBootstrapper {
       final response = await client.requestJson(
         'POST',
         '/api/zar/bootstrap/workspace',
-        body: const {'displayName': 'ZAR+'},
+        body: const {'displayName': 'فروشگاه من'},
       );
       final workspaceId = response['workspaceId'];
       if (workspaceId is! String || workspaceId.isEmpty) {

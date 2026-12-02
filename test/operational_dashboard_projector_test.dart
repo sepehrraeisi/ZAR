@@ -336,10 +336,10 @@ void main() {
 
     expect(find.byKey(const ValueKey('home-header-logo')), findsOneWidget);
     expect(
-      find.text('گالری طلای مهر · چهارشنبه ۱۱ شهریور'),
+      find.textContaining('چهارشنبه ۱۱ شهریور'),
       findsOneWidget,
     );
-    expect(find.text('ZAR+'), findsOneWidget);
+    expect(find.text('فروشگاه من'), findsOneWidget);
     expect(headerRect.height, lessThanOrEqualTo(72));
     expect(headerRowRect.height, lessThanOrEqualTo(64));
     expect(logoRect.size, const Size(36, 36));

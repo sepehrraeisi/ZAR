@@ -33,6 +33,7 @@ import 'features/editors/confirmed_editors.dart';
 import 'features/auth/zar_device_attribution_store.dart';
 import 'features/auth/zar_pending_invites_host.dart';
 import 'features/backup/backup_screen.dart';
+import 'features/theme/zar_brand.dart';
 import 'features/coins/coin_catalog_screen.dart';
 import 'features/currencies/currency_catalog_screen.dart';
 import 'features/editors/confirmed_quick_add_sheet.dart';
@@ -79,7 +80,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'ZAR+',
+      title: zarProductBrandName,
       locale: const Locale('fa', 'IR'),
       supportedLocales: const [Locale('fa', 'IR'), Locale('en', 'US')],
       localizationsDelegates: const [
@@ -92,7 +93,13 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
       themeMode: ThemeMode.light,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
+        child: ValueListenableBuilder<String>(
+          valueListenable: zarActiveShopName,
+          builder: (context, shopName, _) => ZarShopScope(
+            shopName: shopName,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
       ),
       home: _wrapPendingInvites(
         membership: workspaceMembership,
@@ -1430,6 +1437,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           deviceAttribution: _deviceAttribution,
           workspaceMembership: widget.workspaceMembership,
           onSwitchWorkspace: widget.onSwitchWorkspace,
+          onWorkspaceRenamed: (name) {
+            _store.setWorkspaceDisplayName(name);
+            if (mounted) setState(() {});
+          },
         ),
       ),
     );
@@ -1600,6 +1611,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       PhaseA2HomeScreen(
         records: openObligations,
         personName: _store.personName,
+        shopName: zarShopNameOrDefault(_store.workspaceDisplayName),
         onTapRecord: _openRecord,
         onOpenNotifications: _openNotificationCenter,
         onOpenSettings: _openBackup,
@@ -1756,9 +1768,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ],
     );
 
+    final shopScoped = ZarShopScope(
+      shopName: zarShopNameOrDefault(_store.workspaceDisplayName),
+      child: shell,
+    );
     final statusListenable = widget.syncStatus;
-    if (statusListenable == null) return shell;
-    return ValueListenableBuilder<ZarCloudSyncStatus>(
+    if (statusListenable == null) return shopScoped;
+    return ZarShopScope(
+      shopName: zarShopNameOrDefault(_store.workspaceDisplayName),
+      child: ValueListenableBuilder<ZarCloudSyncStatus>(
       valueListenable: statusListenable,
       builder: (context, status, _) {
         if (status == ZarCloudSyncStatus.online) return shell;
@@ -1806,6 +1824,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ],
         );
       },
+    ),
     );
   }
 

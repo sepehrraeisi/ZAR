@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/zar_brand.dart';
 import 'zar_auth_identity.dart';
 
 /// Sign-in / sign-up experience for cloud mode, styled with the ZAR+ tokens
@@ -207,38 +208,24 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const SizedBox(height: 24),
                       Center(
-                        child: Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          alignment: Alignment.center,
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              'Z+',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onPrimary,
-                              ),
-                            ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            zarProductBrandMarkAsset,
+                            width: 72,
+                            height: 72,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
                       const SizedBox(height: 14),
-                      const Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          'ZAR+',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
+                      const Text(
+                        zarProductBrandName,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 6),

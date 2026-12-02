@@ -9,6 +9,7 @@ import '../../app_core.dart' show formatJalaliDate, toPersianDigits;
 import '../../data/pocketbase/zar_workspace_membership.dart';
 import '../../data/zar_domain_repository.dart';
 import '../auth/zar_device_attribution_store.dart';
+import '../theme/zar_brand.dart';
 import 'backup_file_service.dart';
 
 /// Signed-in cloud account shown as a section on the settings screen.
@@ -48,6 +49,7 @@ class BackupScreen extends StatefulWidget {
     this.deviceAttribution,
     this.workspaceMembership,
     this.onSwitchWorkspace,
+    this.onWorkspaceRenamed,
   });
 
   final ZarBackupManager manager;
@@ -60,6 +62,7 @@ class BackupScreen extends StatefulWidget {
   final ZarDeviceAttributionStore? deviceAttribution;
   final ZarWorkspaceMembershipClient? workspaceMembership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
+  final ValueChanged<String>? onWorkspaceRenamed;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -324,6 +327,7 @@ class _BackupScreenState extends State<BackupScreen> {
             _MyWorkspacesCard(
               membership: widget.workspaceMembership!,
               onSwitchWorkspace: widget.onSwitchWorkspace,
+              onWorkspaceRenamed: widget.onWorkspaceRenamed,
             ),
             const SizedBox(height: 12),
             _MyInvitesCard(
@@ -958,7 +962,7 @@ class _AccountCardState extends State<_AccountCard> {
               ? account.email
               : ((_profile?.phone ?? '').trim().isNotEmpty
                     ? _profile!.phone!.trim()
-                    : 'حساب ZAR+'));
+                    : 'حساب کاربری'));
     final initial = label.isEmpty ? '?' : label.characters.first.toUpperCase();
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1071,10 +1075,12 @@ class _MyWorkspacesCard extends StatefulWidget {
   const _MyWorkspacesCard({
     required this.membership,
     this.onSwitchWorkspace,
+    this.onWorkspaceRenamed,
   });
 
   final ZarWorkspaceMembershipClient membership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
+  final ValueChanged<String>? onWorkspaceRenamed;
 
   @override
   State<_MyWorkspacesCard> createState() => _MyWorkspacesCardState();
@@ -1122,6 +1128,62 @@ class _MyWorkspacesCardState extends State<_MyWorkspacesCard> {
     }
   }
 
+  Future<void> _rename(ZarWorkspaceSummary row) async {
+    if (row.role != 'owner') return;
+    final controller = TextEditingController(text: row.displayName);
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('نام فروشگاه / گالری'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 80,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(
+            hintText: 'مثلاً گالری طلای مهر',
+            counterText: '',
+          ),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('ذخیره'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || next == null) return;
+    final trimmed = next.trim();
+    if (trimmed.isEmpty || trimmed == row.displayName) return;
+    try {
+      final updated = await widget.membership.renameWorkspace(
+        workspaceId: row.id,
+        displayName: trimmed,
+      );
+      zarSetActiveShopName(updated.displayName);
+      widget.onWorkspaceRenamed?.call(updated.displayName);
+      await _refresh();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('نام فروشگاه به «${updated.displayName}» تغییر کرد.'),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تغییر نام انجام نشد: $error')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1138,7 +1200,7 @@ class _MyWorkspacesCardState extends State<_MyWorkspacesCard> {
           Text('فضاهای کاری من', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(
-            'عضویت در چند فضا ممکن است؛ فقط یکی هم‌زمان فعال است.',
+            'نام فروشگاه روی صورتحساب‌ها و اشتراک‌گذاری‌ها دیده می‌شود. فقط مالک می‌تواند آن را عوض کند.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -1151,13 +1213,32 @@ class _MyWorkspacesCardState extends State<_MyWorkspacesCard> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(row.displayName),
-                subtitle: Text(row.isActive ? 'فعال · ${row.role == 'owner' ? 'مالک' : 'عضو'}' : (row.role == 'owner' ? 'مالک' : 'عضو')),
-                trailing: row.isActive
-                    ? const Icon(CupertinoIcons.checkmark_seal_fill, color: Colors.green)
-                    : TextButton(
+                subtitle: Text(
+                  row.isActive
+                      ? 'فعال · ${row.role == 'owner' ? 'مالک' : 'عضو'}'
+                      : (row.role == 'owner' ? 'مالک' : 'عضو'),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (row.role == 'owner')
+                      IconButton(
+                        tooltip: 'ویرایش نام فروشگاه',
+                        onPressed: () => _rename(row),
+                        icon: const Icon(CupertinoIcons.pencil),
+                      ),
+                    if (row.isActive)
+                      const Icon(
+                        CupertinoIcons.checkmark_seal_fill,
+                        color: Colors.green,
+                      )
+                    else
+                      TextButton(
                         onPressed: () => _switchTo(row),
                         child: const Text('فعال‌سازی'),
                       ),
+                  ],
+                ),
               ),
         ],
       ),

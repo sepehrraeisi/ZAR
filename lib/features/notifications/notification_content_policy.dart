@@ -36,7 +36,7 @@ class ZarNotificationContentPolicy {
         );
       case NotificationPrivacy.private:
         return const ZarNotificationContent(
-          title: 'یادآوری ZAR+',
+          title: 'یادآوری تایتان گلد',
           body: 'یک یادآوری کاری دارید.',
         );
     }

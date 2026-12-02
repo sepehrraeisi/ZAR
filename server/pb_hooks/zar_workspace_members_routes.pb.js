@@ -150,6 +150,17 @@ routerAdd(
 
 routerAdd(
   'POST',
+  '/api/zar/workspace/rename',
+  (e) => {
+    const members = require(`${__hooks}/zar_workspace_members.js`);
+    return members.renameWorkspace(e);
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(16 * 1024),
+);
+
+routerAdd(
+  'POST',
   '/api/zar/auth/resolve-identity',
   (e) => {
     const members = require(`${__hooks}/zar_workspace_members.js`);
