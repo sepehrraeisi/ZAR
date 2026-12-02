@@ -63,6 +63,26 @@ class ZarPhaseA2Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  }) async {
+    final repository = _repository;
+    if (repository is! ZarCashRepository) {
+      throw UnsupportedError('Cash journal unavailable.');
+    }
+    await (repository as ZarCashRepository).transferCashBetweenCashboxes(
+      out: out,
+      inEntry: inEntry,
+    );
+    final next = [..._cashEntries];
+    for (final entry in [out, inEntry]) {
+      if (!next.any((e) => e.id == entry.id)) next.add(entry);
+    }
+    _cashEntries = next;
+    notifyListeners();
+  }
+
   Future<void> saveCashSettlement(ZarSettlement settlement) async {
     await _repository.saveSettlement(settlement, auditAction: 'cash_movement');
     _domainSettlements[settlement.id] = settlement;

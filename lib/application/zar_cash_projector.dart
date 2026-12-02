@@ -43,6 +43,7 @@ String cashEntryLabel(ZarCashEntryKind kind) => switch (kind) {
   ZarCashEntryKind.expense => 'هزینه',
   ZarCashEntryKind.delivery => 'تحویل بابت معامله',
   ZarCashEntryKind.reversal => 'برگشت سند',
+  ZarCashEntryKind.transfer => 'انتقال بین صندوق‌ها',
 };
 
 String cashAssetLabel(ZarAssetAmount asset) => switch (asset) {

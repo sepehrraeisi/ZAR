@@ -109,6 +109,86 @@ class ZarPocketBaseRepository
     );
   }
 
+  @override
+  Future<void> transferCashBetweenCashboxes({
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+  }) async {
+    final snapshot = await loadCompleteSnapshot();
+    for (final entry in [out, inEntry]) {
+      final existing = snapshot.cashEntries.where((e) => e.id == entry.id);
+      if (existing.isNotEmpty) {
+        if (jsonEncode(existing.single.toMap()) != jsonEncode(entry.toMap())) {
+          throw StateError('Cash entries are immutable.');
+        }
+      }
+    }
+    if (snapshot.cashEntries.any((e) => e.id == out.id) &&
+        snapshot.cashEntries.any((e) => e.id == inEntry.id)) {
+      return;
+    }
+    validateCashEntries(
+      entries: [...snapshot.cashEntries, out, inEntry],
+      deals: snapshot.deals,
+      settlements: snapshot.settlements,
+    );
+    final transferId = out.transferId ?? inEntry.transferId;
+    if (transferId == null) {
+      throw const FormatException('Transfer id is required.');
+    }
+    await syncCashTransfer(
+      transferId: transferId,
+      out: out,
+      inEntry: inEntry,
+      idempotencyKey: _newIdempotencyKey(),
+    );
+  }
+
+  /// Replays a durable outbox cash transfer with a fixed idempotency key.
+  Future<void> syncCashTransfer({
+    required String transferId,
+    required ZarCashEntry out,
+    required ZarCashEntry inEntry,
+    required String idempotencyKey,
+  }) async {
+    try {
+      await _client.requestJson(
+        'POST',
+        '/api/zar/write/cash/transfer',
+        body: {
+          'workspaceId': _workspaceId,
+          'transferId': transferId,
+          'idempotencyKey': idempotencyKey,
+          'out': {'id': out.id, 'data': out.toMap()},
+          'in': {'id': inEntry.id, 'data': inEntry.toMap()},
+        },
+      );
+    } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
+      if (error.statusCode == 409) {
+        final details = _parseWriteConflictMessage(error.message);
+        final code = details?['code'];
+        if (code == 'idempotency_payload_mismatch') {
+          throw ZarCloudWriteConflictException.idempotencyMismatch(
+            collection: _cash,
+            recordId: transferId,
+          );
+        }
+        throw ZarCloudWriteConflictException(
+          code: code is String ? code : 'cash_transfer_immutable',
+          collection: _cash,
+          recordId: transferId,
+          message:
+              'این انتقال روی سرور قابل تغییر نیست یا قبلاً با '
+              'محتوای دیگری ثبت شده است.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   /// Replays a durable outbox cash append with a fixed idempotency key.
   Future<void> syncCashAppend({
     required ZarCashEntry entry,

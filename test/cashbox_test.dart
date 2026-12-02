@@ -82,6 +82,52 @@ void main() {
     expect(() => validateCashEntries(entries: [start, entry('duplicate', money(1), kind: ZarCashEntryKind.opening)], deals: [], settlements: []), throwsFormatException);
   });
 
+  test('cash transfer pair validates and updates both tills', () {
+    final secondary = ZarCashbox(
+      id: 'cashbox-b',
+      name: 'فرعی',
+      createdAt: at,
+      updatedAt: at,
+    );
+    final pair = zarBuildCashTransferPair(
+      transferId: 'xfer-1',
+      outId: 'out-1',
+      inId: 'in-1',
+      businessId: 'b',
+      fromCashboxId: zarDefaultCashboxId,
+      toCashboxId: secondary.id,
+      amount: money(250),
+      occurredAt: at,
+      note: 'انتقال آزمایش',
+    );
+    validateCashEntries(
+      entries: [pair.out, pair.inEntry],
+      deals: [],
+      settlements: [],
+    );
+    final projection = const ZarCashProjector().project(
+      entries: [pair.out, pair.inEntry],
+      settlements: [],
+    );
+    final main = const ZarCashProjector().project(
+      entries: [pair.out, pair.inEntry],
+      settlements: [],
+      cashboxId: zarDefaultCashboxId,
+    );
+    final branch = const ZarCashProjector().project(
+      entries: [pair.out, pair.inEntry],
+      settlements: [],
+      cashboxId: secondary.id,
+    );
+    expect(projection.balances.single.quantity, '0');
+    expect(main.balances.single.quantity, '-250');
+    expect(branch.balances.single.quantity, '250');
+    expect(
+      () => validateCashEntries(entries: [pair.out], deals: [], settlements: []),
+      throwsFormatException,
+    );
+  });
+
   test('reversal restores quantity and reopens delivery without removing evidence', () {
     final original = entry('delivery', gold('4'), kind: ZarCashEntryKind.delivery, dealId: 'd');
     final reversal = entry('undo', gold('4'), kind: ZarCashEntryKind.reversal, reversesId: original.id,

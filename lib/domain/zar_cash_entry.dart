@@ -1,7 +1,7 @@
 import 'zar_cashbox.dart';
 import 'zar_domain_models.dart';
 
-enum ZarCashEntryKind { opening, adjustment, contribution, withdrawal, expense, delivery, reversal }
+enum ZarCashEntryKind { opening, adjustment, contribution, withdrawal, expense, delivery, reversal, transfer }
 
 /// Append-only physical cashbox journal. Customer payments remain settlements;
 /// these entries cover opening/counts, own funds and physical deal fulfilment.
@@ -17,6 +17,7 @@ class ZarCashEntry {
     required this.note,
     this.dealId,
     this.reversesId,
+    this.transferId,
     this.countedQuantity,
     this.expectedQuantity,
   }) {
@@ -29,6 +30,16 @@ class ZarCashEntry {
     if ((kind == ZarCashEntryKind.delivery) != (dealId != null) ||
         (kind == ZarCashEntryKind.reversal) != (reversesId != null)) {
       throw const FormatException('Invalid cash entry reference.');
+    }
+    if (kind == ZarCashEntryKind.transfer) {
+      if (transferId == null || transferId!.trim().isEmpty) {
+        throw const FormatException('Transfer requires a transfer id.');
+      }
+      if (dealId != null || reversesId != null || countedQuantity != null) {
+        throw const FormatException('Transfer cannot reference deals or counts.');
+      }
+    } else if (transferId != null) {
+      throw const FormatException('Only transfer entries may carry transferId.');
     }
     if (kind == ZarCashEntryKind.opening || kind == ZarCashEntryKind.contribution) {
       if (direction != ZarSettlementDirection.receive) {
@@ -61,6 +72,7 @@ class ZarCashEntry {
   final String note;
   final String? dealId;
   final String? reversesId;
+  final String? transferId;
   final String? countedQuantity;
   final String? expectedQuantity;
 
@@ -71,8 +83,11 @@ class ZarCashEntry {
     'kind': kind.name,
     'direction': direction.name, 'amount': amount.toMap(),
     'occurredAt': occurredAt.toUtc().toIso8601String(), 'note': note,
-    'dealId': dealId, 'reversesId': reversesId,
-    'countedQuantity': countedQuantity, 'expectedQuantity': expectedQuantity,
+    'dealId': dealId,
+    'reversesId': reversesId,
+    'transferId': transferId,
+    'countedQuantity': countedQuantity,
+    'expectedQuantity': expectedQuantity,
   };
 
   factory ZarCashEntry.fromMap(Map<String, Object?> map) => ZarCashEntry(
@@ -85,8 +100,10 @@ class ZarCashEntry {
     direction: ZarSettlementDirection.values.byName(map['direction']! as String),
     amount: ZarAssetAmount.fromMap(Map<String, Object?>.from(map['amount']! as Map)),
     occurredAt: DateTime.parse(map['occurredAt']! as String).toUtc(),
-    note: map['note']! as String, dealId: map['dealId'] as String?,
+    note: map['note']! as String,
+    dealId: map['dealId'] as String?,
     reversesId: map['reversesId'] as String?,
+    transferId: map['transferId'] as String?,
     countedQuantity: map['countedQuantity'] as String?,
     expectedQuantity: map['expectedQuantity'] as String?,
   );
@@ -250,6 +267,32 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
       if (q.length != 1 || cashCompare(difference, signed) != 0) throw const FormatException('Count difference mismatch.');
     }
   }
+  final transferGroups = <String, List<ZarCashEntry>>{};
+  for (final entry in list) {
+    if (entry.kind != ZarCashEntryKind.transfer) continue;
+    final key = entry.transferId!;
+    transferGroups.putIfAbsent(key, () => []).add(entry);
+  }
+  for (final group in transferGroups.values) {
+    if (group.length != 2) throw const FormatException('هر انتقال باید دقیقاً دو ردیف داشته باشد.');
+    final outgoing = group.where((e) => e.direction == ZarSettlementDirection.deliver).toList();
+    final incoming = group.where((e) => e.direction == ZarSettlementDirection.receive).toList();
+    if (outgoing.length != 1 || incoming.length != 1) {
+      throw const FormatException('جفت انتقال باید یک خروجی و یک ورودی داشته باشد.');
+    }
+    final out = outgoing.single;
+    final inn = incoming.single;
+    final outQuantities = cashQuantities(out.amount);
+    final inQuantities = cashQuantities(inn.amount);
+    if (out.cashboxId == inn.cashboxId ||
+        out.businessId != inn.businessId ||
+        out.occurredAt != inn.occurredAt ||
+        out.transferId != inn.transferId ||
+        outQuantities.length != inQuantities.length ||
+        outQuantities.entries.any((q) => inQuantities[q.key] != q.value)) {
+      throw const FormatException('جفت انتقال نامعتبر است.');
+    }
+  }
   for (final deal in dealMap.values) {
     // Legacy links can be inconsistent; new journal deliveries may never exceed
     // the deal. Preserve legacy data without silently manufacturing a repair.
@@ -284,4 +327,47 @@ void validateNewCashEntry(ZarCashEntry entry, Iterable<ZarCashEntry> existing,
     }
   }
   validateCashEntries(entries: [...existing, entry], deals: deals, settlements: settlements);
+}
+
+/// Mirrored till-to-till transfer rows (outgoing deliver + incoming receive).
+({ZarCashEntry out, ZarCashEntry inEntry}) zarBuildCashTransferPair({
+  required String transferId,
+  required String outId,
+  required String inId,
+  required String businessId,
+  required String fromCashboxId,
+  required String toCashboxId,
+  required ZarAssetAmount amount,
+  required DateTime occurredAt,
+  required String note,
+}) {
+  if (fromCashboxId == toCashboxId) {
+    throw const FormatException('صندوق مبدأ و مقصد باید متفاوت باشند.');
+  }
+  final stamp = occurredAt.toUtc();
+  final body = note.trim();
+  return (
+    out: ZarCashEntry(
+      id: outId,
+      businessId: businessId,
+      cashboxId: fromCashboxId,
+      kind: ZarCashEntryKind.transfer,
+      direction: ZarSettlementDirection.deliver,
+      amount: amount,
+      occurredAt: stamp,
+      note: body,
+      transferId: transferId,
+    ),
+    inEntry: ZarCashEntry(
+      id: inId,
+      businessId: businessId,
+      cashboxId: toCashboxId,
+      kind: ZarCashEntryKind.transfer,
+      direction: ZarSettlementDirection.receive,
+      amount: amount,
+      occurredAt: stamp,
+      note: body,
+      transferId: transferId,
+    ),
+  );
 }
