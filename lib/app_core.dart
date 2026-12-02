@@ -3153,7 +3153,9 @@ String _shareAssetSummary(AppRecord record) {
           r'[-+]?[0-9۰-۹٬,٫.]+',
         ).firstMatch(record.amountDisplay)?.group(0) ??
         record.amountDisplay;
-    return '${toPersianNumberText(numeric)} ${zarCurrencyCodeLabel(record.currencyCode)}';
+    // Unit before amount so LTR amount blocks (history/share) keep تومان/USD
+    // physically left of the number — matching ZarAmountDisplay.
+    return '${zarCurrencyCodeLabel(record.currencyCode)} ${toPersianNumberText(numeric)}';
   }
   if (record.assetLabel.contains('نقره')) {
     final numeric =

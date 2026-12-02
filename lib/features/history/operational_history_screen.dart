@@ -1096,15 +1096,16 @@ class _HistoryCard extends StatelessWidget {
   Widget _assetSummary(BuildContext context) {
     final theme = Theme.of(context);
     final summary = recordAssetSummary(record);
-    final foreignCurrency =
-        record.currencyCode != null && record.currencyCode != 'TOMAN';
+    // All currency codes (including TOMAN→تومان) render as an LTR amount
+    // block so the unit stays physically left of the number.
+    final currencyAmount = record.currencyCode != null;
     return Align(
       alignment: Alignment.centerRight,
       child: Directionality(
-        textDirection: foreignCurrency ? TextDirection.ltr : TextDirection.rtl,
+        textDirection: currencyAmount ? TextDirection.ltr : TextDirection.rtl,
         child: Text(
           summary,
-          textAlign: foreignCurrency ? TextAlign.left : TextAlign.right,
+          textAlign: currencyAmount ? TextAlign.left : TextAlign.right,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium?.copyWith(
