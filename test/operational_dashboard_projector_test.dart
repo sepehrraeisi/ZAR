@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_app/application/operational_dashboard_projector.dart';
+import 'package:flutter_app/application/zar_cash_projector.dart';
 import 'package:flutter_app/app_core.dart';
 import 'package:flutter_app/data/local/zar_local_database.dart';
 import 'package:flutter_app/data/local/zar_local_repository.dart';
@@ -542,6 +543,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('عقب‌افتاده'), findsNWidgets(2));
     expect(find.text('در انتظار'), findsNothing);
+  });
+
+  testWidgets('home cash hero prefers onOpenCashbox over history', (
+    tester,
+  ) async {
+    var openedCashbox = false;
+    var openedHistory = false;
+    final toman = ZarCashBalance(
+      ZarCurrencyAssetAmount(
+        ZarCurrencyAmount(code: 'TOMAN', minorUnits: 1000, minorUnitScale: 0),
+      ),
+    )..quantity = '1000';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PhaseA2HomeScreen(
+            records: const <AppRecord>[],
+            personName: (_) => 'علی',
+            onTapRecord: (_) {},
+            onOpenNotifications: () {},
+            unreadCount: 0,
+            now: now,
+            cash: ZarCashProjection([toman], const []),
+            onOpenCashbox: () => openedCashbox = true,
+            onOpenHistory: () => openedHistory = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('موجودی صندوق امروز'));
+    await tester.pumpAndSettle();
+    expect(openedCashbox, isTrue);
+    expect(openedHistory, isFalse);
   });
 }
 

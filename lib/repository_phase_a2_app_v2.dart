@@ -260,6 +260,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         _ready = true;
         _loadError = null;
       });
+      unawaited(_syncActiveShopNameFromMembership());
       unawaited(_refreshActorEmails());
       _startEpochWatcher();
       unawaited(_runAutoBackup());
@@ -274,6 +275,29 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
     } catch (error) {
       if (mounted) setState(() => _loadError = error);
+    }
+  }
+
+  Future<void> _syncActiveShopNameFromMembership() async {
+    final client = widget.workspaceMembership;
+    if (client == null) return;
+    try {
+      final rows = await client.listMyWorkspaces().timeout(
+        const Duration(seconds: 8),
+      );
+      ZarWorkspaceSummary? active;
+      for (final row in rows) {
+        if (row.isActive) {
+          active = row;
+          break;
+        }
+      }
+      final name = (active?.displayName ?? '').trim();
+      if (name.isEmpty || !mounted) return;
+      _store.setWorkspaceDisplayName(name);
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Shop title is best-effort; snapshot/rename paths still apply.
     }
   }
 
@@ -1617,6 +1641,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         onOpenSettings: _openBackup,
         onOpenOverdue: _openOverdue,
         onOpenHistory: () => setState(() => _index = 4),
+        onOpenCashbox: () {
+          _cashboxTab.value = 0;
+          setState(() => _index = 1);
+        },
         onOpenSearch: () => setState(() => _index = 4),
         dashboard: dashboard,
         recentRecords: recentRecords,

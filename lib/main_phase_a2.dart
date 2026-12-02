@@ -62,7 +62,7 @@ IconData _homeActivityIcon(AppRecord record) {
 }
 
 class PhaseA2HomeScreen extends StatelessWidget {
-  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
+  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.onOpenCashbox, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
 
   final List<AppRecord> records;
   final String Function(String) personName;
@@ -73,6 +73,7 @@ class PhaseA2HomeScreen extends StatelessWidget {
   final VoidCallback? onOpenSettings;
   final VoidCallback? onOpenOverdue;
   final VoidCallback? onOpenHistory;
+  final VoidCallback? onOpenCashbox;
   final ZarOperationalDashboardProjection? dashboard;
   final List<AppRecord> recentRecords;
   final VoidCallback? onOpenPendingReceive;
@@ -107,7 +108,13 @@ class PhaseA2HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        if (cash != null) SliverToBoxAdapter(child: _HomeCashHero(cash: cash!, onTap: onOpenHistory)),
+        if (cash != null)
+          SliverToBoxAdapter(
+            child: _HomeCashHero(
+              cash: cash!,
+              onTap: onOpenCashbox ?? onOpenHistory,
+            ),
+          ),
         if (dashboard != null) _dashboardSections(context, dashboard!, currentTime),
         if (onOpenCommitments != null && today.isNotEmpty)
           SliverToBoxAdapter(child: Padding(

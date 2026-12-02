@@ -1105,6 +1105,16 @@ class _MyWorkspacesCardState extends State<_MyWorkspacesCard> {
         _rows = rows;
         _loading = false;
       });
+      for (final row in rows) {
+        if (row.isActive) {
+          final name = row.displayName.trim();
+          if (name.isNotEmpty) {
+            zarSetActiveShopName(name);
+            widget.onWorkspaceRenamed?.call(name);
+          }
+          break;
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);

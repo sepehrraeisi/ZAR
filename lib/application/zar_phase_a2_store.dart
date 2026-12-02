@@ -188,8 +188,16 @@ class ZarPhaseA2Store extends ChangeNotifier {
       _allocations = snapshot.paymentAllocations;
       _cashEntries = snapshot.cashEntries;
       final display = (snapshot.workspaceDisplayName ?? '').trim();
-      _workspaceDisplayName = display.isEmpty ? null : display;
-      zarSetActiveShopName(_workspaceDisplayName);
+      // Snapshot may omit displayName on older/partial hooks — keep the last
+      // known edited shop name instead of falling back to «فروشگاه من».
+      if (display.isNotEmpty) {
+        _workspaceDisplayName = display;
+        zarSetActiveShopName(display);
+      } else if (_workspaceDisplayName != null) {
+        zarSetActiveShopName(_workspaceDisplayName);
+      } else {
+        zarSetActiveShopName(null);
+      }
       notifyListeners();
     } catch (error) {
       _lastError = error;
