@@ -226,6 +226,7 @@ class _Handler(BaseHTTPRequestHandler):
                         "coinTypes",
                         "currencyTypes",
                         "cashboxes",
+                        "periods",
                         "paymentAllocations",
                         "cashEntries",
                     }
@@ -236,7 +237,15 @@ class _Handler(BaseHTTPRequestHandler):
                         or body.get("expectedStateHash") != "a" * 64
                         or not isinstance(snapshot, dict)
                         or set(snapshot) != expected_collections
-                        or any(not isinstance(snapshot[key], list) or len(snapshot[key]) != 1 for key in expected_collections)
+                        or any(
+                            not isinstance(snapshot[key], list)
+                            or (
+                                len(snapshot[key]) != 1
+                                if key != "periods"
+                                else len(snapshot[key]) != 0
+                            )
+                            for key in expected_collections
+                        )
                     ):
                         self._send(400, {"message": "invalid restore"})
                         return

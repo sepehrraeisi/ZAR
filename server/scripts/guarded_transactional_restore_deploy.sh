@@ -6,7 +6,7 @@ set -Eeuo pipefail
 # exact service/filesystem boundary; failpoints are clone-only.
 
 umask 077
-readonly pinned_expected_manifest_sha=6e64dce7a9fed7cd89f14785943c69b47d8d5e97db965e00dca0a6bbd3f073e7
+readonly pinned_expected_manifest_sha=d3ab94e3299fe204aadfe417b539934768f7ad33a23cb8dae43dd240adbf0199
 
 data_dir=
 migrations_dir=

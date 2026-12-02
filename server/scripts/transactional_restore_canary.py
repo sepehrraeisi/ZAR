@@ -39,6 +39,7 @@ COUNT_KEYS = (
     "coinTypes",
     "currencyTypes",
     "cashboxes",
+    "periods",
     "paymentAllocations",
     "cashEntries",
     "total",
@@ -57,6 +58,7 @@ EXPECTED_COUNTS = {
     "coinTypes": 1,
     "currencyTypes": 1,
     "cashboxes": 1,
+    "periods": 0,
     "paymentAllocations": 1,
     "cashEntries": 1,
     "total": 8,
@@ -644,6 +646,7 @@ def _snapshot(suffix: str, workspace_id: str) -> dict[str, Any]:
                 },
             }
         ],
+        "periods": [],
         "paymentAllocations": [
             {
                 "id": allocation_id,
