@@ -29,11 +29,12 @@ void main() {
       await repository.savePerson(person);
       await repository.saveDeal(_currencyDeal());
       await repository.saveDeal(_goldDeal());
+      await repository.saveDeal(_silverDeal());
       await repository.archivePerson(person);
 
       final snapshot = await repository.loadCompleteSnapshot();
       expect(snapshot.people.single.archived, isTrue);
-      expect(snapshot.deals, hasLength(2));
+      expect(snapshot.deals, hasLength(3));
 
       final currency =
           snapshot.deals
@@ -63,6 +64,44 @@ void main() {
       expect(goldPricing.fineness, '750');
       expect(goldPricing.pricePerGramToman.wholeTomans, 4850000);
       expect(goldPricing.totalToman.wholeTomans, 59876543);
+
+      final silver =
+          snapshot.deals.singleWhere((deal) => deal.id == 'deal-silver').amount
+              as ZarSilverAssetAmount;
+      expect(silver.value.decimal, '10');
+      expect(silver.value.unit, ZarGoldUnit.gram);
+      final silverPricing =
+          snapshot.deals.singleWhere((deal) => deal.id == 'deal-silver').pricing
+              as ZarSilverDealPricing;
+      expect(silverPricing.fineness, zarDefaultSilverFineness);
+      expect(silverPricing.pricePerUnitToman.wholeTomans, 120000);
+      expect(silverPricing.totalToman.wholeTomans, 1200000);
+    });
+
+    test('repairs legacy silver pricingKind coin on Drift read', () async {
+      await repository.savePerson(_person());
+      await repository.replaceCompleteSnapshot(
+        ZarDomainSnapshot(
+          people: [_person()],
+          deals: [_silverDeal()],
+          settlements: const [],
+        ),
+      );
+      // Simulate pre-20106 mirror: silver priced deals stored as kind "coin".
+      await database
+          .customStatement(
+            "UPDATE zar_deals SET pricing_kind = 'coin', "
+            'gold_fineness_decimal = NULL, gold_fineness = NULL, '
+            'gold_price_reference_fineness = NULL, gold_input_decimal = NULL, '
+            'gold_input_unit = NULL, gold_price_unit = NULL '
+            "WHERE id = 'deal-silver'",
+          );
+      final snapshot = await repository.loadCompleteSnapshot();
+      final pricing =
+          snapshot.deals.singleWhere((deal) => deal.id == 'deal-silver').pricing
+              as ZarSilverDealPricing;
+      expect(pricing.fineness, zarDefaultSilverFineness);
+      expect(pricing.totalToman.wholeTomans, 1200000);
     });
 
     test(
@@ -269,6 +308,32 @@ ZarDeal _goldDeal() => ZarDeal(
   createdBy: 'user-1',
   createdAt: _at(2026, 8, 21, 11),
   updatedAt: _at(2026, 8, 21, 11),
+);
+
+ZarDeal _silverDeal() => ZarDeal(
+  id: 'deal-silver',
+  businessId: 'preview-business',
+  type: ZarDealType.buy,
+  personId: 'person-1',
+  amount: ZarSilverAssetAmount(
+    ZarSilverQuantity(
+      decimal: '10',
+      unit: ZarGoldUnit.gram,
+      purity: zarDefaultSilverFineness,
+    ),
+  ),
+  pricing: ZarSilverDealPricing(
+    fineness: zarDefaultSilverFineness,
+    inputWeight: '10',
+    inputWeightUnit: ZarGoldUnit.gram,
+    priceUnit: ZarGoldUnit.gram,
+    pricePerUnitToman: ZarTomanAmount(120000),
+    totalToman: ZarTomanAmount(1200000),
+  ),
+  dealAt: _at(2026, 8, 22, 12),
+  createdBy: 'user-1',
+  createdAt: _at(2026, 8, 22, 12),
+  updatedAt: _at(2026, 8, 22, 12),
 );
 
 List<ZarSettlement> _settlements() => [

@@ -849,6 +849,7 @@ class ZarLocalRepository
           )
         : _dealPricingFromColumns(
             kind: row.pricingKind,
+            assetType: row.assetType,
             goldFineness: row.goldFineness,
             goldFinenessDecimal: row.goldFinenessDecimal,
             goldPriceReferenceFineness: row.goldPriceReferenceFineness,
@@ -938,16 +939,59 @@ class ZarLocalRepository
 
   ZarDealsCompanion _dealToRow(ZarDeal deal) {
     final pricing = deal.pricing;
-    final persistedAmount = pricing is ZarGoldDealPricing
-        ? ZarGoldAssetAmount(
-            ZarGoldQuantity(
-              decimal: pricing.normalizedWeightGrams,
-              unit: ZarGoldUnit.gram,
-              purity: pricing.fineness.toString(),
-            ),
-          )
-        : deal.amount;
+    final persistedAmount = switch (pricing) {
+      ZarGoldDealPricing(
+        :final normalizedWeightGrams,
+        :final fineness,
+      ) =>
+        ZarGoldAssetAmount(
+          ZarGoldQuantity(
+            decimal: normalizedWeightGrams,
+            unit: ZarGoldUnit.gram,
+            purity: fineness,
+          ),
+        ),
+      ZarSilverDealPricing(
+        :final normalizedWeightGrams,
+        :final fineness,
+      ) =>
+        ZarSilverAssetAmount(
+          ZarSilverQuantity(
+            decimal: normalizedWeightGrams,
+            unit: ZarGoldUnit.gram,
+            purity: fineness,
+          ),
+        ),
+      _ => deal.amount,
+    };
     final amount = _amountColumns(persistedAmount);
+    final metalFineness = switch (pricing) {
+      ZarGoldDealPricing(:final fineness) ||
+      ZarSilverDealPricing(:final fineness) => fineness,
+      _ => null,
+    };
+    final metalPriceReference = switch (pricing) {
+      ZarGoldDealPricing(:final priceReferenceFineness) ||
+      ZarSilverDealPricing(:final priceReferenceFineness) =>
+        priceReferenceFineness,
+      _ => null,
+    };
+    final metalInputWeight = switch (pricing) {
+      ZarGoldDealPricing(:final inputWeight) ||
+      ZarSilverDealPricing(:final inputWeight) => inputWeight,
+      _ => null,
+    };
+    final metalInputUnit = switch (pricing) {
+      ZarGoldDealPricing(:final inputWeightUnit) ||
+      ZarSilverDealPricing(:final inputWeightUnit) =>
+        inputWeightUnit.name,
+      _ => null,
+    };
+    final metalPriceUnit = switch (pricing) {
+      ZarGoldDealPricing(:final priceUnit) ||
+      ZarSilverDealPricing(:final priceUnit) => priceUnit.name,
+      _ => null,
+    };
     return ZarDealsCompanion.insert(
       id: deal.id,
       businessId: deal.businessId,
@@ -960,35 +1004,23 @@ class ZarLocalRepository
       currencyCode: Value(amount.currencyCode),
       currencyMinorUnits: Value(amount.currencyMinorUnits),
       currencyMinorUnitScale: Value(amount.currencyMinorUnitScale),
-      pricingKind: Value(
-        pricing == null
-            ? null
-            : pricing is ZarGoldDealPricing
-            ? 'gold'
-            : pricing is ZarCurrencyDealPricing
-            ? 'currency'
-            : 'coin',
-      ),
+      pricingKind: Value(switch (pricing) {
+        null => null,
+        ZarGoldDealPricing() => 'gold',
+        ZarSilverDealPricing() => 'silver',
+        ZarCurrencyDealPricing() => 'currency',
+        ZarCoinDealPricing() => 'coin',
+      }),
       goldFineness: Value(
-        pricing is ZarGoldDealPricing && !pricing.fineness.contains('.')
-            ? int.parse(pricing.fineness)
+        metalFineness != null && !metalFineness.contains('.')
+            ? int.parse(metalFineness)
             : null,
       ),
-      goldFinenessDecimal: Value(
-        pricing is ZarGoldDealPricing ? pricing.fineness : null,
-      ),
-      goldPriceReferenceFineness: Value(
-        pricing is ZarGoldDealPricing ? pricing.priceReferenceFineness : null,
-      ),
-      goldInputDecimal: Value(
-        pricing is ZarGoldDealPricing ? pricing.inputWeight : null,
-      ),
-      goldInputUnit: Value(
-        pricing is ZarGoldDealPricing ? pricing.inputWeightUnit.name : null,
-      ),
-      goldPriceUnit: Value(
-        pricing is ZarGoldDealPricing ? pricing.priceUnit.name : null,
-      ),
+      goldFinenessDecimal: Value(metalFineness),
+      goldPriceReferenceFineness: Value(metalPriceReference),
+      goldInputDecimal: Value(metalInputWeight),
+      goldInputUnit: Value(metalInputUnit),
+      goldPriceUnit: Value(metalPriceUnit),
       tomanRateDecimal: Value(switch (pricing) {
         ZarGoldDealPricing() =>
           pricing.pricePerUnitToman.wholeTomans.toString(),
@@ -1011,6 +1043,7 @@ class ZarLocalRepository
 
   ZarDealPricing? _dealPricingFromColumns({
     required String? kind,
+    required String assetType,
     required int? goldFineness,
     required String? goldFinenessDecimal,
     required String? goldPriceReferenceFineness,
@@ -1024,32 +1057,56 @@ class ZarLocalRepository
     if (tomanRateDecimal == null || totalToman == null) {
       throw const FormatException('Stored deal pricing is incomplete.');
     }
-    if (kind == 'gold') {
-      final fineness = goldFinenessDecimal ?? goldFineness?.toString();
+    // Pre-20106 mirrors stored silver pricing as kind "coin". Repair on read.
+    final resolvedKind =
+        kind == 'coin' && assetType == ZarAssetType.silver.name
+        ? 'silver'
+        : kind;
+    if (resolvedKind == 'gold' || resolvedKind == 'silver') {
+      final fineness =
+          goldFinenessDecimal ??
+          goldFineness?.toString() ??
+          (resolvedKind == 'silver' ? zarDefaultSilverFineness : null);
       if (fineness == null) {
-        throw const FormatException('Stored gold fineness is missing.');
+        throw FormatException('Stored $resolvedKind fineness is missing.');
+      }
+      final pricePerUnit = ZarTomanAmount(int.parse(tomanRateDecimal));
+      final total = ZarTomanAmount(totalToman);
+      final inputWeight = goldInputDecimal ?? '1';
+      final inputUnit = ZarGoldUnit.values.byName(
+        goldInputUnit ?? ZarGoldUnit.gram.name,
+      );
+      final priceUnit = ZarGoldUnit.values.byName(
+        goldPriceUnit ?? ZarGoldUnit.gram.name,
+      );
+      if (resolvedKind == 'silver') {
+        return ZarSilverDealPricing(
+          fineness: fineness,
+          priceReferenceFineness: goldPriceReferenceFineness ?? fineness,
+          inputWeight: inputWeight,
+          inputWeightUnit: inputUnit,
+          priceUnit: priceUnit,
+          pricePerUnitToman: pricePerUnit,
+          totalToman: total,
+        );
       }
       return ZarGoldDealPricing(
         fineness: fineness,
         priceReferenceFineness: goldPriceReferenceFineness ?? fineness,
-        inputWeight: goldInputDecimal ?? '1',
-        inputWeightUnit: ZarGoldUnit.values.byName(
-          goldInputUnit ?? ZarGoldUnit.gram.name,
-        ),
-        priceUnit: ZarGoldUnit.values.byName(
-          goldPriceUnit ?? ZarGoldUnit.gram.name,
-        ),
-        pricePerUnitToman: ZarTomanAmount(int.parse(tomanRateDecimal)),
-        totalToman: ZarTomanAmount(totalToman),
+        inputWeight: inputWeight,
+        inputWeightUnit: inputUnit,
+        priceUnit: priceUnit,
+        pricePerUnitToman: pricePerUnit,
+        totalToman: total,
       );
     }
-    if (kind == 'currency') {
+    if (resolvedKind == 'currency') {
       return ZarCurrencyDealPricing(
         tomanPerUnit: tomanRateDecimal,
         totalToman: ZarTomanAmount(totalToman),
       );
     }
-    throw FormatException('Unsupported stored deal pricing kind: $kind');
+    throw FormatException('Unsupported stored deal pricing kind: $resolvedKind');
   }
 
   ZarSettlementsCompanion _settlementToRow(ZarSettlement settlement) {
