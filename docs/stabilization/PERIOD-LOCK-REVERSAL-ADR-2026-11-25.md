@@ -3,6 +3,12 @@
 تاریخ: 2026-11-25  
 وضعیت: **Proposed — needs accountant + owner sign-off** (no server mutate yet)
 
+### Status 2026-12-02 (post-RC2)
+
+RC2 closed Pass; this ADR remains **blocked on accountant**. Path after Accept:
+forward migration + `/api/zar/write/*` `period_locked` gates + Flutter «قفل دوره» /
+«برگشت» UI + evidence suite. Until then: **no implementation / no prod mutate**.
+
 ## Context
 
 - Terminal deal/settlement status cannot leave `completed`/`cancelled`

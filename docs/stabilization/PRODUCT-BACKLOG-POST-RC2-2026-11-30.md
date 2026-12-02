@@ -15,8 +15,8 @@
 |---|---|
 | Stabilization Phase 0–2 | کامل |
 | Signup / attribution / encryption / ops2 | Shipped (APK ≥20092) |
-| Multi-device technical advertise | Pass؛ تبلیغ عمومی منتظر RC2 close |
-| RC2 soak | mid-window Pass؛ close ≥2026-12-02 |
+| Multi-device technical advertise | Pass؛ تبلیغ عمومی **unlocked** پس از RC2 close (مالک اعلام می‌کند) |
+| RC2 soak | **closed Pass** 2026-12-02 (`SOAK-RC2-CLOSE-EVIDENCE-2026-12-02.md`) |
 | Period lock | فقط حسابدار |
 | Post-RC2 backlog + ADRهای زیر | Locked 2026-11-30 |
 
@@ -132,7 +132,7 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 4) Multi-cashbox UI+picker+#123 PDF + daily filter DONE; migrate 4705 deployed
 5) Membership slices 1–2 DONE (#118/#128); migrate 4706 deployed
 6) Excel/CSV + PDF DONE (#111/#112/#116/#123/#142/#143)
-7) RC2 close + public advertise    (تقویم ≥2026-12-02)
+7) RC2 close + public advertise    RC2 **Pass** 2026-12-02; advertise unlocked for owner
 ```
 
 هر اسلایس: شاخه → تست دامنه → CI → evidence → APK Device QA → HANDOFF §0.
@@ -152,13 +152,13 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 
 | Item | Gate | Status |
 |---|---|---|
-| RC2 calendar close + public multi-device advertise | ≥2026-12-02 UTC + checklist | open (prep Pass) |
-| Period lock / posted-history correction | accountant sign-off | deferred |
-| Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | deferred (not day-1) |
+| RC2 calendar close + public multi-device advertise | ≥2026-12-02 UTC + checklist | **RC2 Pass**; advertise unlocked (owner posts) |
+| Period lock / posted-history correction | accountant sign-off | deferred — ADR Proposed `PERIOD-LOCK-REVERSAL-ADR-2026-11-25.md`; no mutate until Accept |
+| Multi-cashbox transfer (صندوق→صندوق) | after day-1 cashbox soak | **in progress** (post-RC2; atomic `/cash/transfer`) |
 | Membership ownership transfer | after invite v2 soak | deferred |
 | Document activity ADR Accept + public advertise | owner Accept on `DOCUMENT-ACTIVITY-AUDIT-ADR-2026-12-01.md` | Proposed / implemented day-1 |
 | Attribution Device QA (Samsung+moto, two emails) | APK ≥20098 | install/home Pass; meta manual optional |
 | Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | **merged #158 + prod `4707`/`4708` + APK 20099 home Pass** |
 | Invite privacy + active-pin switch + phone/email UX | ADR `WORKSPACE-ACTIVE-PIN-AND-INVITE-PRIVACY-ADR-2026-12-01.md` | **PR #161 + prod hooks; APK 20100** |
-| Invite token for unregistered emails | after invite v2 soak | deferred |
+| Invite token for unregistered emails | after invite v2 soak | **ADR Proposed** `WORKSPACE-INVITE-TOKEN-ADR-2026-12-02.md` (owner defaults) |
 | SMS OTP for phone verify | after phone-identity soak | deferred |
