@@ -201,7 +201,7 @@ void main() {
       expect(text, contains('جزئیات معامله'));
       expect(text, contains('عملیات: فروش'));
       expect(text, contains('طرف حساب: علی رضایی'));
-      expect(text, contains('۱۰٬۰۰۰ USD'));
+      expect(text, contains('USD ۱۰٬۰۰۰'));
       expect(text, isNot(contains('در انتظار')));
       expect(text, isNot(contains('انجام شد')));
     },

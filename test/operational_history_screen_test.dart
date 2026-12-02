@@ -249,7 +249,7 @@ void main() {
         find.byKey(const ValueKey('history-result-count')),
         findsOneWidget,
       );
-      expect(find.text('۱۲٬۵۰۰ USD'), findsOneWidget);
+      expect(find.text('USD ۱۲٬۵۰۰'), findsOneWidget);
       final filterViewport = tester.getRect(
         find.byKey(const ValueKey('history-operation-filters')),
       );
@@ -364,10 +364,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('deal-detail-summary')), findsOneWidget);
-      expect(find.text('۱٬۲۵۰٫۲۵ USD'), findsOneWidget);
+      expect(find.text('USD ۱٬۲۵۰٫۲۵'), findsOneWidget);
       expect(find.byTooltip('اشتراک‌گذاری'), findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('۱٬۲۵۰٫۲۵ USD')).dy,
+        tester.getTopLeft(find.text('USD ۱٬۲۵۰٫۲۵')).dy,
         lessThan(tester.getTopLeft(find.text('اطلاعات معامله')).dy),
       );
     },

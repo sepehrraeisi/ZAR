@@ -3,6 +3,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
 import '../../domain/zar_amount_formatter.dart';
+import '../../widgets/zar_amount_display.dart';
 
 class OperationalPendingScreen extends StatelessWidget {
   const OperationalPendingScreen({
@@ -214,17 +215,30 @@ class _PendingRecordCard extends StatelessWidget {
   }
 
   Widget _assetValue(BuildContext context) {
-    final text = Text(
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600);
+    // Cash/FX amounts use the shared LTR amount block: unit physically left
+    // of the number (DESIGN.md / ZarAmountDisplay), never a bare "amount تومان"
+    // string that RTL/LTR bidi can flip.
+    if (record.currencyCode != null || record.assetLabel == 'وجه نقد') {
+      final amount = toPersianNumberText(_numericPart(record.amountDisplay));
+      final unit = record.currencyCode != null
+          ? zarCurrencyCodeLabel(record.currencyCode)
+          : 'تومان';
+      return ZarAmountDisplay(
+        amount: amount,
+        unit: unit,
+        contentAlignment: Alignment.centerRight,
+        amountStyle: style,
+        unitStyle: style,
+      );
+    }
+    return Text(
       _assetSummary(record),
-      style: Theme.of(
-        context,
-      ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+      style: style,
       textAlign: TextAlign.right,
     );
-    if (record.currencyCode != null) {
-      return Directionality(textDirection: TextDirection.ltr, child: text);
-    }
-    return text;
   }
 }
 
@@ -334,11 +348,11 @@ String _assetSummary(AppRecord record) {
     return '${toPersianDigits(record.coinLines.length.toString())} نوع سکه';
   }
   if (record.assetLabel == 'وجه نقد') {
-    return '${toPersianNumberText(_numericPart(record.amountDisplay))} تومان';
+    return 'تومان ${toPersianNumberText(_numericPart(record.amountDisplay))}';
   }
   if (record.currencyCode != null) {
     final amount = toPersianNumberText(_numericPart(record.amountDisplay));
-    return '$amount ${zarCurrencyCodeLabel(record.currencyCode)}';
+    return '${zarCurrencyCodeLabel(record.currencyCode)} $amount';
   }
   if (record.goldFineness != null) {
     return '${toPersianNumberText(_numericPart(record.amountDisplay))} گرم طلا • عیار ${toPersianNumberText(record.goldFineness!)}';
