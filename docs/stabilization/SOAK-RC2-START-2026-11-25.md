@@ -49,3 +49,11 @@
 - ≥7 days, zero P0/P1 attributed to ZAR+ (earliest close **2026-12-02** UTC)
 - HANDOFF §0 line with Pass + end UTC
 - Optional: extend to 14 days before public advertising
+
+## Closed — Pass
+
+- End UTC: **2026-12-02T09:31:00Z**
+- Result: **Pass** (no P0/P1; health/TLS/off-site/dual-phone/PB suites green)
+- Close APK floor: **20106**
+- Evidence: `SOAK-RC2-CLOSE-EVIDENCE-2026-12-02.md`
+- Public multi-device advertise: **unlocked for owner** (LAUNCH product row)
