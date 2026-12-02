@@ -1,10 +1,12 @@
 ﻿# ZAR+ Stabilization Handoff
 
 Last updated: 2026-12-02 (Asia/Tehran)
-Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device advertise unlocked for owner. Soft deferred: period lock (accountant), cashbox till-transfer, invite-token, SMS OTP. See backlog §۵.**
+Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device advertise unlocked for owner. Soft deferred: period lock (accountant), invite-token. SMS OTP ADR Accepted (implement/deploy after Melipayamak bodyId+VPS env). See backlog §۵.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
+- 2026-12-02 — SMS OTP (Melipayamak) **implemented** (migration `1793604710` + hooks + LoginScreen OTP). Evidence: `SMS-OTP-MELIPAYAMAK-EVIDENCE-2026-12-02.md`. Prod deploy still gated on pattern `bodyId` + VPS env (`SMS-OTP-OPS-CHECKLIST-2026-12-02.md`).
+- 2026-12-02 — SMS OTP (Melipayamak) ADR **Accepted**: phone passwordless OTP; email+password unchanged. Ops checklist `SMS-OTP-OPS-CHECKLIST-2026-12-02.md`.
 - 2026-12-02 — RC2 soak close: **Pass**; start 2026-11-25; end **2026-12-02T09:31:00Z**; APK **20106**; no P0/P1. Evidence: `SOAK-RC2-CLOSE-EVIDENCE-2026-12-02.md`. Public advertise gate unlocked (LAUNCH product row for owner). Period lock remains accountant-only.
 - 2026-12-01 (evening) — Silver summary crash + online attribution retention (#167). APK **20103** built (SHA `A116B88C…7A1B`); install pending reconnect. Evidence: `DEVICE-QA-APK-20103-SILVER-ATTR-EVIDENCE-2026-12-01.md`.
 - 2026-12-01 (evening) — Invitee UX fixes merged (#165): cash تومان parse, silver sheet keyboard, actor displayName + always show last editor. APK **20102** built (SHA `C7A3D259…F794`); dual-phone install pending reconnect. Evidence: `DEVICE-QA-APK-20102-INVITEE-UX-FIXES-EVIDENCE-2026-12-01.md`.

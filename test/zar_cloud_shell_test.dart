@@ -58,6 +58,18 @@ class _FakeAuthService implements ZarAuthService {
   Future<void> sendPasswordReset(String email) async {}
 
   @override
+  Future<void> requestPhoneOtp(String phone) async {}
+
+  @override
+  Future<ZarAuthUser> verifyPhoneOtp(
+    String phone,
+    String code, {
+    String? displayName,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
   Future<void> signOut() async {
     controller.current = null;
   }

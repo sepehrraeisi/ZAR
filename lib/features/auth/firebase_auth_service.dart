@@ -63,6 +63,20 @@ class FirebaseAuthService implements ZarAuthService {
   @override
   Future<void> signOut() => _auth.signOut();
 
+  @override
+  Future<void> requestPhoneOtp(String phone) async {
+    throw const ZarAuthException('ورود با پیامک در حالت فایربیس پشتیبانی نمی‌شود.');
+  }
+
+  @override
+  Future<ZarAuthUser> verifyPhoneOtp(
+    String phone,
+    String code, {
+    String? displayName,
+  }) async {
+    throw const ZarAuthException('ورود با پیامک در حالت فایربیس پشتیبانی نمی‌شود.');
+  }
+
   ZarAuthUser _toUser(User user) =>
       ZarAuthUser(uid: user.uid, email: user.email);
 

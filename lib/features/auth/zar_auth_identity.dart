@@ -1,4 +1,5 @@
-/// Phone / email identity helpers for cloud signup and login (no SMS OTP).
+/// Phone / email identity helpers for cloud signup and login.
+/// Phone OTP lives in `/api/zar/auth/otp/*` (Melipayamak); email uses password.
 library;
 
 const zarPhoneIdentityDomain = 'phone.zar.local';

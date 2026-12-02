@@ -27,6 +27,19 @@ abstract class ZarAuthService {
 
   Future<void> sendPasswordReset(String email);
 
+  /// Phone OTP (Melipayamak). Default: unsupported.
+  Future<void> requestPhoneOtp(String phone) {
+    throw const ZarAuthException('ورود با پیامک در این حالت پشتیبانی نمی‌شود.');
+  }
+
+  Future<ZarAuthUser> verifyPhoneOtp(
+    String phone,
+    String code, {
+    String? displayName,
+  }) {
+    throw const ZarAuthException('ورود با پیامک در این حالت پشتیبانی نمی‌شود.');
+  }
+
   Future<void> signOut();
 }
 
