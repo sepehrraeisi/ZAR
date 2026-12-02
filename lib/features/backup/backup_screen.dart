@@ -335,6 +335,8 @@ class _BackupScreenState extends State<BackupScreen> {
               membership: widget.workspaceMembership!,
               currentUserId: widget.account!.userId!,
             ),
+            const SizedBox(height: 12),
+            _PeriodLockCard(membership: widget.workspaceMembership!),
             const SizedBox(height: 20),
           ],
           if (widget.deviceAttribution != null &&
@@ -1661,6 +1663,137 @@ class _BackupSummary extends StatelessWidget {
           '(${toPersianDigits(preview.reminderRuleCount.toString())} یادآوری)',
         ),
       ],
+    );
+  }
+}
+
+class _PeriodLockCard extends StatefulWidget {
+  const _PeriodLockCard({required this.membership});
+
+  final ZarWorkspaceMembershipClient membership;
+
+  @override
+  State<_PeriodLockCard> createState() => _PeriodLockCardState();
+}
+
+class _PeriodLockCardState extends State<_PeriodLockCard> {
+  bool _owner = false;
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final snap = await widget.membership.listMembers();
+      if (!mounted) return;
+      setState(() {
+        _owner = snap.actorIsOwner;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _owner = false;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _lock() async {
+    final now = DateTime.now().toUtc();
+    final start = DateTime.utc(now.year, now.month - 1, 1);
+    final end = DateTime.utc(now.year, now.month, 1)
+        .subtract(const Duration(milliseconds: 1));
+    final labelController = TextEditingController(
+      text: 'قفل ${start.year}-${start.month.toString().padLeft(2, '0')}',
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('قفل دوره'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'بعد از قفل، ثبت یا تغییر سند در این بازه فقط با برگشت '
+              '(نه ویرایش) ممکن است. باز کردن قفل از داخل برنامه نیست.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: labelController,
+              decoration: const InputDecoration(labelText: 'عنوان دوره'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'از ${start.toIso8601String().substring(0, 10)} تا '
+              '${end.toIso8601String().substring(0, 10)} (ماه قبل UTC)',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('قفل کن'),
+          ),
+        ],
+      ),
+    );
+    final label = labelController.text.trim();
+    labelController.dispose();
+    if (confirmed != true || label.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await widget.membership.lockPeriod(
+        workspaceId: widget.membership.workspaceId,
+        label: label,
+        startsAt: start,
+        endsAt: end,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('دوره قفل شد.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('قفل دوره ناموفق بود: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading || !_owner) return const SizedBox.shrink();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: const Icon(CupertinoIcons.lock_fill),
+        title: const Text('قفل دوره'),
+        subtitle: const Text(
+          'بستن بازهٔ زمانی؛ فقط مالک. اصلاح بعدی فقط با برگشت.',
+        ),
+        trailing: _busy
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(CupertinoIcons.chevron_left),
+        onTap: _busy ? null : _lock,
+      ),
     );
   }
 }

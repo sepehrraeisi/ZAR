@@ -49,7 +49,7 @@ void main() {
     expect(find.text('زمان‌بندی'), findsNothing);
     expect(find.text('یادآوری‌ها'), findsNothing);
     expect(find.text('بعداً'), findsNothing);
-    expect(find.text('لغو این تعهد'), findsNothing);
+    expect(find.text('پاک کردن تعهد'), findsNothing);
   });
 
   testWidgets('open settlement retains lifecycle actions', (tester) async {
@@ -60,7 +60,7 @@ void main() {
     expect(find.text('زمان‌بندی'), findsOneWidget);
     expect(find.text('یادآوری‌ها'), findsOneWidget);
     expect(find.text('بعداً'), findsOneWidget);
-    expect(find.text('لغو این تعهد'), findsOneWidget);
+    expect(find.text('پاک کردن تعهد'), findsOneWidget);
   });
 
   testWidgets(

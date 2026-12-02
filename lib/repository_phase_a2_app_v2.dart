@@ -185,6 +185,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   final ZarDeviceAttributionStore _deviceAttribution =
       ZarDeviceAttributionStore();
   Map<String, String> _actorEmails = const {};
+  bool _actorIsOwner = false;
   int _index = 0;
   final ValueNotifier<int> _cashboxTab = ValueNotifier<int>(0);
   bool _ready = false;
@@ -282,7 +283,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           if (_actorLabelForMember(member) != null)
             member.userId: _actorLabelForMember(member)!,
       };
-      setState(() => _actorEmails = next);
+      setState(() {
+        _actorEmails = next;
+        _actorIsOwner = snap.actorIsOwner;
+      });
     } catch (_) {
       // Label resolution is best-effort; UI falls back to truncated user id.
     }
@@ -1054,11 +1058,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             Navigator.of(context).pop();
             unawaited(_openRecord(settlement));
           },
-          onCancelDeal: () async {
-            Navigator.of(context).pop();
-            await _runWrite(() => _store.cancelDeal(record.id));
-            if (mounted) setState(() {});
-          },
+          onCancelDeal: _actorIsOwner &&
+                  record.status == SettlementStatus.open
+              ? () async {
+                  Navigator.of(context).pop();
+                  await _runWrite(() => _store.cancelDeal(record.id));
+                  if (mounted) setState(() {});
+                }
+              : null,
+          onReverseDeal: _actorIsOwner &&
+                  record.status == SettlementStatus.completed
+              ? () async {
+                  Navigator.of(context).pop();
+                  await _runWrite(() => _store.reverseDeal(record.id));
+                  if (mounted) setState(() {});
+                }
+              : null,
         ),
       );
       return;
@@ -1151,13 +1166,26 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 );
                 if (mounted && saved) Navigator.of(context).pop();
               },
-              onCancel: () async {
-                final saved = await _updateRecord(
-                  current.copyWith(status: SettlementStatus.cancelled),
-                  action: 'cancel',
-                );
-                if (mounted && saved) Navigator.of(context).pop();
-              },
+              onCancel: _actorIsOwner &&
+                      current.status == SettlementStatus.open
+                  ? () async {
+                      final saved = await _updateRecord(
+                        current.copyWith(status: SettlementStatus.cancelled),
+                        action: 'cancel',
+                      );
+                      if (mounted && saved) Navigator.of(context).pop();
+                    }
+                  : null,
+              onReverse: _actorIsOwner &&
+                      current.status == SettlementStatus.completed
+                  ? () async {
+                      Navigator.of(context).pop();
+                      await _runWrite(
+                        () => _store.reverseSettlement(current.id),
+                      );
+                      if (mounted) setState(() {});
+                    }
+                  : null,
               onEdit: () async {
                 final edited = await showModalBottomSheet<AppRecord>(
                   context: context,

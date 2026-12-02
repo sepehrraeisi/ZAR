@@ -433,6 +433,7 @@ def _snapshot(
     coin_types: list[dict[str, Any]] | None = None,
     currency_types: list[dict[str, Any]] | None = None,
     cashboxes: list[dict[str, Any]] | None = None,
+    periods: list[dict[str, Any]] | None = None,
     payment_allocations: list[dict[str, Any]] | None = None,
     cash_entries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -443,6 +444,7 @@ def _snapshot(
         "coinTypes": coin_types or [],
         "currencyTypes": currency_types or [],
         "cashboxes": cashboxes or [],
+        "periods": periods or [],
         "paymentAllocations": payment_allocations or [],
         "cashEntries": cash_entries or [],
     }
@@ -597,6 +599,7 @@ def run(pocketbase: Path) -> None:
                     "coinTypes": 1,
                     "currencyTypes": 1,
                     "cashboxes": 1,
+                    "periods": 0,
                     "paymentAllocations": 1,
                     "cashEntries": 1,
                     "total": 15,

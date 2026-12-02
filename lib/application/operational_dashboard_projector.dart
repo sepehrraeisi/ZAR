@@ -77,16 +77,24 @@ class ZarOperationalDashboardProjector {
     today.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
     overdue.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
 
+    final dealNetOut = zarDealReversalNetOutIds(deals);
+    final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
     final activity = <ZarDashboardActivity>[
-      ...deals.map(
-        (item) => ZarDashboardActivity(
-          id: item.id,
-          type: ZarDashboardActivityType.deal,
-          occurredAt: item.dealAt,
-        ),
-      ),
+      ...deals
+          .where((item) => !dealNetOut.contains(item.id))
+          .map(
+            (item) => ZarDashboardActivity(
+              id: item.id,
+              type: ZarDashboardActivityType.deal,
+              occurredAt: item.dealAt,
+            ),
+          ),
       ...settlements
-          .where((item) => item.status != ZarSettlementStatus.open)
+          .where(
+            (item) =>
+                item.status != ZarSettlementStatus.open &&
+                !settlementNetOut.contains(item.id),
+          )
           .map(
             (item) => ZarDashboardActivity(
               id: item.id,

@@ -28,6 +28,7 @@ DOMAIN_TABLES = (
     "zar_coin_types",
     "zar_currency_types",
     "zar_cashboxes",
+    "zar_periods",
     "zar_allocations",
     "zar_cash_entries",
 )
@@ -39,6 +40,7 @@ JSON_COLUMNS = {
     "zar_coin_types": frozenset({"data"}),
     "zar_currency_types": frozenset({"data"}),
     "zar_cashboxes": frozenset({"data"}),
+    "zar_periods": frozenset({"data"}),
     "zar_allocations": frozenset({"data"}),
     "zar_cash_entries": frozenset({"data"}),
 }

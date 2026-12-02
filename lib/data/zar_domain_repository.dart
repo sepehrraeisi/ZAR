@@ -5,6 +5,7 @@ import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
 import '../domain/zar_cash_entry.dart';
 import '../domain/zar_cashbox.dart';
+import '../domain/zar_period.dart';
 import '../application/zar_cash_projector.dart';
 
 class ZarDomainSnapshot {
@@ -15,6 +16,7 @@ class ZarDomainSnapshot {
     this.coinTypes = const [],
     this.currencyTypes = const [],
     this.cashboxes = const [],
+    this.periods = const [],
     this.paymentAllocations = const [],
     this.cashEntries = const [],
   });
@@ -25,6 +27,7 @@ class ZarDomainSnapshot {
   final List<ZarCoinType> coinTypes;
   final List<ZarCurrencyType> currencyTypes;
   final List<ZarCashbox> cashboxes;
+  final List<ZarPeriod> periods;
   final List<ZarPaymentAllocation> paymentAllocations;
   final List<ZarCashEntry> cashEntries;
 }
@@ -156,6 +159,18 @@ class ZarCloudWriteConflictException implements Exception {
              'ویرایش است و هیچ مقدار دیگری ذخیره نشد.',
        );
 
+  const ZarCloudWriteConflictException.periodLocked({
+    String? collection,
+    String? recordId,
+  }) : this(
+         code: 'period_locked',
+         collection: collection,
+         recordId: recordId,
+         message:
+             'این بازهٔ زمانی قفل شده است و ثبت یا تغییر سند در آن مجاز نیست. '
+             'هیچ تغییری ذخیره نشد.',
+       );
+
   final String code;
   final String? collection;
   final String? recordId;
@@ -168,6 +183,7 @@ class ZarCloudWriteConflictException implements Exception {
       code == 'stale_allocation_set' ||
       code == 'lifecycle_locked' ||
       code == 'terminal_field_locked' ||
+      code == 'period_locked' ||
       code == 'idempotency_payload_mismatch';
 
   @override

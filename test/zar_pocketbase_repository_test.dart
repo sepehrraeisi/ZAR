@@ -86,6 +86,7 @@ Map<String, int> _restoreCounts({
   int coinTypes = 0,
   int currencyTypes = 0,
   int cashboxes = 0,
+  int periods = 0,
   int paymentAllocations = 0,
   int cashEntries = 0,
 }) => {
@@ -95,6 +96,7 @@ Map<String, int> _restoreCounts({
   'coinTypes': coinTypes,
   'currencyTypes': currencyTypes,
   'cashboxes': cashboxes,
+  'periods': periods,
   'paymentAllocations': paymentAllocations,
   'cashEntries': cashEntries,
   'total':
@@ -104,6 +106,7 @@ Map<String, int> _restoreCounts({
       coinTypes +
       currencyTypes +
       cashboxes +
+      periods +
       paymentAllocations +
       cashEntries,
 };
@@ -118,6 +121,7 @@ void main() {
     'coinTypes': <Object?>[],
     'currencyTypes': <Object?>[],
     'cashboxes': <Object?>[],
+    'periods': <Object?>[],
     'allocations': <Object?>[],
     'cashEntries': <Object?>[],
   };

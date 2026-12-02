@@ -1159,4 +1159,6 @@ module.exports = {
   listMyWorkspaces: zarMembersListMyWorkspaces,
   switchWorkspace: zarMembersSwitchWorkspace,
   resolveIdentity: zarAuthResolveIdentity,
+  ensureOwner: zarMembersEnsureOwner,
+  actorIsOwner: zarMembersActorIsOwner,
 };

@@ -15,6 +15,7 @@ const ZAR_READ_COLLECTIONS = [
   { key: 'coinTypes', name: 'zar_coin_types', hasRevision: true },
   { key: 'currencyTypes', name: 'zar_currency_types', hasRevision: true },
   { key: 'cashboxes', name: 'zar_cashboxes', hasRevision: true },
+  { key: 'periods', name: 'zar_periods', hasRevision: true },
   { key: 'allocations', name: 'zar_allocations', hasRevision: false },
   { key: 'cashEntries', name: 'zar_cash_entries', hasRevision: false },
 ];
@@ -122,6 +123,8 @@ function zarReadSnapshot(e) {
         settlements: collections.settlements,
         coinTypes: collections.coinTypes,
         currencyTypes: collections.currencyTypes,
+        cashboxes: collections.cashboxes,
+        periods: collections.periods,
         allocations: collections.allocations,
         cashEntries: collections.cashEntries,
       };
