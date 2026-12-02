@@ -135,16 +135,22 @@ class ZarCloudOfflineRepository
       // Drift mappers still omit updatedBy / activityLog / device refs.
       // Keep cloud people/deals/settlements/cash (attribution intact) and take
       // catalogs from local so default seeds are visible after ensureDefaultCatalogs.
-      final catalogs = await _local.loadCompleteSnapshot();
+      // Catalog-only loads — avoid re-hydrating every deal from Drift just for
+      // coin/currency/cashbox lists (silver pricing kind bugs used to hard-fail).
+      final coinTypes = await _local.loadCoinTypes(includeArchived: true);
+      final currencyTypes = await _local.loadCurrencyTypes(
+        includeArchived: true,
+      );
+      final cashboxes = await _local.loadCashboxes(includeArchived: true);
       return ZarDomainSnapshot(
         people: remote.people,
         deals: remote.deals,
         settlements: remote.settlements,
         paymentAllocations: remote.paymentAllocations,
         cashEntries: remote.cashEntries,
-        coinTypes: catalogs.coinTypes,
-        currencyTypes: catalogs.currencyTypes,
-        cashboxes: catalogs.cashboxes,
+        coinTypes: coinTypes,
+        currencyTypes: currencyTypes,
+        cashboxes: cashboxes,
       );
     } catch (error) {
       if (_isTransport(error)) {
