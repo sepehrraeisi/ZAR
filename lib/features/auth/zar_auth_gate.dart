@@ -55,6 +55,13 @@ class ZarAuthGate extends StatelessWidget {
               displayName: displayName,
             ),
             onResetPassword: service.sendPasswordReset,
+            onRequestPhoneOtp: service.requestPhoneOtp,
+            onVerifyPhoneOtp: (phone, code, {displayName}) =>
+                service.verifyPhoneOtp(
+                  phone,
+                  code,
+                  displayName: displayName,
+                ),
           ),
         );
       },

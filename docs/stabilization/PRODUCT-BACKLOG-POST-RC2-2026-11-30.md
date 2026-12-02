@@ -161,4 +161,4 @@ Seed ایران بدون overwrite تنظیمات دستی کاربر:
 | Membership invite v2 (lookup + pending accept + profile) | ADR `WORKSPACE-MEMBERSHIP-INVITE-V2-ADR-2026-12-01.md` | **merged #158 + prod `4707`/`4708` + APK 20099 home Pass** |
 | Invite privacy + active-pin switch + phone/email UX | ADR `WORKSPACE-ACTIVE-PIN-AND-INVITE-PRIVACY-ADR-2026-12-01.md` | **PR #161 + prod hooks; APK 20100** |
 | Invite token for unregistered emails | after invite v2 soak | **ADR Proposed** `WORKSPACE-INVITE-TOKEN-ADR-2026-12-02.md` (owner defaults) |
-| SMS OTP for phone verify | after phone-identity soak | deferred |
+| SMS OTP for phone verify | Melipayamak pattern + VPS env | **code merged path**; evidence `SMS-OTP-MELIPAYAMAK-EVIDENCE-2026-12-02.md`; **prod deploy** after ops checklist |

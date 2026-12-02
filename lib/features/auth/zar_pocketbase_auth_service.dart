@@ -204,6 +204,91 @@ class ZarPocketBaseAuthService implements ZarAuthService {
   }
 
   @override
+  Future<void> requestPhoneOtp(String phone) async {
+    if (!zarLooksLikePhoneIdentity(phone)) {
+      throw const ZarAuthException('شماره موبایل کامل وارد کنید.');
+    }
+    try {
+      await _client.requestJson(
+        'POST',
+        '/api/zar/auth/otp/request',
+        body: {'phone': phone.trim()},
+      );
+    } on ZarPocketBaseException catch (error) {
+      if (error.statusCode == 429) {
+        throw const ZarAuthException(
+          'کمی صبر کنید و دوباره درخواست کد بدهید.',
+        );
+      }
+      if (error.statusCode == 503 || error.statusCode == 502) {
+        throw const ZarAuthException(
+          'ارسال پیامک الان ممکن نیست. کمی بعد تلاش کنید.',
+        );
+      }
+      throw ZarAuthException(_friendlyMessage(error));
+    }
+  }
+
+  @override
+  Future<ZarAuthUser> verifyPhoneOtp(
+    String phone,
+    String code, {
+    String? displayName,
+  }) async {
+    if (!zarLooksLikePhoneIdentity(phone)) {
+      throw const ZarAuthException('شماره موبایل کامل وارد کنید.');
+    }
+    final trimmedCode = code.trim();
+    if (!RegExp(r'^\d{4,8}$').hasMatch(trimmedCode)) {
+      throw const ZarAuthException('کد ورود را درست وارد کنید.');
+    }
+    try {
+      final body = <String, Object?>{
+        'phone': phone.trim(),
+        'code': trimmedCode,
+      };
+      final name = displayName?.trim();
+      if (name != null && name.isNotEmpty) {
+        body['displayName'] = name;
+      }
+      final result = await _client.requestJson(
+        'POST',
+        '/api/zar/auth/otp/verify',
+        body: body,
+      );
+      final token = result['token'];
+      final recordRaw = result['record'];
+      if (token is! String || recordRaw is! Map) {
+        throw const ZarAuthException('پاسخ ورود نامعتبر بود.');
+      }
+      final record = Map<String, Object?>.from(recordRaw);
+      await _persist(token, record);
+      final recordEmail = record['email'] as String?;
+      final user = ZarAuthUser(
+        uid: record['id']! as String,
+        email: zarIsSyntheticPhoneEmail(recordEmail) ? null : recordEmail,
+      );
+      _emit(user);
+      return user;
+    } on ZarPocketBaseException catch (error) {
+      if (error.statusCode == 400) {
+        throw ZarAuthException(
+          error.message.contains('expired') ||
+                  error.message.contains('Expired')
+              ? 'کد منقضی شده؛ دوباره درخواست کنید.'
+              : 'کد نادرست است.',
+        );
+      }
+      if (error.statusCode == 429) {
+        throw const ZarAuthException(
+          'تعداد تلاش بیش از حد است. کد جدید بگیرید.',
+        );
+      }
+      throw ZarAuthException(_friendlyMessage(error));
+    }
+  }
+
+  @override
   Future<void> signOut() async {
     await _clear();
     _emit(null);
