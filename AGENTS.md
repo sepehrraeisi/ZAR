@@ -26,6 +26,17 @@ public. Everything below assumes you are an AI agent working on this repo.
    (a) a fresh atomic backup (`sudo /usr/local/sbin/zar-backup`), (b) the
    off-site pull verified, (c) a rollback path, (d) the owner's ok. Only
    versioned migrations — never edit an applied one.
+3b. **Hook overlay — never clobber prior exports/fields**: when deploying
+   `server/pb_hooks/*.js`, treat each file as a **union**. Diff against the
+   live host SHA **and** against the last deployed evidence for that file.
+   Before install, verify critical contracts still exist (at minimum:
+   `workspaceDisplayName` in `zar_read.js` snapshot; `renameWorkspace` in
+   `zar_workspace_members.js` exports; period/CAS/restore keys already on
+   prod). A green feature PR that rewrites a shared hook without merging
+   earlier prod capabilities is a deploy blocker — lesson
+   `ZAR-OPS-001` / `PROD-DEPLOY-SHOP-NAME-READ-RESTORE-EVIDENCE-2026-12-02.md`.
+   Do not leave client WIP (branding/history) only in `git stash` across a
+   prod deploy of overlapping hooks.
 4. **Migration lineage**: `1793604800_transactional_restore.js` is the lineage
    top. After the first restore receipt, **down-migrations below it are
    forbidden (forward-only)**. New migrations must be numbered **below** it

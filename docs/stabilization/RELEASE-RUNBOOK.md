@@ -44,6 +44,28 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 `
 - ترتیب: stop → `migrate up` صریح با `--dir`/`--migrationsDir` → راستی‌آزمایی schema → start → postflight (health، NRestarts=0، listener، دقیقه ۰/۵/۱۵)
 - برای مهاجرت‌های جدید: **هرگز بالای `1793604800` شماره نزن** (تست refuse-down restore به lineage حساس است) — شماره‌ی `17936047xx` بگیر
 
+### ۵.۱ Hook overlay checklist (اجباری — درس ZAR-OPS-001)
+
+اشتراک فایل‌های `pb_hooks` بین featureها زیاد است. نصب یک باندل ناقص، قابلیت
+قبلی پرود را پاک می‌کند (۲۰۲۶-۱۲-۰۲: period-lock، `workspaceDisplayName` و
+`renameWorkspace` را از روی host انداخت).
+
+قبل از `install` هر `zar_*.js`:
+
+1. `sha256sum` فایل روی host را با evidence آخرین deploy همان فایل مقایسه کن
+2. `diff` محتوای candidate در برابر host (نه فقط در برابر tip شاخه‌ی feature)
+3. برای فایل‌های مشترک این قراردادها را **grep** کن و در evidence بنویس:
+   - `zar_read.js` → `workspaceDisplayName` داخل پاسخ snapshot + کلیدهای collection
+     فعلی پرود (`periods`, `cashboxes`, …)
+   - `zar_workspace_members.js` → `module.exports` شامل `renameWorkspace` و
+     هر export دیگری که routes صدا می‌زنند (`actorIsOwner`, invite APIs, …)
+   - `zar_write.js` / `zar_restore.js` → CAS / period / silver / cash-transfer
+     gatesی که قبلاً روی پرود هستند
+4. اگر candidate export یا فیلدی را نسبت به host کم دارد → **deploy نکن**؛
+   اول merge/union روی شاخه، بعد SHA جدید، بعد install
+5. postflight: علاوه بر health، یک smoke قرارداد (مثلاً snapshot شامل
+   `workspaceDisplayName`، یا route rename هنوز `401` بدون auth نه `500`)
+
 ## ۶. به‌روزرسانی اسناد
 
 - `HANDOFF.md` §0 (post-handoff log) + در صورت تغییر رفتار: evidence doc مربوطه

@@ -1,6 +1,6 @@
 # ZAR+ Stabilization Findings Register
 
-Updated: 2026-11-28 (Asia/Tehran)
+Updated: 2026-12-02 (Asia/Tehran)
 Baseline source: `e60d68dda3c1876dc5af99e36c1f455b76fd8a50`  
 Working branch historically `codex/stabilization-baseline`; current shipping tip
 is `master` (APK **20087** / physical soak Pass).
@@ -117,6 +117,26 @@ The green baseline is valuable but does not prove production safety. Existing te
 - Status: **contained in production** — `POST /api/zar/bootstrap/workspace` + migration `1793604699` (evidence `WORKSPACE-BOOTSTRAP-EVIDENCE-2026-11-23.md`).
 
 ## High findings
+
+### ZAR-OPS-001 — shared `pb_hooks` overwrite dropped prior prod contracts
+
+- Severity: High (ops / prod integrity).
+- Date: 2026-12-02.
+- Evidence: period-lock deploy installed `zar_read.js` /
+  `zar_workspace_members.js` from a feature tip that lacked shop-rename
+  contracts already on production. Host lost snapshot `workspaceDisplayName`
+  and `renameWorkspace` export while routes still called rename → client
+  header fell back to «فروشگاه من»; rename API broken.
+- Root cause: treating hook files as feature-owned replacements instead of
+  **unions** with live host + prior evidence SHAs; client branding/history
+  WIP left only in `git stash` across that deploy.
+- Remediation: restored hooks
+  (`PROD-DEPLOY-SHOP-NAME-READ-RESTORE-EVIDENCE-2026-12-02.md`); client
+  retains last known shop name when snapshot omits the field; membership
+  list reseeds header. Hard rule `AGENTS.md` §0.3b + `RELEASE-RUNBOOK.md` §۵.۱
+  overlay checklist.
+- Status: **contained on production** (hooks restored 2026-12-02); process
+  rule active — do not repeat.
 
 ### ZAR-DATA-006 — cloud snapshots can mix revisions
 
