@@ -17,7 +17,8 @@ class RepositorySettlementActionSheet extends StatelessWidget {
     required this.onReschedule,
     required this.onEditReminders,
     required this.onSnooze,
-    required this.onCancel,
+    this.onCancel,
+    this.onReverse,
     this.onAllocate,
     this.allocationSummary,
     this.cashboxAttribution,
@@ -33,7 +34,8 @@ class RepositorySettlementActionSheet extends StatelessWidget {
   final VoidCallback onReschedule;
   final VoidCallback onEditReminders;
   final VoidCallback onSnooze;
-  final VoidCallback onCancel;
+  final VoidCallback? onCancel;
+  final VoidCallback? onReverse;
   final VoidCallback? onAllocate;
   final String? allocationSummary;
   final String? cashboxAttribution;
@@ -250,19 +252,21 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: onCancel,
-                icon: Icon(
-                  CupertinoIcons.xmark_circle,
-                  size: 18,
-                  color: theme.colorScheme.error,
+              if (onCancel != null) ...[
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: onCancel,
+                  icon: Icon(
+                    CupertinoIcons.xmark_circle,
+                    size: 18,
+                    color: theme.colorScheme.error,
+                  ),
+                  label: Text(
+                    'پاک کردن تعهد',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
                 ),
-                label: Text(
-                  'لغو این تعهد',
-                  style: TextStyle(color: theme.colorScheme.error),
-                ),
-              ),
+              ],
             ] else ...[
               const SizedBox(height: 16),
               Container(
@@ -276,6 +280,21 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                   style: theme.textTheme.bodyMedium,
                 ),
               ),
+              if (onReverse != null) ...[
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: onReverse,
+                  icon: Icon(
+                    CupertinoIcons.arrow_uturn_left_circle,
+                    size: 18,
+                    color: theme.colorScheme.error,
+                  ),
+                  label: Text(
+                    'پاک کردن / برگشت',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ],
             ],
           ],
         ),

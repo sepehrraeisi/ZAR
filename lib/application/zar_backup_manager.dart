@@ -65,6 +65,8 @@ class ZarBackupManager {
         settlements: snapshot.settlements,
         coinTypes: snapshot.coinTypes,
         currencyTypes: snapshot.currencyTypes,
+        cashboxes: snapshot.cashboxes,
+        periods: snapshot.periods,
         paymentAllocations: snapshot.paymentAllocations,
         cashEntries: snapshot.cashEntries,
       ),

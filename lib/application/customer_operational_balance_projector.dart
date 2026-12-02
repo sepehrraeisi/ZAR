@@ -235,9 +235,11 @@ class ZarCustomerOperationalBalanceProjector {
       );
     }
 
+    final dealNetOut = zarDealReversalNetOutIds(deals);
     for (final deal in dealById.values) {
       if (deal.personId != personId ||
           deal.status == ZarDealStatus.cancelled ||
+          dealNetOut.contains(deal.id) ||
           deal.pricing == null) {
         continue;
       }
@@ -462,7 +464,7 @@ class ZarCustomerLedgerProjector {
     required Iterable<ZarSettlement> settlements,
     Iterable<ZarPaymentAllocation> allocations = const [],
   }) {
-    if (deal.status == ZarDealStatus.cancelled) {
+    if (deal.status == ZarDealStatus.cancelled || deal.reversesId != null) {
       return ZarCustomerDealAccountingStatus.cancelled;
     }
     final pricing = deal.pricing;
@@ -520,10 +522,13 @@ class ZarCustomerLedgerProjector {
     DateTime? asOf,
     Iterable<ZarPaymentAllocation> allocations = const [],
   }) {
+    final dealNetOut = zarDealReversalNetOutIds(deals);
+    final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
     final postings = <ZarCustomerLedgerPosting>[];
     for (final deal in deals) {
       if (deal.personId != personId ||
           deal.status == ZarDealStatus.cancelled ||
+          dealNetOut.contains(deal.id) ||
           deal.pricing == null ||
           _after(deal.dealAt, asOf)) {
         continue;
@@ -550,6 +555,7 @@ class ZarCustomerLedgerProjector {
       final occurredAt = settlement.completedAt;
       if (settlement.personId != personId ||
           settlement.status != ZarSettlementStatus.completed ||
+          settlementNetOut.contains(settlement.id) ||
           occurredAt == null ||
           _after(occurredAt, asOf)) {
         continue;

@@ -139,12 +139,17 @@ class ZarOperationalInventoryProjector {
       }
     }
 
+    final dealNetOut = zarDealReversalNetOutIds(deals);
+    final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
+
     for (final deal in deals) {
       if (deal.status == ZarDealStatus.cancelled) continue;
+      if (dealNetOut.contains(deal.id)) continue;
       actual.addDeal(deal, sign: deal.type == ZarDealType.buy ? 1 : -1);
     }
 
     for (final settlement in settlements) {
+      if (settlementNetOut.contains(settlement.id)) continue;
       ZarAssetAmount movementAmount = settlement.amount;
       final alreadyPaid = paidToObligation[settlement.id];
       if (alreadyPaid != null) {

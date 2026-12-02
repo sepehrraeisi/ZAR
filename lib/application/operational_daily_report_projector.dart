@@ -53,14 +53,19 @@ class ZarOperationalDailyReportProjector {
     final openDue = <ZarSettlement>[];
     final overdueOpen = <ZarSettlement>[];
 
+    final dealNetOut = zarDealReversalNetOutIds(deals);
+    final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
+
     for (final deal in deals) {
       if (deal.status == ZarDealStatus.cancelled) continue;
+      if (dealNetOut.contains(deal.id)) continue;
       final occurred = deal.dealAt.toLocal();
       if (!_withinDay(occurred, day, nextDay)) continue;
       (deal.type == ZarDealType.buy ? buys : sells).add(deal);
     }
 
     for (final settlement in settlements) {
+      if (settlementNetOut.contains(settlement.id)) continue;
       if (settlement.status == ZarSettlementStatus.completed) {
         final completedAt = settlement.completedAt?.toLocal();
         if (completedAt != null && _withinDay(completedAt, day, nextDay)) {

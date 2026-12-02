@@ -6,6 +6,7 @@ import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../../domain/zar_cash_entry.dart';
 import '../../domain/zar_cashbox.dart';
+import '../../domain/zar_period.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
@@ -370,6 +371,12 @@ class ZarPocketBaseRepository
             recordId: id,
           );
         }
+        if (code == 'period_locked') {
+          throw ZarCloudWriteConflictException.periodLocked(
+            collection: collection,
+            recordId: id,
+          );
+        }
         throw ZarCloudWriteConflictException.staleRevision(
           collection: collection,
           recordId: id,
@@ -449,6 +456,7 @@ class ZarPocketBaseRepository
     final coinTypes = rows('coinTypes');
     final currencyTypes = rows('currencyTypes');
     final cashboxes = rows('cashboxes', required: false);
+    final periods = rows('periods', required: false);
     final allocations = rows('allocations');
     final cashEntries = rows('cashEntries');
     _ingestRevisions(_people, people);
@@ -478,6 +486,9 @@ class ZarPocketBaseRepository
           .toList(growable: false),
       cashboxes: cashboxes
           .map((row) => ZarCashbox.fromMap(_data(row)))
+          .toList(growable: false),
+      periods: periods
+          .map((row) => ZarPeriod.fromMap(_data(row)))
           .toList(growable: false),
       paymentAllocations: allocations
           .map((row) => ZarPaymentAllocation.fromMap(_data(row)))
@@ -638,6 +649,10 @@ class ZarPocketBaseRepository
       for (final cashbox in snapshot.cashboxes)
         _restoreRow(cashbox.id, cashbox.toMap()),
     ],
+    'periods': [
+      for (final period in snapshot.periods)
+        _restoreRow(period.id, period.toMap()),
+    ],
     'paymentAllocations': [
       for (final allocation in snapshot.paymentAllocations)
         _restoreRow(_allocationId(allocation), allocation.toMap()),
@@ -656,6 +671,7 @@ class ZarPocketBaseRepository
       'coinTypes': snapshot.coinTypes.length,
       'currencyTypes': snapshot.currencyTypes.length,
       'cashboxes': snapshot.cashboxes.length,
+      'periods': snapshot.periods.length,
       'paymentAllocations': snapshot.paymentAllocations.length,
       'cashEntries': snapshot.cashEntries.length,
     };

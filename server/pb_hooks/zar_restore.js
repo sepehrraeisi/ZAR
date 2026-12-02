@@ -21,6 +21,7 @@ const ZAR_RESTORE_COLLECTIONS = [
   { key: 'coinTypes', name: 'zar_coin_types', dataId: true },
   { key: 'currencyTypes', name: 'zar_currency_types', dataId: true },
   { key: 'cashboxes', name: 'zar_cashboxes', dataId: true },
+  { key: 'periods', name: 'zar_periods', dataId: true },
   { key: 'paymentAllocations', name: 'zar_allocations', dataId: false },
   { key: 'cashEntries', name: 'zar_cash_entries', dataId: true },
 ];
@@ -457,6 +458,22 @@ function zarRestoreParseCashboxCatalog(rows) {
   return result;
 }
 
+function zarRestoreParsePeriods(rows) {
+  const result = Object.create(null);
+  for (const row of rows) {
+    const data = row.data;
+    zarRestoreRequiredString(data.label, 'period label');
+    zarRestoreDate(data.startsAt, 'period startsAt');
+    zarRestoreDate(data.endsAt, 'period endsAt');
+    zarRestoreDate(data.lockedAt, 'period lockedAt');
+    if (data.lockedBy !== null && data.lockedBy !== undefined) {
+      zarRestoreRequiredString(data.lockedBy, 'period lockedBy');
+    }
+    result[row.id] = data;
+  }
+  return result;
+}
+
 function zarRestoreParseCoinCatalog(rows) {
   const result = Object.create(null);
   for (const row of rows) {
@@ -837,13 +854,31 @@ function zarRestoreParseDeals(rows, people, coinTypes) {
     zarRestoreDate(data.updatedAt, 'deal updatedAt');
     zarRestoreRequiredString(data.createdBy, 'deal creator');
     zarRestoreNullableString(data.note, 'deal note');
+    const reversesId =
+      data.reversesId === null || data.reversesId === undefined
+        ? null
+        : zarRestoreRequiredString(data.reversesId, 'deal reversesId');
+    if (reversesId !== null && reversesId === row.id) {
+      throw new BadRequestError('Restore deal reversesId cannot reference self.');
+    }
     result[row.id] = {
       id: row.id,
       personId: data.personId,
       type,
       amount,
       pricingTotal,
+      reversesId,
     };
+  }
+  for (const id of Object.keys(result)) {
+    const reversesId = result[id].reversesId;
+    if (reversesId === null) continue;
+    if (!result[reversesId]) {
+      throw new BadRequestError('Restore deal reversesId is missing.');
+    }
+    if (result[reversesId].reversesId !== null) {
+      throw new BadRequestError('Restore deal cannot reverse a reversal.');
+    }
   }
   return result;
 }
@@ -948,6 +983,15 @@ function zarRestoreParseSettlements(rows, people, deals, coinTypes) {
     zarRestoreRequiredString(data.createdBy, 'settlement creator');
     zarRestoreNullableString(data.completedBy, 'settlement completer');
     zarRestoreNullableString(data.note, 'settlement note');
+    const reversesId =
+      data.reversesId === null || data.reversesId === undefined
+        ? null
+        : zarRestoreRequiredString(data.reversesId, 'settlement reversesId');
+    if (reversesId !== null && reversesId === row.id) {
+      throw new BadRequestError(
+        'Restore settlement reversesId cannot reference self.',
+      );
+    }
     result[row.id] = {
       id: row.id,
       dealId,
@@ -956,7 +1000,20 @@ function zarRestoreParseSettlements(rows, people, deals, coinTypes) {
       status,
       completedAt,
       amount,
+      reversesId,
     };
+  }
+  for (const id of Object.keys(result)) {
+    const reversesId = result[id].reversesId;
+    if (reversesId === null) continue;
+    if (!result[reversesId]) {
+      throw new BadRequestError('Restore settlement reversesId is missing.');
+    }
+    if (result[reversesId].reversesId !== null) {
+      throw new BadRequestError(
+        'Restore settlement cannot reverse a reversal.',
+      );
+    }
   }
   return result;
 }
@@ -1277,6 +1334,7 @@ function zarRestoreValidateAccounting(snapshot, workspaceId) {
   const coinTypes = zarRestoreParseCoinCatalog(snapshot.coinTypes);
   zarRestoreValidateCurrencyCatalog(snapshot.currencyTypes);
   const cashboxes = zarRestoreParseCashboxCatalog(snapshot.cashboxes);
+  zarRestoreParsePeriods(snapshot.periods);
   const deals = zarRestoreParseDeals(snapshot.deals, people, coinTypes);
   const settlements = zarRestoreParseSettlements(
     snapshot.settlements,

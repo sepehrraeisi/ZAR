@@ -176,6 +176,7 @@ class ZarLegacyPresentationBridge {
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
       cashboxId: record.cashboxId ?? existing?.cashboxId,
+      reversesId: existing?.reversesId,
       activityLog: zarAppendDocumentActivity(
         previous: existing?.activityLog ?? const [],
         event: _activityEvent(
@@ -320,6 +321,7 @@ class ZarLegacyPresentationBridge {
       createdFromDevice: existing?.createdFromDevice ?? deviceRef,
       updatedFromDevice: deviceRef,
       cashboxId: record.cashboxId ?? existing?.cashboxId,
+      reversesId: existing?.reversesId,
       activityLog: zarAppendDocumentActivity(
         previous: existing?.activityLog ?? const [],
         event: _activityEvent(

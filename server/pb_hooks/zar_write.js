@@ -238,6 +238,7 @@ function zarWriteEnforceTerminalFieldFreeze(collection, existing, data) {
     'createdBy',
     'createdAt',
     'createdFromDevice',
+    'reversesId',
   ];
   const settlementKeys = [
     'personId',
@@ -254,6 +255,7 @@ function zarWriteEnforceTerminalFieldFreeze(collection, existing, data) {
     'createdBy',
     'createdAt',
     'createdFromDevice',
+    'reversesId',
   ];
   const keys = collection === 'zar_deals' ? dealKeys : settlementKeys;
   for (let i = 0; i < keys.length; i++) {
@@ -300,6 +302,109 @@ function zarWriteEnforceCreatedAtImmutable(existing, data, fieldPrefix) {
   }
 }
 
+/// Posted void: new row with reversesId must be owner-created and point at a
+/// completed original that is not already reversed.
+function zarWriteEnforceReversalLink(
+  txApp,
+  workspaceId,
+  collection,
+  id,
+  data,
+  existing,
+  actorId,
+) {
+  const reversesId =
+    typeof data.reversesId === 'string' && data.reversesId.trim().length > 0
+      ? data.reversesId.trim()
+      : null;
+  if (existing) {
+    const previous = zarWritePlainData(existing.get('data'));
+    const prevReversal =
+      zarWriteIsObject(previous) &&
+      typeof previous.reversesId === 'string' &&
+      previous.reversesId.length > 0
+        ? previous.reversesId
+        : null;
+    if (prevReversal !== reversesId) {
+      throw new BadRequestError(collection + ' reversesId is immutable.');
+    }
+    return;
+  }
+  if (reversesId === null) return;
+  if (reversesId === id) {
+    throw new BadRequestError('reversesId cannot reference self.');
+  }
+  const members = require(`${__hooks}/zar_workspace_members.js`);
+  const workspace = txApp.findRecordById('zar_workspaces', workspaceId);
+  members.ensureOwner(txApp, workspace, actorId);
+
+  let original = null;
+  try {
+    original = txApp.findRecordById(collection, reversesId);
+  } catch (_) {
+    original = null;
+  }
+  if (!original || original.getString('workspace') !== workspaceId) {
+    throw new BadRequestError('reversesId references a missing record.');
+  }
+  const originalData = zarWritePlainData(original.get('data'));
+  if (!zarWriteIsObject(originalData) || originalData.status !== 'completed') {
+    throw new BadRequestError('Only completed rows can be reversed.');
+  }
+  if (
+    typeof originalData.reversesId === 'string' &&
+    originalData.reversesId.length > 0
+  ) {
+    throw new BadRequestError('Cannot reverse a reversal row.');
+  }
+  const siblings = txApp.findRecordsByFilter(
+    collection,
+    'workspace = {:workspace}',
+    'id',
+    5000,
+    0,
+    { workspace: workspaceId },
+  );
+  for (let i = 0; i < siblings.length; i++) {
+    if (siblings[i].getString('id') === id) continue;
+    const siblingData = zarWritePlainData(siblings[i].get('data'));
+    if (
+      zarWriteIsObject(siblingData) &&
+      siblingData.reversesId === reversesId
+    ) {
+      throw new BadRequestError('This row already has a reversal.');
+    }
+  }
+  if (data.status !== 'completed') {
+    throw new BadRequestError('Reversal rows must be completed.');
+  }
+}
+
+/// Cancelling a deal/settlement is owner-only (period-lock void mapping).
+function zarWriteEnforceOwnerCancel(
+  txApp,
+  workspaceId,
+  collection,
+  existing,
+  data,
+  actorId,
+) {
+  if (collection !== 'zar_deals' && collection !== 'zar_settlements') {
+    return;
+  }
+  if (!zarWriteIsObject(data) || data.status !== 'cancelled') {
+    return;
+  }
+  const previous = zarWriteExistingStatus(existing);
+  if (previous === 'cancelled') {
+    return;
+  }
+  // Creating a brand-new row already cancelled is also owner-only.
+  const members = require(`${__hooks}/zar_workspace_members.js`);
+  const workspace = txApp.findRecordById('zar_workspaces', workspaceId);
+  members.ensureOwner(txApp, workspace, actorId);
+}
+
 /// Structural + amount/pricing domain checks for ordinary upserts (ZAR-DATA-003).
 function zarWriteValidateUpsertData(
   txApp,
@@ -309,6 +414,7 @@ function zarWriteValidateUpsertData(
   data,
   existing,
   actorId,
+  periodReadApp,
 ) {
   if (!zarWriteIsObject(data)) {
     throw new BadRequestError('Record data is required.');
@@ -319,6 +425,18 @@ function zarWriteValidateUpsertData(
   zarWriteEnforceTerminalLifecycle(collection, existing, data);
   zarWriteEnforceTerminalFieldFreeze(collection, existing, data);
   zarWriteEnforceCreatedAtImmutable(existing, data, collection);
+  zarWriteEnforceOwnerCancel(txApp, workspaceId, collection, existing, data, actorId);
+  if (periodReadApp) {
+    const period = require(`${__hooks}/zar_period.js`);
+    period.enforceOpen(
+      periodReadApp,
+      workspaceId,
+      collection,
+      id,
+      data,
+      existing,
+    );
+  }
   const domain = require(`${__hooks}/zar_domain_validate.js`);
   let existingCreatedBy = null;
   let existingData = null;
@@ -356,6 +474,15 @@ function zarWriteValidateUpsertData(
     zarWriteNullableString(data.note, 'deal note');
     zarWriteRequireIsoDate(data.createdAt, 'deal createdAt');
     zarWriteRequireIsoDate(data.updatedAt, 'deal updatedAt');
+    zarWriteEnforceReversalLink(
+      txApp,
+      workspaceId,
+      'zar_deals',
+      id,
+      data,
+      existing,
+      actorId,
+    );
     domain.validateDealPayload(
       txApp,
       workspaceId,
@@ -387,6 +514,15 @@ function zarWriteValidateUpsertData(
       throw new BadRequestError('settlement completion is inconsistent.');
     }
     zarWriteRequireIsoDate(data.scheduledAt, 'settlement scheduledAt');
+    zarWriteEnforceReversalLink(
+      txApp,
+      workspaceId,
+      'zar_settlements',
+      id,
+      data,
+      existing,
+      actorId,
+    );
     zarWriteNullableString(data.note, 'settlement note');
     zarWriteRequireIsoDate(data.createdAt, 'settlement createdAt');
     zarWriteRequireIsoDate(data.updatedAt, 'settlement updatedAt');
@@ -502,6 +638,24 @@ function zarWriteUpsert(e) {
     throw new BadRequestError('Request hash is invalid.');
   }
 
+  // Period gate before the write transaction (JSONRaw decode lives in zar_period).
+  zarWriteAuthorize(e.app, actorId, workspaceId);
+  let existingForPeriod = null;
+  try {
+    existingForPeriod = e.app.findRecordById(collection, id);
+  } catch (_) {
+    existingForPeriod = null;
+  }
+  const period = require(`${__hooks}/zar_period.js`);
+  period.enforceOpen(
+    e.app,
+    workspaceId,
+    collection,
+    id,
+    body.data,
+    existingForPeriod,
+  );
+
   let response = null;
   e.app.runInTransaction((txApp) => {
     zarWriteAuthorize(txApp, actorId, workspaceId);
@@ -561,6 +715,7 @@ function zarWriteUpsert(e) {
       body.data,
       existing,
       actorId,
+      null,
     );
 
     const nextRevision = currentRevision + 1;
@@ -1018,6 +1173,10 @@ function zarWriteAppendCash(e) {
   }
 
   let response = null;
+  zarWriteAuthorize(e.app, actorId, workspaceId);
+  const periodGate = require(`${__hooks}/zar_period.js`);
+  periodGate.enforceOpen(e.app, workspaceId, 'zar_cash_entries', id, data, null);
+
   e.app.runInTransaction((txApp) => {
     zarWriteAuthorize(txApp, actorId, workspaceId);
 
@@ -1213,6 +1372,11 @@ function zarWriteTransferCash(e) {
   if (!ZAR_WRITE_HASH_PATTERN.test(requestHash)) {
     throw new BadRequestError('Request hash is invalid.');
   }
+
+  zarWriteAuthorize(e.app, actorId, workspaceId);
+  const periodXfer = require(`${__hooks}/zar_period.js`);
+  periodXfer.enforceOpen(e.app, workspaceId, 'zar_cash_entries', outId, outData, null);
+  periodXfer.enforceOpen(e.app, workspaceId, 'zar_cash_entries', inId, inData, null);
 
   let response = null;
   e.app.runInTransaction((txApp) => {

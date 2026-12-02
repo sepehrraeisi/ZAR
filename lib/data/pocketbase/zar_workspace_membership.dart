@@ -403,4 +403,25 @@ class ZarWorkspaceMembershipClient {
     }
     return id;
   }
+
+  /// Owner-only: lock an accounting window (online). No shopkeeper unlock.
+  Future<void> lockPeriod({
+    required String workspaceId,
+    required String label,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    String? id,
+  }) async {
+    await _client.requestJson(
+      'POST',
+      '/api/zar/period/lock',
+      body: {
+        'workspaceId': workspaceId,
+        'label': label,
+        'startsAt': startsAt.toUtc().toIso8601String(),
+        'endsAt': endsAt.toUtc().toIso8601String(),
+        if (id != null && id.isNotEmpty) 'id': id,
+      },
+    );
+  }
 }

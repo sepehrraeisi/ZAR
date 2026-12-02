@@ -1336,10 +1336,12 @@ class ZarDeal {
     this.createdFromDevice,
     this.updatedFromDevice,
     String? cashboxId,
+    String? reversesId,
     this.activityLog = const [],
   }) : note = _trimOrNull(note),
        updatedBy = _trimOrNull(updatedBy),
-       cashboxId = _trimOrNull(cashboxId) {
+       cashboxId = _trimOrNull(cashboxId),
+       reversesId = _trimOrNull(reversesId) {
     if (activityLog.length > 40) {
       throw const FormatException('Deal activityLog exceeds 40 events.');
     }
@@ -1396,6 +1398,8 @@ class ZarDeal {
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
   final String? cashboxId;
+  /// When set, this deal voids [reversesId] (period-lock posted void).
+  final String? reversesId;
   final List<ZarDocumentActivityEvent> activityLog;
 }
 
@@ -1422,12 +1426,14 @@ class ZarSettlement {
     this.createdFromDevice,
     this.updatedFromDevice,
     String? cashboxId,
+    String? reversesId,
     this.activityLog = const [],
   }) : dealId = _trimOrNull(dealId),
        completedBy = _trimOrNull(completedBy),
        note = _trimOrNull(note),
        updatedBy = _trimOrNull(updatedBy),
-       cashboxId = _trimOrNull(cashboxId) {
+       cashboxId = _trimOrNull(cashboxId),
+       reversesId = _trimOrNull(reversesId) {
     if (activityLog.length > 40) {
       throw const FormatException('Settlement activityLog exceeds 40 events.');
     }
@@ -1480,9 +1486,38 @@ class ZarSettlement {
   final ZarDeviceRef? createdFromDevice;
   final ZarDeviceRef? updatedFromDevice;
   final String? cashboxId;
+  /// When set, this settlement voids [reversesId] (period-lock posted void).
+  final String? reversesId;
   final List<ZarDocumentActivityEvent> activityLog;
 
   bool get isOpen => status == ZarSettlementStatus.open;
+}
+
+/// Ids to skip in net operational projections: each reversal row and the
+/// original it voids (period-lock posted void). Mirrors cash `reversesId`
+/// exclusion so inventory/balances/reports do not double-count pairs.
+Set<String> zarDealReversalNetOutIds(Iterable<ZarDeal> deals) {
+  final ids = <String>{};
+  for (final deal in deals) {
+    final target = deal.reversesId;
+    if (target == null) continue;
+    ids.add(deal.id);
+    ids.add(target);
+  }
+  return ids;
+}
+
+Set<String> zarSettlementReversalNetOutIds(
+  Iterable<ZarSettlement> settlements,
+) {
+  final ids = <String>{};
+  for (final settlement in settlements) {
+    final target = settlement.reversesId;
+    if (target == null) continue;
+    ids.add(settlement.id);
+    ids.add(target);
+  }
+  return ids;
 }
 
 String normalizeDecimal(String input) {

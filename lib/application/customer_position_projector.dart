@@ -97,9 +97,15 @@ class ZarCustomerPositionProjector {
     required Iterable<ZarDeal> deals,
     required Iterable<ZarSettlement> settlements,
   }) {
-    final personDeals = deals.where((item) => item.personId == personId);
+    final dealNetOut = zarDealReversalNetOutIds(deals);
+    final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
+    final personDeals = deals.where(
+      (item) =>
+          item.personId == personId && !dealNetOut.contains(item.id),
+    );
     final personSettlements = settlements.where(
-      (item) => item.personId == personId,
+      (item) =>
+          item.personId == personId && !settlementNetOut.contains(item.id),
     );
     final activeSettlements = personSettlements.where(
       (item) => item.status != ZarSettlementStatus.cancelled,

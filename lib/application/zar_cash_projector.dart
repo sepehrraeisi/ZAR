@@ -83,8 +83,10 @@ class ZarCashProjector {
           cashboxId: entry.cashboxId, entry: entry));
       }
     }
+    final settlementNetOut = zarSettlementReversalNetOutIds(allSettlements);
     for (final settlement in allSettlements) {
       if (settlement.status != ZarSettlementStatus.completed) continue;
+      if (settlementNetOut.contains(settlement.id)) continue;
       if (cashboxId != null) {
         final attributed = settlement.cashboxId ?? zarDefaultCashboxId;
         if (attributed != cashboxId) continue;

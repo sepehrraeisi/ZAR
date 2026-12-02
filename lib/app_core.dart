@@ -2304,6 +2304,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
     required this.onOpenSettlement,
     this.accountingStatus,
     this.onCancelDeal,
+    this.onReverseDeal,
     this.cashboxAttribution,
     this.cashboxName,
     this.actorEmails,
@@ -2315,6 +2316,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
   final ValueChanged<AppRecord> onOpenSettlement;
   final String? accountingStatus;
   final Future<void> Function()? onCancelDeal;
+  final Future<void> Function()? onReverseDeal;
   final String? cashboxAttribution;
   final String? cashboxName;
   final Map<String, String>? actorEmails;
@@ -2414,7 +2416,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
               ),
             ],
             if (onCancelDeal != null &&
-                record.status != SettlementStatus.cancelled) ...[
+                record.status == SettlementStatus.open) ...[
               const SizedBox(height: 10),
               TextButton.icon(
                 key: const ValueKey('deal-cancel-action'),
@@ -2422,9 +2424,10 @@ class HistoryDealDetailSheet extends StatelessWidget {
                   final confirmed = await showDialog<bool>(
                     context: context,
                     builder: (dialogContext) => AlertDialog(
-                      title: const Text('لغو معامله'),
+                      title: const Text('پاک کردن معامله'),
                       content: const Text(
-                        'معامله لغو می‌شود و دیگر در محاسبات و صندوق حساب نمی‌آید. پول و جنس جابه‌جاشده برگردانده نمی‌شود؛ اگر برگشته، آن را جداگانه ثبت کن.',
+                        'معامله لغو می‌شود و دیگر در محاسبات حساب نمی‌آید. '
+                        'پول و جنس جابه‌جاشده برگردانده نمی‌شود؛ اگر برگشته، جداگانه ثبت کن.',
                       ),
                       actions: [
                         TextButton(
@@ -2436,7 +2439,7 @@ class HistoryDealDetailSheet extends StatelessWidget {
                           onPressed: () =>
                               Navigator.pop(dialogContext, true),
                           child: Text(
-                            'لغو معامله',
+                            'پاک کردن',
                             style: TextStyle(
                               color: Theme.of(dialogContext).colorScheme.error,
                             ),
@@ -2453,7 +2456,53 @@ class HistoryDealDetailSheet extends StatelessWidget {
                   color: Theme.of(context).colorScheme.error,
                 ),
                 label: Text(
-                  'لغو معامله',
+                  'پاک کردن معامله',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ],
+            if (onReverseDeal != null &&
+                record.status == SettlementStatus.completed) ...[
+              const SizedBox(height: 10),
+              TextButton.icon(
+                key: const ValueKey('deal-reverse-action'),
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (dialogContext) => AlertDialog(
+                      title: const Text('برگشت معامله'),
+                      content: const Text(
+                        'یک ردیف برگشت ثبت می‌شود و اثر معامله در مانده‌ها خنثی '
+                        'می‌گردد. سند اصلی برای سابقه باقی می‌ماند.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.pop(dialogContext, false),
+                          child: const Text('انصراف'),
+                        ),
+                        TextButton(
+                          onPressed: () =>
+                              Navigator.pop(dialogContext, true),
+                          child: Text(
+                            'ثبت برگشت',
+                            style: TextStyle(
+                              color: Theme.of(dialogContext).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed == true) await onReverseDeal!();
+                },
+                icon: Icon(
+                  CupertinoIcons.arrow_uturn_left_circle,
+                  size: 18,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                label: Text(
+                  'پاک کردن / برگشت',
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),

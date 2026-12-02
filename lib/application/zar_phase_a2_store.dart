@@ -285,6 +285,9 @@ class ZarPhaseA2Store extends ChangeNotifier {
   Future<void> cancelDeal(String dealId) async {
     final deal = _domainDeals[dealId];
     if (deal == null || deal.status == ZarDealStatus.cancelled) return;
+    if (deal.status == ZarDealStatus.completed) {
+      throw StateError('Completed deals must be reversed, not cancelled.');
+    }
     final cancelled = ZarDeal(
       id: deal.id,
       businessId: deal.businessId,
@@ -296,12 +299,114 @@ class ZarPhaseA2Store extends ChangeNotifier {
       status: ZarDealStatus.cancelled,
       note: deal.note,
       createdBy: deal.createdBy,
+      updatedBy: actorId,
       createdAt: deal.createdAt,
       updatedAt: _clock().toUtc(),
+      createdFromDevice: deal.createdFromDevice,
+      updatedFromDevice: deviceRef,
+      cashboxId: deal.cashboxId,
+      reversesId: deal.reversesId,
+      activityLog: deal.activityLog,
     );
     await _repository.saveDeal(cancelled, auditAction: 'cancel');
     _domainDeals[cancelled.id] = cancelled;
     notifyListeners();
+  }
+
+  /// Owner void for a completed deal: opposite-type completed row + reversesId.
+  Future<ZarDeal> reverseDeal(String dealId) async {
+    final deal = _domainDeals[dealId];
+    if (deal == null) {
+      throw StateError('Deal not found.');
+    }
+    if (deal.status != ZarDealStatus.completed) {
+      throw StateError('Only completed deals can be reversed.');
+    }
+    if (deal.reversesId != null) {
+      throw StateError('Cannot reverse a reversal row.');
+    }
+    final already = _domainDeals.values.any((row) => row.reversesId == dealId);
+    if (already) {
+      throw StateError('This deal already has a reversal.');
+    }
+    final now = _clock().toUtc();
+    final reversal = ZarDeal(
+      id: _newDomainId('deal'),
+      businessId: deal.businessId,
+      type: deal.type == ZarDealType.buy ? ZarDealType.sell : ZarDealType.buy,
+      personId: deal.personId,
+      amount: deal.amount,
+      pricing: deal.pricing,
+      dealAt: now,
+      status: ZarDealStatus.completed,
+      note: 'برگشت معامله ${deal.id}',
+      createdBy: actorId,
+      updatedBy: actorId,
+      createdAt: now,
+      updatedAt: now,
+      createdFromDevice: deviceRef,
+      updatedFromDevice: deviceRef,
+      cashboxId: deal.cashboxId,
+      reversesId: deal.id,
+    );
+    await _repository.saveDeal(reversal, auditAction: 'reverse');
+    _domainDeals[reversal.id] = reversal;
+    notifyListeners();
+    return reversal;
+  }
+
+  Future<ZarSettlement> reverseSettlement(String settlementId) async {
+    final settlement = _domainSettlements[settlementId];
+    if (settlement == null) {
+      throw StateError('Settlement not found.');
+    }
+    if (settlement.status != ZarSettlementStatus.completed) {
+      throw StateError('Only completed settlements can be reversed.');
+    }
+    if (settlement.reversesId != null) {
+      throw StateError('Cannot reverse a reversal row.');
+    }
+    final already =
+        _domainSettlements.values.any((row) => row.reversesId == settlementId);
+    if (already) {
+      throw StateError('This settlement already has a reversal.');
+    }
+    final now = _clock().toUtc();
+    final reversal = ZarSettlement(
+      id: _newDomainId('stl'),
+      businessId: settlement.businessId,
+      dealId: settlement.dealId,
+      personId: settlement.personId,
+      direction: settlement.direction == ZarSettlementDirection.receive
+          ? ZarSettlementDirection.deliver
+          : ZarSettlementDirection.receive,
+      amount: settlement.amount,
+      scheduledAt: now,
+      hasTime: true,
+      status: ZarSettlementStatus.completed,
+      reminderPlan: const ZarReminderPlan(),
+      coinValuation: settlement.coinValuation,
+      completedAt: now,
+      completedBy: actorId,
+      note: 'برگشت تعهد ${settlement.id}',
+      createdBy: actorId,
+      updatedBy: actorId,
+      createdAt: now,
+      updatedAt: now,
+      createdFromDevice: deviceRef,
+      updatedFromDevice: deviceRef,
+      cashboxId: settlement.cashboxId,
+      reversesId: settlement.id,
+    );
+    await _repository.saveSettlement(reversal, auditAction: 'reverse');
+    _domainSettlements[reversal.id] = reversal;
+    notifyListeners();
+    return reversal;
+  }
+
+  String _newDomainId(String prefix) {
+    final random = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+    return '$prefix$random';
   }
 
   Future<void> saveCoinSettlement(ZarSettlement settlement) async {
