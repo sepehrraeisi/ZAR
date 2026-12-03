@@ -16,7 +16,7 @@ Handoff کامل چت بعدی: **`NEXT-CHAT-HANDOFF-2026-12-03.md`**
 
 | # | کار | وضعیت |
 |---:|---|---|
-| **3** | Device QA انتقال صندوق | tillهای زر پلاس seed شد؛ Samsung clear→login دوباره؛ یک انتقال واقعی + screencap باقی است (`DEVICE-QA-CASH-TRANSFER-EVIDENCE-2026-12-03.md`) |
+| **3** | Device QA انتقال صندوق | **Pass** APK 20119 Samsung؛ ۱۰٬۰۰۰ تومان QA→اصلی؛ evidence به‌روز |
 | **4** | تبلیغ عمومی چنددستگاه | گیت باز؛ متن پیشنهادی در handoff؛ بعد از پست مالک تیک LAUNCH |
 | **5** | قابل‌فروش کردن اندروید | پولیش + **UI افزودن صندوق** (الان نیست) |
 | **6** | Invite token | ADR Proposed |
