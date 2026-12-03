@@ -379,6 +379,31 @@ class ZarWorkspaceMembershipClient {
     );
   }
 
+  Future<ZarWorkspaceSummary> renameWorkspace({
+    required String workspaceId,
+    required String displayName,
+  }) async {
+    final result = await _client.requestJson(
+      'POST',
+      '/api/zar/workspace/rename',
+      body: {
+        'workspaceId': workspaceId,
+        'displayName': displayName.trim(),
+      },
+    );
+    final id = result['workspaceId'];
+    final name = result['displayName'];
+    if (id is! String || name is! String) {
+      throw const ZarPocketBaseProtocolException('invalid rename response');
+    }
+    return ZarWorkspaceSummary(
+      id: id,
+      displayName: name,
+      role: 'owner',
+      isActive: true,
+    );
+  }
+
   Future<List<ZarWorkspaceSummary>> listMyWorkspaces() async {
     final result = await _client.requestJson(
       'GET',

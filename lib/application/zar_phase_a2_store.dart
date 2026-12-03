@@ -9,6 +9,7 @@ import '../domain/zar_payment_allocation.dart';
 import 'customer_operational_balance_projector.dart';
 import '../domain/zar_cash_entry.dart';
 import '../domain/zar_cashbox.dart';
+import '../features/theme/zar_brand.dart';
 
 /// Repository-backed presentation store for the current Phase A.2 widgets.
 ///
@@ -50,8 +51,19 @@ class ZarPhaseA2Store extends ChangeNotifier {
   List<ZarCashbox> _cashboxes = const [];
   List<ZarPaymentAllocation> _allocations = const [];
   List<ZarCashEntry> _cashEntries = const [];
+  String? _workspaceDisplayName;
   List<ZarCashEntry> get cashEntries => List.unmodifiable(_cashEntries);
+  String? get workspaceDisplayName => _workspaceDisplayName;
   bool get supportsCash => _repository is ZarCashRepository;
+
+  void setWorkspaceDisplayName(String? name) {
+    final trimmed = (name ?? '').trim();
+    final next = trimmed.isEmpty ? null : trimmed;
+    if (_workspaceDisplayName == next) return;
+    _workspaceDisplayName = next;
+    zarSetActiveShopName(next);
+    notifyListeners();
+  }
 
   Future<void> appendCashEntry(ZarCashEntry entry) async {
     final repository = _repository;
@@ -175,6 +187,17 @@ class ZarPhaseA2Store extends ChangeNotifier {
           : snapshot.cashboxes;
       _allocations = snapshot.paymentAllocations;
       _cashEntries = snapshot.cashEntries;
+      final display = (snapshot.workspaceDisplayName ?? '').trim();
+      // Snapshot may omit displayName on older/partial hooks — keep the last
+      // known edited shop name instead of falling back to «فروشگاه من».
+      if (display.isNotEmpty) {
+        _workspaceDisplayName = display;
+        zarSetActiveShopName(display);
+      } else if (_workspaceDisplayName != null) {
+        zarSetActiveShopName(_workspaceDisplayName);
+      } else {
+        zarSetActiveShopName(null);
+      }
       notifyListeners();
     } catch (error) {
       _lastError = error;

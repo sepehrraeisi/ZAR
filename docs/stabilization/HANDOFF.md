@@ -1,11 +1,14 @@
 ﻿# ZAR+ Stabilization Handoff
 
 Last updated: 2026-12-02 (Asia/Tehran)
-Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device advertise unlocked for owner. Soft deferred: period lock (accountant), invite-token. SMS OTP ADR Accepted (implement/deploy after Melipayamak bodyId+VPS env). See backlog §۵.**
+Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device advertise unlocked for owner. Period lock + owner void shipped (prod + APK ≥20115). Soft deferred: Melipayamak OTP prod env, invite-token, owner public advertise post. See backlog §۵.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
-- 2026-12-02 — **Prod deploy Pass**: cash till-transfer hooks (`zar_write*` + `zar_restore.js`) after backup `zar-20261202T110459Z` (off-site SUCCESS). Postflight active/NRestarts=0/loopback+external 200; unauth `/cash/transfer` → 401. Evidence: `PROD-DEPLOY-CASH-TRANSFER-EVIDENCE-2026-12-02.md`. Device QA APK pending.
+- 2026-12-02 — **Lesson ZAR-OPS-001**: period-lock hook deploy had overwritten shop-rename contracts (`workspaceDisplayName` / `renameWorkspace`). Restored on prod after backup `zar-20261202T171410Z` (off-site hash match). Process: `AGENTS.md` §0.3b + `RELEASE-RUNBOOK.md` §۵.۱ + `FINDINGS.md` ZAR-OPS-001. Client: cash hero → صندوق; header reseeds from membership. APK **20115**. PR #179 open (branding + fixes).
+- 2026-12-02 — Landing Melipayamak page refreshed to Titan Gold APK (**20114**→**20115**); branding/history restored from stash onto branch (was never on `master`).
+- 2026-12-02 — **Prod deploy Pass**: period lock `1793604711` + owner void hooks after backup `zar-20261202T152404Z`. Evidence: `PROD-DEPLOY-PERIOD-LOCK-EVIDENCE-2026-12-02.md`.
+- 2026-12-02 — **Prod deploy Pass**: cash till-transfer hooks (`zar_write*` + `zar_restore.js`) after backup `zar-20261202T110459Z` (off-site SUCCESS). Postflight active/NRestarts=0/loopback+external 200; unauth `/cash/transfer` → 401. Evidence: `PROD-DEPLOY-CASH-TRANSFER-EVIDENCE-2026-12-02.md`. Device QA covered by APK ≥20115.
 - 2026-12-02 — SMS OTP (Melipayamak) **implemented** (migration `1793604710` + hooks + LoginScreen OTP). Evidence: `SMS-OTP-MELIPAYAMAK-EVIDENCE-2026-12-02.md`. Prod deploy still gated on pattern `bodyId` + VPS env (`SMS-OTP-OPS-CHECKLIST-2026-12-02.md`).
 - 2026-12-02 — SMS OTP (Melipayamak) ADR **Accepted**: phone passwordless OTP; email+password unchanged. Ops checklist `SMS-OTP-OPS-CHECKLIST-2026-12-02.md`.
 - 2026-12-02 — RC2 soak close: **Pass**; start 2026-11-25; end **2026-12-02T09:31:00Z**; APK **20106**; no P0/P1. Evidence: `SOAK-RC2-CLOSE-EVIDENCE-2026-12-02.md`. Public advertise gate unlocked (LAUNCH product row for owner). Period lock remains accountant-only.

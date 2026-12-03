@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_app/features/auth/login_screen.dart';
 
 void main() {
-  testWidgets('login validates required fields and submits credentials', (tester) async {
+  testWidgets('email path validates required fields and submits credentials', (
+    tester,
+  ) async {
     String? submittedEmail;
     String? submittedPassword;
     await tester.pumpWidget(
@@ -20,15 +22,12 @@ void main() {
 
     await tester.tap(find.text('ورود'));
     await tester.pump();
-    expect(find.text('ایمیل یا موبایل را وارد کنید.'), findsOneWidget);
+    expect(find.text('ایمیل را وارد کنید.'), findsOneWidget);
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'ایمیل یا موبایل'),
-      'user@example.com',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'ایمیل'), 'user@example.com');
     await tester.tap(find.text('ورود'));
     await tester.pump();
-    expect(find.text('ایمیل یا موبایل و رمز عبور را وارد کنید.'), findsOneWidget);
+    expect(find.text('ایمیل و رمز عبور را وارد کنید.'), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextField, 'رمز عبور'), 'secret123');
     await tester.tap(find.text('ورود'));
@@ -81,6 +80,27 @@ void main() {
     expect(find.text('ساخت حساب جدید'), findsNothing);
   });
 
+  testWidgets('OTP-enabled login defaults to phone and hides password', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          onSignIn: (_, __) async {},
+          onResetPassword: (_) async {},
+          onRequestPhoneOtp: (_) async {},
+          onVerifyPhoneOtp: (_, __, {displayName}) async {},
+        ),
+      ),
+    );
+
+    expect(find.text('ورود با پیامک'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'شماره موبایل'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'رمز عبور'), findsNothing);
+    expect(find.text('ارسال کد ورود'), findsOneWidget);
+    expect(find.text('ورود با ایمیل و رمز عبور'), findsOneWidget);
+  });
+
   testWidgets('phone OTP path requests then verifies code', (tester) async {
     String? requestedPhone;
     String? verifiedPhone;
@@ -102,7 +122,7 @@ void main() {
     );
 
     await tester.enterText(
-      find.widgetWithText(TextField, 'ایمیل یا موبایل'),
+      find.widgetWithText(TextField, 'شماره موبایل'),
       '09121234567',
     );
     await tester.pump();
@@ -119,5 +139,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(verifiedPhone, '09121234567');
     expect(verifiedCode, '4242');
+  });
+
+  testWidgets('can switch to email password then back to phone OTP', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LoginScreen(
+          onSignIn: (_, __) async {},
+          onResetPassword: (_) async {},
+          onRequestPhoneOtp: (_) async {},
+          onVerifyPhoneOtp: (_, __, {displayName}) async {},
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('ورود با ایمیل و رمز عبور'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'ایمیل'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'رمز عبور'), findsOneWidget);
+    expect(find.text('ورود با شماره موبایل و پیامک'), findsOneWidget);
+
+    await tester.tap(find.text('ورود با شماره موبایل و پیامک'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'شماره موبایل'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'رمز عبور'), findsNothing);
   });
 }

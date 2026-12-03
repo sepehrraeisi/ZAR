@@ -74,7 +74,7 @@ void main() {
     final registry = RecordReminderRegistry(
       scheduler: scheduler,
       contentBuilder: (_, __) => const ReminderNotificationContent(
-        title: 'یادآوری ZAR+',
+        title: 'یادآوری تایتان گلد',
         body: 'یک یادآوری کاری دارید.',
       ),
     );
@@ -98,7 +98,7 @@ void main() {
     );
 
     final scheduled = (await scheduler.pendingForRecord(record.id)).single;
-    expect(scheduled.title, 'یادآوری ZAR+');
+    expect(scheduled.title, 'یادآوری تایتان گلد');
     expect(scheduled.body, 'یک یادآوری کاری دارید.');
     expect(scheduled.title, isNot(contains('رضا محمدی')));
     expect(scheduled.body, isNot(contains(r'$25,000')));
@@ -111,7 +111,7 @@ void main() {
       scheduler: scheduler,
       contentBuilder: (record, personName) => privateMode
           ? const ReminderNotificationContent(
-              title: 'یادآوری ZAR+',
+              title: 'یادآوری تایتان گلد',
               body: 'یک یادآوری کاری دارید.',
             )
           : ReminderNotificationContent(
@@ -146,7 +146,7 @@ void main() {
     await RecordReminderRegistry.refreshAllScheduledContent();
 
     final refreshed = (await scheduler.pendingForRecord(record.id)).single;
-    expect(refreshed.title, 'یادآوری ZAR+');
+    expect(refreshed.title, 'یادآوری تایتان گلد');
     expect(refreshed.body, 'یک یادآوری کاری دارید.');
   });
 }

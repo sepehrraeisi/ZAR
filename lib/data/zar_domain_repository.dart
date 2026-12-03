@@ -19,6 +19,7 @@ class ZarDomainSnapshot {
     this.periods = const [],
     this.paymentAllocations = const [],
     this.cashEntries = const [],
+    this.workspaceDisplayName,
   });
 
   final List<ZarPerson> people;
@@ -30,6 +31,8 @@ class ZarDomainSnapshot {
   final List<ZarPeriod> periods;
   final List<ZarPaymentAllocation> paymentAllocations;
   final List<ZarCashEntry> cashEntries;
+  /// Owner-editable shop title from the active workspace (cloud only).
+  final String? workspaceDisplayName;
 }
 
 /// A cloud restore was rejected before any write was attempted.

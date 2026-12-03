@@ -10,6 +10,8 @@ class _FakeAuthService implements ZarAuthService {
   final controller = ZarAuthStateController();
   int signInCalls = 0;
   int signUpCalls = 0;
+  int requestOtpCalls = 0;
+  int verifyOtpCalls = 0;
   Object? nextError;
 
   @override
@@ -49,7 +51,11 @@ class _FakeAuthService implements ZarAuthService {
   Future<void> sendPasswordReset(String email) async {}
 
   @override
-  Future<void> requestPhoneOtp(String phone) async {}
+  Future<void> requestPhoneOtp(String phone) async {
+    requestOtpCalls++;
+    final error = nextError;
+    if (error != null) throw error;
+  }
 
   @override
   Future<ZarAuthUser> verifyPhoneOtp(
@@ -57,7 +63,12 @@ class _FakeAuthService implements ZarAuthService {
     String code, {
     String? displayName,
   }) async {
-    throw UnimplementedError();
+    verifyOtpCalls++;
+    final error = nextError;
+    if (error != null) throw error;
+    final user = ZarAuthUser(uid: 'u3', email: 'p$phone@phone.zar.local');
+    controller.current = user;
+    return user;
   }
 
   @override
@@ -73,32 +84,64 @@ Widget _app(_FakeAuthService? auth) => MaterialApp(
   ),
 );
 
+Future<void> _switchToEmailPassword(WidgetTester tester) async {
+  await tester.tap(find.text('ورود با ایمیل و رمز عبور'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('local mode (no auth service) renders the shell directly', (
     tester,
   ) async {
     await tester.pumpWidget(_app(null));
     expect(find.text('shell-reached'), findsOneWidget);
-    expect(find.text('ورود'), findsNothing);
+    expect(find.text('ارسال کد ورود'), findsNothing);
   });
 
-  testWidgets('cloud mode starts signed out on the login screen', (
+  testWidgets('cloud mode starts signed out on phone-first login', (
     tester,
   ) async {
     final auth = _FakeAuthService();
     await tester.pumpWidget(_app(auth));
     await tester.pump();
-    expect(find.text('ورود'), findsOneWidget);
+    expect(find.text('ورود با پیامک'), findsOneWidget);
+    expect(find.text('ارسال کد ورود'), findsOneWidget);
     expect(find.text('shell-reached'), findsNothing);
   });
 
-  testWidgets('sign-in flows through the gate into the shell', (tester) async {
+  testWidgets('phone OTP sign-in flows through the gate into the shell', (
+    tester,
+  ) async {
     final auth = _FakeAuthService();
     await tester.pumpWidget(_app(auth));
     await tester.pump();
 
-    await tester.enterText(find.byType(TextField).at(0), 'owner@gmail.com');
-    await tester.enterText(find.byType(TextField).at(1), 'secret1');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'شماره موبایل'),
+      '09121234567',
+    );
+    await tester.tap(find.text('ارسال کد ورود'));
+    await tester.pumpAndSettle();
+    expect(auth.requestOtpCalls, 1);
+
+    await tester.enterText(find.widgetWithText(TextField, 'کد پیامک'), '4242');
+    await tester.tap(find.text('تأیید و ورود'));
+    await tester.pumpAndSettle();
+
+    expect(auth.verifyOtpCalls, 1);
+    expect(find.text('shell-reached'), findsOneWidget);
+  });
+
+  testWidgets('email password path still signs in through the gate', (
+    tester,
+  ) async {
+    final auth = _FakeAuthService();
+    await tester.pumpWidget(_app(auth));
+    await tester.pump();
+    await _switchToEmailPassword(tester);
+
+    await tester.enterText(find.widgetWithText(TextField, 'ایمیل'), 'owner@gmail.com');
+    await tester.enterText(find.widgetWithText(TextField, 'رمز عبور'), 'secret1');
     await tester.tap(find.text('ورود'));
     await tester.pumpAndSettle();
 
@@ -123,9 +166,10 @@ void main() {
       ..nextError = const ZarAuthException('ایمیل یا رمز عبور صحیح نیست.');
     await tester.pumpWidget(_app(auth));
     await tester.pump();
+    await _switchToEmailPassword(tester);
 
-    await tester.enterText(find.byType(TextField).at(0), 'owner@gmail.com');
-    await tester.enterText(find.byType(TextField).at(1), 'wrong');
+    await tester.enterText(find.widgetWithText(TextField, 'ایمیل'), 'owner@gmail.com');
+    await tester.enterText(find.widgetWithText(TextField, 'رمز عبور'), 'wrong');
     await tester.tap(find.text('ورود'));
     await tester.pumpAndSettle();
 

@@ -1001,6 +1001,40 @@ function zarMembersListMyWorkspaces(e) {
   return e.json(200, { workspaces: out, activeWorkspaceId: active || null });
 }
 
+function zarMembersRenameWorkspace(e) {
+  const actorId = e.auth.id;
+  const body = e.requestInfo().body;
+  if (!zarMembersIsObject(body)) {
+    throw new BadRequestError('Request body is required.');
+  }
+  const workspaceId = body.workspaceId;
+  if (
+    typeof workspaceId !== 'string' ||
+    !ZAR_MEMBERS_ID_PATTERN.test(workspaceId)
+  ) {
+    throw new BadRequestError('workspaceId is invalid.');
+  }
+  const displayName = zarMembersNormalizeDisplayName(
+    body.displayName === undefined || body.displayName === null
+      ? ''
+      : String(body.displayName),
+  );
+  if (!displayName || displayName.length < 1 || displayName.length > 80) {
+    throw new BadRequestError('displayName is invalid.');
+  }
+  const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
+  zarMembersEnsureOwner(e.app, workspace, actorId);
+  workspace.set('displayName', displayName);
+  const epoch = zarMembersReadEpoch(workspace) + 1;
+  workspace.set('epoch', epoch);
+  e.app.save(workspace);
+  return e.json(200, {
+    workspaceId: workspaceId,
+    displayName: displayName,
+    revision: epoch,
+  });
+}
+
 function zarMembersSwitchWorkspace(e) {
   const actorId = e.auth.id;
   const body = e.requestInfo().body;
@@ -1158,6 +1192,7 @@ module.exports = {
   getProfile: zarMembersGetProfile,
   listMyWorkspaces: zarMembersListMyWorkspaces,
   switchWorkspace: zarMembersSwitchWorkspace,
+  renameWorkspace: zarMembersRenameWorkspace,
   resolveIdentity: zarAuthResolveIdentity,
   ensureOwner: zarMembersEnsureOwner,
   actorIsOwner: zarMembersActorIsOwner,

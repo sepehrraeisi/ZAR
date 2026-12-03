@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../app_core.dart';
+import '../features/theme/zar_brand.dart';
 
 /// Builds a single-page RTL PDF invoice/share card for one [AppRecord].
 class ZarRecordPdf {
@@ -15,6 +16,7 @@ class ZarRecordPdf {
     required String personName,
     String? cashboxName,
     String? deviceLabel,
+    String? shopName,
   }) async {
     final regularData = await rootBundle.load(
       'assets/fonts/Vazirmatn-Regular.ttf',
@@ -22,6 +24,7 @@ class ZarRecordPdf {
     final boldData = await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf');
     final regular = pw.Font.ttf(regularData);
     final bold = pw.Font.ttf(boldData);
+    final brand = zarShopNameOrDefault(shopName);
 
     final title = record.type == RecordType.deal
         ? 'جزئیات معامله'
@@ -60,7 +63,7 @@ class ZarRecordPdf {
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
             pw.Text(
-              'ZAR+',
+              brand,
               style: pw.TextStyle(
                 font: bold,
                 fontSize: 22,

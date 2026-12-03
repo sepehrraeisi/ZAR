@@ -117,6 +117,8 @@ function zarReadSnapshot(e) {
     if (epochBefore === epochAfter) {
       response = {
         workspaceId: auth.workspaceId,
+        workspaceDisplayName:
+          workspaceAfter.getString('displayName') || 'فروشگاه من',
         epoch: epochAfter,
         people: collections.people,
         deals: collections.deals,

@@ -431,6 +431,10 @@ class ZarPocketBaseRepository
       );
     }
     _lastKnownEpoch = _parseEpoch(payload['epoch']);
+    final rawDisplayName = payload['workspaceDisplayName'];
+    final workspaceDisplayName = rawDisplayName is String
+        ? rawDisplayName.trim()
+        : null;
     List<Map<String, Object?>> rows(
       String key, {
       bool required = true,
@@ -466,6 +470,10 @@ class ZarPocketBaseRepository
     _ingestRevisions(_currencyTypes, currencyTypes);
     _ingestRevisions(_cashboxes, cashboxes);
     return ZarDomainSnapshot(
+      workspaceDisplayName:
+          (workspaceDisplayName == null || workspaceDisplayName.isEmpty)
+          ? null
+          : workspaceDisplayName,
       cashEntries: cashEntries
           .map((row) => ZarCashEntry.fromMap(_data(row)))
           .toList(),

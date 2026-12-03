@@ -17,7 +17,7 @@ class PlatformBackupFileService implements BackupFileService {
   const PlatformBackupFileService();
 
   static const _jsonGroup = XTypeGroup(
-    label: 'ZAR+ JSON backup',
+    label: 'JSON backup',
     extensions: ['json'],
     mimeTypes: ['application/json'],
   );
@@ -54,7 +54,7 @@ class PlatformBackupFileService implements BackupFileService {
   Future<void> shareJson({required String fileName, required String contents}) =>
       SharePlus.instance.share(
         ShareParams(
-          text: 'نسخه پشتیبان کامل ZAR+',
+          text: 'نسخه پشتیبان کامل',
           files: [
             XFile.fromData(
               Uint8List.fromList(utf8.encode(contents)),
@@ -67,7 +67,7 @@ class PlatformBackupFileService implements BackupFileService {
       );
 
   static const _csvGroup = XTypeGroup(
-    label: 'ZAR+ CSV report',
+    label: 'CSV report',
     extensions: ['csv'],
     mimeTypes: ['text/csv'],
   );
@@ -110,7 +110,7 @@ class PlatformBackupFileService implements BackupFileService {
   }) =>
       SharePlus.instance.share(
         ShareParams(
-          text: 'گزارش مانده اشخاص ZAR+',
+          text: 'گزارش مانده اشخاص',
           files: [
             XFile.fromData(
               Uint8List.fromList(utf8.encode(contents)),

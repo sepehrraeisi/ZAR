@@ -2,14 +2,15 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/zar_brand.dart';
 import 'zar_auth_identity.dart';
 
 /// Sign-in / sign-up experience for cloud mode, styled with the ZAR+ tokens
 /// (gold seed #C08A3D, Vazirmatn, input fill #F6F4F1 r14) so it reads as the
 /// front door of the same app that mounts after sign-in.
 ///
-/// Email path: email + password (+ reset mail).
-/// Phone path (when [onRequestPhoneOtp] / [onVerifyPhoneOtp] provided): OTP SMS.
+/// Default (when OTP callbacks are wired): **phone → SMS code** for both
+/// login and signup. Email + password is an explicit secondary path.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
@@ -24,7 +25,7 @@ class LoginScreen extends StatefulWidget {
   final Future<void> Function(String email) onResetPassword;
 
   /// When provided (cloud mode) a sign-up toggle appears so the workspace
-  /// owner can create their account with email-or-phone + password/OTP.
+  /// owner can create their account with phone OTP or email+password.
   final Future<void> Function(
     String email,
     String password, {
@@ -54,14 +55,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _signUpMode = false;
   bool _otpSent = false;
+  /// Secondary path: email + password. Default is phone OTP when available.
+  bool _emailPasswordMode = false;
   String? _error;
 
   bool get _otpEnabled =>
       widget.onRequestPhoneOtp != null && widget.onVerifyPhoneOtp != null;
 
-  bool get _identityIsPhone => zarLooksLikePhoneIdentity(_identity.text.trim());
-
-  bool get _usePhoneOtp => _otpEnabled && _identityIsPhone;
+  bool get _usePhoneOtp => _otpEnabled && !_emailPasswordMode;
 
   @override
   void dispose() {
@@ -73,27 +74,54 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  void _switchToEmailPassword() {
+    setState(() {
+      _emailPasswordMode = true;
+      _otpSent = false;
+      _otp.clear();
+      _error = null;
+    });
+    _identityFocus.requestFocus();
+  }
+
+  void _switchToPhoneOtp() {
+    setState(() {
+      _emailPasswordMode = false;
+      _otpSent = false;
+      _otp.clear();
+      _password.clear();
+      _error = null;
+    });
+    _identityFocus.requestFocus();
+  }
+
   Future<void> _submit() async {
     final identity = _identity.text.trim();
-    if (identity.isEmpty) {
-      setState(() => _error = 'ایمیل یا موبایل را وارد کنید.');
-      return;
-    }
-    if (!zarLooksLikeEmail(identity) && !zarLooksLikePhoneIdentity(identity)) {
-      setState(
-        () => _error = 'یک ایمیل معتبر یا شماره موبایل کامل وارد کنید.',
-      );
+    if (_usePhoneOtp) {
+      if (identity.isEmpty) {
+        setState(() => _error = 'شماره موبایل را وارد کنید.');
+        return;
+      }
+      if (!zarLooksLikePhoneIdentity(identity)) {
+        setState(() => _error = 'یک شماره موبایل کامل وارد کنید (مثلاً ۰۹۱۲xxxxxxx).');
+        return;
+      }
+      await _submitPhoneOtp(identity);
       return;
     }
 
-    if (_usePhoneOtp) {
-      await _submitPhoneOtp(identity);
+    if (identity.isEmpty) {
+      setState(() => _error = 'ایمیل را وارد کنید.');
+      return;
+    }
+    if (!zarLooksLikeEmail(identity)) {
+      setState(() => _error = 'یک ایمیل معتبر وارد کنید.');
       return;
     }
 
     final password = _password.text;
     if (password.isEmpty) {
-      setState(() => _error = 'ایمیل یا موبایل و رمز عبور را وارد کنید.');
+      setState(() => _error = 'ایمیل و رمز عبور را وارد کنید.');
       return;
     }
     if (_signUpMode && password.length < 8) {
@@ -143,7 +171,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _resetPassword() async {
     final identity = _identity.text.trim();
     if (_usePhoneOtp) {
-      // «فراموشی رمز» for phone = resend OTP.
       setState(() {
         _otpSent = false;
         _otp.clear();
@@ -170,8 +197,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  /// Runs the auth action, returning whether it succeeded. Auth failures carry
-  /// ready-to-show Persian messages (`ZarAuthException.toString`).
   Future<bool> _run(Future<void> Function() action) async {
     setState(() {
       _busy = true;
@@ -207,45 +232,35 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       const SizedBox(height: 24),
                       Center(
-                        child: Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          alignment: Alignment.center,
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Text(
-                              'Z+',
-                              style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: theme.colorScheme.onPrimary,
-                              ),
-                            ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            zarProductBrandMarkAsset,
+                            width: 72,
+                            height: 72,
+                            fit: BoxFit.cover,
                           ),
                         ),
                       ),
                       const SizedBox(height: 14),
-                      const Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: Text(
-                          'ZAR+',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                          ),
+                      const Text(
+                        zarProductBrandName,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         _signUpMode
-                            ? 'ساخت فضای کاری مشترک'
-                            : 'ورود به فضای کاری',
+                            ? (phoneOtp
+                                ? 'ثبت‌نام با پیامک'
+                                : 'ساخت فضای کاری مشترک')
+                            : (phoneOtp
+                                ? 'ورود با پیامک'
+                                : 'ورود با ایمیل'),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium,
                       ),
@@ -266,24 +281,37 @@ class _LoginScreenState extends State<LoginScreen> {
                         controller: _identity,
                         focusNode: _identityFocus,
                         enabled: !_busy,
-                        keyboardType: TextInputType.emailAddress,
+                        keyboardType: phoneOtp
+                            ? TextInputType.phone
+                            : TextInputType.emailAddress,
                         textDirection: TextDirection.ltr,
-                        autofillHints: const [
-                          AutofillHints.username,
-                          AutofillHints.email,
-                          AutofillHints.telephoneNumber,
-                        ],
-                        onChanged: (_) => setState(() {
-                          if (!_identityIsPhone) {
-                            _otpSent = false;
-                            _otp.clear();
+                        autofillHints: phoneOtp
+                            ? const [AutofillHints.telephoneNumber]
+                            : const [
+                                AutofillHints.username,
+                                AutofillHints.email,
+                              ],
+                        onChanged: (_) {
+                          if (phoneOtp && _otpSent) {
+                            setState(() {
+                              _otpSent = false;
+                              _otp.clear();
+                            });
+                          } else {
+                            setState(() {});
                           }
-                        }),
+                        },
                         onSubmitted: (_) => _submit(),
-                        decoration: const InputDecoration(
-                          labelText: 'ایمیل یا موبایل',
-                          helperText: 'مثلاً نام@دامنه یا ۰۹۱۲xxxxxxx',
-                          prefixIcon: Icon(CupertinoIcons.person_crop_circle),
+                        decoration: InputDecoration(
+                          labelText: phoneOtp ? 'شماره موبایل' : 'ایمیل',
+                          helperText: phoneOtp
+                              ? 'مثلاً ۰۹۱۲xxxxxxx'
+                              : 'مثلاً name@example.com',
+                          prefixIcon: Icon(
+                            phoneOtp
+                                ? CupertinoIcons.phone
+                                : CupertinoIcons.mail,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -424,15 +452,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                 },
                           child: const Text('قبلاً حساب ساخته‌اید؟ وارد شوید'),
                         ),
+                      if (_otpEnabled) ...[
+                        const SizedBox(height: 4),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : (phoneOtp
+                                    ? _switchToEmailPassword
+                                    : _switchToPhoneOtp),
+                          child: Text(
+                            phoneOtp
+                                ? 'ورود با ایمیل و رمز عبور'
+                                : 'ورود با شماره موبایل و پیامک',
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       if ((!_signUpMode && !phoneOtp) ||
                           (phoneOtp && _otpSent))
                         TextButton(
                           onPressed: _busy ? null : _resetPassword,
                           child: Text(
-                            phoneOtp
-                                ? 'ارسال مجدد کد'
-                                : 'فراموشی رمز عبور',
+                            phoneOtp ? 'ارسال مجدد کد' : 'فراموشی رمز عبور',
                           ),
                         ),
                       if (_signUpMode)
@@ -440,10 +481,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             phoneOtp
-                                ? 'با شماره موبایل، کد پیامک می‌گیرید و وارد می‌شوید. '
-                                    'اگر تلفن نمی‌دهید، با ایمیل و رمز ثبت‌نام کنید.'
-                                : 'با ساخت حساب، یک فضای کاری اختصاصی برای شما ساخته می‌شود. '
-                                    'می‌توانید با ایمیل یا شماره موبایل ثبت‌نام کنید.',
+                                ? 'شماره موبایل را بزنید؛ کد پیامک می‌آید و وارد می‌شوید. '
+                                    'ثبت‌نام و ورود با همان مسیر انجام می‌شود.'
+                                : 'با ساخت حساب، یک فضای کاری اختصاصی برای شما ساخته می‌شود.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall,
                           ),

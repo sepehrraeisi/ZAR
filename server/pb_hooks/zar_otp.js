@@ -139,16 +139,61 @@ function zarOtpSendSms(phone98, code) {
     console.log('zar_otp melipayamak transport failed');
     throw new ApiError(502, 'SMS send failed.');
   }
+  let rawBody = '';
+  try {
+    if (typeof res.body === 'string') {
+      rawBody = res.body;
+    } else if (res.body && typeof res.body.bytes === 'function') {
+      // PocketBase may expose body as { bytes(): number[] }.
+      const bytes = res.body.bytes();
+      const chars = [];
+      for (let i = 0; i < bytes.length; i++) {
+        chars.push(String.fromCharCode(bytes[i]));
+      }
+      rawBody = chars.join('');
+    } else if (Array.isArray(res.body)) {
+      const chars = [];
+      for (let i = 0; i < res.body.length; i++) {
+        chars.push(String.fromCharCode(res.body[i]));
+      }
+      rawBody = chars.join('');
+    } else if (res.body != null) {
+      rawBody = String(res.body);
+    }
+  } catch (err) {
+    rawBody = '';
+  }
   let parsed = null;
   try {
-    parsed = JSON.parse(res.body || '{}');
+    parsed = JSON.parse(rawBody || '{}');
   } catch (err) {
     parsed = null;
   }
-  const ret =
-    parsed && (parsed.RetStatus === 1 || parsed.RetStatus === '1');
-  if (!ret) {
-    console.log('zar_otp melipayamak rejected send');
+  const retStatus =
+    parsed && parsed.RetStatus !== undefined && parsed.RetStatus !== null
+      ? parsed.RetStatus
+      : null;
+  const valueText =
+    parsed && parsed.Value !== undefined && parsed.Value !== null
+      ? String(parsed.Value)
+      : '';
+  const ret = retStatus === 1 || retStatus === '1';
+  // Melipayamak success: RetStatus=1 and Value is a long recId (>15 digits).
+  // Error codes are commonly returned in Value (e.g. "-111", "18").
+  const valueLooksLikeRecId = /^\d{15,}$/.test(valueText);
+  if (!(ret && valueLooksLikeRecId)) {
+    const detail =
+      parsed && parsed.StrRetStatus ? String(parsed.StrRetStatus) : '';
+    const preview = rawBody.replace(/\s+/g, ' ').substring(0, 120);
+    console.log(
+      'zar_otp melipayamak rejected send ret=' +
+        (retStatus === null ? 'unknown' : String(retStatus)) +
+        (detail ? ' str=' + detail : '') +
+        (valueText ? ' value=' + valueText : '') +
+        ' http=' +
+        String(res.statusCode || 0) +
+        (preview ? ' body=' + preview : ''),
+    );
     throw new ApiError(502, 'SMS send failed.');
   }
   return true;

@@ -62,7 +62,7 @@ class FlutterLocalNotificationScheduler implements ReminderScheduler {
     required bool vibration,
   }) =>
       'zar_reminders_v2_${alarm ? 'alarm' : 'normal'}_${sound ? 'sound' : 'silent'}_${vibration ? 'vibrate' : 'quiet'}';
-  static const _channelName = 'یادآوری‌های ZAR+';
+  static const _channelName = 'یادآوری‌های تایتان گلد';
   static const _channelDescription = 'یادآوری پرداخت، دریافت و تعهدات کاری';
   static const _payloadPrefix = 'zar-record:';
   static const _permissionChannel = MethodChannel(
@@ -152,7 +152,7 @@ class FlutterLocalNotificationScheduler implements ReminderScheduler {
       requestSoundPermission: false,
     );
     const windows = WindowsInitializationSettings(
-      appName: 'ZAR+',
+      appName: 'تایتان گلد',
       appUserModelId: 'Com.ZarPlus.App',
       guid: '0268d312-ca76-40ba-8c3d-ce0bb0b99407',
     );

@@ -66,18 +66,28 @@ class RepositorySettlementActionSheet extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Row(
+              textDirection: TextDirection.rtl,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
                         record.operationDisplayLabel,
-                        style: theme.textTheme.titleLarge,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontFamily: 'Vazirmatn',
+                        ),
                       ),
                       const SizedBox(height: 3),
-                      Text(personName, style: theme.textTheme.bodyMedium),
+                      Text(
+                        personName,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontFamily: 'Vazirmatn',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -101,7 +111,11 @@ class RepositorySettlementActionSheet extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('دارایی', style: theme.textTheme.bodyMedium),
+                  Text(
+                    'دارایی',
+                    textAlign: TextAlign.right,
+                    style: theme.textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 4),
                   _assetLine(context),
                   if (record.coinLines.isNotEmpty) ...[
@@ -111,6 +125,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
                           '${toPersianDigits(line.quantity.toString())} × ${line.name}${line.weightGrams == null ? '' : ' • ${toPersianDigits(line.weightGrams!)} گرم'}${line.fineness == null ? '' : ' • عیار ${toPersianDigits(line.fineness!)}'}',
+                          textAlign: TextAlign.right,
                           style: theme.textTheme.bodyMedium,
                         ),
                       ),
@@ -118,6 +133,7 @@ class RepositorySettlementActionSheet extends StatelessWidget {
                   ],
                   const Divider(height: 22),
                   Wrap(
+                    alignment: WrapAlignment.start,
                     spacing: 12,
                     runSpacing: 6,
                     children: [
@@ -330,36 +346,31 @@ class RepositorySettlementActionSheet extends StatelessWidget {
               : record.assetLabel == 'سکه'
               ? 'عدد'
               : record.assetLabel);
-    return Row(
-      textDirection: TextDirection.rtl,
-      crossAxisAlignment: CrossAxisAlignment.center,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Text(record.assetLabel, style: theme.textTheme.bodyLarge),
-        ),
-        SizedBox(
-          width: 132,
-          child: ZarAmountDisplay(
-            amount: negative ? amount.substring(1) : amount,
-            unit: unit,
-            negative: negative,
-            contentAlignment: Alignment.centerRight,
-            amountStyle: theme.textTheme.bodyLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-            unitStyle: theme.textTheme.bodyMedium,
+        ZarAmountDisplay(
+          amount: negative ? amount.substring(1) : amount,
+          unit: unit,
+          negative: negative,
+          contentAlignment: Alignment.centerRight,
+          amountStyle: theme.textTheme.titleMedium?.copyWith(
+            fontFamily: 'Vazirmatn',
+            fontWeight: FontWeight.w700,
+          ),
+          unitStyle: theme.textTheme.bodyLarge?.copyWith(
+            fontFamily: 'Vazirmatn',
+            fontWeight: FontWeight.w600,
           ),
         ),
-        if (record.goldFineness != null)
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 8),
-              child: Text(
-                'عیار ${toPersianDigits(record.goldFineness!)}',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
+        if (record.goldFineness != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            'عیار ${toPersianDigits(record.goldFineness!)}',
+            textAlign: TextAlign.right,
+            style: theme.textTheme.bodyMedium,
           ),
+        ],
       ],
     );
   }

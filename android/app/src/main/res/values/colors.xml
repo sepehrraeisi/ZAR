@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Titan Gold mark navy — matches assets/branding/titan_gold_mark.png -->
+    <color name="zar_brand_navy">#0B1F3A</color>
+</resources>
