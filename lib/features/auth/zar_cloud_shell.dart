@@ -52,10 +52,22 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
   /// Bumped by cold-fail retry, invite accept, or workspace switch.
   int _mountRetry = 0;
 
+  /// Set by switch/accept so the next mount trusts the server-confirmed id
+  /// instead of racing a possibly-stale `users.workspace` read.
+  String? _preferredWorkspaceId;
+
   Future<void> _remountActiveWorkspace(String workspaceId) async {
-    await _pinStore.write(workspaceId);
+    final next = workspaceId.trim();
+    if (next.isEmpty) return;
+    await _pinStore.write(next);
+    // Shared Drift outbox is not workspace-tagged — drop it on pin change so
+    // drain cannot push the previous shop's writes into the new one.
+    await ZarSyncOutbox(widget.localDatabase).clearAll();
     if (!mounted) return;
-    setState(() => _mountRetry += 1);
+    setState(() {
+      _preferredWorkspaceId = next;
+      _mountRetry += 1;
+    });
   }
 
   @override
@@ -178,7 +190,18 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
   }
 
   Future<_CloudMount> _resolveMount(ZarAuthUser user) async {
-    final resolved = await _bootstrapper.resolveFor(user, widget.client);
+    final preferred = _preferredWorkspaceId?.trim();
+    _preferredWorkspaceId = null;
+    final ZarWorkspaceResolveResult resolved;
+    if (preferred != null && preferred.isNotEmpty) {
+      await _pinStore.write(preferred);
+      resolved = ZarWorkspaceResolveResult(
+        workspaceId: preferred,
+        fromPin: false,
+      );
+    } else {
+      resolved = await _bootstrapper.resolveFor(user, widget.client);
+    }
     final remote = ZarPocketBaseRepository(
       client: widget.client,
       workspaceId: resolved.workspaceId,

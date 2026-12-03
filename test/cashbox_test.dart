@@ -241,6 +241,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('درخواست تکراری'), findsOneWidget);
     expect(find.byKey(const ValueKey('cash-reload')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('cash-reload')));
     await tester.tap(find.byKey(const ValueKey('cash-reload')));
     await tester.pumpAndSettle();
     expect(reloads, 1);

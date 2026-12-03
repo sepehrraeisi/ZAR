@@ -504,6 +504,44 @@ class ZarPhaseA2Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveCashbox(ZarCashbox cashbox) async {
+    final catalog = _repository;
+    if (catalog is! ZarCashboxCatalogRepository) {
+      throw StateError('Cashbox catalog is unavailable.');
+    }
+    final cashboxCatalog = catalog as ZarCashboxCatalogRepository;
+    await cashboxCatalog.saveCashbox(cashbox);
+    await _refreshCashboxes(cashboxCatalog);
+    notifyListeners();
+  }
+
+  Future<void> archiveCashbox(ZarCashbox cashbox) async {
+    final catalog = _repository;
+    if (catalog is! ZarCashboxCatalogRepository) {
+      throw StateError('Cashbox catalog is unavailable.');
+    }
+    final cashboxCatalog = catalog as ZarCashboxCatalogRepository;
+    await cashboxCatalog.archiveCashbox(cashbox);
+    await _refreshCashboxes(cashboxCatalog);
+    notifyListeners();
+  }
+
+  Future<void> restoreCashbox(ZarCashbox cashbox) async {
+    final catalog = _repository;
+    if (catalog is! ZarCashboxCatalogRepository) {
+      throw StateError('Cashbox catalog is unavailable.');
+    }
+    final cashboxCatalog = catalog as ZarCashboxCatalogRepository;
+    await cashboxCatalog.restoreCashbox(cashbox);
+    await _refreshCashboxes(cashboxCatalog);
+    notifyListeners();
+  }
+
+  Future<void> _refreshCashboxes(ZarCashboxCatalogRepository catalog) async {
+    final rows = await catalog.loadCashboxes(includeArchived: true);
+    _cashboxes = rows.isEmpty ? zarInitialCashboxes() : rows;
+  }
+
   Future<void> _refreshCoinTypes(ZarCoinCatalogRepository catalog) async {
     _coinTypes = await catalog.loadCoinTypes(includeArchived: true);
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../app_core.dart'
     show toPersianDigits, toPersianNumberText, formatJalaliDate, pickJalaliDate, pickCupertinoTime;
@@ -12,12 +14,14 @@ import '../../domain/zar_id_generator.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../editors/persian_numeric_input_formatter.dart';
 import '../theme/zar_theme.dart';
+import 'zar_active_cashbox_prefs.dart';
+import 'zar_cashbox_picker_field.dart';
 
 class CashboxScreen extends StatefulWidget {
   const CashboxScreen({super.key, required this.store, required this.businessId,
     required this.onOpenRecord, required this.onChanged, this.onOpenDailyReport,
     this.onOpenDailyReportForDate, this.initialTab, this.tabNotifier,
-    this.onReload});
+    this.onReload, this.activeCashboxPrefs});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -27,6 +31,7 @@ class CashboxScreen extends StatefulWidget {
   final int? initialTab;
   final ValueNotifier<int>? tabNotifier;
   final Future<void> Function()? onReload;
+  final ZarActiveCashboxPrefs? activeCashboxPrefs;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -40,6 +45,7 @@ class _CashboxScreenState extends State<CashboxScreen>
   TabController? _tabs;
   ValueNotifier<int>? _listenedTab;
   ZarPhaseA2Store get store => widget.store;
+  List<ZarCashbox> get _activeTills => zarActiveCashboxes(store.cashboxes);
   ZarCashProjection get projection => const ZarCashProjector().project(
     entries: store.cashEntries,
     settlements: store.settlements,
@@ -48,8 +54,27 @@ class _CashboxScreenState extends State<CashboxScreen>
   );
 
   String get _activeCashboxLabel {
-  final match = store.cashboxes.where((c) => c.id == _activeCashboxId);
+    final match = store.cashboxes.where((c) => c.id == _activeCashboxId);
     return match.isEmpty ? zarDefaultCashboxName : match.first.name;
+  }
+
+  Future<void> _selectActiveCashbox(String id) async {
+    setState(() => _activeCashboxId = id);
+    await widget.activeCashboxPrefs?.write(widget.businessId, id);
+  }
+
+  Future<void> _restoreActiveCashbox() async {
+    final prefs = widget.activeCashboxPrefs;
+    if (prefs == null) {
+      if (!mounted) return;
+      setState(() {
+        _activeCashboxId = zarInitialCashboxSelection(store.cashboxes);
+      });
+      return;
+    }
+    final id = await prefs.resolve(widget.businessId, store.cashboxes);
+    if (!mounted) return;
+    setState(() => _activeCashboxId = id);
   }
 
   String number(String value) => toPersianNumberText(value);
@@ -65,12 +90,25 @@ class _CashboxScreenState extends State<CashboxScreen>
   void initState() {
     super.initState();
     _listenTabNotifier();
+    unawaited(_restoreActiveCashbox());
   }
 
   @override
   void didUpdateWidget(covariant CashboxScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.tabNotifier != oldWidget.tabNotifier) _listenTabNotifier();
+    if (widget.businessId != oldWidget.businessId ||
+        widget.activeCashboxPrefs != oldWidget.activeCashboxPrefs) {
+      unawaited(_restoreActiveCashbox());
+    } else {
+      final resolved = zarInitialCashboxSelection(
+        store.cashboxes,
+        preferredId: _activeCashboxId,
+      );
+      if (resolved != _activeCashboxId) {
+        setState(() => _activeCashboxId = resolved);
+      }
+    }
   }
 
   void _listenTabNotifier() {
@@ -115,21 +153,26 @@ class _CashboxScreenState extends State<CashboxScreen>
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('صندوق'),
+              Text(
+                'صندوق',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               Text(
                 _activeCashboxLabel,
-                style: Theme.of(context).textTheme.labelMedium,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontFamily: 'Vazirmatn',
+                    ),
               ),
             ],
           ),
           actions: [
-          if (store.cashboxes.length > 1)
+          if (_activeTills.length > 1)
             PopupMenuButton<String>(
-              tooltip: 'انتخاب صندوق',
+              tooltip: 'انتخاب صندوق فعال',
               initialValue: _activeCashboxId,
-              onSelected: (value) => setState(() => _activeCashboxId = value),
+              onSelected: (value) => unawaited(_selectActiveCashbox(value)),
               itemBuilder: (_) => [
-                for (final cashbox in store.cashboxes)
+                for (final cashbox in _activeTills)
                   PopupMenuItem(value: cashbox.id, child: Text(cashbox.name)),
               ],
               icon: const Icon(Icons.account_balance_wallet_outlined),
@@ -153,7 +196,7 @@ class _CashboxScreenState extends State<CashboxScreen>
               if (value == 'transfer') _openTransfer();
             },
             itemBuilder: (_) => [
-              if (store.cashboxes.length > 1)
+              if (_activeTills.length > 1)
                 const PopupMenuItem(
                   value: 'transfer',
                   child: Text('انتقال بین صندوق‌ها'),
@@ -257,12 +300,12 @@ class _CashboxScreenState extends State<CashboxScreen>
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
-          if (store.cashboxes.length > 1)
-            for (final cashbox in store.cashboxes)
+          if (_activeTills.length > 1)
+            for (final cashbox in _activeTills)
               FilterChip(
                 label: Text(cashbox.name),
                 selected: _activeCashboxId == cashbox.id,
-                onSelected: (_) => setState(() => _activeCashboxId = cashbox.id),
+                onSelected: (_) => unawaited(_selectActiveCashbox(cashbox.id)),
               ),
           for (final (label, kind) in const [('وجه نقد', 'currency:TOMAN'), ('طلا', 'gold:'), ('ارز', 'currency:'), ('سکه', 'coin:')])
             FilterChip(
@@ -515,7 +558,7 @@ class _CashboxScreenState extends State<CashboxScreen>
   }
 
   Future<void> _openTransfer() async {
-    if (store.cashboxes.length < 2) return;
+    if (_activeTills.length < 2) return;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -550,8 +593,13 @@ class _CashTransferSheet extends StatefulWidget {
 class _CashTransferSheetState extends State<_CashTransferSheet> {
   final _amount = TextEditingController();
   final _note = TextEditingController(text: 'انتقال بین صندوق‌ها');
+  final _purity = TextEditingController(text: '750');
+  final _weight = TextEditingController(text: '0.5');
   late String _fromCashboxId;
   late String _toCashboxId;
+  String _type = 'cash';
+  String _currency = 'USD';
+  ZarCoinType? _coin;
   String? _error;
   bool _saving = false;
   bool _reloading = false;
@@ -560,19 +608,73 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
   @override
   void initState() {
     super.initState();
-    final active = widget.store.cashboxes
-        .where((c) => c.id == widget.defaultFromCashboxId)
-        .firstOrNull;
-    final boxes = widget.store.cashboxes.where((c) => !c.archived).toList();
-    _fromCashboxId = active?.id ?? boxes.first.id;
+    final boxes = zarActiveCashboxes(widget.store.cashboxes);
+    final preferred = zarInitialCashboxSelection(
+      boxes,
+      preferredId: widget.defaultFromCashboxId,
+    );
+    _fromCashboxId = preferred;
     _toCashboxId = boxes.firstWhere((c) => c.id != _fromCashboxId).id;
+    _coin = widget.store.coinTypes.where((c) => !c.archived).firstOrNull;
   }
 
   @override
   void dispose() {
     _amount.dispose();
     _note.dispose();
+    _purity.dispose();
+    _weight.dispose();
     super.dispose();
+  }
+
+  ZarAssetAmount _template() {
+    switch (_type) {
+      case 'gold':
+        return ZarGoldAssetAmount(
+          ZarGoldQuantity(
+            decimal: '1',
+            purity: normalizeGoldFineness(_purity.text),
+          ),
+        );
+      case 'silver':
+        return ZarSilverAssetAmount(
+          ZarSilverQuantity(
+            decimal: '1',
+            purity: normalizeGoldFineness(_purity.text),
+          ),
+        );
+      case 'coin':
+        final coin = _coin;
+        if (coin == null) {
+          throw const FormatException('نوع سکه را انتخاب کنید.');
+        }
+        return ZarCoinBundleAmount([
+          ZarCoinLine(
+            id: zarNewId('coin'),
+            coinTypeId: coin.id,
+            coinTypeNameSnapshot: coin.name,
+            quantity: 1,
+            weightPerPieceGrams: coin.category == ZarCoinCategory.parsian
+                ? normalizeDecimal(_weight.text)
+                : coin.defaultWeightGrams,
+            fineness: coin.category == ZarCoinCategory.parsian
+                ? normalizeGoldFineness(_purity.text)
+                : coin.defaultFineness,
+          ),
+        ]);
+      case 'currency':
+        return ZarCurrencyAssetAmount(
+          ZarCurrencyAmount(code: _currency, minorUnits: 1),
+        );
+      default:
+        return ZarCurrencyAssetAmount(
+          ZarCurrencyAmount(
+            code: 'TOMAN',
+            minorUnits: 1,
+            minorUnitScale: 0,
+          ),
+        );
+    }
   }
 
   Future<void> _save() async {
@@ -590,15 +692,17 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
         throw const FormatException('شرح یا دلیل را وارد کنید.');
       }
       final raw = normalizeDecimal(_amount.text);
-      final parsed = ZarExactDecimal.parse(raw);
-      if (parsed.scale > 0) {
-        throw const FormatException('مبلغ تومان باید عدد صحیح باشد.');
+      if (_type == 'cash') {
+        final parsed = ZarExactDecimal.parse(raw);
+        if (parsed.scale > 0) {
+          throw const FormatException('مبلغ تومان باید عدد صحیح باشد.');
+        }
       }
-      final minor = parsed.unscaled.toInt();
-      if (minor <= 0) throw const FormatException('مبلغ باید بیشتر از صفر باشد.');
-      final amount = ZarCurrencyAssetAmount(
-        ZarCurrencyAmount(code: 'TOMAN', minorUnits: minor, minorUnitScale: 0),
-      );
+      final amount = cashWithQuantity(_template(), raw);
+      final qty = cashQuantities(amount).values.single;
+      if (cashCompare(qty, '0') <= 0) {
+        throw const FormatException('مقدار باید بیشتر از صفر باشد.');
+      }
       final transferId = zarNewId('xfer');
       final pair = zarBuildCashTransferPair(
         transferId: transferId,
@@ -634,7 +738,15 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final boxes = widget.store.cashboxes.where((c) => !c.archived).toList();
+    final boxes = zarActiveCashboxes(widget.store.cashboxes);
+    final amountLabel = switch (_type) {
+      'cash' => 'مبلغ (تومان)',
+      'currency' => 'مقدار ارز',
+      'gold' => 'وزن طلا (گرم)',
+      'silver' => 'وزن نقره (گرم)',
+      'coin' => 'تعداد سکه',
+      _ => 'مقدار',
+    };
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -672,13 +784,97 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
                     : (value) => setState(() => _toCashboxId = value!),
               ),
               const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _type,
+                decoration: const InputDecoration(labelText: 'نوع دارایی'),
+                items: const [
+                  DropdownMenuItem(value: 'cash', child: Text('وجه نقد')),
+                  DropdownMenuItem(value: 'gold', child: Text('طلا')),
+                  DropdownMenuItem(value: 'silver', child: Text('نقره')),
+                  DropdownMenuItem(value: 'coin', child: Text('سکه')),
+                  DropdownMenuItem(value: 'currency', child: Text('ارز')),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _type = value!),
+              ),
+              if (_type == 'currency') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _currency,
+                  decoration: const InputDecoration(labelText: 'کد ارز'),
+                  items: {
+                    ...widget.store.currencyTypes
+                        .where((c) => !c.archived)
+                        .map((c) => c.code),
+                    'USD',
+                  }
+                      .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                      .toList(),
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _currency = value!),
+                ),
+              ],
+              if (_type == 'coin') ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<ZarCoinType>(
+                  value: _coin,
+                  decoration: const InputDecoration(labelText: 'نوع سکه'),
+                  items: widget.store.coinTypes
+                      .where((c) => !c.archived)
+                      .map(
+                        (c) => DropdownMenuItem(value: c, child: Text(c.name)),
+                      )
+                      .toList(),
+                  onChanged:
+                      _saving ? null : (value) => setState(() => _coin = value),
+                ),
+              ],
+              if (_type == 'gold' ||
+                  _type == 'silver' ||
+                  (_type == 'coin' &&
+                      _coin?.category == ZarCoinCategory.parsian)) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _purity,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(labelText: 'عیار'),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: const [
+                    PersianNumericInputFormatter(group: false),
+                  ],
+                ),
+              ],
+              if (_type == 'coin' &&
+                  _coin?.category == ZarCoinCategory.parsian) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _weight,
+                  enabled: !_saving,
+                  decoration:
+                      const InputDecoration(labelText: 'وزن هر سکه (گرم)'),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: const [
+                    PersianNumericInputFormatter(group: false),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('cash-transfer-amount'),
                 controller: _amount,
                 enabled: !_saving,
-                decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: const [PersianNumericInputFormatter(group: true)],
+                decoration: InputDecoration(labelText: amountLabel),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  PersianNumericInputFormatter(
+                    group: _type == 'cash' || _type == 'currency',
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
               TextField(
@@ -769,6 +965,7 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
   ZarCashEntry? _pendingEntry;
   ZarSettlement? _pendingSettlement;
   String _type = 'cash', _currency = 'USD';
+  late String _cashboxId;
   ZarCoinType? _coin;
   String? _person, _error;
   bool _saving = false, _reloading = false, _needsReload = false, _future = false;
@@ -784,6 +981,10 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
   @override
   void initState() {
     super.initState();
+    _cashboxId = zarInitialCashboxSelection(
+      widget.store.cashboxes,
+      preferredId: widget.reversal?.cashboxId ?? widget.cashboxId,
+    );
     _person = widget.financialDeal?.personId;
     _quantity.text = toPersianNumberText(widget.maximum ?? (widget.reversal == null ? '' : cashQuantities(widget.reversal!.amount).values.single));
     _coin = widget.store.coinTypes.where((c) => !c.archived).firstOrNull;
@@ -817,6 +1018,19 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
       child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(title, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 16),
+          if (zarShowsCashboxPicker(widget.store.cashboxes) &&
+              widget.reversal == null) ...[
+            ZarCashboxPickerField(
+              cashboxes: widget.store.cashboxes,
+              selectedId: zarResolveSelectedCashboxId(
+                _cashboxId,
+                widget.store.cashboxes,
+              ),
+              enabled: !_saving,
+              onSelected: (id) => setState(() => _cashboxId = id),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (widget.initialAsset != null) Text(assetLabel(widget.initialAsset!))
           else ...[
             DropdownButtonFormField<String>(initialValue: _type, decoration: const InputDecoration(labelText: 'نوع دارایی'),
@@ -965,7 +1179,11 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
           completedAt: _future ? null : now, completedBy: _future ? null : widget.store.actorId,
           note: _reason.text.trim(), createdBy: widget.store.actorId, createdAt: now, updatedAt: now,
           createdFromDevice: widget.store.deviceRef,
-          updatedFromDevice: widget.store.deviceRef);
+          updatedFromDevice: widget.store.deviceRef,
+          cashboxId: zarResolveSelectedCashboxId(
+            _cashboxId,
+            widget.store.cashboxes,
+          ));
       } else {
         final kind = switch (widget.operation) {
           'opening' => ZarCashEntryKind.opening, 'count' => ZarCashEntryKind.adjustment,
@@ -979,7 +1197,10 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
               widget.deliveryDeal?.businessId ??
               widget.reversal?.businessId ??
               widget.businessId,
-          cashboxId: widget.reversal?.cashboxId ?? widget.cashboxId,
+          cashboxId: zarResolveSelectedCashboxId(
+            widget.reversal?.cashboxId ?? _cashboxId,
+            widget.store.cashboxes,
+          ),
           kind: kind,
           direction: direction,
           amount: amount,

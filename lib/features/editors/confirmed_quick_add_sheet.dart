@@ -35,6 +35,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.balanceFor,
     this.deals = const [],
     this.cashboxes = const [],
+    this.preferredCashboxId,
   });
   final List<AppPerson> people;
   final Future<void> Function(QuickAddDraft draft) onSave;
@@ -54,6 +55,8 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final ZarCustomerOperationalBalance Function(String personId)? balanceFor;
   final List<ZarDeal> deals;
   final List<ZarCashbox> cashboxes;
+  /// Workspace active till; form can still override per document.
+  final String? preferredCashboxId;
   @override
   State<ConfirmedQuickAddSheet> createState() => _ConfirmedQuickAddSheetState();
 }
@@ -130,7 +133,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedCashboxId = zarInitialCashboxSelection(widget.cashboxes);
+    _selectedCashboxId = zarInitialCashboxSelection(
+      widget.cashboxes,
+      preferredId: widget.preferredCashboxId,
+    );
     // A transaction always starts with the local registration timestamp.
     // Reminder scheduling remains independent and may still be disabled.
     final now = DateTime.now();
@@ -392,7 +398,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     }
     if (value == 'وجه نقد') _settlementValue = false;
     if (zarRecordSupportsCashboxAttribution(assetLabel: value)) {
-      _selectedCashboxId = zarInitialCashboxSelection(widget.cashboxes);
+      _selectedCashboxId = zarInitialCashboxSelection(
+        widget.cashboxes,
+        preferredId: _selectedCashboxId.isNotEmpty
+            ? _selectedCashboxId
+            : widget.preferredCashboxId,
+      );
     }
   });
 

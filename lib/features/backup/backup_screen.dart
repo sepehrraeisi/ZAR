@@ -44,6 +44,7 @@ class BackupScreen extends StatefulWidget {
     required this.manager,
     this.files = const PlatformBackupFileService(),
     this.onOpenCoinCatalog,
+    this.onOpenCashboxCatalog,
     this.onOpenCurrencyCatalog,
     this.account,
     this.deviceAttribution,
@@ -55,6 +56,7 @@ class BackupScreen extends StatefulWidget {
   final ZarBackupManager manager;
   final BackupFileService files;
   final VoidCallback? onOpenCoinCatalog;
+  final VoidCallback? onOpenCashboxCatalog;
   final VoidCallback? onOpenCurrencyCatalog;
   final ZarAccountSection? account;
 
@@ -309,8 +311,9 @@ class _BackupScreenState extends State<BackupScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasCatalogs =
-        widget.onOpenCoinCatalog != null || widget.onOpenCurrencyCatalog != null;
+    final hasCatalogs = widget.onOpenCoinCatalog != null ||
+        widget.onOpenCashboxCatalog != null ||
+        widget.onOpenCurrencyCatalog != null;
     return Scaffold(
       appBar: AppBar(title: const Text('تنظیمات و داده‌ها')),
       body: ListView(
@@ -371,6 +374,17 @@ class _BackupScreenState extends State<BackupScreen> {
                     onTap: _busy ? null : widget.onOpenCoinCatalog,
                   ),
                 if (widget.onOpenCoinCatalog != null &&
+                    (widget.onOpenCashboxCatalog != null ||
+                        widget.onOpenCurrencyCatalog != null))
+                  const Divider(height: 1),
+                if (widget.onOpenCashboxCatalog != null)
+                  _SettingsNavTile(
+                    icon: CupertinoIcons.money_yen_circle,
+                    title: 'صندوق‌ها',
+                    subtitle: 'نام‌گذاری، افزودن و بایگانی صندوق‌ها',
+                    onTap: _busy ? null : widget.onOpenCashboxCatalog,
+                  ),
+                if (widget.onOpenCashboxCatalog != null &&
                     widget.onOpenCurrencyCatalog != null)
                   const Divider(height: 1),
                 if (widget.onOpenCurrencyCatalog != null)

@@ -788,6 +788,9 @@ class ZarLocalRepository
     final existing = (await database.select(database.zarCashboxes).get())
         .map((e) => e.id)
         .toSet();
+    // Multi-workspace: never invent legacy `cashbox-main` beside tills that
+    // already came from a cloud snapshot (global PK / switch crash).
+    if (existing.isNotEmpty) return;
     for (final seed in zarInitialCashboxes()) {
       if (!existing.contains(seed.id)) {
         await database.into(database.zarCashboxes).insert(_cashboxToRow(seed));

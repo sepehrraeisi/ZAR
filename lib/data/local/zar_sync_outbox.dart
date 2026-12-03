@@ -82,6 +82,12 @@ class ZarSyncOutbox {
     )..where((row) => row.id.equals(id))).go();
   }
 
+  /// Drops every outbox row (pending + parked). Used on workspace switch so
+  /// stale ops from the previous pin cannot drain into the next workspace.
+  Future<void> clearAll() async {
+    await _db.delete(_db.zarSyncOutboxEntries).go();
+  }
+
   Future<int> pendingCount() async {
     final rows = await (_db.select(
       _db.zarSyncOutboxEntries,

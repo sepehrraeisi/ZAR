@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../domain/zar_cash_entry.dart';
 import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
+import '../../domain/zar_id_generator.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../local/zar_local_database.dart';
 import '../local/zar_local_repository.dart';
@@ -231,10 +232,15 @@ class ZarCloudOfflineRepository
     await ensureDefaultCatalogs(pushRemote: false);
   }
 
-  /// Inserts missing default coin/currency rows without overwriting user edits.
+  /// Inserts missing default coin/currency/cashbox rows without overwriting
+  /// user edits.
   ///
   /// When [pushRemote] is true (online path), ids that were absent before the
   /// local seed pass are upserted to the server (fresh workspace / gaps only).
+  /// Catalog domain ids are a **global** PocketBase PK today — never push the
+  /// legacy shared seeds (`cashbox-main`, `coin-emami`, …) into a workspace
+  /// that already has its own rows, and skip foreign-workspace collisions so
+  /// workspace switch cannot fail the whole snapshot load.
   Future<void> ensureDefaultCatalogs({bool pushRemote = true}) async {
     final priorCoinIds = (await _local.loadCoinTypes(includeArchived: true))
         .map((row) => row.id)
@@ -248,17 +254,49 @@ class ZarCloudOfflineRepository
         .toSet();
     await _local.ensureReady();
     if (!pushRemote || isOffline) return;
+
+    Future<void> pushIgnoringForeignWorkspace(
+      Future<void> Function() write,
+    ) async {
+      try {
+        await write();
+      } on ZarPocketBaseException catch (error) {
+        final foreign = error.statusCode == 403 &&
+            error.message.contains('another workspace');
+        if (foreign) return;
+        rethrow;
+      }
+    }
+
+    // Coins / currencies: only fill true gaps; ignore global-PK collisions.
     for (final seed in zarInitialCoinTypes()) {
       if (priorCoinIds.contains(seed.id)) continue;
-      await saveCoinType(seed);
+      await pushIgnoringForeignWorkspace(() => saveCoinType(seed));
     }
     for (final seed in zarInitialCurrencyTypes()) {
       if (priorCurrencyIds.contains(seed.id)) continue;
-      await saveCurrencyType(seed);
+      await pushIgnoringForeignWorkspace(() => saveCurrencyType(seed));
     }
+
+    // Cashboxes: global PK — never push legacy `cashbox-main` when this
+    // workspace already has any till (prod چناران uses scoped ids; زر پلاس
+    // owns `cashbox-main`). Empty workspaces get a fresh scoped id instead.
     for (final seed in zarInitialCashboxes()) {
       if (priorCashboxIds.contains(seed.id)) continue;
-      await saveCashbox(seed);
+      if (seed.id == zarDefaultCashboxId && priorCashboxIds.isNotEmpty) {
+        continue;
+      }
+      final row = seed.id == zarDefaultCashboxId
+          ? ZarCashbox(
+              id: zarNewId('cbox'),
+              name: seed.name,
+              archived: seed.archived,
+              createdAt: seed.createdAt,
+              updatedAt: DateTime.now().toUtc(),
+              createdBy: seed.createdBy,
+            )
+          : seed;
+      await pushIgnoringForeignWorkspace(() => saveCashbox(row));
     }
   }
 

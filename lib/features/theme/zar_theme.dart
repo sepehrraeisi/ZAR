@@ -214,6 +214,10 @@ ThemeData zarBuildTheme(Brightness brightness) {
     ),
   );
 
+  // apply() stamps Vazirmatn onto every style — AppBar titleTextStyle and
+  // nested labels otherwise fall back to the platform default (seen on M8L).
+  final typedTextTheme = textTheme.apply(fontFamily: 'Vazirmatn');
+
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
@@ -221,13 +225,13 @@ ThemeData zarBuildTheme(Brightness brightness) {
     fontFamily: 'Vazirmatn',
     colorScheme: colorScheme,
     dividerColor: outlineVariant,
-    textTheme: textTheme,
+    textTheme: typedTextTheme,
     appBarTheme: AppBarTheme(
       elevation: 0,
       backgroundColor: scaffold,
       foregroundColor: onSurface,
       centerTitle: false,
-      titleTextStyle: textTheme.titleLarge,
+      titleTextStyle: typedTextTheme.titleLarge,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
