@@ -72,6 +72,7 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
           future: _resolveMount(user),
           builder: (context, workspaceSnapshot) {
             if (workspaceSnapshot.hasError) {
+              final detail = workspaceSnapshot.error.toString();
               return Directionality(
                 textDirection: TextDirection.rtl,
                 child: Material(
@@ -89,6 +90,17 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                               'یک‌بار با اینترنت وارد شوید تا داده روی این دستگاه ذخیره شود.',
                               textAlign: TextAlign.center,
                             ),
+                            if (detail.isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Text(
+                                detail,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF6B5E4E),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 20),
                             FilledButton(
                               style: FilledButton.styleFrom(
@@ -99,6 +111,13 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                                 setState(() => _mountRetry += 1);
                               },
                               child: const Text('تلاش دوباره'),
+                            ),
+                            const SizedBox(height: 8),
+                            TextButton(
+                              onPressed: () async {
+                                await widget.auth.signOut();
+                              },
+                              child: const Text('خروج از حساب و ورود دوباره'),
                             ),
                           ],
                         ),

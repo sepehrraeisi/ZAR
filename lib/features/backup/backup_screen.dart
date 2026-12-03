@@ -932,7 +932,7 @@ class _AccountCardState extends State<_AccountCard> {
       builder: (context) => AlertDialog(
         title: const Text('خروج از حساب'),
         content: Text(
-          'از حساب ${account.email} خارج می‌شوید. برای ورود دوباره به ایمیل و رمز عبور نیاز دارید.',
+          'از حساب ${account.email} خارج می‌شوید. برای ورود دوباره شماره موبایل (پیامک) یا ایمیل و رمز کافی است.',
         ),
         actions: [
           TextButton(
