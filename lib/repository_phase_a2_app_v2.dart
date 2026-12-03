@@ -39,7 +39,9 @@ import 'features/currencies/currency_catalog_screen.dart';
 import 'features/editors/confirmed_quick_add_sheet.dart';
 import 'features/history/operational_history_screen.dart';
 import 'features/notifications/native_notification_runtime.dart';
+import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
+import 'features/inventory/zar_active_cashbox_prefs.dart';
 import 'features/inventory/zar_cashbox_picker_field.dart';
 import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_content_policy.dart';
@@ -191,6 +193,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   late ZarNotificationPreferences _notificationPreferences;
   final ZarDeviceAttributionStore _deviceAttribution =
       ZarDeviceAttributionStore();
+  final ZarActiveCashboxPrefs _activeCashboxPrefs = ZarActiveCashboxPrefs();
   Map<String, String> _actorEmails = const {};
   bool _actorIsOwner = false;
   int _index = 0;
@@ -706,8 +709,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           : null,
       tomanRate: tomanRate,
       totalToman: totalToman,
-      cashboxId: isCurrency &&
-              zarRecordSupportsCashboxAttribution(assetLabel: draft.asset)
+      cashboxId: zarRecordSupportsCashboxAttribution(assetLabel: draft.asset)
           ? draft.cashboxId
           : null,
     );
@@ -878,6 +880,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
       if (recentPeople.length == 3) break;
     }
+    final preferredCashboxId = await _activeCashboxPrefs.resolve(
+      widget.businessId,
+      _store.cashboxes,
+    );
+    if (!mounted) return;
     final result = await showModalBottomSheet<QuickAddDraft>(
       context: context,
       isScrollControlled: true,
@@ -890,6 +897,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         coinTypes: _store.coinTypes,
         currencies: _store.currencyTypes,
         cashboxes: _store.cashboxes,
+        preferredCashboxId: preferredCashboxId,
         balanceFor: _store.balanceFor,
         deals: _store.deals,
         initialOperation: initialOperation,
@@ -1456,6 +1464,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         builder: (_) => BackupScreen(
           manager: _backupManager,
           onOpenCoinCatalog: _openCoinCatalog,
+          onOpenCashboxCatalog: _openCashboxCatalog,
           onOpenCurrencyCatalog: _openCurrencyCatalog,
           account: widget.account,
           deviceAttribution: _deviceAttribution,
@@ -1512,6 +1521,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               _catalogWrite(() => _store.archiveCurrencyType(value)),
           onRestore: (value) =>
               _catalogWrite(() => _store.restoreCurrencyType(value)),
+          onReload: _refreshFromServer,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCashboxCatalog() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CashboxCatalogScreen(
+          cashboxes: _store.cashboxes,
+          onSave: (value) => _catalogWrite(() => _store.saveCashbox(value)),
+          onArchive: (value) =>
+              _catalogWrite(() => _store.archiveCashbox(value)),
+          onRestore: (value) =>
+              _catalogWrite(() => _store.restoreCashbox(value)),
           onReload: _refreshFromServer,
         ),
       ),
@@ -1668,6 +1693,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       CashboxScreen(
         store: _store,
         businessId: widget.businessId,
+        activeCashboxPrefs: _activeCashboxPrefs,
         onOpenRecord: (id) {
           final record = _store.recordById(id);
           if (record != null) _openRecord(record);

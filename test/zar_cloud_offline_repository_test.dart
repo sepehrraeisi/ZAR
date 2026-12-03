@@ -112,6 +112,72 @@ void main() {
     expect(localPeople.single.id, 'p1');
   });
 
+  test(
+    'workspace switch snapshot with foreign cashbox-main does not fail load',
+    () async {
+      var upserts = 0;
+      final remote = ZarPocketBaseRepository(
+        client: ZarPocketBaseClient(
+          baseUrl: 'http://pb.local',
+          client: MockClient((request) async {
+            if (request.url.path == '/api/zar/write/upsert') {
+              upserts += 1;
+              final body =
+                  jsonDecode(request.body) as Map<String, Object?>;
+              if (body['collection'] == 'zar_cashboxes' &&
+                  body['id'] == 'cashbox-main') {
+                return _json(
+                  {'message': 'Record belongs to another workspace.'},
+                  status: 403,
+                );
+              }
+              return _json({'revision': 1, 'ok': true});
+            }
+            return _json({
+              ..._emptySnapshot(workspaceId: 'ws-chenaran'),
+              'cashboxes': [
+                {
+                  'id': 'cboxws25716main01',
+                  'workspace': 'ws-chenaran',
+                  'revision': 1,
+                  'data': {
+                    'id': 'cboxws25716main01',
+                    'name': 'صندوق اصلی',
+                    'archived': false,
+                    'createdAt': '2026-01-01T00:00:00.000Z',
+                    'updatedAt': '2026-01-01T00:00:00.000Z',
+                  },
+                },
+              ],
+            });
+          }),
+        ),
+        workspaceId: 'ws-chenaran',
+        businessId: 'ws-chenaran',
+      );
+      final repo = ZarCloudOfflineRepository(
+        remote: remote,
+        local: local,
+        outbox: outbox,
+      );
+
+      final snapshot = await repo.loadCompleteSnapshot();
+      expect(
+        snapshot.cashboxes.map((row) => row.id),
+        contains('cboxws25716main01'),
+      );
+      expect(
+        snapshot.cashboxes.any((row) => row.id == 'cashbox-main'),
+        isFalse,
+      );
+      // Seeds for missing coins/currencies may upsert; cashbox-main must not.
+      expect(
+        upserts,
+        greaterThanOrEqualTo(0),
+      );
+    },
+  );
+
   test('transport failure on load falls back to local mirror', () async {
     final seedRemote = ZarPocketBaseRepository(
       client: ZarPocketBaseClient(

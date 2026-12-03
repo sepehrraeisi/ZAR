@@ -5,11 +5,13 @@ import '../../domain/zar_cashbox.dart';
 List<ZarCashbox> zarActiveCashboxes(Iterable<ZarCashbox> cashboxes) =>
     cashboxes.where((cashbox) => !cashbox.archived).toList(growable: false);
 
+/// Always show the till field when at least one active till exists so every
+/// document stamps an explicit cashbox (owner 2026-12-03).
 bool zarShowsCashboxPicker(Iterable<ZarCashbox> cashboxes) =>
-    zarActiveCashboxes(cashboxes).length > 1;
+    zarActiveCashboxes(cashboxes).isNotEmpty;
 
-bool zarRecordSupportsCashboxAttribution({required String? assetLabel}) =>
-    assetLabel == 'ارز' || assetLabel == 'وجه نقد';
+/// Every operational document that moves physical value belongs on a till.
+bool zarRecordSupportsCashboxAttribution({required String? assetLabel}) => true;
 
 String zarInitialCashboxSelection(
   Iterable<ZarCashbox> cashboxes, {
@@ -34,7 +36,8 @@ String zarResolveSelectedCashboxId(
   Iterable<ZarCashbox> cashboxes,
 ) => zarInitialCashboxSelection(cashboxes, preferredId: selectedId);
 
-/// Till selector shown in deal/settlement editors when multiple cashboxes exist.
+/// Till selector on document forms. Defaults come from the workspace active
+/// till; changing a chip only affects the current document.
 class ZarCashboxPickerField extends StatelessWidget {
   const ZarCashboxPickerField({
     super.key,
@@ -52,24 +55,30 @@ class ZarCashboxPickerField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = zarActiveCashboxes(cashboxes);
-    if (active.length <= 1) return const SizedBox.shrink();
+    if (active.isEmpty) return const SizedBox.shrink();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('صندوق', style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final cashbox in active)
-              FilterChip(
-                label: Text(cashbox.name),
-                selected: selectedId == cashbox.id,
-                onSelected: enabled ? (_) => onSelected(cashbox.id) : null,
-              ),
-          ],
-        ),
+        if (active.length == 1)
+          Text(
+            active.first.name,
+            style: Theme.of(context).textTheme.bodyLarge,
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final cashbox in active)
+                FilterChip(
+                  label: Text(cashbox.name),
+                  selected: selectedId == cashbox.id,
+                  onSelected: enabled ? (_) => onSelected(cashbox.id) : null,
+                ),
+            ],
+          ),
       ],
     );
   }
