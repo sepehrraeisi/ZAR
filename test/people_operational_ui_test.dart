@@ -252,6 +252,35 @@ void main() {
     expect(find.text('طلبکار'), findsNothing);
   });
 
+  testWidgets('spaced contact phones keep a stable LTR digit run', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: [
+            AppPerson(
+              id: 'p1',
+              name: 'روزبه',
+              phone: '+98 936 630 5843',
+            ),
+          ],
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('+۹۸ ۹۳۶ ۶۳۰ ۵۸۴۳'), findsOneWidget);
+    expect(find.text('مرتب‌شده بر اساس: آخرین فعالیت'), findsNothing);
+    expect(find.text('آخرین فعالیت'), findsWidgets);
+    expect(find.text('بیشتر'), findsNothing);
+  });
+
   testWidgets('duplicate names show a disambiguator', (tester) async {
     await tester.pumpWidget(
       _host(

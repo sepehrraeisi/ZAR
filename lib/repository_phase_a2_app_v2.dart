@@ -638,7 +638,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         useSafeArea: true,
         builder: (_) => ConfirmedPersonEditorSheet(
           initialName: name.isEmpty ? null : name,
-          initialPhone: phone.isEmpty ? null : toPersianDigits(phone),
+          initialPhone: phone.isEmpty
+              ? null
+              : formatPersonPhoneDisplay(phone),
           onSave: _savePersonOrThrow,
           onReload: _refreshFromServer,
         ),
