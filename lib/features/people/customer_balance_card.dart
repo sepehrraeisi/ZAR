@@ -4,6 +4,7 @@ import '../../application/customer_operational_balance_projector.dart';
 import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../widgets/zar_amount_display.dart';
+import '../theme/zar_theme.dart';
 
 class CustomerBalanceCard extends StatelessWidget {
   const CustomerBalanceCard({
@@ -31,6 +32,7 @@ class CustomerBalanceCard extends StatelessWidget {
       direction: ZarSettlementDirection.deliver,
       amount: balance.payableToman,
     );
+    final semantic = context.zarSemantic;
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -41,21 +43,25 @@ class CustomerBalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        _directionSection(
-          context,
-          title: compact ? 'از او باید بگیرم' : 'باید از او بگیرم',
-          buckets: receivable,
-          color: const Color(0xFF2F6F73),
-          compact: compact,
-        ),
-        SizedBox(height: compact ? 6 : 10),
-        _directionSection(
-          context,
-          title: compact ? 'به او باید بدهم' : 'باید به او بدهم',
-          buckets: payable,
-          color: const Color(0xFF9A6700),
-          compact: compact,
-        ),
+        if (!compact || receivable.isNotEmpty)
+          _directionSection(
+            context,
+            title: compact ? 'طلب' : 'باید از او بگیرم',
+            buckets: receivable,
+            color: semantic.positive,
+            compact: compact,
+          ),
+        if ((!compact || receivable.isNotEmpty) &&
+            (!compact || payable.isNotEmpty))
+          SizedBox(height: compact ? 6 : 10),
+        if (!compact || payable.isNotEmpty)
+          _directionSection(
+            context,
+            title: compact ? 'بدهی' : 'باید به او بدهم',
+            buckets: payable,
+            color: semantic.negative,
+            compact: compact,
+          ),
         if (!compact) ...[
           const SizedBox(height: 8),
           Text(

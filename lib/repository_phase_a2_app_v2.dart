@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -45,6 +46,7 @@ import 'features/inventory/zar_active_cashbox_prefs.dart';
 import 'features/inventory/zar_cashbox_picker_field.dart';
 import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_content_policy.dart';
+import 'features/backup/backup_file_service.dart';
 import 'features/people/archived_people_screen.dart';
 import 'features/people/operational_people_screen.dart';
 import 'features/reminders/record_reminder_registry.dart';
@@ -548,6 +550,106 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       if (mounted) setState(() {});
     } finally {
       if (mounted) setState(() => _writing = false);
+    }
+  }
+
+  Future<void> _exportPeopleListCsv() async {
+    try {
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .replaceAll(':', '')
+          .replaceAll('.', '')
+          .replaceAll('-', '');
+      final csv = _backupManager.createPeopleListCsv();
+      await const PlatformBackupFileService().shareCsv(
+        fileName: 'people-list-$stamp.csv',
+        contents: csv,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('فهرست اشخاص برای اشتراک‌گذاری آماده شد.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('خروجی فهرست اشخاص انجام نشد.')),
+      );
+    }
+  }
+
+  Future<void> _importPersonFromContacts() async {
+    try {
+      final contact = await FlutterNativeContactPicker().selectPhoneNumber();
+      if (!mounted || contact == null) return;
+      final name = (contact.fullName ?? '').trim();
+      final phoneNumbers = contact.phoneNumbers ?? const <String>[];
+      final phone = (contact.selectedPhoneNumber ??
+              (phoneNumbers.isEmpty ? '' : phoneNumbers.first))
+          .trim();
+      if (name.isEmpty && phone.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('مخاطب انتخاب‌شده اطلاعاتی نداشت.')),
+        );
+        return;
+      }
+      final duplicate = _store.activePeople.cast<AppPerson?>().firstWhere(
+        (person) {
+          final existingPhone = (person?.phone ?? '').trim();
+          if (phone.isEmpty || existingPhone.isEmpty) return false;
+          return phoneToEnglishDigits(existingPhone) ==
+              phoneToEnglishDigits(phone);
+        },
+        orElse: () => null,
+      );
+      if (duplicate != null) {
+        final merge = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('شخص تکراری'),
+            content: Text(
+              'شخصی با شماره ${toPersianDigits(phone)} از قبل هست '
+              '(${duplicate.name}). همان را باز کنیم؟',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('شخص جدید'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('باز کردن'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (merge == true) {
+          await Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => _buildPersonDetail(duplicate)),
+          );
+          return;
+        }
+      }
+      await showModalBottomSheet<AppPerson>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => ConfirmedPersonEditorSheet(
+          initialName: name.isEmpty ? null : name,
+          initialPhone: phone.isEmpty ? null : toPersianDigits(phone),
+          onSave: _savePersonOrThrow,
+          onReload: _refreshFromServer,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ورود از مخاطبین در این دستگاه ممکن نشد.'),
+        ),
+      );
     }
   }
 
@@ -1735,6 +1837,32 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           context,
         ).push(MaterialPageRoute(builder: (_) => _buildPersonDetail(person))),
         onOpenArchive: _openArchive,
+        onImportContacts: () => unawaited(_importPersonFromContacts()),
+        onExportPeopleList: () => unawaited(_exportPeopleListCsv()),
+        onQuickAction: (person, action) {
+          switch (action) {
+            case PeopleQuickAction.call:
+              break;
+            case PeopleQuickAction.receive:
+              unawaited(
+                _openQuickAdd(
+                  initialPersonId: person.id,
+                  initialOperation: 'دریافت',
+                ),
+              );
+            case PeopleQuickAction.pay:
+              unawaited(
+                _openQuickAdd(
+                  initialPersonId: person.id,
+                  initialOperation: 'تحویل',
+                ),
+              );
+            case PeopleQuickAction.settle:
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => _buildPersonDetail(person)),
+              );
+          }
+        },
       ),
       OperationalHistoryScreen(
         records: historyRecords,

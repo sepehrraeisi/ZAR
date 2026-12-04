@@ -15,9 +15,9 @@ Widget _host(Widget child) => MaterialApp(
 
 void main() {
   testWidgets(
-    'people cards surface identity, counts, balance and last activity',
+    'people cards surface compact identity, hero balance and last activity',
     (tester) async {
-      final person = AppPerson(id: 'p1', name: 'مهیار', phone: '۰۹۱۲۱۲۳۴۵۶۷');
+      final person = AppPerson(id: 'p1', name: 'مهیار', phone: '09121234567');
       final record = AppRecord(
         id: 'd1',
         type: RecordType.deal,
@@ -65,13 +65,39 @@ void main() {
       expect(find.text('مهیار'), findsOneWidget);
       expect(find.text('۰۹۱۲۱۲۳۴۵۶۷'), findsOneWidget);
       expect(find.text('۱ معامله'), findsOneWidget);
-      expect(find.text('۰ تعهد باز'), findsOneWidget);
-      expect(find.text('به او باید بدهم'), findsOneWidget);
-      expect(find.text('USD'), findsOneWidget);
-      expect(find.text('۱۰٬۰۰۰'), findsOneWidget);
-      expect(find.text('خرید • ۱۸ شهریور، ۱۶:۱۳'), findsOneWidget);
+      expect(find.textContaining('بدهکار'), findsWidgets);
+      expect(find.text('بدهی'), findsOneWidget);
+      expect(find.textContaining('USD'), findsWidgets);
+      expect(find.textContaining('آخرین فعالیت:'), findsOneWidget);
+      expect(find.text('تعهد باز'), findsNothing);
+      expect(find.text('به او باید بدهم'), findsNothing);
     },
   );
+
+  testWidgets('settled people render as a single compact row', (tester) async {
+    final person = AppPerson(id: 'p1', name: 'آرام');
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: [person],
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+          balanceFor: (_) => ZarCustomerOperationalBalance(const []),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('آرام'), findsOneWidget);
+    expect(find.text('تسویه‌شده'), findsWidgets);
+    expect(find.text('طلب'), findsNothing);
+    expect(find.text('بدهی'), findsNothing);
+    final card = find.byType(Material).at(1);
+    expect(tester.getSize(card).height, lessThan(120));
+  });
 
   testWidgets('people preview uses the canonical net position', (tester) async {
     final person = AppPerson(id: 'p1', name: 'مهیار');
@@ -142,62 +168,147 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('تومان'), findsOneWidget);
-    expect(find.text('۳۵۰٬۰۰۰٬۰۰۰'), findsOneWidget);
-    expect(find.text('۷۰۰٬۰۰۰٬۰۰۰'), findsNothing);
+    // Canonical ledger nets the two completed movements to 350M on one side.
+    expect((balance.receivableToman - balance.payableToman).abs(), BigInt.from(350000000));
+    expect(find.textContaining('میلیون تومان'), findsWidgets);
+    expect(find.text('بدهی'), findsOneWidget);
+    expect(find.textContaining('بدهکار'), findsWidgets);
   });
 
-  testWidgets('people preview keeps directions compact and caps visible rows', (
-    tester,
-  ) async {
-    final person = AppPerson(id: 'p1', name: 'هما');
-    final buckets = [
-      const ZarCustomerBalanceAssetBucket(
-        direction: ZarSettlementDirection.receive,
-        assetType: ZarAssetType.currency,
-        currencyCode: 'USD',
-        amount: '10000',
-      ),
-      const ZarCustomerBalanceAssetBucket(
-        direction: ZarSettlementDirection.receive,
-        assetType: ZarAssetType.currency,
-        currencyCode: 'AED',
-        amount: '5000',
-      ),
-      const ZarCustomerBalanceAssetBucket(
-        direction: ZarSettlementDirection.receive,
-        assetType: ZarAssetType.currency,
-        currencyCode: 'EUR',
-        amount: '2500',
-      ),
+  testWidgets('asset-only balances get their own filter bucket', (tester) async {
+    final people = [
+      AppPerson(id: 'recv', name: 'طلبکار'),
+      AppPerson(id: 'pay', name: 'بدهکار'),
+      AppPerson(id: 'asset', name: 'ارزی'),
+      AppPerson(id: 'settled', name: 'تسویه'),
     ];
+    ZarCustomerOperationalBalance balanceFor(String id) {
+      switch (id) {
+        case 'recv':
+          return ZarCustomerOperationalBalance(
+            [
+              ZarCustomerTomanObligation(
+                targetType: ZarPaymentAllocationTarget.deal,
+                targetId: 'd1',
+                direction: ZarSettlementDirection.receive,
+                originalToman: BigInt.from(1000000),
+                allocatedToman: BigInt.zero,
+              ),
+            ],
+          );
+        case 'pay':
+          return ZarCustomerOperationalBalance(
+            [
+              ZarCustomerTomanObligation(
+                targetType: ZarPaymentAllocationTarget.deal,
+                targetId: 'd2',
+                direction: ZarSettlementDirection.deliver,
+                originalToman: BigInt.from(2000000),
+                allocatedToman: BigInt.zero,
+              ),
+            ],
+          );
+        case 'asset':
+          return ZarCustomerOperationalBalance(
+            const [],
+            receivableAssetBuckets: const [
+              ZarCustomerBalanceAssetBucket(
+                direction: ZarSettlementDirection.receive,
+                assetType: ZarAssetType.currency,
+                currencyCode: 'USD',
+                amount: '1000',
+              ),
+            ],
+          );
+        default:
+          return ZarCustomerOperationalBalance(const []);
+      }
+    }
+
     await tester.pumpWidget(
       _host(
         OperationalPeopleScreen(
-          people: [person],
+          people: people,
           records: const [],
           archivedCount: 0,
           onAddPerson: () {},
           onOpenPerson: (_) {},
           onOpenArchive: () {},
-          balanceFor: (_) => ZarCustomerOperationalBalance(
-            const [],
-            receivableAssetBuckets: buckets,
-          ),
+          balanceFor: balanceFor,
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('از او باید بگیرم'), findsOneWidget);
-    expect(find.text('ارز USD'), findsOneWidget);
-    expect(find.text('ارز AED'), findsOneWidget);
-    expect(find.text('+۱ مورد دیگر'), findsOneWidget);
-    expect(find.text('به او باید بدهم'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
-    expect(find.text('موردی ندارد'), findsNothing);
-    expect(find.text('قلم'), findsNothing);
-    final card = find.byType(Card).last;
-    expect(tester.getSize(card).height, lessThan(270));
+    expect(find.text('همه ۴'), findsOneWidget);
+    expect(find.text('طلبکاران ۱'), findsOneWidget);
+    expect(find.text('بدهکاران ۱'), findsOneWidget);
+    expect(find.text('ارزی/طلایی ۱'), findsOneWidget);
+    expect(find.text('تسویه‌شده ۱'), findsOneWidget);
+
+    await tester.tap(find.text('ارزی/طلایی ۱'));
+    await tester.pumpAndSettle();
+    expect(find.text('ارزی'), findsOneWidget);
+    expect(find.text('طلبکار'), findsNothing);
+  });
+
+  testWidgets('duplicate names show a disambiguator', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: [
+            AppPerson(id: 'a1', name: 'SoakPeer', phone: '09120000001'),
+            AppPerson(id: 'a2', name: 'SoakPeer', phone: '09120000002'),
+          ],
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('۰۹۱۲۰۰۰۰۰۰۱'), findsOneWidget);
+    expect(find.text('۰۹۱۲۰۰۰۰۰۰۲'), findsOneWidget);
+  });
+
+  testWidgets('empty search shows a dedicated empty state', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: [AppPerson(id: 'p1', name: 'مینا')],
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'چیزی‌که‌نیست');
+    await tester.pumpAndSettle();
+    expect(find.text('نتیجه‌ای پیدا نشد'), findsOneWidget);
+    expect(find.text('پاک کردن جستجو'), findsOneWidget);
+  });
+
+  testWidgets('loading state shows skeleton placeholders', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: const [],
+          records: const [],
+          archivedCount: 0,
+          isLoading: true,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('شخصی پیدا نشد.'), findsNothing);
+    expect(find.byType(Container), findsWidgets);
   });
 }
