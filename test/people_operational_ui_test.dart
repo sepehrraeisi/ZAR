@@ -64,17 +64,22 @@ void main() {
 
       expect(find.text('مهیار'), findsOneWidget);
       expect(find.text('۰۹۱۲۱۲۳۴۵۶۷'), findsOneWidget);
-      expect(find.text('۱ معامله'), findsOneWidget);
-      expect(find.textContaining('بدهکار'), findsWidgets);
-      expect(find.text('بدهی'), findsOneWidget);
-      expect(find.textContaining('USD'), findsWidgets);
-      expect(find.textContaining('آخرین فعالیت:'), findsOneWidget);
-      expect(find.text('تعهد باز'), findsNothing);
+      expect(find.text('بدهکار'), findsWidgets);
+      expect(find.text('مانده بدهی'), findsOneWidget);
+      expect(find.textContaining('۵۰۰٬۰۰۰٬۰۰۰'), findsOneWidget);
+      expect(find.textContaining('۱۰٬۰۰۰'), findsOneWidget);
+      expect(find.text('کل معاملات'), findsOneWidget);
+      expect(find.text('معامله باز'), findsOneWidget);
+      expect(find.textContaining('آخرین فعالیت'), findsWidgets);
       expect(find.text('به او باید بدهم'), findsNothing);
+      expect(find.byKey(const ValueKey('people-filter-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('people-sort-button')), findsOneWidget);
     },
   );
 
-  testWidgets('settled people render as a single compact row', (tester) async {
+  testWidgets('settled people render without empty balance clutter', (
+    tester,
+  ) async {
     final person = AppPerson(id: 'p1', name: 'آرام');
     await tester.pumpWidget(
       _host(
@@ -93,10 +98,8 @@ void main() {
 
     expect(find.text('آرام'), findsOneWidget);
     expect(find.text('تسویه‌شده'), findsWidgets);
-    expect(find.text('طلب'), findsNothing);
-    expect(find.text('بدهی'), findsNothing);
-    final card = find.byType(Material).at(1);
-    expect(tester.getSize(card).height, lessThan(120));
+    expect(find.text('حساب تسویه‌شده'), findsOneWidget);
+    expect(find.text('بدون فعالیت'), findsOneWidget);
   });
 
   testWidgets('people preview uses the canonical net position', (tester) async {
@@ -168,14 +171,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Canonical ledger nets the two completed movements to 350M on one side.
     expect((balance.receivableToman - balance.payableToman).abs(), BigInt.from(350000000));
-    expect(find.textContaining('میلیون تومان'), findsWidgets);
-    expect(find.text('بدهی'), findsOneWidget);
+    expect(find.textContaining('۳۵۰٬۰۰۰٬۰۰۰'), findsOneWidget);
     expect(find.textContaining('بدهکار'), findsWidgets);
   });
 
-  testWidgets('asset-only balances get their own filter bucket', (tester) async {
+  testWidgets('asset filter lives inside the filter sheet', (tester) async {
     final people = [
       AppPerson(id: 'recv', name: 'طلبکار'),
       AppPerson(id: 'pay', name: 'بدهکار'),
@@ -240,6 +241,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byKey(const ValueKey('people-filter-button')));
+    await tester.pumpAndSettle();
     expect(find.text('همه ۴'), findsOneWidget);
     expect(find.text('طلبکاران ۱'), findsOneWidget);
     expect(find.text('بدهکاران ۱'), findsOneWidget);
@@ -304,7 +307,7 @@ void main() {
     final view = tester.view;
     addTearDown(view.resetPhysicalSize);
     addTearDown(view.resetDevicePixelRatio);
-    view.physicalSize = const Size(480, 2400);
+    view.physicalSize = const Size(480, 3200);
     view.devicePixelRatio = 1;
 
     await tester.pumpWidget(
@@ -360,8 +363,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('+۹۸ ۹۳۶ ۶۳۰ ۵۸۴۳'), findsOneWidget);
-    expect(find.text('مرتب‌شده بر اساس: آخرین فعالیت'), findsNothing);
-    expect(find.text('آخرین فعالیت'), findsWidgets);
     expect(find.text('بیشتر'), findsNothing);
   });
 
@@ -403,7 +404,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'چیزی‌که‌نیست');
     await tester.pumpAndSettle();
     expect(find.text('نتیجه‌ای پیدا نشد'), findsOneWidget);
-    expect(find.text('پاک کردن جستجو'), findsOneWidget);
+    expect(find.text('پاک کردن جستجو و فیلتر'), findsOneWidget);
   });
 
   testWidgets('loading state shows skeleton placeholders', (tester) async {
