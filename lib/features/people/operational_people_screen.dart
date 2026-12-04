@@ -424,16 +424,19 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
         ? _disambiguatorFor(person)
         : null;
 
-    return _PersonCard(
-      person: person,
-      balance: balance,
-      kind: kind,
-      openCount: open,
-      dealCount: deals,
-      lastActivity: last,
-      disambiguator: disambiguator,
-      onTap: () => widget.onOpenPerson(person),
-      onQuickAction: (action) => _handleQuickAction(person, action),
+    return KeyedSubtree(
+      key: ValueKey('person-card-${person.id}'),
+      child: _PersonCard(
+        person: person,
+        balance: balance,
+        kind: kind,
+        openCount: open,
+        dealCount: deals,
+        lastActivity: last,
+        disambiguator: disambiguator,
+        onTap: () => widget.onOpenPerson(person),
+        onQuickAction: (action) => _handleQuickAction(person, action),
+      ),
     );
   }
 
@@ -539,16 +542,31 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
         return a.name.compareTo(b.name);
       case _PeopleSort.receivable:
       case _PeopleSort.payable:
-        int scoreOf(AppPerson person) {
+        // Tier 0 = matches the sort axis (طلب or بدهی), higher amount first.
+        // Lower tiers sink everyone else so settled / empty never float to top.
+        ({int tier, BigInt amount}) rank(AppPerson person) {
           final balance = widget.balanceFor?.call(person.id);
-          if (balance == null) return -1;
+          if (balance == null) return (tier: 3, amount: BigInt.zero);
           final net = balance.receivableToman - balance.payableToman;
-          return _sort == _PeopleSort.receivable
-              ? (net > BigInt.zero ? net.toInt() : -1)
-              : (net < BigInt.zero ? (-net).toInt() : -1);
+          final hasAsset = balance.receivableAssetBuckets.isNotEmpty ||
+              balance.payableAssetBuckets.isNotEmpty;
+          if (_sort == _PeopleSort.receivable) {
+            if (net > BigInt.zero) return (tier: 0, amount: net);
+            if (net < BigInt.zero) return (tier: 1, amount: -net);
+            if (hasAsset) return (tier: 2, amount: BigInt.zero);
+            return (tier: 3, amount: BigInt.zero);
+          }
+          if (net < BigInt.zero) return (tier: 0, amount: -net);
+          if (net > BigInt.zero) return (tier: 1, amount: net);
+          if (hasAsset) return (tier: 2, amount: BigInt.zero);
+          return (tier: 3, amount: BigInt.zero);
         }
-        final cmp = scoreOf(b).compareTo(scoreOf(a));
-        if (cmp != 0) return cmp;
+        final rankA = rank(a);
+        final rankB = rank(b);
+        final tierCmp = rankA.tier.compareTo(rankB.tier);
+        if (tierCmp != 0) return tierCmp;
+        final amountCmp = rankB.amount.compareTo(rankA.amount);
+        if (amountCmp != 0) return amountCmp;
         return a.name.compareTo(b.name);
     }
   }
