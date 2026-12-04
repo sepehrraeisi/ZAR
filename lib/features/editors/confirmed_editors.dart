@@ -17,11 +17,15 @@ class ConfirmedPersonEditorSheet extends StatefulWidget {
   const ConfirmedPersonEditorSheet({
     super.key,
     this.existing,
+    this.initialName,
+    this.initialPhone,
     required this.onSave,
     this.onReload,
   });
 
   final AppPerson? existing;
+  final String? initialName;
+  final String? initialPhone;
   final Future<void> Function(AppPerson person) onSave;
   /// Reloads the cloud snapshot after a conflict that needs a fresh copy.
   final Future<void> Function()? onReload;
@@ -34,10 +38,10 @@ class ConfirmedPersonEditorSheet extends StatefulWidget {
 class _ConfirmedPersonEditorSheetState
     extends State<ConfirmedPersonEditorSheet> {
   late final TextEditingController _name = TextEditingController(
-    text: widget.existing?.name ?? '',
+    text: widget.existing?.name ?? widget.initialName ?? '',
   );
   late final TextEditingController _phone = TextEditingController(
-    text: widget.existing?.phone ?? '',
+    text: widget.existing?.phone ?? widget.initialPhone ?? '',
   );
   late final TextEditingController _note = TextEditingController(
     text: widget.existing?.note ?? '',
