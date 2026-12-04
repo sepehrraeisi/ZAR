@@ -135,19 +135,6 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
       appBar: AppBar(
         title: const Text('اشخاص'),
         actions: [
-          TextButton.icon(
-            key: const ValueKey('people-sort-button'),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-            ),
-            onPressed: _openSortSheet,
-            icon: const Icon(CupertinoIcons.sort_down, size: 18),
-            label: Text(
-              _sort.label,
-              style: theme.textTheme.labelMedium,
-            ),
-          ),
           PopupMenuButton<String>(
             key: const ValueKey('people-more-button'),
             tooltip: 'گزینه‌های بیشتر',
@@ -178,17 +165,7 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
                 child: const Text('خروجی فهرست اشخاص'),
               ),
             ],
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(CupertinoIcons.ellipsis_vertical, size: 18),
-                  SizedBox(width: 4),
-                  Text('بیشتر'),
-                ],
-              ),
-            ),
+            icon: const Icon(CupertinoIcons.ellipsis_vertical),
           ),
           const SizedBox(width: 4),
         ],
@@ -263,12 +240,42 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
               children: [
+                Expanded(
+                  child: Text(
+                    'مشتری‌ها و اشخاص',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                Text(
+                  '${toPersianDigits(sorted.length.toString())} نفر',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                InputChip(
+                  key: const ValueKey('people-sort-button'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: const Icon(CupertinoIcons.sort_down, size: 16),
+                  label: Text(
+                    _sort.label,
+                    style: theme.textTheme.labelSmall,
+                  ),
+                  onPressed: _openSortSheet,
+                ),
+                const SizedBox(width: 8),
                 for (final (label, value) in const [
                   ('همه', 'all'),
                   ('طلبکاران', 'receivable'),
@@ -288,41 +295,6 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
                   const SizedBox(width: 8),
                 ],
               ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'مشتری‌ها و اشخاص',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                InputChip(
-                  visualDensity: VisualDensity.compact,
-                  avatar: const Icon(CupertinoIcons.sort_down, size: 16),
-                  label: Text(
-                    'مرتب‌شده بر اساس: ${_sort.label}',
-                    style: theme.textTheme.labelSmall,
-                  ),
-                  onPressed: _openSortSheet,
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                '${toPersianDigits(sorted.length.toString())} نفر',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
             ),
           ),
           if (duplicates.isNotEmpty)
@@ -452,22 +424,25 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
         ? _disambiguatorFor(person)
         : null;
 
-    return _PersonCard(
-      person: person,
-      balance: balance,
-      kind: kind,
-      openCount: open,
-      dealCount: deals,
-      lastActivity: last,
-      disambiguator: disambiguator,
-      onTap: () => widget.onOpenPerson(person),
-      onQuickAction: (action) => _handleQuickAction(person, action),
+    return KeyedSubtree(
+      key: ValueKey('person-card-${person.id}'),
+      child: _PersonCard(
+        person: person,
+        balance: balance,
+        kind: kind,
+        openCount: open,
+        dealCount: deals,
+        lastActivity: last,
+        disambiguator: disambiguator,
+        onTap: () => widget.onOpenPerson(person),
+        onQuickAction: (action) => _handleQuickAction(person, action),
+      ),
     );
   }
 
   String _disambiguatorFor(AppPerson person) {
     final phone = (person.phone ?? '').trim();
-    if (phone.isNotEmpty) return toPersianDigits(phone);
+    if (phone.isNotEmpty) return formatPersonPhoneDisplay(phone);
     final id = person.id;
     if (id.length <= 6) return id;
     return '…${id.substring(id.length - 4)}';
@@ -567,16 +542,31 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
         return a.name.compareTo(b.name);
       case _PeopleSort.receivable:
       case _PeopleSort.payable:
-        int scoreOf(AppPerson person) {
+        // Tier 0 = matches the sort axis (طلب or بدهی), higher amount first.
+        // Lower tiers sink everyone else so settled / empty never float to top.
+        ({int tier, BigInt amount}) rank(AppPerson person) {
           final balance = widget.balanceFor?.call(person.id);
-          if (balance == null) return -1;
+          if (balance == null) return (tier: 3, amount: BigInt.zero);
           final net = balance.receivableToman - balance.payableToman;
-          return _sort == _PeopleSort.receivable
-              ? (net > BigInt.zero ? net.toInt() : -1)
-              : (net < BigInt.zero ? (-net).toInt() : -1);
+          final hasAsset = balance.receivableAssetBuckets.isNotEmpty ||
+              balance.payableAssetBuckets.isNotEmpty;
+          if (_sort == _PeopleSort.receivable) {
+            if (net > BigInt.zero) return (tier: 0, amount: net);
+            if (net < BigInt.zero) return (tier: 1, amount: -net);
+            if (hasAsset) return (tier: 2, amount: BigInt.zero);
+            return (tier: 3, amount: BigInt.zero);
+          }
+          if (net < BigInt.zero) return (tier: 0, amount: -net);
+          if (net > BigInt.zero) return (tier: 1, amount: net);
+          if (hasAsset) return (tier: 2, amount: BigInt.zero);
+          return (tier: 3, amount: BigInt.zero);
         }
-        final cmp = scoreOf(b).compareTo(scoreOf(a));
-        if (cmp != 0) return cmp;
+        final rankA = rank(a);
+        final rankB = rank(b);
+        final tierCmp = rankA.tier.compareTo(rankB.tier);
+        if (tierCmp != 0) return tierCmp;
+        final amountCmp = rankB.amount.compareTo(rankA.amount);
+        if (amountCmp != 0) return amountCmp;
         return a.name.compareTo(b.name);
     }
   }
@@ -696,12 +686,7 @@ class _PersonCard extends StatelessWidget {
               Container(width: 4, color: edgeColor),
               Expanded(
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    12,
-                    settledCompact ? 10 : 10,
-                    8,
-                    settledCompact ? 10 : 10,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                   child: settledCompact
                       ? _buildSettledRow(
                           context,
@@ -722,13 +707,16 @@ class _PersonCard extends StatelessWidget {
                         ),
                 ),
               ),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: IconButton(
-                  tooltip: 'جزئیات',
-                  onPressed: onTap,
-                  icon: const Icon(CupertinoIcons.chevron_left, size: 18),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 4),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    tooltip: 'جزئیات',
+                    onPressed: onTap,
+                    icon: const Icon(CupertinoIcons.chevron_left, size: 18),
+                  ),
                 ),
               ),
             ],
@@ -776,12 +764,13 @@ class _PersonCard extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       textDirection: TextDirection.rtl,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         _NeutralAvatar(initial: initial),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
@@ -803,20 +792,10 @@ class _PersonCard extends StatelessWidget {
               ),
               if (disambiguator != null) ...[
                 const SizedBox(height: 2),
-                Text(
-                  disambiguator!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                _PhoneLine(value: disambiguator!),
               ] else if (phone.isNotEmpty) ...[
                 const SizedBox(height: 2),
-                Text(
-                  toPersianDigits(phone),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                _PhoneLine(value: phone),
               ],
             ],
           ),
@@ -852,10 +831,10 @@ class _PersonCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _NeutralAvatar(initial: initial),
-            const SizedBox(width: 10),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
@@ -876,20 +855,10 @@ class _PersonCard extends StatelessWidget {
                   ),
                   if (disambiguator != null) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      disambiguator!,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    _PhoneLine(value: disambiguator!),
                   ] else if (phone.isNotEmpty) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      toPersianDigits(phone),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    _PhoneLine(value: phone),
                   ],
                   if (dealCount > 0 || openCount > 0) ...[
                     const SizedBox(height: 4),
@@ -1238,6 +1207,33 @@ class _NeutralAvatar extends StatelessWidget {
   }
 }
 
+/// Phone lines stay visually under the name (RTL start) while the digits
+/// themselves render as a stable LTR run — spaces/`+` from contacts no longer
+/// flip the glyph order inside Persian UI.
+class _PhoneLine extends StatelessWidget {
+  const _PhoneLine({required this.value});
+
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Text(
+          formatPersonPhoneDisplay(value),
+          textAlign: TextAlign.left,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PeopleEmptyState extends StatelessWidget {
   const _PeopleEmptyState({
     required this.hasQuery,
@@ -1316,6 +1312,15 @@ class _PeopleLoadingSkeleton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Normalize contact phones for display: Persian digits and collapsed spaces.
+/// Callers wrap this in an LTR [Directionality] so `+` / grouped runs stay
+/// stable under RTL parents.
+String formatPersonPhoneDisplay(String raw) {
+  final trimmed = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+  if (trimmed.isEmpty) return trimmed;
+  return toPersianDigits(trimmed);
 }
 
 String _formatCompactToman(BigInt amount) {

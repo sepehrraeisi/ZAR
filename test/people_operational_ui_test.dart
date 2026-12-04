@@ -252,6 +252,119 @@ void main() {
     expect(find.text('طلبکار'), findsNothing);
   });
 
+  testWidgets('receivable sort keeps settled and empty people at the bottom', (
+    tester,
+  ) async {
+    final people = [
+      AppPerson(id: 'settled', name: 'آرام'),
+      AppPerson(id: 'empty', name: 'بی‌سند'),
+      AppPerson(id: 'recv-small', name: 'کم‌طلب'),
+      AppPerson(id: 'recv-big', name: 'پرطلب'),
+      AppPerson(id: 'pay', name: 'بدهکار'),
+    ];
+    ZarCustomerOperationalBalance balanceFor(String id) {
+      switch (id) {
+        case 'recv-big':
+          return ZarCustomerOperationalBalance([
+            ZarCustomerTomanObligation(
+              targetType: ZarPaymentAllocationTarget.deal,
+              targetId: 'd1',
+              direction: ZarSettlementDirection.receive,
+              originalToman: BigInt.from(900000000),
+              allocatedToman: BigInt.zero,
+            ),
+          ]);
+        case 'recv-small':
+          return ZarCustomerOperationalBalance([
+            ZarCustomerTomanObligation(
+              targetType: ZarPaymentAllocationTarget.deal,
+              targetId: 'd2',
+              direction: ZarSettlementDirection.receive,
+              originalToman: BigInt.from(100000000),
+              allocatedToman: BigInt.zero,
+            ),
+          ]);
+        case 'pay':
+          return ZarCustomerOperationalBalance([
+            ZarCustomerTomanObligation(
+              targetType: ZarPaymentAllocationTarget.deal,
+              targetId: 'd3',
+              direction: ZarSettlementDirection.deliver,
+              originalToman: BigInt.from(500000000),
+              allocatedToman: BigInt.zero,
+            ),
+          ]);
+        case 'settled':
+          return ZarCustomerOperationalBalance(const []);
+        default:
+          return ZarCustomerOperationalBalance(const []);
+      }
+    }
+
+    final view = tester.view;
+    addTearDown(view.resetPhysicalSize);
+    addTearDown(view.resetDevicePixelRatio);
+    view.physicalSize = const Size(480, 2400);
+    view.devicePixelRatio = 1;
+
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: people,
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+          balanceFor: balanceFor,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('people-sort-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بیشترین طلب'));
+    await tester.pumpAndSettle();
+
+    double topOf(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey('person-card-$id'))).dy;
+
+    expect(topOf('recv-big'), lessThan(topOf('recv-small')));
+    expect(topOf('recv-small'), lessThan(topOf('pay')));
+    expect(topOf('pay'), lessThan(topOf('settled')));
+    expect(topOf('settled'), lessThan(topOf('empty')));
+  });
+
+  testWidgets('spaced contact phones keep a stable LTR digit run', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        OperationalPeopleScreen(
+          people: [
+            AppPerson(
+              id: 'p1',
+              name: 'روزبه',
+              phone: '+98 936 630 5843',
+            ),
+          ],
+          records: const [],
+          archivedCount: 0,
+          onAddPerson: () {},
+          onOpenPerson: (_) {},
+          onOpenArchive: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('+۹۸ ۹۳۶ ۶۳۰ ۵۸۴۳'), findsOneWidget);
+    expect(find.text('مرتب‌شده بر اساس: آخرین فعالیت'), findsNothing);
+    expect(find.text('آخرین فعالیت'), findsWidgets);
+    expect(find.text('بیشتر'), findsNothing);
+  });
+
   testWidgets('duplicate names show a disambiguator', (tester) async {
     await tester.pumpWidget(
       _host(
