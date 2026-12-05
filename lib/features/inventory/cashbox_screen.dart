@@ -1035,7 +1035,8 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
-                value: _fromCashboxId,
+                key: ValueKey('xfer-from-$_fromCashboxId'),
+                initialValue: _fromCashboxId,
                 decoration: const InputDecoration(labelText: 'از صندوق'),
                 items: [
                   for (final box in boxes)
@@ -1047,7 +1048,8 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: _toCashboxId,
+                key: ValueKey('xfer-to-$_toCashboxId'),
+                initialValue: _toCashboxId,
                 decoration: const InputDecoration(labelText: 'به صندوق'),
                 items: [
                   for (final box in boxes)
@@ -1059,7 +1061,8 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                value: _type,
+                key: ValueKey('xfer-type-$_type'),
+                initialValue: _type,
                 decoration: const InputDecoration(labelText: 'نوع دارایی'),
                 items: const [
                   DropdownMenuItem(value: 'cash', child: Text('وجه نقد')),
@@ -1075,7 +1078,8 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
               if (_type == 'currency') ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  value: _currency,
+                  key: ValueKey('xfer-currency-$_currency'),
+                  initialValue: _currency,
                   decoration: const InputDecoration(labelText: 'کد ارز'),
                   items: {
                     ...widget.store.currencyTypes
@@ -1093,7 +1097,8 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
               if (_type == 'coin') ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<ZarCoinType>(
-                  value: _coin,
+                  key: ValueKey('xfer-coin-${_coin?.id}'),
+                  initialValue: _coin,
                   decoration: const InputDecoration(labelText: 'نوع سکه'),
                   items: widget.store.coinTypes
                       .where((c) => !c.archived)
@@ -1172,14 +1177,13 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
                           setState(() => _reloading = true);
                           try {
                             await widget.onReload?.call();
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('اطلاعات از سرور تازه شد.'),
-                                ),
-                              );
-                              Navigator.pop(context, false);
-                            }
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(this.context).showSnackBar(
+                              const SnackBar(
+                                content: Text('اطلاعات از سرور تازه شد.'),
+                              ),
+                            );
+                            Navigator.pop(this.context, false);
                           } finally {
                             if (mounted) setState(() => _reloading = false);
                           }

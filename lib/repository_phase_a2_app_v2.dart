@@ -23,7 +23,6 @@ import 'application/zar_write_coordinator.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
 import 'data/pocketbase/zar_pocketbase_client.dart';
 import 'data/pocketbase/zar_workspace_membership.dart';
-import 'domain/zar_cash_entry.dart';
 import 'data/zar_domain_repository.dart';
 import 'domain/zar_cashbox.dart';
 import 'domain/zar_amount_formatter.dart';
