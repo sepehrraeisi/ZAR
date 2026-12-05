@@ -82,7 +82,7 @@ class _PaymentAllocationSheetState extends State<PaymentAllocationSheet> {
             (sum, row) => sum + BigInt.from(row.amount.wholeTomans),
           ) >
           zarWholeToman(widget.source.amount)!) {
-        throw const FormatException('Source exceeded');
+        throw const FormatException('جمع تخصیص از مبلغ سند بیشتر است.');
       }
       setState(() {
         _saving = true;

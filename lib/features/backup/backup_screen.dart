@@ -46,6 +46,7 @@ class BackupScreen extends StatefulWidget {
     this.onOpenCoinCatalog,
     this.onOpenCashboxCatalog,
     this.onOpenCurrencyCatalog,
+    this.onOpenCommercialInventory,
     this.account,
     this.deviceAttribution,
     this.workspaceMembership,
@@ -58,6 +59,7 @@ class BackupScreen extends StatefulWidget {
   final VoidCallback? onOpenCoinCatalog;
   final VoidCallback? onOpenCashboxCatalog;
   final VoidCallback? onOpenCurrencyCatalog;
+  final VoidCallback? onOpenCommercialInventory;
   final ZarAccountSection? account;
 
   /// When set, settings show an editable device label for Option B stamps.
@@ -313,7 +315,8 @@ class _BackupScreenState extends State<BackupScreen> {
     final theme = Theme.of(context);
     final hasCatalogs = widget.onOpenCoinCatalog != null ||
         widget.onOpenCashboxCatalog != null ||
-        widget.onOpenCurrencyCatalog != null;
+        widget.onOpenCurrencyCatalog != null ||
+        widget.onOpenCommercialInventory != null;
     return Scaffold(
       appBar: AppBar(title: const Text('تنظیمات و داده‌ها')),
       body: ListView(
@@ -394,6 +397,18 @@ class _BackupScreenState extends State<BackupScreen> {
                     subtitle: 'کد و مقیاس واحدهای ارزی',
                     onTap: _busy ? null : widget.onOpenCurrencyCatalog,
                   ),
+                if (widget.onOpenCommercialInventory != null) ...[
+                  if (widget.onOpenCoinCatalog != null ||
+                      widget.onOpenCashboxCatalog != null ||
+                      widget.onOpenCurrencyCatalog != null)
+                    const Divider(height: 1),
+                  _SettingsNavTile(
+                    icon: CupertinoIcons.square_list,
+                    title: 'موقعیت تجاری',
+                    subtitle: 'تعهد و موجودی معامله — جدا از صندوق فیزیکی',
+                    onTap: _busy ? null : widget.onOpenCommercialInventory,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 20),

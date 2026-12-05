@@ -268,10 +268,30 @@ class ZarCloudOfflineRepository
       }
     }
 
-    // Coins / currencies: only fill true gaps; ignore global-PK collisions.
+    // Coins: legacy shared ids collide across workspaces (global PK). Prefer a
+    // scoped id when the seed is new to this device so deals can save.
     for (final seed in zarInitialCoinTypes()) {
       if (priorCoinIds.contains(seed.id)) continue;
-      await pushIgnoringForeignWorkspace(() => saveCoinType(seed));
+      try {
+        await saveCoinType(seed);
+      } on ZarPocketBaseException catch (error) {
+        final foreign = error.statusCode == 403 &&
+            error.message.contains('another workspace');
+        if (!foreign) rethrow;
+        final scoped = ZarCoinType(
+          id: zarNewId('coin'),
+          name: seed.name,
+          category: seed.category,
+          defaultWeightGrams: seed.defaultWeightGrams,
+          defaultFineness: seed.defaultFineness,
+          defaultPricingMethod: seed.defaultPricingMethod,
+          archived: seed.archived,
+          createdAt: seed.createdAt,
+          updatedAt: DateTime.now().toUtc(),
+        );
+        await _local.saveCoinType(scoped);
+        await pushIgnoringForeignWorkspace(() => saveCoinType(scoped));
+      }
     }
     for (final seed in zarInitialCurrencyTypes()) {
       if (priorCurrencyIds.contains(seed.id)) continue;

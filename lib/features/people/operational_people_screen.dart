@@ -65,8 +65,9 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
 
   static const _filters = [
     ('همه', 'all'),
-    ('طلبکاران', 'receivable'),
-    ('بدهکاران', 'payable'),
+    // Market: بدهکار = they owe us (receivable); طلبکار = we owe them (payable).
+    ('بدهکاران', 'receivable'),
+    ('طلبکاران', 'payable'),
     ('ارزی/طلایی', 'asset'),
     ('تسویه‌شده', 'settled'),
   ];
@@ -74,25 +75,47 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
   ZarCustomerOperationalBalance? _balanceOf(AppPerson person) =>
       widget.balanceFor?.call(person.id);
 
+  bool _bucketLive(ZarCustomerBalanceAssetBucket bucket) {
+    final amount = bucket.amount.trim();
+    return amount.isNotEmpty && amount != '0' && amount != '0.0';
+  }
+
+  bool _hasReceivable(ZarCustomerOperationalBalance b) =>
+      b.receivableToman > BigInt.zero ||
+      b.receivableAssetBuckets.any(_bucketLive);
+
+  bool _hasPayable(ZarCustomerOperationalBalance b) =>
+      b.payableToman > BigInt.zero || b.payableAssetBuckets.any(_bucketLive);
+
+  bool _hasNonTomanAsset(ZarCustomerOperationalBalance b) =>
+      b.receivableAssetBuckets.any((bucket) => !bucket.isToman && _bucketLive(bucket)) ||
+      b.payableAssetBuckets.any((bucket) => !bucket.isToman && _bucketLive(bucket));
+
   _PersonNetKind _netKind(AppPerson person) {
     final b = _balanceOf(person);
     if (b == null) return _PersonNetKind.settled;
-    final net = b.receivableToman - b.payableToman;
-    final hasAssetBuckets =
-        b.receivableAssetBuckets.isNotEmpty || b.payableAssetBuckets.isNotEmpty;
-    if (net > BigInt.zero) return _PersonNetKind.receivable;
-    if (net < BigInt.zero) return _PersonNetKind.payable;
-    if (hasAssetBuckets) return _PersonNetKind.asset;
+    final hasRecv = _hasReceivable(b);
+    final hasPay = _hasPayable(b);
+    // Prefer primary side when only one exists (incl. gold/FX-only buckets).
+    if (hasRecv && !hasPay) return _PersonNetKind.receivable;
+    if (hasPay && !hasRecv) return _PersonNetKind.payable;
+    if (hasRecv && hasPay) {
+      final net = b.receivableToman - b.payableToman;
+      if (net > BigInt.zero) return _PersonNetKind.receivable;
+      if (net < BigInt.zero) return _PersonNetKind.payable;
+      return _PersonNetKind.asset;
+    }
     return _PersonNetKind.settled;
   }
 
   bool _matchesFilter(AppPerson person) {
-    final kind = _netKind(person);
+    final b = _balanceOf(person);
     return switch (_filter) {
-      'receivable' => kind == _PersonNetKind.receivable,
-      'payable' => kind == _PersonNetKind.payable,
-      'settled' => kind == _PersonNetKind.settled,
-      'asset' => kind == _PersonNetKind.asset,
+      // طلب/بدهی include every live receivable/payable bucket, not only TOMAN net.
+      'receivable' => b != null && _hasReceivable(b),
+      'payable' => b != null && _hasPayable(b),
+      'settled' => _netKind(person) == _PersonNetKind.settled,
+      'asset' => b != null && _hasNonTomanAsset(b),
       _ => true,
     };
   }
@@ -706,17 +729,17 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
           final balance = widget.balanceFor?.call(person.id);
           if (balance == null) return (tier: 3, amount: BigInt.zero);
           final net = balance.receivableToman - balance.payableToman;
-          final hasAsset = balance.receivableAssetBuckets.isNotEmpty ||
-              balance.payableAssetBuckets.isNotEmpty;
+          final hasRecv = _hasReceivable(balance);
+          final hasPay = _hasPayable(balance);
           if (_sort == _PeopleSort.receivable) {
             if (net > BigInt.zero) return (tier: 0, amount: net);
-            if (net < BigInt.zero) return (tier: 1, amount: -net);
-            if (hasAsset) return (tier: 2, amount: BigInt.zero);
+            if (hasRecv && !hasPay) return (tier: 1, amount: BigInt.zero);
+            if (net < BigInt.zero || hasPay) return (tier: 2, amount: net.abs());
             return (tier: 3, amount: BigInt.zero);
           }
           if (net < BigInt.zero) return (tier: 0, amount: -net);
-          if (net > BigInt.zero) return (tier: 1, amount: net);
-          if (hasAsset) return (tier: 2, amount: BigInt.zero);
+          if (hasPay && !hasRecv) return (tier: 1, amount: BigInt.zero);
+          if (net > BigInt.zero || hasRecv) return (tier: 2, amount: net.abs());
           return (tier: 3, amount: BigInt.zero);
         }
         final rankA = rank(a);

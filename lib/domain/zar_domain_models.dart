@@ -158,7 +158,7 @@ class ZarExactDecimal {
 
   ZarExactDecimal divide(ZarExactDecimal other, {int decimalPlaces = 8}) {
     if (other.unscaled == BigInt.zero) {
-      throw const FormatException('Cannot divide by zero.');
+      throw const FormatException('تقسیم بر صفر مجاز نیست.');
     }
     final numerator = unscaled * _pow10(other.scale + decimalPlaces);
     final denominator = other.unscaled * _pow10(scale);
@@ -230,10 +230,10 @@ class ZarTomanAmount {
 
   factory ZarTomanAmount(int wholeTomans) {
     if (wholeTomans <= 0) {
-      throw const FormatException('Toman amount must be greater than zero.');
+      throw const FormatException('مبلغ تومان باید بیشتر از صفر باشد.');
     }
     if (wholeTomans > maxExactValue) {
-      throw const FormatException('Toman amount exceeds the exact range.');
+      throw const FormatException('مبلغ تومان از محدوده قابل ثبت خارج است.');
     }
     return ZarTomanAmount._(wholeTomans);
   }
@@ -263,7 +263,7 @@ sealed class ZarDealPricing {
       case 'coin':
         return ZarCoinDealPricing.fromMap(map);
       default:
-        throw const FormatException('Unsupported deal pricing kind.');
+        throw const FormatException('نوع قیمت‌گذاری معامله پشتیبانی نمی‌شود.');
     }
   }
 }
@@ -286,14 +286,14 @@ class ZarGoldDealPricing extends ZarDealPricing {
        pricePerUnitToman =
            pricePerUnitToman ??
            pricePerGramToman ??
-           (throw const FormatException('Gold unit price is required.')) {
+           (throw const FormatException('قیمت واحد طلا را وارد کنید.')) {
     if (!const {
           ZarGoldUnit.gram,
           ZarGoldUnit.mesghal,
         }.contains(inputWeightUnit) ||
         !const {ZarGoldUnit.gram, ZarGoldUnit.mesghal}.contains(priceUnit)) {
       throw const FormatException(
-        'Gold pricing supports gram or mesghal only.',
+        'قیمت‌گذاری طلا فقط گرم یا مثقال است.',
       );
     }
   }
@@ -363,7 +363,7 @@ class ZarGoldDealPricing extends ZarDealPricing {
       (ZarGoldUnit.gram, ZarGoldUnit.mesghal) => input.divide(
         ZarExactDecimal.parse(zarGramsPerMesghal),
       ),
-      _ => throw const FormatException('Unsupported gold unit.'),
+      _ => throw const FormatException('واحد طلا پشتیبانی نمی‌شود.'),
     };
     return converted
         .multiply(ZarExactDecimal.parse(fineness))
@@ -440,7 +440,7 @@ class ZarSilverDealPricing extends ZarDealPricing {
        inputWeight = normalizeDecimal(inputWeight),
        pricePerUnitToman =
            pricePerUnitToman ??
-           (throw const FormatException('Silver unit price is required.')) {
+           (throw const FormatException('قیمت واحد نقره را وارد کنید.')) {
     if (!const {
           ZarGoldUnit.gram,
           ZarGoldUnit.mesghal,
@@ -517,7 +517,7 @@ class ZarSilverDealPricing extends ZarDealPricing {
       (ZarGoldUnit.gram, ZarGoldUnit.mesghal) => input.divide(
         ZarExactDecimal.parse(zarGramsPerMesghal),
       ),
-      _ => throw const FormatException('Unsupported silver unit.'),
+      _ => throw const FormatException('واحد نقره پشتیبانی نمی‌شود.'),
     };
     return converted
         .multiply(ZarExactDecimal.parse(fineness))
@@ -618,7 +618,7 @@ class ZarCoinType {
            ? null
            : normalizeGoldFineness(defaultFineness) {
     if (id.trim().isEmpty || this.name.isEmpty) {
-      throw const FormatException('Coin type id and name are required.');
+      throw const FormatException('شناسه و نام نوع سکه الزامی است.');
     }
   }
 
@@ -699,7 +699,7 @@ class ZarCurrencyType {
   }) : name = name.trim(),
        code = code.trim().toUpperCase() {
     if (id.trim().isEmpty || this.name.isEmpty || this.code.isEmpty) {
-      throw const FormatException('Currency id, name and code are required.');
+      throw const FormatException('شناسه، نام و کد ارز الزامی است.');
     }
   }
 
@@ -894,7 +894,7 @@ class ZarCoinLine {
         coinTypeId.trim().isEmpty ||
         this.coinTypeNameSnapshot.isEmpty ||
         quantity <= 0) {
-      throw const FormatException('Invalid coin line.');
+      throw const FormatException('ردیف سکه نامعتبر است.');
     }
   }
   final String id;
@@ -945,7 +945,7 @@ class ZarCoinLinePricing {
     if (method == ZarCoinPricingMethod.perGram) {
       if (line.weightPerPieceGrams == null || line.fineness == null) {
         throw const FormatException(
-          'Weighted coin pricing requires weight and fineness.',
+          'برای قیمت هر گرم، وزن و عیار لازم است.',
         );
       }
       reference = normalizeGoldFineness(priceReferenceFineness);
@@ -999,7 +999,7 @@ class ZarCoinDealPricing extends ZarDealPricing {
       ) {
     if (lines.isEmpty) {
       throw const FormatException(
-        'Coin deal pricing requires at least one line.',
+        'قیمت‌گذاری سکه حداقل یک ردیف می‌خواهد.',
       );
     }
   }
@@ -1031,7 +1031,7 @@ class ZarCoinSettlementValuation {
         lines.fold<int>(0, (sum, line) => sum + line.rowTotalToman.wholeTomans),
       ) {
     if (lines.isEmpty) {
-      throw const FormatException('Coin valuation requires at least one line.');
+      throw const FormatException('ارزش‌گذاری سکه حداقل یک ردیف می‌خواهد.');
     }
   }
   final List<ZarCoinLinePricing> lines;
@@ -1064,7 +1064,7 @@ class ZarGoldQuantity {
   }) {
     final normalized = normalizeDecimal(decimal);
     if (normalized == '0') {
-      throw const FormatException('Gold quantity must be greater than zero.');
+      throw const FormatException('مقدار طلا باید بیشتر از صفر باشد.');
     }
     return ZarGoldQuantity._(
       normalized,
@@ -1106,13 +1106,13 @@ class ZarCurrencyAmount {
   }) {
     final normalizedCode = code.trim().toUpperCase();
     if (normalizedCode.isEmpty) {
-      throw const FormatException('Currency code is required.');
+      throw const FormatException('کد ارز را وارد کنید.');
     }
     if (minorUnits <= 0) {
-      throw const FormatException('Currency amount must be greater than zero.');
+      throw const FormatException('مقدار ارز باید بیشتر از صفر باشد.');
     }
     if (minorUnitScale < 0 || minorUnitScale > 6) {
-      throw const FormatException('Unsupported currency minor-unit scale.');
+      throw const FormatException('تعداد رقم اعشار ارز پشتیبانی نمی‌شود.');
     }
     return ZarCurrencyAmount._(
       code: normalizedCode,
@@ -1186,7 +1186,7 @@ class ZarCoinBundleAmount extends ZarAssetAmount {
     if (lines.isEmpty ||
         lines.map((e) => e.id).toSet().length != lines.length) {
       throw const FormatException(
-        'Coin bundle requires unique non-empty lines.',
+        'سطرهای سکه باید کامل و بدون تکرار باشند.',
       );
     }
   }
@@ -1225,7 +1225,7 @@ class ZarSilverQuantity {
   }) {
     final normalized = normalizeDecimal(decimal);
     if (normalized == '0') {
-      throw const FormatException('Silver quantity must be greater than zero.');
+      throw const FormatException('مقدار نقره باید بیشتر از صفر باشد.');
     }
     return ZarSilverQuantity._(
       normalized,
@@ -1301,7 +1301,7 @@ class ZarPerson {
        note = _trimOrNull(note),
        updatedBy = _trimOrNull(updatedBy) {
     if (displayName.trim().isEmpty) {
-      throw const FormatException('Person display name is required.');
+      throw const FormatException('نام طرف حساب الزامی است.');
     }
   }
 
@@ -1350,7 +1350,7 @@ class ZarDeal {
     final dealAmount = amount;
     if (dealPricing is ZarGoldDealPricing &&
         dealAmount is! ZarGoldAssetAmount) {
-      throw const FormatException('Gold pricing requires a gold deal amount.');
+      throw const FormatException('قیمت‌گذاری طلا به مقدار طلا نیاز دارد.');
     }
     if (dealPricing is ZarGoldDealPricing &&
         dealAmount is ZarGoldAssetAmount &&
@@ -1367,18 +1367,18 @@ class ZarDeal {
     }
     if (dealAmount is ZarCoinBundleAmount) {
       if (dealPricing is! ZarCoinDealPricing) {
-        throw const FormatException('Coin deals require typed coin pricing.');
+        throw const FormatException('معامله سکه به قیمت‌گذاری سکه نیاز دارد.');
       }
       final amountIds = dealAmount.lines.map((e) => e.id).toSet();
       final pricingIds = dealPricing.lines.map((e) => e.lineId).toSet();
       if (amountIds.length != pricingIds.length ||
           !amountIds.containsAll(pricingIds)) {
         throw const FormatException(
-          'Coin deal pricing must cover every coin line exactly once.',
+          'قیمت هر ردیف سکه را کامل کنید.',
         );
       }
     } else if (dealPricing is ZarCoinDealPricing) {
-      throw const FormatException('Coin pricing requires a coin bundle.');
+      throw const FormatException('قیمت‌گذاری سکه به بسته سکه نیاز دارد.');
     }
   }
 
@@ -1507,6 +1507,16 @@ Set<String> zarDealReversalNetOutIds(Iterable<ZarDeal> deals) {
   return ids;
 }
 
+/// True when a deal still contributes commercial TOMAN to live person balance
+/// / allocation targets (active or completed, priced, not reversal-netted).
+bool zarDealPostsCommercialToman(
+  ZarDeal deal,
+  Set<String> dealNetOut,
+) =>
+    deal.status != ZarDealStatus.cancelled &&
+    !dealNetOut.contains(deal.id) &&
+    deal.pricing != null;
+
 Set<String> zarSettlementReversalNetOutIds(
   Iterable<ZarSettlement> settlements,
 ) {
@@ -1527,8 +1537,11 @@ String normalizeDecimal(String input) {
       .replaceAll(' ', '')
       .replaceAll('٫', '.');
 
+  if (value.isEmpty) {
+    throw const FormatException('مقدار / مبلغ را وارد کنید.');
+  }
   if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(value)) {
-    throw const FormatException('Invalid decimal value.');
+    throw const FormatException('مقدار واردشده معتبر نیست.');
   }
 
   final parts = value.split('.');
@@ -1543,7 +1556,7 @@ String normalizeGoldFineness(String input) {
   final value = ZarExactDecimal.parse(normalized);
   if (value.unscaled == BigInt.zero ||
       value.unscaled > BigInt.from(1000) * BigInt.from(10).pow(value.scale)) {
-    throw const FormatException('Gold fineness must be between 1 and 1000.');
+    throw const FormatException('عیار باید بین ۱ تا ۱۰۰۰ باشد.');
   }
   return normalized;
 }
@@ -1555,7 +1568,7 @@ String normalizeGoldFineness(String input) {
 String normalizeGoldQuantityPurity(String input) {
   final value = input.trim();
   if (value.isEmpty) {
-    throw const FormatException('Gold purity cannot be empty.');
+    throw const FormatException('عیار را وارد کنید.');
   }
   try {
     return normalizeGoldFineness(value);

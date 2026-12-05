@@ -113,7 +113,7 @@ void main() {
     expect(balance.receivableAssetBuckets.single.amount, '3000');
   });
 
-  test('open movements remain pending and do not affect current balance', () {
+  test('standalone open TOMAN receive is live receivable on the person', () {
     final balance = project([
       _openSettlement(
         'open',
@@ -122,7 +122,8 @@ void main() {
         status: ZarSettlementStatus.open,
       ),
     ]);
-    expect(balance.receivableAssetBuckets, isEmpty);
+    expect(balance.receivableToman, BigInt.from(700000000));
+    expect(balance.receivableAssetBuckets.single.amount, '700000000');
     expect(balance.payableAssetBuckets, isEmpty);
   });
 

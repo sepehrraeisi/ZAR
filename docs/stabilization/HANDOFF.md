@@ -1,10 +1,11 @@
 ﻿# ZAR+ Stabilization Handoff
 
-Last updated: 2026-12-02 (Asia/Tehran)
-Status: **v1.0.0 shipped. RC2 soak closed Pass 2026-12-02. Public multi-device advertise unlocked for owner. Period lock + owner void shipped (prod + APK ≥20115). Soft deferred: Melipayamak OTP prod env, invite-token, owner public advertise post. See backlog §۵.**
+Last updated: 2026-12-03 (Asia/Tehran)
+Status: **v1.0.0 shipped. RC2 Pass. Melipayamak OTP on prod + phone-first login on master via #180 (APK ≥20116). Public advertise still owner-post. Soft: invite-token, cashbox create UI, Android polish, PWA. See NEXT-CHAT-HANDOFF-2026-12-03.md.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
 
 ## 0. Post-handoff action log
+- 2026-12-03 — PR **#180** merged to `master` (phone-first OTP UI + Titan Gold branding + ZAR-OPS-001 docs). Owner OTP SMS smoke Pass (دو شماره). Cash-transfer device QA: global `zar_cashboxes.id` PK collision fixed (چناران `cashbox-main`→`cboxws25716main01`; زر پلاس has `cashbox-main`+`cboxixe0qa0001`). Evidence draft `DEVICE-QA-CASH-TRANSFER-EVIDENCE-2026-12-03.md`. Handoff for next chat: `NEXT-CHAT-HANDOFF-2026-12-03.md`.
 - 2026-12-02 — **Lesson ZAR-OPS-001**: period-lock hook deploy had overwritten shop-rename contracts (`workspaceDisplayName` / `renameWorkspace`). Restored on prod after backup `zar-20261202T171410Z` (off-site hash match). Process: `AGENTS.md` §0.3b + `RELEASE-RUNBOOK.md` §۵.۱ + `FINDINGS.md` ZAR-OPS-001. Client: cash hero → صندوق; header reseeds from membership. APK **20115**. PR #179 open (branding + fixes).
 - 2026-12-02 — Landing Melipayamak page refreshed to Titan Gold APK (**20114**→**20115**); branding/history restored from stash onto branch (was never on `master`).
 - 2026-12-02 — **Prod deploy Pass**: period lock `1793604711` + owner void hooks after backup `zar-20261202T152404Z`. Evidence: `PROD-DEPLOY-PERIOD-LOCK-EVIDENCE-2026-12-02.md`.

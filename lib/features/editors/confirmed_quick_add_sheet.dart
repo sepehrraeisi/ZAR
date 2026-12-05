@@ -6,6 +6,7 @@ import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
 import 'persian_numeric_input_formatter.dart';
 import '../../domain/zar_amount_formatter.dart';
+import '../../domain/zar_cash_entry.dart';
 import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
@@ -621,10 +622,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         )?.showSnackBar(SnackBar(content: Text('$_submitLabel ثبت شد.')));
         Navigator.pop(context, draft);
       }
-    } on FormatException {
+    } on FormatException catch (error) {
       if (mounted) {
         setState(() {
-          _error = 'مقادیر واردشده معتبر نیستند.';
+          _error = zarUserFacingFormatException(error);
           _needsReload = false;
         });
       }
@@ -632,7 +633,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       if (mounted) {
         final conflict = error is ZarCloudWriteConflictException ? error : null;
         setState(() {
-          _error = conflict?.message ?? 'اطلاعات ثبت نشد. دوباره تلاش کنید.';
+          _error = conflict?.message ?? zarUserFacingSaveError(error);
           _needsReload =
               conflict?.needsReload == true && widget.onReload != null;
         });
@@ -917,18 +918,38 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     if (balance == null) return null;
     final semantic = context.zarSemantic;
     final net = balance.receivableToman - balance.payableToman;
-    final hasBuckets =
-        balance.receivableAssetBuckets.isNotEmpty ||
-        balance.payableAssetBuckets.isNotEmpty;
-    if (net == BigInt.zero && !hasBuckets) return null;
-    final grouped = toPersianNumberText(net.abs().toString());
+    final hasRecv =
+        balance.receivableToman > BigInt.zero ||
+        balance.receivableAssetBuckets.any((b) => !_bucketIsZero(b));
+    final hasPay =
+        balance.payableToman > BigInt.zero ||
+        balance.payableAssetBuckets.any((b) => !_bucketIsZero(b));
+    if (!hasRecv && !hasPay) return null;
+    // Market colloquial: receivable net → بدهکار؛ payable net → طلبکار.
     if (net > BigInt.zero) {
-      return ('طلبکار $grouped تومان', semantic.positive);
+      return (
+        'بدهکار ${toPersianNumberText(net.toString())} تومان',
+        semantic.positive,
+      );
     }
     if (net < BigInt.zero) {
-      return ('بدهکار $grouped تومان', semantic.negative);
+      return (
+        'طلبکار ${toPersianNumberText((-net).toString())} تومان',
+        semantic.negative,
+      );
+    }
+    if (hasRecv && !hasPay) {
+      return ('بدهکار (غیرنقدی)', semantic.positive);
+    }
+    if (hasPay && !hasRecv) {
+      return ('طلبکار (غیرنقدی)', semantic.negative);
     }
     return ('مانده ارزی/طلایی دارد', _mutedColor(context));
+  }
+
+  bool _bucketIsZero(ZarCustomerBalanceAssetBucket bucket) {
+    final amount = bucket.amount.trim();
+    return amount.isEmpty || amount == '0' || amount == '0.0';
   }
 
   Color _mutedColor(BuildContext context) =>

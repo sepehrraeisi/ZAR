@@ -28,10 +28,12 @@ ZarSettlement payment(
   ZarSettlementDirection direction, {
   ZarSettlementStatus status = ZarSettlementStatus.completed,
   String person = 'p',
+  String? dealId = 'deal',
 }) => ZarSettlement(
   id: 'payment',
   businessId: 'b',
   personId: person,
+  dealId: dealId,
   direction: direction,
   amount: money('TOMAN', 500000000),
   scheduledAt: at,

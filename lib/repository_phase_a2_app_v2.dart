@@ -12,6 +12,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 import 'app_core.dart';
 import 'application/persisted_reminder_coordinator.dart';
 import 'application/operational_dashboard_projector.dart';
+import 'application/operational_inventory_projector.dart';
 import 'application/zar_auto_backup.dart';
 import 'application/zar_backup_manager.dart';
 import 'application/zar_legacy_presentation_bridge.dart';
@@ -20,6 +21,7 @@ import 'application/zar_phase_a2_store.dart';
 import 'application/zar_workspace_epoch_watcher.dart';
 import 'application/zar_write_coordinator.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
+import 'data/pocketbase/zar_pocketbase_client.dart';
 import 'data/pocketbase/zar_workspace_membership.dart';
 import 'data/zar_domain_repository.dart';
 import 'domain/zar_cashbox.dart';
@@ -42,6 +44,7 @@ import 'features/history/operational_history_screen.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
+import 'features/inventory/operational_inventory_screen.dart';
 import 'features/inventory/zar_active_cashbox_prefs.dart';
 import 'features/inventory/zar_cashbox_picker_field.dart';
 import 'features/notifications/notification_center.dart';
@@ -196,6 +199,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   final ZarDeviceAttributionStore _deviceAttribution =
       ZarDeviceAttributionStore();
   final ZarActiveCashboxPrefs _activeCashboxPrefs = ZarActiveCashboxPrefs();
+  /// Home cash hero mirrors the till selected on the cashbox screen (not the
+  /// aggregate of every till).
+  String _homeActiveCashboxId = zarDefaultCashboxId;
   Map<String, String> _actorEmails = const {};
   bool _actorIsOwner = false;
   int _index = 0;
@@ -261,9 +267,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
       await _store.refresh();
       if (!mounted) return;
+      // SharedPreferences has no platform channel under plain widget tests and
+      // can hang forever — same trap as secure storage above. Fall back to the
+      // catalog default so the shell can paint.
+      var activeTill = zarInitialCashboxSelection(_store.cashboxes);
+      try {
+        activeTill = await _activeCashboxPrefs
+            .resolve(widget.businessId, _store.cashboxes)
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        // Keep catalog default; prefs remain best-effort for device runs.
+      }
+      if (!mounted) return;
       setState(() {
         _ready = true;
         _loadError = null;
+        _homeActiveCashboxId = activeTill;
       });
       unawaited(_syncActiveShopNameFromMembership());
       unawaited(_refreshActorEmails());
@@ -709,7 +728,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final isSettlement =
         draft.operation == 'دریافت' || draft.operation == 'تحویل';
     if (draft.asset == 'سکه') {
-      await _saveCoinQuickAdd(draft, isSettlement: isSettlement);
+      final coinId = await _saveCoinQuickAdd(
+        draft,
+        isSettlement: isSettlement,
+      );
+      onSaved?.call(coinId);
       return;
     }
     final isCurrency = draft.asset == 'ارز' || draft.asset == 'وجه نقد';
@@ -718,21 +741,21 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final currencyCode = draft.currencyCode;
 
     if (isCurrency && currencyCode == null) {
-      throw const FormatException('Currency code is required.');
+      throw const FormatException('نوع ارز را انتخاب کنید.');
     }
 
     int? totalToman;
     String? tomanRate;
     if (!isSettlement) {
       if (draft.tomanRate == null) {
-        throw const FormatException('Deal pricing is required.');
+        throw const FormatException('نرخ یا مبلغ معامله را وارد کنید.');
       }
       tomanRate = normalizeDecimal(draft.tomanRate!);
       if (!isCurrency && tomanRate.contains('.')) {
         throw FormatException(
           isSilver
-              ? 'Silver price must be a whole Toman amount.'
-              : 'Gold price must be a whole Toman amount.',
+              ? 'قیمت نقره باید تومان صحیح باشد.'
+              : 'قیمت طلا باید تومان صحیح باشد.',
         );
       }
       if (isCurrency) {
@@ -851,12 +874,71 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
   }
 
-  Future<void> _saveCoinQuickAdd(
+  /// Ensures each referenced coin type exists in the current workspace cloud
+  /// catalog. Legacy shared ids (`coin-emami`, …) may be owned by another
+  /// workspace; on collision we clone a scoped row and remap the deal lines.
+  Future<List<ZarCoinLine>> _coinLinesBoundToWorkspace(
+    List<ZarCoinLine> lines,
+  ) async {
+    final idMap = <String, String>{};
+    for (final line in lines) {
+      if (idMap.containsKey(line.coinTypeId)) continue;
+      ZarCoinType? type;
+      for (final row in _store.coinTypes) {
+        if (row.id == line.coinTypeId) {
+          type = row;
+          break;
+        }
+      }
+      if (type == null) {
+        throw const FormatException(
+          'نوع سکه پیدا نشد. از تنظیمات → انواع سکه را بررسی کنید.',
+        );
+      }
+      try {
+        await _store.saveCoinType(type);
+        idMap[line.coinTypeId] = line.coinTypeId;
+      } on ZarPocketBaseException catch (error) {
+        final foreign = error.statusCode == 403 &&
+            error.message.toLowerCase().contains('another workspace');
+        if (!foreign && error.statusCode != 403) rethrow;
+        final scoped = ZarCoinType(
+          id: zarNewId('coin'),
+          name: type.name,
+          category: type.category,
+          defaultWeightGrams: type.defaultWeightGrams,
+          defaultFineness: type.defaultFineness,
+          defaultPricingMethod: type.defaultPricingMethod,
+          archived: type.archived,
+          createdAt: type.createdAt,
+          updatedAt: DateTime.now().toUtc(),
+        );
+        await _store.saveCoinType(scoped);
+        idMap[line.coinTypeId] = scoped.id;
+      }
+    }
+    return [
+      for (final line in lines)
+        ZarCoinLine(
+          id: line.id,
+          coinTypeId: idMap[line.coinTypeId] ?? line.coinTypeId,
+          coinTypeNameSnapshot: line.coinTypeNameSnapshot,
+          quantity: line.quantity,
+          weightPerPieceGrams: line.weightPerPieceGrams,
+          fineness: line.fineness,
+        ),
+    ];
+  }
+
+  Future<String> _saveCoinQuickAdd(
     QuickAddDraft draft, {
     required bool isSettlement,
   }) async {
     if (draft.coinLines.isEmpty) {
-      throw const FormatException('Coin lines are required.');
+      throw const FormatException('سطر سکه را کامل کنید.');
+    }
+    if (!isSettlement && draft.coinDealPricing == null) {
+      throw const FormatException('قیمت سکه را وارد کنید.');
     }
     final nowLocal = DateTime.now();
     final now = nowLocal.toUtc();
@@ -872,6 +954,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final id = zarNewId('n');
     setState(() => _writing = true);
     try {
+      final boundLines = await _coinLinesBoundToWorkspace(draft.coinLines);
+      final amount = ZarCoinBundleAmount(boundLines);
       if (isSettlement) {
         final runtimePlan = _quickAddReminderPlan(draft);
         await _store.saveCoinSettlement(
@@ -882,13 +966,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             direction: draft.operation == 'دریافت'
                 ? ZarSettlementDirection.receive
                 : ZarSettlementDirection.deliver,
-            amount: ZarCoinBundleAmount(draft.coinLines),
+            amount: amount,
             scheduledAt: eventAt,
             hasTime: true,
             reminderPlan: reminderPlanToDomain(runtimePlan),
             coinValuation: draft.coinSettlementValuation,
             note: draft.note.isEmpty ? null : draft.note,
-                  createdBy: _bridge.userId,
+            createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -902,11 +986,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 ? ZarDealType.buy
                 : ZarDealType.sell,
             personId: draft.personId,
-            amount: ZarCoinBundleAmount(draft.coinLines),
+            amount: amount,
             pricing: draft.coinDealPricing,
             dealAt: eventAt,
             note: draft.note.isEmpty ? null : draft.note,
-                  createdBy: _bridge.userId,
+            createdBy: _bridge.userId,
             createdAt: now,
             updatedAt: now,
           ),
@@ -917,6 +1001,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         await _persistedReminders.reconcileRecord(persisted!);
       }
       if (mounted) setState(() {});
+      return id;
     } finally {
       if (mounted) setState(() => _writing = false);
     }
@@ -1492,12 +1577,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           personName: _store.personName(record.personId),
           privacy: _notificationPreferences.privacy,
         );
+        // Overdue buckets span past days — include the Jalali date so a
+        // due time like ۱۸:۰۴ is not read as «later today».
+        final timeLabel = overdue
+            ? '${formatJalaliDate(record.date)} · ${record.timeLabel()}'
+            : record.timeLabel();
         return ZarNotificationItem(
           id: 'notification-${record.id}',
           recordId: record.id,
           title: content.title,
           subtitle: content.body,
-          timeLabel: record.timeLabel(),
+          timeLabel: timeLabel,
           isOverdue: overdue,
         );
       })
@@ -1570,6 +1660,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           onOpenCoinCatalog: _openCoinCatalog,
           onOpenCashboxCatalog: _openCashboxCatalog,
           onOpenCurrencyCatalog: _openCurrencyCatalog,
+          onOpenCommercialInventory: _openCommercialInventory,
           account: widget.account,
           deviceAttribution: _deviceAttribution,
           workspaceMembership: widget.workspaceMembership,
@@ -1647,12 +1738,39 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+  Future<void> _openCommercialInventory() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => OperationalInventoryScreen(
+          projection: const ZarOperationalInventoryProjector().project(
+            deals: _store.deals,
+            settlements: _store.settlements,
+            allocations: _store.paymentAllocations,
+          ),
+          personName: _store.personName,
+          stateListenable: _store,
+          projectionBuilder: () => const ZarOperationalInventoryProjector()
+              .project(
+            deals: _store.deals,
+            settlements: _store.settlements,
+            allocations: _store.paymentAllocations,
+          ),
+          onOpenRecord: (id) {
+            final record = _store.recordById(id);
+            if (record != null) unawaited(_openRecord(record));
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _openPending(ZarSettlementDirection direction) async {
     final filtered = openObligations
         .where(
           (record) => direction == ZarSettlementDirection.receive
               ? record.operationLabel == 'دریافت'
-              : record.operationLabel == 'تحویل',
+              : record.operationLabel == 'تحویل' ||
+                  record.operationLabel == 'پرداخت',
         )
         .toList(growable: false);
     final now = DateTime.now();
@@ -1774,6 +1892,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           _cashboxTab.value = 0;
           setState(() => _index = 1);
         },
+        onOpenCommercialInventory: _openCommercialInventory,
         onOpenSearch: () => setState(() => _index = 4),
         dashboard: dashboard,
         recentRecords: recentRecords,
@@ -1785,6 +1904,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           entries: _store.cashEntries,
           settlements: _store.settlements,
           allocations: _store.paymentAllocations,
+          cashboxId: _homeActiveCashboxId,
         ),
         onOpenCommitments: () {
           _cashboxTab.value = 2;
@@ -1798,6 +1918,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         store: _store,
         businessId: widget.businessId,
         activeCashboxPrefs: _activeCashboxPrefs,
+        onActiveCashboxChanged: (id) {
+          if (_homeActiveCashboxId == id) return;
+          setState(() => _homeActiveCashboxId = id);
+        },
         onOpenRecord: (id) {
           final record = _store.recordById(id);
           if (record != null) _openRecord(record);

@@ -115,10 +115,10 @@ void main() {
     await tester.tap(find.text('طلا'));
     await tester.pumpAndSettle();
     expect(find.text('صندوق ۲'), findsWidgets);
-    final selected = tester.widget<FilterChip>(
-      find.widgetWithText(FilterChip, 'صندوق ۲'),
+    final cashboxField = tester.widget<DropdownButtonFormField<String>>(
+      find.byType(DropdownButtonFormField<String>),
     );
-    expect(selected.selected, isTrue);
+    expect(cashboxField.initialValue, 'cb-2');
     await tester.tap(find.text('انتخاب طرف حساب'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('مهیار'));

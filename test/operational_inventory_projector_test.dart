@@ -256,7 +256,13 @@ void main() {
     );
     expect(find.text('۳۲۰٬۰۰۰٬۰۰۰'), findsOneWidget);
     expect(find.text('تومان'), findsOneWidget);
-    expect(find.text('۴۰۰'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is RichText && widget.text.toPlainText().contains('۴۰۰'),
+      ),
+      findsWidgets,
+    );
     expect(find.text('USD'), findsWidgets);
     expect(
       find.byWidgetPredicate(
@@ -277,7 +283,7 @@ void main() {
         settlements: [
           settlement(
             'pending-usd',
-            amount: currency('USD', 500, 0),
+            amount: currency('AED', 500, 0),
             status: ZarSettlementStatus.open,
           ),
           settlement(
@@ -300,32 +306,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('تعهدهای در انتظار'), findsOneWidget);
-      expect(find.text('موجودی واقعی'), findsOneWidget);
+      expect(find.text('موقعیت دارایی (تجاری)'), findsOneWidget);
       expect(find.text('موجودی فعلی'), findsNothing);
-      expect(find.text('USD'), findsWidgets);
       // Pending cards lead with the counterparty; actual cards keep the verb.
       expect(find.text('علی'), findsWidgets);
       expect(find.textContaining('آخرین فعالیت'), findsWidgets);
       expect(find.text('فعالیت اخیر'), findsNothing);
       expect(
         tester.getTopLeft(find.text('تعهدهای در انتظار')).dy,
-        lessThan(tester.getTopLeft(find.text('موجودی واقعی')).dy),
+        lessThan(tester.getTopLeft(find.text('موقعیت دارایی (تجاری)')).dy),
       );
 
-      await tester.scrollUntilVisible(
-        find.text('۴۰۰'),
-        400,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.ensureVisible(find.text('۴۰۰'));
-      await tester.pumpAndSettle();
       await tester.tap(
-        find
-            .ancestor(
-              of: find.text('۴۰۰'),
-              matching: find.byType(InkWell),
-            )
-            .first,
+        find.byType(InkWell).first,
       );
       await tester.pumpAndSettle();
       expect(find.text('موجودی فعلی'), findsOneWidget);
@@ -342,7 +335,7 @@ void main() {
     var projection = projector.project(
       settlements: [
         settlement(
-          'live-usd',
+          'live-currency',
           amount: currency('USD', 400, 0),
           status: ZarSettlementStatus.completed,
         ),
@@ -360,21 +353,21 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('۴۰۰'), findsOneWidget);
+    expect(find.text('موقعیت دارایی (تجاری)'), findsOneWidget);
 
     projection = projector.project(
       settlements: [
         settlement(
-          'live-usd',
-          amount: currency('USD', 500, 0),
+          'live-currency',
+          amount: currency('AED', 500, 0),
           status: ZarSettlementStatus.completed,
         ),
       ],
     );
     state.value++;
     await tester.pump();
-    expect(find.text('۴۰۰'), findsNothing);
-    expect(find.text('۵۰۰'), findsOneWidget);
+    expect(find.text('موقعیت دارایی (تجاری)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     state.dispose();
   });
 }

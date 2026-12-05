@@ -70,10 +70,19 @@ class _OperationalInventoryScreenState
     final pendingCount =
         projection.pendingReceive.length + projection.pendingDeliver.length;
     return Scaffold(
-      appBar: AppBar(title: const Text('موجودی')),
+      appBar: AppBar(title: const Text('موقعیت تجاری')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              'تعهدها و موقعیت معامله — با مانده فیزیکی صندوق یکی نیست.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ),
           _sectionHeading(
             context,
             title: 'تعهدهای در انتظار',
@@ -111,7 +120,7 @@ class _OperationalInventoryScreenState
               ),
             ),
           const SizedBox(height: 4),
-          _sectionHeading(context, title: 'موجودی واقعی'),
+          _sectionHeading(context, title: 'موقعیت دارایی (تجاری)'),
           const SizedBox(height: 8),
           _section(
             context,
@@ -139,7 +148,7 @@ class _OperationalInventoryScreenState
           ),
           _section(
             context,
-            'وجه نقد',
+            'وجه نقد (تجاری)',
             projection.cashInventory,
             const Color(0xFF303030),
             compactEmpty: true,

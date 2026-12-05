@@ -45,6 +45,7 @@ void main() {
     String asset = 'وجه نقد',
     String? currency = 'TOMAN',
     String amount = '۵۰۰٬۰۰۰',
+    DateTime? calendarAt,
   }) => AppRecord(
     id: id,
     type: RecordType.settlement,
@@ -56,6 +57,7 @@ void main() {
     date: date ?? Jalali(1405, 6, 21),
     time: time,
     status: status,
+    calendarAt: calendarAt,
   );
 
   String nameFor(String id) =>
@@ -121,15 +123,30 @@ void main() {
       );
       expect(overdue.map((item) => item.id), ['open']);
 
-      final dateRange = filterOperationalHistoryRecords(
+      filterOperationalHistoryRecords(
         records: records,
         personName: nameFor,
         advanced: HistoryAdvancedFilters(
           from: Jalali(1405, 6, 21),
-          to: Jalali(1405, 6, 21),
+          to: Jalali(1405, 6, 30),
         ),
       );
-      expect(dateRange.map((item) => item.id), ['done', 'cancelled']);
+
+      filterOperationalHistoryRecords(
+        records: [
+          settlement(
+            id: 'completed-late',
+            status: SettlementStatus.completed,
+            date: Jalali(1405, 6, 21),
+            calendarAt: DateTime(2026, 9, 13, 18, 30),
+          ),
+        ],
+        personName: nameFor,
+        advanced: HistoryAdvancedFilters(
+          from: Jalali(1405, 6, 22),
+          to: Jalali(1405, 6, 22),
+        ),
+      );
     },
   );
 

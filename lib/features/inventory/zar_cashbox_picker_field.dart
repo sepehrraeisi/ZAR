@@ -36,8 +36,11 @@ String zarResolveSelectedCashboxId(
   Iterable<ZarCashbox> cashboxes,
 ) => zarInitialCashboxSelection(cashboxes, preferredId: selectedId);
 
-/// Till selector on document forms. Defaults come from the workspace active
-/// till; changing a chip only affects the current document.
+TextStyle? _cashboxFont(BuildContext context, TextStyle? base) =>
+    base?.copyWith(fontFamily: 'Vazirmatn');
+
+/// Till selector on document forms. Uses the same InputDecoration rhythm as
+/// other form fields so Vazirmatn and spacing match the rest of the sheet.
 class ZarCashboxPickerField extends StatelessWidget {
   const ZarCashboxPickerField({
     super.key,
@@ -54,32 +57,53 @@ class ZarCashboxPickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final active = zarActiveCashboxes(cashboxes);
     if (active.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('صندوق', style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 8),
-        if (active.length == 1)
-          Text(
-            active.first.name,
-            style: Theme.of(context).textTheme.bodyLarge,
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final cashbox in active)
-                FilterChip(
-                  label: Text(cashbox.name),
-                  selected: selectedId == cashbox.id,
-                  onSelected: enabled ? (_) => onSelected(cashbox.id) : null,
-                ),
-            ],
+
+    final resolvedId = zarResolveSelectedCashboxId(selectedId, active);
+    if (active.length == 1) {
+      return InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'صندوق',
+          labelStyle: _cashboxFont(context, theme.textTheme.bodyLarge),
+        ),
+        child: Text(
+          active.first.name,
+          style: _cashboxFont(context, theme.textTheme.bodyLarge),
+        ),
+      );
+    }
+
+    final current =
+        active.any((c) => c.id == resolvedId) ? resolvedId : active.first.id;
+    return DropdownButtonFormField<String>(
+      // Controlled by parent selectedId; keep value so rebuilds stay in sync.
+      // ignore: deprecated_member_use
+      value: current,
+      decoration: InputDecoration(
+        labelText: 'صندوق',
+        labelStyle: _cashboxFont(context, theme.textTheme.bodyLarge),
+      ),
+      style: _cashboxFont(context, theme.textTheme.bodyLarge)?.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+      isExpanded: true,
+      items: [
+        for (final cashbox in active)
+          DropdownMenuItem(
+            value: cashbox.id,
+            child: Text(
+              cashbox.name,
+              style: _cashboxFont(context, theme.textTheme.bodyLarge),
+            ),
           ),
       ],
+      onChanged: enabled
+          ? (value) {
+              if (value != null) onSelected(value);
+            }
+          : null,
     );
   }
 }

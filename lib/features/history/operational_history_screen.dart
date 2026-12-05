@@ -7,7 +7,6 @@ import '../../app_core.dart';
 import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_cashbox.dart';
 import '../../widgets/zar_amount_display.dart';
-import '../reminders/reminder_model.dart' show dueDateTimeFromJalali;
 import '../theme/zar_theme.dart';
 
 enum HistoryStatusFilter {
@@ -403,7 +402,8 @@ bool _historyMatchesOperation(
   HistoryFilter.receive =>
     record.type == RecordType.settlement && record.operationLabel == 'دریافت',
   HistoryFilter.deliver =>
-    record.type == RecordType.settlement && record.operationLabel == 'تحویل',
+    record.type == RecordType.settlement &&
+        (record.operationLabel == 'تحویل' || record.operationLabel == 'پرداخت'),
   HistoryFilter.completed || HistoryFilter.cancelled => true,
 };
 
@@ -443,16 +443,16 @@ bool _historyMatchesAdvanced(
       }
       break;
     case HistoryStatusFilter.cancelled:
-      if (record.type != RecordType.settlement ||
-          record.status != SettlementStatus.cancelled) {
+      if (record.status != SettlementStatus.cancelled) {
         return false;
       }
       break;
   }
-  if (advanced.from != null && record.date.compareTo(advanced.from!) < 0) {
+  final operationalDay = _historyJalaliDate(record);
+  if (advanced.from != null && operationalDay.compareTo(advanced.from!) < 0) {
     return false;
   }
-  if (advanced.to != null && record.date.compareTo(advanced.to!) > 0) {
+  if (advanced.to != null && operationalDay.compareTo(advanced.to!) > 0) {
     return false;
   }
   if (!historyRecordMatchesCashboxFilter(record, advanced.cashboxId)) {
@@ -491,7 +491,7 @@ bool _historyMatchesAsset(AppRecord record, HistoryAssetFilter filter) =>
     };
 
 bool _historyIsOverdue(AppRecord record, DateTime now) =>
-    dueDateTimeFromJalali(record.date, record.time).isBefore(now);
+    record.isOpenOverdue(now);
 
 int _compareHistoryNewestFirst(AppRecord a, AppRecord b) {
   final result = _historyTimestamp(b).compareTo(_historyTimestamp(a));
@@ -510,6 +510,11 @@ DateTime _historyTimestamp(AppRecord record) {
     record.time?.minute ?? 0,
   );
 }
+
+/// Day used for history filter + sticky groups — same instant as sort order
+/// (completedAt via calendarAt when present, else scheduled date).
+Jalali _historyJalaliDate(AppRecord record) =>
+    Jalali.fromDateTime(_historyTimestamp(record));
 
 String _normalizeHistoryQuery(String value) =>
     value.trim().toLowerCase().replaceAll('ي', 'ی').replaceAll('ك', 'ک');
@@ -848,14 +853,14 @@ class _HistoryGroupedList extends StatelessWidget {
     final yesterday = today.addDays(-1);
     final sections = <String, List<AppRecord>>{};
     for (final record in records) {
-      final key =
-          '${record.date.year}-${record.date.month}-${record.date.day}';
+      final day = _historyJalaliDate(record);
+      final key = '${day.year}-${day.month}-${day.day}';
       (sections[key] ??= []).add(record);
     }
 
     final slivers = <Widget>[];
     for (final group in sections.entries) {
-      final first = group.value.first.date;
+      final first = _historyJalaliDate(group.value.first);
       final header = isSameJalali(first, today)
           ? 'امروز، ${formatJalaliDate(first)}'
           : isSameJalali(first, yesterday)
@@ -1242,6 +1247,16 @@ class _HistoryEmptyState extends StatelessWidget {
             const Icon(CupertinoIcons.clock, size: 32),
             const SizedBox(height: 10),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
+            if (!hasQuery && !hasFilters) ...[
+              const SizedBox(height: 8),
+              Text(
+                'این فهرست معاملات و تعهدهاست. گردش فیزیکی صندوق را در تب صندوق ببینید.',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+            ],
             if (onClear != null) ...[
               const SizedBox(height: 8),
               TextButton(

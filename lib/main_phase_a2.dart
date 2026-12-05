@@ -16,7 +16,7 @@ import 'features/theme/zar_brand.dart';
 
 
 bool isRecordOverdueAt(AppRecord record, DateTime now) =>
-    dueDateTimeFromJalali(record.date, record.time).isBefore(now);
+    record.isOpenOverdue(now);
 
 String _homeDueLabel(AppRecord record, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
@@ -62,7 +62,7 @@ IconData _homeActivityIcon(AppRecord record) {
 }
 
 class PhaseA2HomeScreen extends StatelessWidget {
-  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.onOpenCashbox, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
+  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.onOpenCashbox, this.onOpenCommercialInventory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
 
   final List<AppRecord> records;
   final String Function(String) personName;
@@ -74,6 +74,7 @@ class PhaseA2HomeScreen extends StatelessWidget {
   final VoidCallback? onOpenOverdue;
   final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenCashbox;
+  final VoidCallback? onOpenCommercialInventory;
   final ZarOperationalDashboardProjection? dashboard;
   final List<AppRecord> recentRecords;
   final VoidCallback? onOpenPendingReceive;
@@ -113,6 +114,7 @@ class PhaseA2HomeScreen extends StatelessWidget {
             child: _HomeCashHero(
               cash: cash!,
               onTap: onOpenCashbox ?? onOpenHistory,
+              onOpenCommercialInventory: onOpenCommercialInventory,
             ),
           ),
         if (dashboard != null) _dashboardSections(context, dashboard!, currentTime),
@@ -129,7 +131,8 @@ class PhaseA2HomeScreen extends StatelessWidget {
         if (recentRecords.isNotEmpty) _recentSection(context, currentTime),
         if (today.isNotEmpty) _section(context, 'امروز', today, maxItems: 3, onViewAll: onOpenNotifications, now: currentTime),
         if (tomorrow.isNotEmpty) _section(context, 'فردا', tomorrow, maxItems: 3, onViewAll: onOpenNotifications, now: currentTime),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        // Clear the startFloat quick-add FAB + nav bar so the last cards stay tappable.
+        const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],
     );
   }
@@ -368,11 +371,30 @@ class _HomeHeaderIconButton extends StatelessWidget {
   );
 }
 
+/// Home till summary for metal: one fineness shows grams; multiple show count
+/// of عیار so different purities are never cashAdd'd together.
+String _homeMetalHeroLabel(
+  Iterable<ZarCashBalance> balances, {
+  required String singularUnit,
+}) {
+  final rows = balances.toList(growable: false);
+  if (rows.isEmpty) return '۰ $singularUnit';
+  if (rows.length == 1) {
+    return '${toPersianNumberText(rows.single.quantity)} $singularUnit';
+  }
+  return '${toPersianDigits(rows.length.toString())} عیار';
+}
+
 class _HomeCashHero extends StatelessWidget {
-  const _HomeCashHero({required this.cash, this.onTap});
+  const _HomeCashHero({
+    required this.cash,
+    this.onTap,
+    this.onOpenCommercialInventory,
+  });
 
   final ZarCashProjection cash;
   final VoidCallback? onTap;
+  final VoidCallback? onOpenCommercialInventory;
 
   @override
   Widget build(BuildContext context) {
@@ -381,9 +403,15 @@ class _HomeCashHero extends StatelessWidget {
         .where((b) => b.key == 'currency:TOMAN')
         .map((b) => b.quantity)
         .firstOrNull ?? '0';
-    final goldGrams = cash.balances
-        .where((b) => b.key.startsWith('gold:'))
-        .fold('0', (sum, b) => cashAdd(sum, b.quantity));
+    // Never sum gold/silver across different fineness keys.
+    final goldLabel = _homeMetalHeroLabel(
+      cash.balances.where((b) => b.key.startsWith('gold:')),
+      singularUnit: 'گرم',
+    );
+    final silverLabel = _homeMetalHeroLabel(
+      cash.balances.where((b) => b.key.startsWith('silver:')),
+      singularUnit: 'گرم',
+    );
     final coinCount = cash.balances
         .where((b) => b.key.startsWith('coin:'))
         .fold('0', (sum, b) => cashAdd(sum, b.quantity));
@@ -437,7 +465,7 @@ class _HomeCashHero extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('موجودی صندوق امروز', style: theme.textTheme.labelMedium),
+                  Text('مانده صندوق (فیزیکی)', style: theme.textTheme.labelMedium),
                   if (trendLabel != null)
                     Container(
                       height: 22,
@@ -467,9 +495,24 @@ class _HomeCashHero extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'طلا ${toPersianNumberText(goldGrams)} گرم · سکه ${toPersianNumberText(coinCount)} عدد · ارز ${toPersianDigits(currencyKinds.toString())} نوع',
+                'طلا $goldLabel · نقره $silverLabel · سکه ${toPersianNumberText(coinCount)} عدد · ارز ${toPersianDigits(currencyKinds.toString())} نوع',
                 style: theme.textTheme.bodySmall,
               ),
+              if (onOpenCommercialInventory != null) ...[
+                const SizedBox(height: 4),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: onOpenCommercialInventory,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('موقعیت تجاری'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

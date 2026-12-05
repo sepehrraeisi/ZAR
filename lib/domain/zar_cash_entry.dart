@@ -25,39 +25,39 @@ class ZarCashEntry {
         businessId.trim().isEmpty ||
         cashboxId.trim().isEmpty ||
         note.trim().isEmpty) {
-      throw const FormatException('Cash entry identity and reason are required.');
+      throw const FormatException('شناسه سند و شرح/دلیل الزامی است.');
     }
     if ((kind == ZarCashEntryKind.delivery) != (dealId != null) ||
         (kind == ZarCashEntryKind.reversal) != (reversesId != null)) {
-      throw const FormatException('Invalid cash entry reference.');
+      throw const FormatException('ارجاع سند صندوق نامعتبر است.');
     }
     if (kind == ZarCashEntryKind.transfer) {
       if (transferId == null || transferId!.trim().isEmpty) {
-        throw const FormatException('Transfer requires a transfer id.');
+        throw const FormatException('انتقال صندوق به شناسه انتقال نیاز دارد.');
       }
       if (dealId != null || reversesId != null || countedQuantity != null) {
-        throw const FormatException('Transfer cannot reference deals or counts.');
+        throw const FormatException('انتقال نباید به معامله یا شمارش وصل باشد.');
       }
     } else if (transferId != null) {
-      throw const FormatException('Only transfer entries may carry transferId.');
+      throw const FormatException('فقط سند انتقال می‌تواند شناسه انتقال داشته باشد.');
     }
     if (kind == ZarCashEntryKind.opening || kind == ZarCashEntryKind.contribution) {
       if (direction != ZarSettlementDirection.receive) {
-        throw const FormatException('Opening and contribution must be incoming.');
+        throw const FormatException('افتتاح و آورده باید ورودی باشند.');
       }
     }
     if ((kind == ZarCashEntryKind.withdrawal || kind == ZarCashEntryKind.expense) &&
         direction != ZarSettlementDirection.deliver) {
-      throw const FormatException('Withdrawal and expense must be outgoing.');
+      throw const FormatException('برداشت و هزینه باید خروجی باشند.');
     }
     if ((countedQuantity == null) != (expectedQuantity == null)) {
-      throw const FormatException('Both count quantities are required.');
+      throw const FormatException('برای شمارش، هم مقدار شمارش و هم مانده مورد انتظار لازم است.');
     }
     if (countedQuantity != null) {
       normalizeDecimal(countedQuantity!);
       cashSigned(expectedQuantity!);
       if (kind != ZarCashEntryKind.adjustment) {
-        throw const FormatException('Counts require an adjustment.');
+        throw const FormatException('شمارش فقط از نوع تطبیق و اصلاح مجاز است.');
       }
     }
   }
@@ -157,6 +157,64 @@ String cashAdd(String left, String right, {int sign = 1}) {
 
 int cashCompare(String left, String right) => cashSigned(cashAdd(left, right, sign: -1)).units.sign;
 
+/// Maps validation failures to Persian copy for cashbox / journal UI.
+/// Already-Persian messages pass through unchanged.
+String zarUserFacingFormatException(Object error) {
+  final raw = error is FormatException
+      ? (error.message)
+      : error.toString();
+  final message = raw.trim();
+  if (message.isEmpty) return 'مقدار واردشده معتبر نیست.';
+  const known = <String, String>{
+    'Gold purity cannot be empty.': 'عیار را وارد کنید.',
+    'Invalid numeric amount.': 'مقدار واردشده معتبر نیست.',
+    'Invalid numeric value.': 'مقدار واردشده معتبر نیست.',
+    'Toman amount must be greater than zero.': 'مبلغ تومان باید بیشتر از صفر باشد.',
+    'Toman amount exceeds the exact range.': 'مبلغ تومان از محدوده قابل ثبت خارج است.',
+    'Gold unit price is required.': 'قیمت واحد طلا را وارد کنید.',
+    'Silver unit price is required.': 'قیمت واحد نقره را وارد کنید.',
+    'Gold quantity must be greater than zero.': 'مقدار طلا باید بیشتر از صفر باشد.',
+    'Currency code is required.': 'کد ارز را وارد کنید.',
+    'Currency amount must be greater than zero.': 'مقدار ارز باید بیشتر از صفر باشد.',
+    'Unsupported currency minor-unit scale.': 'تعداد رقم اعشار ارز پشتیبانی نمی‌شود.',
+    'Cannot deliver a cancelled deal.': 'نمی‌توان برای معامله لغوشده تحویل ثبت کرد.',
+    'Cannot divide by zero.': 'تقسیم بر صفر مجاز نیست.',
+    'Source exceeded.': 'جمع تخصیص از مبلغ سند بیشتر است.',
+    'Weighted coin pricing requires weight and fineness.':
+        'برای قیمت هر گرم، وزن و عیار لازم است.',
+    'Coin deal pricing requires at least one line.':
+        'قیمت‌گذاری سکه حداقل یک ردیف می‌خواهد.',
+    'Coin deal pricing must cover every coin line exactly once.':
+        'قیمت هر ردیف سکه را کامل کنید.',
+    'Coin bundle requires unique non-empty lines.':
+        'سطرهای سکه باید کامل و بدون تکرار باشند.',
+    'Write already in progress.': 'ثبت قبلی هنوز تمام نشده است؛ کمی صبر کنید.',
+  };
+  final mapped = known[message];
+  if (mapped != null) return mapped;
+  final lower = message.toLowerCase();
+  if (lower.contains('missing coin type') ||
+      lower.contains('references a missing coin')) {
+    return 'نوع سکه در فضای کاری پیدا نشد. یک‌بار از تنظیمات → انواع سکه ذخیره کنید یا دوباره ثبت را بزنید.';
+  }
+  if (lower.contains('coin pricing')) {
+    return 'قیمت‌گذاری سکه ناقص یا نامعتبر است.';
+  }
+  if (RegExp(r'^[A-Za-z]').hasMatch(message)) {
+    return 'مقدار واردشده معتبر نیست.';
+  }
+  return message;
+}
+
+/// User-facing save failure copy for quick-add / editors (FormatException,
+/// cloud API, or opaque errors).
+String zarUserFacingSaveError(Object error) {
+  if (error is FormatException) return zarUserFacingFormatException(error);
+  final raw = error.toString().trim();
+  if (raw.isEmpty) return 'اطلاعات ثبت نشد. دوباره تلاش کنید.';
+  return zarUserFacingFormatException(FormatException(raw));
+}
+
 /// Rebuild an amount with the same identity. Coin bundles must be split into
 /// individual lines before editing a quantity.
 ZarAssetAmount cashWithQuantity(ZarAssetAmount template, String quantity) {
@@ -174,12 +232,18 @@ ZarAssetAmount cashWithQuantity(ZarAssetAmount template, String quantity) {
       );
     case ZarCurrencyAssetAmount(:final value):
       final parsed = ZarExactDecimal.parse(normalized);
-      if (parsed.scale > value.minorUnitScale) throw const FormatException('Too many decimal places.');
+      if (parsed.scale > value.minorUnitScale) {
+        throw const FormatException('تعداد رقم اعشار از حد مجاز ارز بیشتر است.');
+      }
       final units = parsed.unscaled * BigInt.from(10).pow(value.minorUnitScale - parsed.scale);
-      if (units > BigInt.from(ZarTomanAmount.maxExactValue)) throw const FormatException('Amount exceeds exact range.');
+      if (units > BigInt.from(ZarTomanAmount.maxExactValue)) {
+        throw const FormatException('مقدار از محدوده قابل ثبت خارج است.');
+      }
       return ZarCurrencyAssetAmount(ZarCurrencyAmount(code: value.code, minorUnits: units.toInt(), minorUnitScale: value.minorUnitScale));
     case ZarCoinBundleAmount(:final lines):
-      if (lines.length != 1 || normalized.contains('.')) throw const FormatException('Whole single coin quantity required.');
+      if (lines.length != 1 || normalized.contains('.')) {
+        throw const FormatException('تعداد سکه باید یک عدد صحیح باشد.');
+      }
       final value = lines.single;
       return ZarCoinBundleAmount([ZarCoinLine(id: value.id, coinTypeId: value.coinTypeId,
         coinTypeNameSnapshot: value.coinTypeNameSnapshot, quantity: int.parse(normalized),
@@ -222,9 +286,13 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
     required Iterable<ZarDeal> deals, required Iterable<ZarSettlement> settlements}) {
   final list = entries.toList();
   final byId = {for (final e in list) e.id: e};
-  if (byId.length != list.length) throw const FormatException('Duplicate cash entry.');
+  if (byId.length != list.length) {
+    throw const FormatException('شناسه سند صندوق تکراری است.');
+  }
   final settlementIds = settlements.map((s) => s.id).toSet();
-  if (list.any((e) => settlementIds.contains(e.id))) throw const FormatException('Duplicate source identity.');
+  if (list.any((e) => settlementIds.contains(e.id))) {
+    throw const FormatException('شناسه سند با تسویه تداخل دارد.');
+  }
   final dealMap = {for (final d in deals) d.id: d};
   final reversed = <String>{};
   final openings = <String>{};
@@ -232,7 +300,7 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
     if (e.kind == ZarCashEntryKind.opening) {
       for (final key in cashQuantities(e.amount).keys) {
         if (!openings.add('${e.cashboxId}:${e.businessId}:$key')) {
-          throw const FormatException('Opening already exists for this asset.');
+          throw const FormatException('برای این دارایی قبلاً افتتاح ثبت شده است.');
         }
       }
     }
@@ -244,11 +312,11 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
           e.cashboxId != original.cashboxId ||
           e.direction == original.direction ||
           e.occurredAt.isBefore(original.occurredAt)) {
-        throw const FormatException('Invalid reversal.');
+        throw const FormatException('برگشت سند نامعتبر است.');
       }
       final quantities = cashQuantities(original.amount), reverse = cashQuantities(e.amount);
       if (quantities.length != reverse.length || quantities.entries.any((q) => reverse[q.key] != q.value)) {
-        throw const FormatException('Reversal must exactly match the original.');
+        throw const FormatException('برگشت باید دقیقاً با سند اصلی برابر باشد.');
       }
     }
     if (e.dealId != null) {
@@ -256,15 +324,19 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
       if (deal == null || deal.businessId != e.businessId ||
           e.direction != (deal.type == ZarDealType.buy ? ZarSettlementDirection.receive : ZarSettlementDirection.deliver) ||
           !cashQuantities(deal.amount).keys.toSet().containsAll(cashQuantities(e.amount).keys)) {
-        throw const FormatException('Delivery does not match deal.');
+        throw const FormatException('تحویل با معامله هم‌خوان نیست.');
       }
     }
     if (e.countedQuantity != null) {
       final q = cashQuantities(e.amount);
-      if (q.length != 1) throw const FormatException('Count requires one asset.');
+      if (q.length != 1) {
+        throw const FormatException('شمارش فقط برای یک دارایی مجاز است.');
+      }
       final difference = cashAdd(e.countedQuantity!, e.expectedQuantity!, sign: -1);
       final signed = e.direction == ZarSettlementDirection.receive ? q.values.single : '-${q.values.single}';
-      if (q.length != 1 || cashCompare(difference, signed) != 0) throw const FormatException('Count difference mismatch.');
+      if (q.length != 1 || cashCompare(difference, signed) != 0) {
+        throw const FormatException('اختلاف شمارش با سند ثبت‌شده هم‌خوان نیست.');
+      }
     }
   }
   final transferGroups = <String, List<ZarCashEntry>>{};
@@ -294,13 +366,14 @@ void validateCashEntries({required Iterable<ZarCashEntry> entries,
     }
   }
   for (final deal in dealMap.values) {
-    // Legacy links can be inconsistent; new journal deliveries may never exceed
-    // the deal. Preserve legacy data without silently manufacturing a repair.
-    if (!list.any((e) => e.dealId == deal.id && !reversed.contains(e.id))) continue;
+    // Always cap fulfilment: journal deliveries AND deal-linked completed
+    // settlements both count toward the deal (cashDeliveredForDeal). Skipping
+    // when no journal row existed allowed settlement-only over-delivery.
     final delivered = cashDeliveredForDeal(deal, list, settlements);
+    if (delivered.isEmpty) continue;
     final quantities = cashQuantities(deal.amount);
     if (delivered.entries.any((q) => cashCompare(q.value, quantities[q.key] ?? '0') > 0)) {
-      throw const FormatException('Delivery exceeds remaining deal quantity.');
+      throw const FormatException('مقدار تحویل از باقی‌مانده معامله بیشتر است.');
     }
   }
 }

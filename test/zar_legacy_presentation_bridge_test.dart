@@ -52,7 +52,7 @@ void main() {
     final ui = bridge.settlementToUi(domain);
     expect(ui.currencyCode, 'USD');
     expect(ui.type, RecordType.settlement);
-    expect(ui.operationLabel, 'تحویل');
+    expect(ui.operationLabel, 'پرداخت');
   });
 
   test('gold quantity uses decimal-safe normalized representation', () {
