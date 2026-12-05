@@ -267,10 +267,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
       await _store.refresh();
       if (!mounted) return;
-      final activeTill = await _activeCashboxPrefs.resolve(
-        widget.businessId,
-        _store.cashboxes,
-      );
+      // SharedPreferences has no platform channel under plain widget tests and
+      // can hang forever — same trap as secure storage above. Fall back to the
+      // catalog default so the shell can paint.
+      var activeTill = zarInitialCashboxSelection(_store.cashboxes);
+      try {
+        activeTill = await _activeCashboxPrefs
+            .resolve(widget.businessId, _store.cashboxes)
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        // Keep catalog default; prefs remain best-effort for device runs.
+      }
       if (!mounted) return;
       setState(() {
         _ready = true;

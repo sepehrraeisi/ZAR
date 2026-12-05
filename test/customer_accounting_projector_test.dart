@@ -137,7 +137,10 @@ void main() {
     },
   );
 
-  test('pending and cancelled movements do not change current position', () {
+  test('cancelled movements do not change current position; open TOMAN does', () {
+    // Standalone open TOMAN (no dealId) folds into the live customer position
+    // so shop overdue/ledger matches the open obligation (ops-acct 2026-12-05).
+    // Cancelled rows stay out.
     final value = project(
       deals: [_deal(type: ZarDealType.sell, totalToman: 1000)],
       settlements: [
@@ -155,7 +158,7 @@ void main() {
         ),
       ],
     );
-    expect(value.receivableToman, BigInt.from(1000));
+    expect(value.receivableToman, BigInt.from(1700));
   });
 
   test('only identical asset identities net, with exact decimal amounts', () {

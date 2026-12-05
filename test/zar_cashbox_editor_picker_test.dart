@@ -78,7 +78,7 @@ void main() {
     expect(next.cashboxId, 'cb-isf');
   });
 
-  testWidgets('quick add shows cashbox chips for currency when multiple tills', (
+  testWidgets('quick add dropdown picks cashbox for currency when multiple tills', (
     tester,
   ) async {
     QuickAddDraft? saved;
@@ -98,9 +98,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('ارز'));
     await tester.pumpAndSettle();
-    expect(find.text('اصفهان'), findsOneWidget);
-    await tester.tap(find.text('اصفهان'));
-    await tester.pump();
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اصفهان').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('انتخاب طرف حساب'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('مهیار'));
@@ -140,9 +142,11 @@ void main() {
         ),
       ),
     );
-    expect(find.text('اصفهان'), findsOneWidget);
-    await tester.tap(find.text('اصفهان'));
-    await tester.pump();
+    expect(find.byType(DropdownButtonFormField<String>), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('اصفهان').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ذخیره'));
     await tester.pumpAndSettle();
     expect(saved?.cashboxId, 'cb-isf');
