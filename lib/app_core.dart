@@ -147,7 +147,9 @@ class AppRecord {
 
   bool get isObligation =>
       type == RecordType.settlement &&
-      (operationLabel == 'دریافت' || operationLabel == 'تحویل');
+      (operationLabel == 'دریافت' ||
+          operationLabel == 'تحویل' ||
+          operationLabel == 'پرداخت');
 
   AppRecord copyWith({
     String? operationLabel,
@@ -227,10 +229,21 @@ class AppRecord {
     return '$h:$m';
   }
 
-  String statusLabel() {
+  /// Open settlements past their due instant surface as عقب‌افتاده so list
+  /// cards, detail sheets, and share text stay consistent.
+  bool isOpenOverdue([DateTime? now]) {
+    if (type != RecordType.settlement || status != SettlementStatus.open) {
+      return false;
+    }
+    final clock = now ?? DateTime.now();
+    final due = calendarAt ?? dueDateTimeFromJalali(date, time);
+    return due.isBefore(clock);
+  }
+
+  String statusLabel({DateTime? now}) {
     switch (status) {
       case SettlementStatus.open:
-        return 'در انتظار';
+        return isOpenOverdue(now) ? 'عقب‌افتاده' : 'در انتظار';
       case SettlementStatus.completed:
         return 'انجام شد';
       case SettlementStatus.cancelled:
@@ -1416,6 +1429,11 @@ class PersonDetailScreen extends StatelessWidget {
                 _positionSide(context, 'باید از او بگیرم', position.receive),
                 const SizedBox(height: 12),
                 _positionSide(context, 'باید به او بدهم', position.deliver),
+              ] else ...[
+                Text(
+                  'فهرست سررسید و اقدام است. ماندهٔ تومانی معاملهٔ قیمت‌دار در وضعیت مالی بالا دیده می‌شود و اینجا فقط اقساط زمان‌دار جدا می‌آید.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ],
               const Divider(height: 24),
               if (openItems.isEmpty)
@@ -1983,7 +2001,7 @@ class _PersonRecordRow extends StatelessWidget {
     final theme = Theme.of(context);
     final statusColor = record.status == SettlementStatus.completed
         ? const Color(0xFF2F7D4C)
-        : record.status == SettlementStatus.cancelled
+        : record.status == SettlementStatus.cancelled || record.isOpenOverdue()
         ? const Color(0xFF9D3636)
         : theme.textTheme.bodyMedium?.color;
     return InkWell(
@@ -2162,7 +2180,7 @@ class SettlementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusColor = showOverdueTone
+    final statusColor = showOverdueTone || record.isOpenOverdue()
         ? const Color(0xFF9D3636)
         : record.status == SettlementStatus.completed
         ? const Color(0xFF2F7D4C)

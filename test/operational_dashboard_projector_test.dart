@@ -573,7 +573,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('موجودی صندوق امروز'));
+    await tester.tap(find.text('مانده صندوق (فیزیکی)'));
     await tester.pumpAndSettle();
     expect(openedCashbox, isTrue);
     expect(openedHistory, isFalse);

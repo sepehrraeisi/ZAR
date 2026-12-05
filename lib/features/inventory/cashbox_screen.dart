@@ -14,6 +14,8 @@ import '../../domain/zar_id_generator.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../editors/persian_numeric_input_formatter.dart';
 import '../theme/zar_theme.dart';
+import 'cashbox_delivery_card.dart';
+import 'cashbox_obligation_card.dart';
 import 'zar_active_cashbox_prefs.dart';
 import 'zar_cashbox_picker_field.dart';
 
@@ -21,7 +23,7 @@ class CashboxScreen extends StatefulWidget {
   const CashboxScreen({super.key, required this.store, required this.businessId,
     required this.onOpenRecord, required this.onChanged, this.onOpenDailyReport,
     this.onOpenDailyReportForDate, this.initialTab, this.tabNotifier,
-    this.onReload, this.activeCashboxPrefs});
+    this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -32,6 +34,7 @@ class CashboxScreen extends StatefulWidget {
   final ValueNotifier<int>? tabNotifier;
   final Future<void> Function()? onReload;
   final ZarActiveCashboxPrefs? activeCashboxPrefs;
+  final ValueChanged<String>? onActiveCashboxChanged;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -60,6 +63,7 @@ class _CashboxScreenState extends State<CashboxScreen>
 
   Future<void> _selectActiveCashbox(String id) async {
     setState(() => _activeCashboxId = id);
+    widget.onActiveCashboxChanged?.call(id);
     await widget.activeCashboxPrefs?.write(widget.businessId, id);
   }
 
@@ -67,14 +71,15 @@ class _CashboxScreenState extends State<CashboxScreen>
     final prefs = widget.activeCashboxPrefs;
     if (prefs == null) {
       if (!mounted) return;
-      setState(() {
-        _activeCashboxId = zarInitialCashboxSelection(store.cashboxes);
-      });
+      final id = zarInitialCashboxSelection(store.cashboxes);
+      setState(() => _activeCashboxId = id);
+      widget.onActiveCashboxChanged?.call(id);
       return;
     }
     final id = await prefs.resolve(widget.businessId, store.cashboxes);
     if (!mounted) return;
     setState(() => _activeCashboxId = id);
+    widget.onActiveCashboxChanged?.call(id);
   }
 
   String number(String value) => toPersianNumberText(value);
@@ -107,6 +112,7 @@ class _CashboxScreenState extends State<CashboxScreen>
       );
       if (resolved != _activeCashboxId) {
         setState(() => _activeCashboxId = resolved);
+        widget.onActiveCashboxChanged?.call(resolved);
       }
     }
   }
@@ -166,17 +172,20 @@ class _CashboxScreenState extends State<CashboxScreen>
             ],
           ),
           actions: [
-          if (_activeTills.length > 1)
-            PopupMenuButton<String>(
-              tooltip: 'انتخاب صندوق فعال',
-              initialValue: _activeCashboxId,
-              onSelected: (value) => unawaited(_selectActiveCashbox(value)),
-              itemBuilder: (_) => [
-                for (final cashbox in _activeTills)
-                  PopupMenuItem(value: cashbox.id, child: Text(cashbox.name)),
-              ],
-              icon: const Icon(Icons.account_balance_wallet_outlined),
+          IconButton(
+            key: const ValueKey('cashbox-filter-button'),
+            tooltip: 'فیلتر صندوق',
+            onPressed: _openFilterSheet,
+            icon: Badge(
+              isLabelVisible: _hasActiveFilters,
+              smallSize: 8,
+              child: Icon(
+                _hasActiveFilters
+                    ? Icons.filter_alt
+                    : Icons.filter_alt_outlined,
+              ),
             ),
+          ),
           IconButton(
             key: const ValueKey('cashbox-date-shortcut'),
             tooltip: 'گزارش یک روز',
@@ -190,6 +199,7 @@ class _CashboxScreenState extends State<CashboxScreen>
             },
           ),
           PopupMenuButton<String>(
+            key: const ValueKey('cashbox-more-button'),
             tooltip: 'گزینه‌های بیشتر',
             onSelected: (value) {
               if (value == 'report') widget.onOpenDailyReport?.call();
@@ -201,16 +211,15 @@ class _CashboxScreenState extends State<CashboxScreen>
                   value: 'transfer',
                   child: Text('انتقال بین صندوق‌ها'),
                 ),
-              const PopupMenuItem(value: 'report', child: Text('گزارش روزانه امروز')),
+              if (widget.onOpenDailyReport != null)
+                const PopupMenuItem(
+                  key: ValueKey('cashbox-daily-report'),
+                  value: 'report',
+                  child: Text('گزارش روزانه امروز'),
+                ),
             ],
+            icon: const Icon(Icons.more_vert),
           ),
-          if (widget.onOpenDailyReport != null)
-            IconButton(
-              key: const ValueKey('cashbox-daily-report'),
-              tooltip: 'گزارش روزانه',
-              icon: const Icon(Icons.receipt_long),
-              onPressed: widget.onOpenDailyReport,
-            ),
         ], bottom: PreferredSize(
             preferredSize: const Size.fromHeight(48),
             child: TabBar(
@@ -250,14 +259,7 @@ class _CashboxScreenState extends State<CashboxScreen>
           body: TabBarView(controller: tabs, children: [
             _balancesAndJournal(p, rows, now),
             _deliveries(),
-            ListView(padding: const EdgeInsets.all(16), children: [
-              const Text('این تعهدها تا زمان انجام، مانده واقعی صندوق را تغییر نمی‌دهند.'),
-              for (final s in store.settlements.where((s) => s.isOpen)) Card(child: ListTile(
-                title: Text('${s.direction == ZarSettlementDirection.receive ? 'دریافت از' : 'پرداخت به'} ${store.personName(s.personId)}'),
-                subtitle: Text('${cashSplitAssets(s.amount).map((a) => '${assetLabel(a)}: ${number(cashQuantities(a).values.single)}').join(' / ')} · ${date(s.scheduledAt)}'),
-                onTap: () => widget.onOpenRecord(s.id),
-              )),
-            ]),
+            _futureObligations(),
           ]),
         );
       },
@@ -289,35 +291,27 @@ class _CashboxScreenState extends State<CashboxScreen>
     return Stack(children: [
       ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 150), children: [
         if (p.balances.isEmpty) const Text('صندوق هنوز گردشی ندارد. موجودی واقعی فعلی را از «موجودی آغازین» وارد کنید. خریدهای قبلی، تحویل قطعی محسوب نشده‌اند.'),
-        SizedBox(
-          height: 108,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: p.balances.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (context, index) => _assetCard(p.balances[index]),
+        if (_hasActiveFilters) ...[
+          _ActiveFilterSummary(
+            parts: _filterSummaryParts,
+            onClear: _resetFilters,
+            onOpen: _openFilterSheet,
           ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, children: [
-          if (_activeTills.length > 1)
-            for (final cashbox in _activeTills)
-              FilterChip(
-                label: Text(cashbox.name),
-                selected: _activeCashboxId == cashbox.id,
-                onSelected: (_) => unawaited(_selectActiveCashbox(cashbox.id)),
-              ),
-          for (final (label, kind) in const [('وجه نقد', 'currency:TOMAN'), ('طلا', 'gold:'), ('ارز', 'currency:'), ('سکه', 'coin:')])
-            FilterChip(
-              label: Text(label),
-              selected: _assetFilter == kind || (_assetFilter?.startsWith(kind) ?? false),
-              onSelected: (v) => setState(() => _assetFilter = v ? kind : null),
+          const SizedBox(height: 12),
+        ],
+        if (p.balances.isNotEmpty)
+          SizedBox(
+            height: 108,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: p.balances.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, index) => _assetCard(p.balances[index]),
             ),
-          FilterChip(label: const Text('امروز'), selected: _todayOnly, onSelected: (v) => setState(() => _todayOnly = v)),
-          ActionChip(label: const Text('بازه تاریخ'), onPressed: _pickRange),
-          if (_from != null) ActionChip(label: Text('${formatJalaliDate(Jalali.fromDateTime(_from!))} تا ${formatJalaliDate(Jalali.fromDateTime(_through!.subtract(const Duration(days: 1))))} ×'), onPressed: () => setState(() { _from = null; _through = null; })),
-        ]),
-        if (p.balances.isNotEmpty) ...[
+          ),
+        // Day strip only when a single asset key is in view — summing تومان with
+        // grams/coins into one «مانده اول روز» is meaningless.
+        if (p.balances.isNotEmpty && visibleKeys.length == 1) ...[
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -477,6 +471,203 @@ class _CashboxScreenState extends State<CashboxScreen>
     color: Theme.of(context).colorScheme.onPrimaryContainer.withValues(alpha: .3),
   );
 
+
+  bool get _hasActiveFilters =>
+      _assetFilter != null || _todayOnly || _from != null;
+
+  List<String> get _filterSummaryParts {
+    const assetLabels = <(String, String)>[
+      ('وجه نقد', 'currency:TOMAN'),
+      ('طلا', 'gold:'),
+      ('ارز', 'currency:'),
+      ('سکه', 'coin:'),
+    ];
+    final parts = <String>[];
+    if (_activeTills.length > 1) {
+      parts.add(_activeCashboxLabel);
+    }
+    if (_assetFilter != null) {
+      String? matchedLabel;
+      for (final pair in assetLabels) {
+        final kind = pair.$2;
+        if (_assetFilter == kind || _assetFilter!.startsWith(kind)) {
+          matchedLabel = pair.$1;
+          break;
+        }
+      }
+      parts.add(matchedLabel ?? 'دارایی');
+    }
+    if (_todayOnly) {
+      parts.add('امروز');
+    } else if (_from != null && _through != null) {
+      final end = _through!.subtract(const Duration(days: 1));
+      final fromLabel = formatJalaliDate(Jalali.fromDateTime(_from!));
+      final throughLabel = formatJalaliDate(Jalali.fromDateTime(end));
+      parts.add('$fromLabel تا $throughLabel');
+    }
+    return parts;
+  }
+
+  void _resetFilters() {
+    setState(() {
+      _assetFilter = null;
+      _todayOnly = false;
+      _from = null;
+      _through = null;
+    });
+  }
+
+  void _openFilterSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                child: Text(
+                  'فیلتر صندوق',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              if (_activeTills.length > 1) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                  child: Text(
+                    'صندوق فعال',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ),
+                for (final cashbox in _activeTills)
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_wallet_outlined),
+                    title: Text(cashbox.name),
+                    trailing: cashbox.id == _activeCashboxId
+                        ? const Icon(Icons.check)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(_selectActiveCashbox(cashbox.id));
+                    },
+                  ),
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text(
+                  'نوع دارایی',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.all_inclusive),
+                title: const Text('همه'),
+                trailing: _assetFilter == null ? const Icon(Icons.check) : null,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  setState(() => _assetFilter = null);
+                },
+              ),
+              for (final (label, kind) in const [
+                ('وجه نقد', 'currency:TOMAN'),
+                ('طلا', 'gold:'),
+                ('ارز', 'currency:'),
+                ('سکه', 'coin:'),
+              ])
+                ListTile(
+                  leading: Icon(switch (kind) {
+                    'currency:TOMAN' => Icons.payments_outlined,
+                    'gold:' => Icons.diamond_outlined,
+                    'currency:' => Icons.currency_exchange,
+                    _ => Icons.monetization_on_outlined,
+                  }),
+                  title: Text(label),
+                  trailing: _assetFilter == kind ||
+                          (_assetFilter?.startsWith(kind) ?? false)
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    setState(() => _assetFilter = kind);
+                  },
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text(
+                  'زمان',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.date_range_outlined),
+                title: const Text('همه'),
+                trailing: !_todayOnly && _from == null
+                    ? const Icon(Icons.check)
+                    : null,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  setState(() {
+                    _todayOnly = false;
+                    _from = null;
+                    _through = null;
+                  });
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.today_outlined),
+                title: const Text('امروز'),
+                trailing: _todayOnly ? const Icon(Icons.check) : null,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  setState(() {
+                    _todayOnly = true;
+                    _from = null;
+                    _through = null;
+                  });
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_calendar_outlined),
+                title: const Text('انتخاب بازه تاریخ'),
+                subtitle: _from != null && _through != null
+                    ? Text(
+                        '${formatJalaliDate(Jalali.fromDateTime(_from!))} تا ${formatJalaliDate(Jalali.fromDateTime(_through!.subtract(const Duration(days: 1))))}',
+                      )
+                    : null,
+                trailing: _from != null ? const Icon(Icons.check) : null,
+                onTap: () async {
+                  Navigator.pop(sheetContext);
+                  await _pickRange();
+                },
+              ),
+              if (_hasActiveFilters)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.pop(sheetContext);
+                      _resetFilters();
+                    },
+                    child: const Text('پاک کردن فیلترها'),
+                  ),
+                )
+              else
+                const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickRange() async {
     final start = await pickJalaliDate(context, Jalali.fromDateTime(_from ?? DateTime.now()));
     if (start == null || !mounted) return;
@@ -487,39 +678,118 @@ class _CashboxScreenState extends State<CashboxScreen>
     setState(() { _from = a; _through = b.add(const Duration(days: 1)); _todayOnly = false; });
   }
 
-  Widget _deliveries() => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('ثبت خرید یا فروش به‌تنهایی ورود یا خروج از صندوق نیست. تحویل را به مقدار واقعی ثبت کنید؛ پرداخت وجه مستقل است.'),
-    for (final deal in store.deals.where((d) => d.status != ZarDealStatus.cancelled)) ...[
-      Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${deal.type == ZarDealType.buy ? 'خرید از' : 'فروش به'} ${store.personName(deal.personId)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-          Text(date(deal.dealAt)),
-          for (final asset in cashSplitAssets(deal.amount).fold<Map<String, ZarAssetAmount>>({}, (map, a) => map..putIfAbsent(cashQuantities(a).keys.single, () => a)).values) _deliveryRow(deal, asset),
-          if (deal.pricing != null) TextButton(onPressed: () => _entry(
-            deal.type == ZarDealType.buy ? 'pay' : 'receive',
-            asset: ZarCurrencyAssetAmount(ZarCurrencyAmount(code: 'TOMAN', minorUnits: 1, minorUnitScale: 0)),
-            financialDeal: deal), child: const Text('ثبت وجه بابت این معامله')),
-          TextButton(onPressed: () => widget.onOpenRecord(deal.id), child: const Text('جزئیات معامله')),
-        ],
-      ))),
-    ],
-  ]);
-
-  Widget _deliveryRow(ZarDeal deal, ZarAssetAmount asset) {
-    final q = cashQuantities(asset).entries.single;
-    final delivered = cashDeliveredForDeal(deal, store.cashEntries, store.settlements)[q.key] ?? '0';
-    final total = cashQuantities(deal.amount)[q.key]!;
-    final remaining = cashAdd(total, delivered, sign: -1);
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(assetLabel(asset)),
-        Text('کل ${number(total)} · تحویل‌شده ${number(delivered)} · باقی‌مانده ${number(remaining)}'),
-        if (cashCompare(remaining, '0') > 0) OutlinedButton(
-          onPressed: () => _entry('delivery', asset: asset, deliveryDeal: deal, maximum: remaining),
-          child: const Text('ثبت تحویل کامل یا جزئی'),
+  List<CashboxDeliveryAssetProgress> _pendingAssetsFor(ZarDeal deal) {
+    final deliveredMap =
+        cashDeliveredForDeal(deal, store.cashEntries, store.settlements);
+    final assets = cashSplitAssets(deal.amount).fold<Map<String, ZarAssetAmount>>(
+      {},
+      (map, a) => map..putIfAbsent(cashQuantities(a).keys.single, () => a),
+    );
+    final pending = <CashboxDeliveryAssetProgress>[];
+    for (final entry in assets.entries) {
+      final total = cashQuantities(deal.amount)[entry.key] ?? '0';
+      final delivered = deliveredMap[entry.key] ?? '0';
+      final remaining = cashAdd(total, delivered, sign: -1);
+      if (cashCompare(remaining, '0') <= 0) continue;
+      pending.add(
+        CashboxDeliveryAssetProgress(
+          asset: entry.value,
+          total: total,
+          delivered: delivered,
+          remaining: remaining,
         ),
+      );
+    }
+    return pending;
+  }
+
+  Widget _deliveries() {
+    final pendingDeals = store.deals
+        .where((d) => d.status != ZarDealStatus.cancelled)
+        .map((deal) => (deal: deal, assets: _pendingAssetsFor(deal)))
+        .where((row) => row.assets.isNotEmpty)
+        .toList(growable: false);
+
+    if (pendingDeals.isEmpty) {
+      return const CashboxDeliveryEmptyState();
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        CashboxDeliverySummary(count: pendingDeals.length),
+        const SizedBox(height: 12),
+        for (final row in pendingDeals) ...[
+          CashboxDeliveryCard(
+            deal: row.deal,
+            personName: store.personName(row.deal.personId),
+            pendingAssets: row.assets,
+            onDeliverAsset: (asset, remaining) => _entry(
+              'delivery',
+              asset: asset,
+              deliveryDeal: row.deal,
+              maximum: remaining,
+            ),
+            onOpenDeal: () => widget.onOpenRecord(row.deal.id),
+            onRegisterPayment: row.deal.pricing == null
+                ? null
+                : () => _entry(
+                      row.deal.type == ZarDealType.buy ? 'pay' : 'receive',
+                      asset: ZarCurrencyAssetAmount(
+                        ZarCurrencyAmount(
+                          code: 'TOMAN',
+                          minorUnits: 1,
+                          minorUnitScale: 0,
+                        ),
+                      ),
+                      financialDeal: row.deal,
+                    ),
+          ),
+          const SizedBox(height: 10),
+        ],
       ],
-    ));
+    );
+  }
+
+  Widget _futureObligations() {
+    final now = DateTime.now().toUtc();
+    final open = store.settlements.where((s) => s.isOpen).toList()
+      ..sort((a, b) {
+        final aOverdue = a.scheduledAt.isBefore(now);
+        final bOverdue = b.scheduledAt.isBefore(now);
+        if (aOverdue != bOverdue) return aOverdue ? -1 : 1;
+        return a.scheduledAt.compareTo(b.scheduledAt);
+      });
+    final overdueCount =
+        open.where((s) => s.scheduledAt.isBefore(now)).length;
+
+    if (open.isEmpty) {
+      return const CashboxObligationEmptyState();
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        CashboxObligationSummary(total: open.length, overdue: overdueCount),
+        const SizedBox(height: 4),
+        Text(
+          'این تعهدها تا زمان انجام، ماندهٔ واقعی صندوق را تغییر نمی‌دهند.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 12),
+        for (final settlement in open) ...[
+          CashboxObligationCard(
+            settlement: settlement,
+            personName: store.personName(settlement.personId),
+            overdue: settlement.scheduledAt.isBefore(now),
+            onTap: () => widget.onOpenRecord(settlement.id),
+          ),
+          const SizedBox(height: 10),
+        ],
+      ],
+    );
   }
 
   Future<void> _lineDetail(ZarCashLine row) async {
@@ -721,13 +991,17 @@ class _CashTransferSheetState extends State<_CashTransferSheet> {
       );
       if (mounted) Navigator.pop(context, true);
     } on FormatException catch (error) {
-      if (mounted) setState(() => _error = 'ثبت انجام نشد: ${error.message}');
+      if (mounted) {
+        setState(
+          () => _error = 'ثبت انجام نشد: ${zarUserFacingFormatException(error)}',
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       final conflict = error is ZarCloudWriteConflictException ? error : null;
       setState(() {
         _error = conflict?.message ??
-            'تأیید ثبت دریافت نشد؛ تلاش دوباره همان سند را ارسال می‌کند.';
+            'تأیید ثبت انجام نشد؛ تلاش دوباره همان سند را ارسال می‌کند.';
         _needsReload =
             conflict?.needsReload == true && widget.onReload != null;
       });
@@ -998,7 +1272,20 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
   ZarAssetAmount template() {
     if (widget.initialAsset != null) return widget.initialAsset!;
     switch (_type) {
-      case 'gold': return ZarGoldAssetAmount(ZarGoldQuantity(decimal: '1', purity: normalizeGoldFineness(_purity.text)));
+      case 'gold':
+        return ZarGoldAssetAmount(
+          ZarGoldQuantity(
+            decimal: '1',
+            purity: normalizeGoldFineness(_purity.text),
+          ),
+        );
+      case 'silver':
+        return ZarSilverAssetAmount(
+          ZarSilverQuantity(
+            decimal: '1',
+            purity: normalizeGoldFineness(_purity.text),
+          ),
+        );
       case 'coin':
         final coin = _coin;
         if (coin == null) throw const FormatException('نوع سکه را انتخاب کنید.');
@@ -1017,7 +1304,8 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .85 - MediaQuery.viewInsetsOf(context).bottom * .15),
       child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(title, style: Theme.of(context).textTheme.titleLarge), const SizedBox(height: 16),
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 16),
           if (zarShowsCashboxPicker(widget.store.cashboxes) &&
               widget.reversal == null) ...[
             ZarCashboxPickerField(
@@ -1029,49 +1317,198 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
               enabled: !_saving,
               onSelected: (id) => setState(() => _cashboxId = id),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
           ],
-          if (widget.initialAsset != null) Text(assetLabel(widget.initialAsset!))
-          else ...[
-            DropdownButtonFormField<String>(initialValue: _type, decoration: const InputDecoration(labelText: 'نوع دارایی'),
-              items: const [DropdownMenuItem(value: 'cash', child: Text('وجه نقد')), DropdownMenuItem(value: 'gold', child: Text('طلا')),
-                DropdownMenuItem(value: 'coin', child: Text('سکه')), DropdownMenuItem(value: 'currency', child: Text('ارز'))],
-              onChanged: _saving ? null : (v) => setState(() => _type = v!)),
-            if (_type == 'currency') DropdownButtonFormField<String>(initialValue: _currency,
-              items: {...widget.store.currencyTypes.where((c) => !c.archived).map((c) => c.code), 'USD'}.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-              onChanged: _saving ? null : (v) => setState(() => _currency = v!)),
-            if (_type == 'coin') DropdownButtonFormField<ZarCoinType>(initialValue: _coin,
-              items: widget.store.coinTypes.where((c) => !c.archived).map((c) => DropdownMenuItem(value: c, child: Text(c.name))).toList(),
-              onChanged: _saving ? null : (v) => setState(() => _coin = v)),
-            if (_type == 'gold' || (_type == 'coin' && _coin?.category == ZarCoinCategory.parsian))
-              TextField(controller: _purity, enabled: !_saving, decoration: const InputDecoration(labelText: 'عیار'), keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: const [PersianNumericInputFormatter(group: false)]),
-            if (_type == 'coin' && _coin?.category == ZarCoinCategory.parsian)
-              TextField(controller: _weight, enabled: !_saving, decoration: const InputDecoration(labelText: 'وزن هر سکه (گرم)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), inputFormatters: const [PersianNumericInputFormatter(group: false)]),
+          if (widget.initialAsset != null) ...[
+            Text(
+              assetLabel(widget.initialAsset!),
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+            const SizedBox(height: 14),
+          ] else ...[
+            DropdownButtonFormField<String>(
+              initialValue: _type,
+              decoration: const InputDecoration(labelText: 'نوع دارایی'),
+              items: const [
+                DropdownMenuItem(value: 'cash', child: Text('وجه نقد')),
+                DropdownMenuItem(value: 'gold', child: Text('طلا')),
+                DropdownMenuItem(value: 'silver', child: Text('نقره')),
+                DropdownMenuItem(value: 'coin', child: Text('سکه')),
+                DropdownMenuItem(value: 'currency', child: Text('ارز')),
+              ],
+              onChanged: _saving ? null : (v) => setState(() => _type = v!),
+            ),
+            if (_type == 'currency') ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<String>(
+                initialValue: _currency,
+                decoration: const InputDecoration(labelText: 'کد ارز'),
+                items: {
+                  ...widget.store.currencyTypes
+                      .where((c) => !c.archived)
+                      .map((c) => c.code),
+                  'USD',
+                }
+                    .map(
+                      (c) => DropdownMenuItem(value: c, child: Text(c)),
+                    )
+                    .toList(),
+                onChanged:
+                    _saving ? null : (v) => setState(() => _currency = v!),
+              ),
+            ],
+            if (_type == 'coin') ...[
+              const SizedBox(height: 14),
+              DropdownButtonFormField<ZarCoinType>(
+                initialValue: _coin,
+                decoration: const InputDecoration(labelText: 'نوع سکه'),
+                items: widget.store.coinTypes
+                    .where((c) => !c.archived)
+                    .map(
+                      (c) => DropdownMenuItem(value: c, child: Text(c.name)),
+                    )
+                    .toList(),
+                onChanged: _saving ? null : (v) => setState(() => _coin = v),
+              ),
+            ],
+            if (_type == 'gold' ||
+                _type == 'silver' ||
+                (_type == 'coin' &&
+                    _coin?.category == ZarCoinCategory.parsian)) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: _purity,
+                enabled: !_saving,
+                decoration: const InputDecoration(labelText: 'عیار'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [
+                  PersianNumericInputFormatter(group: false),
+                ],
+              ),
+            ],
+            if (_type == 'coin' &&
+                _coin?.category == ZarCoinCategory.parsian) ...[
+              const SizedBox(height: 14),
+              TextField(
+                controller: _weight,
+                enabled: !_saving,
+                decoration:
+                    const InputDecoration(labelText: 'وزن هر سکه (گرم)'),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [
+                  PersianNumericInputFormatter(group: false),
+                ],
+              ),
+            ],
+            const SizedBox(height: 14),
           ],
-          const SizedBox(height: 12),
-          if (customer) DropdownButtonFormField<String>(initialValue: _person,
-            decoration: const InputDecoration(labelText: 'طرف حساب'),
-            items: widget.store.domainPeople.where((p) => !p.archived || p.id == _person).map((p) => DropdownMenuItem(value: p.id, child: Text(p.displayName))).toList(),
-            onChanged: _saving || widget.financialDeal != null ? null : (v) => setState(() => _person = v)),
-          if (widget.maximum != null) Text('حداکثر باقی‌مانده: ${number(widget.maximum!)}'),
-          if (widget.expected != null) Text('مانده محاسباتی: ${number(widget.expected!)}'),
-          TextField(key: const ValueKey('cash-quantity'), controller: _quantity, enabled: !_saving && widget.reversal == null,
-            decoration: InputDecoration(labelText: widget.operation == 'count' ? 'مقدار شمارش‌شده' : 'مقدار / مبلغ'),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: const [PersianNumericInputFormatter()], textInputAction: TextInputAction.next),
-          const SizedBox(height: 12),
-          TextField(key: const ValueKey('cash-reason'), controller: _reason, enabled: !_saving,
-            decoration: const InputDecoration(labelText: 'شرح / دلیل'), maxLines: 2),
-          if (customer && widget.financialDeal == null) SwitchListTile(contentPadding: EdgeInsets.zero,
-            title: const Text('برای آینده (هنوز انجام نشده)'), value: _future,
-            onChanged: _saving ? null : (v) => setState(() { _future = v; _at = DateTime.now(); })),
-          if (_future) TextButton(onPressed: _saving ? null : _pickDate,
-            child: Text('سررسید: ${formatJalaliDate(Jalali.fromDateTime(_at))} ${toPersianDigits(_at.hour.toString().padLeft(2, '0'))}:${toPersianDigits(_at.minute.toString().padLeft(2, '0'))}')),
-          if (widget.operation == 'opening') const Text('از زمان این ثبت، گردش‌های قبل از آن در مانده این دارایی منظور نمی‌شوند؛ سوابق حفظ می‌شوند. برای مانده صفر نیازی به ثبت آغازین نیست.'),
-          if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+          if (customer) ...[
+            DropdownButtonFormField<String>(
+              initialValue: _person,
+              decoration: const InputDecoration(labelText: 'طرف حساب'),
+              items: widget.store.domainPeople
+                  .where((p) => !p.archived || p.id == _person)
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p.id,
+                      child: Text(p.displayName),
+                    ),
+                  )
+                  .toList(),
+              onChanged: _saving || widget.financialDeal != null
+                  ? null
+                  : (v) => setState(() => _person = v),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (widget.maximum != null) ...[
+            Text(
+              'حداکثر باقی‌مانده: ${number(widget.maximum!)}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (widget.expected != null) ...[
+            Text(
+              'مانده محاسباتی: ${number(widget.expected!)}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          TextField(
+            key: const ValueKey('cash-quantity'),
+            controller: _quantity,
+            enabled: !_saving && widget.reversal == null,
+            decoration: InputDecoration(
+              labelText: widget.operation == 'count'
+                  ? 'مقدار شمارش‌شده'
+                  : 'مقدار / مبلغ',
+            ),
+            keyboardType:
+                const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [PersianNumericInputFormatter()],
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const ValueKey('cash-reason'),
+            controller: _reason,
+            enabled: !_saving,
+            decoration: const InputDecoration(labelText: 'شرح / دلیل'),
+            maxLines: 2,
+          ),
+          if (customer && widget.financialDeal == null) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('برای آینده (هنوز انجام نشده)'),
+              value: _future,
+              onChanged: _saving
+                  ? null
+                  : (v) => setState(() {
+                        _future = v;
+                        _at = DateTime.now();
+                      }),
+            ),
+          ],
+          if (_future)
+            TextButton(
+              onPressed: _saving ? null : _pickDate,
+              child: Text(
+                'سررسید: ${formatJalaliDate(Jalali.fromDateTime(_at))} ${toPersianDigits(_at.hour.toString().padLeft(2, '0'))}:${toPersianDigits(_at.minute.toString().padLeft(2, '0'))}',
+              ),
+            ),
+          if (widget.operation == 'opening') ...[
+            const SizedBox(height: 8),
+            Text(
+              'از زمان این ثبت، گردش‌های قبل از آن در مانده این دارایی منظور نمی‌شوند؛ سوابق حفظ می‌شوند. برای مانده صفر نیازی به ثبت آغازین نیست.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
           const SizedBox(height: 16),
-          FilledButton(key: const ValueKey('cash-save'), onPressed: (_saving || _reloading) ? null : _save,
-            child: Text(_saving || _reloading ? 'در حال ثبت…' : 'ثبت و تأیید')),
+          FilledButton(
+            key: const ValueKey('cash-save'),
+            onPressed: (_saving || _reloading) ? null : _save,
+            child: Text(
+              _saving || _reloading ? 'در حال ثبت…' : 'ثبت و تأیید',
+            ),
+          ),
           if (_needsReload) ...[
             const SizedBox(height: 10),
             OutlinedButton(
@@ -1126,18 +1563,42 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
         if (mounted) Navigator.pop(context, true);
         return;
       }
+      // Validate required fields before normalizeDecimal so empty amounts show
+      // Persian copy, not an English FormatException mid-flow.
+      if (customer && _person == null) {
+        throw const FormatException('طرف حساب را انتخاب کنید.');
+      }
+      if (_reason.text.trim().isEmpty) {
+        throw const FormatException('شرح یا دلیل را وارد کنید.');
+      }
+      if (_future) {
+        final now = DateTime.now();
+        final startOfToday = DateTime(now.year, now.month, now.day);
+        // Same calendar day is allowed (shops schedule «امروز»); only past days reject.
+        if (_at.isBefore(startOfToday)) {
+          throw const FormatException('سررسید نمی‌تواند قبل از امروز باشد.');
+        }
+      }
       final raw = normalizeDecimal(_quantity.text);
       final base = template();
-      if (customer && _person == null) throw const FormatException('طرف حساب را انتخاب کنید.');
-      if (_reason.text.trim().isEmpty) throw const FormatException('شرح یا دلیل را وارد کنید.');
-      if (_future && !_at.isAfter(DateTime.now())) throw const FormatException('سررسید باید در آینده باشد.');
+      if (widget.operation != 'count' && cashCompare(raw, '0') <= 0) {
+        throw const FormatException('مقدار باید بیشتر از صفر باشد.');
+      }
       var quantity = raw;
       var direction = widget.operation == 'pay' || widget.operation == 'withdrawal' || widget.operation == 'expense'
         ? ZarSettlementDirection.deliver : ZarSettlementDirection.receive;
       String? expected;
       if (widget.operation == 'count') {
-        final current = const ZarCashProjector().project(entries: widget.store.cashEntries,
-          settlements: widget.store.settlements, allocations: widget.store.paymentAllocations);
+        final tillId = zarResolveSelectedCashboxId(
+          _cashboxId,
+          widget.store.cashboxes,
+        );
+        final current = const ZarCashProjector().project(
+          entries: widget.store.cashEntries,
+          settlements: widget.store.settlements,
+          allocations: widget.store.paymentAllocations,
+          cashboxId: tillId,
+        );
         final key = cashQuantities(base).keys.single;
         expected = current.balances.where((b) => b.key == key).firstOrNull?.quantity ?? '0';
         final delta = cashAdd(raw, expected, sign: -1);
@@ -1213,7 +1674,11 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
       if (mounted) Navigator.pop(context, true);
     } on FormatException catch (e) {
       _pendingEntry = null; _pendingSettlement = null;
-      if (mounted) setState(() => _error = 'ثبت انجام نشد: ${e.message}');
+      if (mounted) {
+        setState(
+          () => _error = 'ثبت انجام نشد: ${zarUserFacingFormatException(e)}',
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       final conflict = error is ZarCloudWriteConflictException ? error : null;
@@ -1223,7 +1688,7 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
       }
       setState(() {
         _error = conflict?.message ??
-            'تأیید ثبت دریافت نشد؛ تلاش دوباره همان سند را ارسال می‌کند.';
+            'تأیید ثبت انجام نشد؛ تلاش دوباره همان سند را ارسال می‌کند.';
         _needsReload =
             conflict?.needsReload == true && widget.onReload != null;
       });
@@ -1233,5 +1698,59 @@ class _CashEntrySheetState extends State<_CashEntrySheet> {
   Future<void> _persistPending() async {
     if (_pendingEntry != null) await widget.store.appendCashEntry(_pendingEntry!);
     if (_pendingSettlement != null) await widget.store.saveCashSettlement(_pendingSettlement!);
+  }
+}
+
+class _ActiveFilterSummary extends StatelessWidget {
+  const _ActiveFilterSummary({
+    required this.parts,
+    required this.onClear,
+    required this.onOpen,
+  });
+
+  final List<String> parts;
+  final VoidCallback onClear;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+          child: Row(
+            children: [
+              Icon(
+                Icons.filter_alt,
+                size: 18,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  parts.join(' · '),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IconButton(
+                tooltip: 'پاک کردن فیلتر',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: onClear,
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

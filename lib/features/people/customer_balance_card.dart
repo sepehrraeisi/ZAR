@@ -65,7 +65,7 @@ class CustomerBalanceCard extends StatelessWidget {
         if (!compact) ...[
           const SizedBox(height: 8),
           Text(
-            'مانده از معاملات و دریافت/پرداخت‌های انجام‌شده محاسبه می‌شود.',
+            'مانده از معاملات، دریافت/پرداخت انجام‌شده، تعهد باز ارزی/طلایی/سکه و تعهد باز تومانیِ بدون معامله حساب می‌شود.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

@@ -64,7 +64,7 @@ void main() {
 
       expect(find.text('مهیار'), findsOneWidget);
       expect(find.text('۰۹۱۲۱۲۳۴۵۶۷'), findsOneWidget);
-      expect(find.text('بدهکار'), findsWidgets);
+      expect(find.text('طلبکار'), findsWidgets);
       expect(find.text('مانده بدهی'), findsOneWidget);
       expect(find.textContaining('۵۰۰٬۰۰۰٬۰۰۰'), findsOneWidget);
       expect(find.textContaining('۱۰٬۰۰۰'), findsOneWidget);
@@ -173,7 +173,7 @@ void main() {
 
     expect((balance.receivableToman - balance.payableToman).abs(), BigInt.from(350000000));
     expect(find.textContaining('۳۵۰٬۰۰۰٬۰۰۰'), findsOneWidget);
-    expect(find.textContaining('بدهکار'), findsWidgets);
+    expect(find.textContaining('طلبکار'), findsWidgets);
   });
 
   testWidgets('asset filter lives inside the filter sheet', (tester) async {
@@ -244,15 +244,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('people-filter-button')));
     await tester.pumpAndSettle();
     expect(find.text('همه ۴'), findsOneWidget);
+    expect(find.text('بدهکاران ۲'), findsOneWidget);
     expect(find.text('طلبکاران ۱'), findsOneWidget);
-    expect(find.text('بدهکاران ۱'), findsOneWidget);
     expect(find.text('ارزی/طلایی ۱'), findsOneWidget);
     expect(find.text('تسویه‌شده ۱'), findsOneWidget);
 
     await tester.tap(find.text('ارزی/طلایی ۱'));
     await tester.pumpAndSettle();
     expect(find.text('ارزی'), findsOneWidget);
-    expect(find.text('طلبکار'), findsNothing);
+    expect(find.text('بدهکار'), findsWidgets);
   });
 
   testWidgets('receivable sort keeps settled and empty people at the bottom', (

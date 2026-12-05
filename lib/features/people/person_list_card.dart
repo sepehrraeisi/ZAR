@@ -182,14 +182,17 @@ class _StatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = context.zarSemantic;
     final theme = Theme.of(context);
+    // Market gold-shop colloquial (okane / صنف): positive person balance =
+    // بدهکار (طلب شما); negative = طلبکار (بدهی شما). Amount lines still say
+    // طلب/بدهی for "our claim / our debt".
     final (label, fg, bg) = switch (status) {
       PersonListStatus.payable => (
-        'بدهکار',
+        'طلبکار',
         semantic.negative,
         semantic.negativeContainer,
       ),
       PersonListStatus.receivable => (
-        'بستانکار',
+        'بدهکار',
         semantic.positive,
         semantic.positiveContainer,
       ),
@@ -238,7 +241,7 @@ class _BalanceSection extends StatelessWidget {
     final theme = Theme.of(context);
     final title = switch (status) {
       PersonListStatus.payable => 'مانده بدهی',
-      PersonListStatus.receivable => 'مانده بستانکاری',
+      PersonListStatus.receivable => 'مانده طلب',
       PersonListStatus.mixed => 'مانده حساب',
       PersonListStatus.settled => 'حساب تسویه‌شده',
     };
@@ -261,7 +264,7 @@ class _BalanceSection extends StatelessWidget {
               if (status == PersonListStatus.settled) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '۰ تومان',
+                  'بدون مانده',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontSize: 26,
                     fontWeight: FontWeight.w800,
@@ -329,7 +332,7 @@ class _CurrencyBalance extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: color,
     );
-    final side = line.isReceivable ? 'بستانکار' : 'بدهکار';
+    final side = line.isReceivable ? 'طلب' : 'بدهی';
 
     return Text.rich(
       TextSpan(

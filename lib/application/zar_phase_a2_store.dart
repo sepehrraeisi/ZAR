@@ -118,6 +118,8 @@ class ZarPhaseA2Store extends ChangeNotifier {
         settlements: settlements,
         asOf: asOf,
         allocations: _allocations,
+        // Same live model as person buckets (open FX/standalone TOMAN included).
+        includeOpenObligations: true,
       );
 
   Future<void> savePaymentAllocations(
@@ -305,12 +307,15 @@ class ZarPhaseA2Store extends ChangeNotifier {
 
   /// Commercially cancels a deal. No money or goods move; the deal simply
   /// stops counting toward positions, inventory and reports.
+  /// Linked open settlements (installments / scheduled legs) are cancelled
+  /// in the same pass so Home/Cashbox pending and person balance stay aligned.
   Future<void> cancelDeal(String dealId) async {
     final deal = _domainDeals[dealId];
     if (deal == null || deal.status == ZarDealStatus.cancelled) return;
     if (deal.status == ZarDealStatus.completed) {
       throw StateError('Completed deals must be reversed, not cancelled.');
     }
+    final now = _clock().toUtc();
     final cancelled = ZarDeal(
       id: deal.id,
       businessId: deal.businessId,
@@ -324,7 +329,7 @@ class ZarPhaseA2Store extends ChangeNotifier {
       createdBy: deal.createdBy,
       updatedBy: actorId,
       createdAt: deal.createdAt,
-      updatedAt: _clock().toUtc(),
+      updatedAt: now,
       createdFromDevice: deal.createdFromDevice,
       updatedFromDevice: deviceRef,
       cashboxId: deal.cashboxId,
@@ -333,6 +338,37 @@ class ZarPhaseA2Store extends ChangeNotifier {
     );
     await _repository.saveDeal(cancelled, auditAction: 'cancel');
     _domainDeals[cancelled.id] = cancelled;
+
+    final linkedOpens = _domainSettlements.values
+        .where((row) => row.dealId == dealId && row.isOpen)
+        .toList(growable: false);
+    for (final open in linkedOpens) {
+      final cancelledOpen = ZarSettlement(
+        id: open.id,
+        businessId: open.businessId,
+        dealId: open.dealId,
+        personId: open.personId,
+        direction: open.direction,
+        amount: open.amount,
+        scheduledAt: open.scheduledAt,
+        hasTime: open.hasTime,
+        status: ZarSettlementStatus.cancelled,
+        reminderPlan: open.reminderPlan,
+        coinValuation: open.coinValuation,
+        note: open.note,
+        createdBy: open.createdBy,
+        updatedBy: actorId,
+        createdAt: open.createdAt,
+        updatedAt: now,
+        cashboxId: open.cashboxId,
+        reversesId: open.reversesId,
+        createdFromDevice: open.createdFromDevice,
+        updatedFromDevice: deviceRef,
+        activityLog: open.activityLog,
+      );
+      await _repository.saveSettlement(cancelledOpen, auditAction: 'cancel');
+      _domainSettlements[cancelledOpen.id] = cancelledOpen;
+    }
     notifyListeners();
   }
 

@@ -72,7 +72,7 @@ class ZarLocalRepository
               (d) =>
                   d.id == entry.dealId && d.status == ZarDealStatus.cancelled,
             )) {
-          throw const FormatException('Cannot deliver a cancelled deal.');
+          throw const FormatException('نمی‌توان برای معامله لغوشده تحویل ثبت کرد.');
         }
         validateNewCashEntry(
           entry,

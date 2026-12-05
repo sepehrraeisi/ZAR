@@ -51,6 +51,9 @@ void main() {
 
     await tester.tap(find.text('صندوق').last);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cashbox-filter-button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cashbox-more-button')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('cashbox-daily-report')));
     await tester.pumpAndSettle();
     expect(find.byType(OperationalDailyReportScreen), findsOneWidget);

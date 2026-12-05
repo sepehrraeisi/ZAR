@@ -13,7 +13,8 @@ void main() {
     personId: 'person',
     amountDisplay: '۱۲٫۵',
     assetLabel: 'گرم طلا',
-    date: Jalali(1405, 6, 6),
+    // Future due so open status stays «در انتظار» (past dates are عقب‌افتاده).
+    date: Jalali.now().addDays(14),
     time: const TimeOfDay(hour: 11, minute: 30),
     status: status,
   );

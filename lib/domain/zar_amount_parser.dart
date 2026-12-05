@@ -37,7 +37,7 @@ class ZarAmountParser {
       final excess = rawFraction.substring(scale);
       if (RegExp(r'[1-9]').hasMatch(excess)) {
         throw FormatException(
-          '$normalizedCode supports at most $scale decimal places.',
+          '$normalizedCode حداکثر $scale رقم اعشار دارد.',
         );
       }
     }
@@ -75,7 +75,7 @@ class ZarAmountParser {
         .replaceAll('٫', '.');
 
     if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(value)) {
-      throw const FormatException('Invalid numeric amount.');
+      throw const FormatException('مقدار واردشده معتبر نیست.');
     }
 
     final parts = value.split('.');

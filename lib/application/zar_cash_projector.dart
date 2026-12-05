@@ -46,6 +46,15 @@ String cashEntryLabel(ZarCashEntryKind kind) => switch (kind) {
   ZarCashEntryKind.transfer => 'انتقال بین صندوق‌ها',
 };
 
+/// Journal subtitle: kind · note, but skip a redundant note that only repeats
+/// the kind label (common for transfer defaults).
+String cashJournalLabel(ZarCashEntry entry) {
+  final kind = cashEntryLabel(entry.kind);
+  final note = entry.note.trim();
+  if (note.isEmpty || note == kind) return kind;
+  return '$kind · $note';
+}
+
 String cashAssetLabel(ZarAssetAmount asset) => switch (asset) {
   ZarGoldAssetAmount(:final value) => 'طلا · عیار ${value.purity ?? 'نامشخص'} (گرم)',
   ZarSilverAssetAmount(:final value) =>
@@ -79,7 +88,7 @@ class ZarCashProjector {
         }
         rows.add(ZarCashLine(id: entry.id, asset: asset, quantity: q.value,
           direction: entry.direction, at: entry.occurredAt,
-          label: '${cashEntryLabel(entry.kind)} · ${entry.note}',
+          label: cashJournalLabel(entry),
           cashboxId: entry.cashboxId, entry: entry));
       }
     }
@@ -104,10 +113,9 @@ class ZarCashProjector {
       }
     }
     rows.removeWhere((row) {
-      final scope = openingScopeKey(
-        row.entry?.cashboxId ?? zarDefaultCashboxId,
-        row.key,
-      );
+      // Use the line's till — settlement rows have no entry, so entry?.cashboxId
+      // wrongly keyed every settlement to the default till's opening cut.
+      final scope = openingScopeKey(row.cashboxId, row.key);
       final openingAt = openings[scope];
       return openingAt != null && row.at.isBefore(openingAt);
     });
@@ -139,7 +147,12 @@ void validateCashCount(ZarCashEntry entry, Iterable<ZarCashEntry> entries,
     Iterable<ZarSettlement> settlements, Iterable<ZarPaymentAllocation> allocations) {
   if (entry.expectedQuantity == null) return;
   final key = cashQuantities(entry.amount).keys.single;
-  final p = const ZarCashProjector().project(entries: entries, settlements: settlements, allocations: allocations);
+  final p = const ZarCashProjector().project(
+    entries: entries,
+    settlements: settlements,
+    allocations: allocations,
+    cashboxId: entry.cashboxId,
+  );
   final current = p.balances.where((b) => b.key == key).firstOrNull?.quantity ?? '0';
   if (cashCompare(current, entry.expectedQuantity!) != 0) {
     throw const FormatException('مانده صندوق تغییر کرده؛ شمارش را دوباره بررسی کنید.');

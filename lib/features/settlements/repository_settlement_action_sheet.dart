@@ -394,8 +394,10 @@ class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final overdue = record.isOpenOverdue();
     final color = switch (record.status) {
-      SettlementStatus.open => theme.colorScheme.primary,
+      SettlementStatus.open =>
+        overdue ? theme.colorScheme.error : theme.colorScheme.primary,
       SettlementStatus.completed => const Color(0xFF2F7D4C),
       SettlementStatus.cancelled => theme.colorScheme.error,
     };

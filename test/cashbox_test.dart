@@ -42,6 +42,23 @@ ZarCashEntry entry(String id, ZarAssetAmount amount, {ZarCashEntryKind kind = Za
   );
 
 void main() {
+  test('cashJournalLabel skips note that only repeats the kind label', () {
+    final kind = cashEntryLabel(ZarCashEntryKind.transfer);
+    ZarCashEntry transfer(String note) => ZarCashEntry(
+          id: 'xfer',
+          businessId: 'b',
+          cashboxId: zarDefaultCashboxId,
+          kind: ZarCashEntryKind.transfer,
+          direction: ZarSettlementDirection.deliver,
+          amount: money(100),
+          occurredAt: at,
+          note: note,
+          transferId: 't1',
+        );
+    expect(cashJournalLabel(transfer(kind)), kind);
+    expect(cashJournalLabel(transfer('انتقال آزمایش')), '$kind · انتقال آزمایش');
+  });
+
   test('physical delivery only, partial fulfilment and over-delivery rejection', () {
     final d = deal();
     final e = entry('e', gold('4'), kind: ZarCashEntryKind.delivery, dealId: d.id);
@@ -68,6 +85,29 @@ void main() {
     final result = const ZarCustomerLedgerProjector().accountingStatusForDeal(deal: deal(), settlements: [p],
       allocations: [ZarPaymentAllocation(settlementId: p.id, targetType: ZarPaymentAllocationTarget.deal, targetId: 'd', amount: ZarTomanAmount(60))]);
     expect(result, ZarCustomerDealAccountingStatus.partiallySettled);
+  });
+
+  test('deal-linked settlements alone cannot over-deliver the deal', () {
+    final d = deal();
+    final s = ZarSettlement(
+      id: 'settle-too-much',
+      businessId: 'b',
+      personId: 'p',
+      dealId: d.id,
+      direction: ZarSettlementDirection.receive,
+      amount: gold('11'),
+      scheduledAt: at,
+      hasTime: true,
+      status: ZarSettlementStatus.completed,
+      completedAt: at,
+      createdBy: 'u',
+      createdAt: at,
+      updatedAt: at,
+    );
+    expect(
+      () => validateCashEntries(entries: const [], deals: [d], settlements: [s]),
+      throwsFormatException,
+    );
   });
 
   test('opening cuts off older physical history; zero retains journal', () {

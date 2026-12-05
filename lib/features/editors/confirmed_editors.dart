@@ -189,7 +189,11 @@ class _ConfirmedRecordEditorSheetState
   );
   late String? _currencyCode =
       widget.record.currencyCode ??
-      (widget.record.assetLabel == 'ارز' ? 'USD' : null);
+      (widget.record.assetLabel == 'وجه نقد'
+          ? 'TOMAN'
+          : widget.record.assetLabel == 'ارز'
+          ? 'USD'
+          : null);
   late String _selectedCashboxId;
 
   bool _saving = false;
@@ -231,8 +235,9 @@ class _ConfirmedRecordEditorSheetState
     });
 
     try {
-      final amountDisplay =
-          widget.record.assetLabel == 'ارز' && _currencyCode != null
+      final isFx = widget.record.assetLabel == 'ارز';
+      final isCash = widget.record.assetLabel == 'وجه نقد';
+      final amountDisplay = (isFx || isCash) && _currencyCode != null
           ? ZarAmountFormatter.currency(
               ZarAmountParser.currency(rawAmount, code: _currencyCode!),
             )
@@ -247,9 +252,13 @@ class _ConfirmedRecordEditorSheetState
           : null;
       final updated = widget.record.copyWith(
         amountDisplay: amountDisplay,
-        goldInputWeight: widget.record.assetLabel == 'ارز' ? null : rawAmount,
-        goldInputUnit: widget.record.assetLabel == 'ارز' ? null : 'gram',
-        currencyCode: widget.record.assetLabel == 'ارز' ? _currencyCode : null,
+        goldInputWeight: (isFx || isCash) ? null : rawAmount,
+        goldInputUnit: (isFx || isCash) ? null : 'gram',
+        currencyCode: isCash
+            ? 'TOMAN'
+            : isFx
+            ? _currencyCode
+            : null,
         note: _note.text.trim(),
         cashboxId: cashboxId,
       );
@@ -307,43 +316,57 @@ class _ConfirmedRecordEditorSheetState
       onSave: _save,
       onReload: _needsReload ? _reload : null,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.personName,
-            style: Theme.of(context).textTheme.bodyMedium,
+          InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'طرف حساب',
+              enabled: false,
+            ),
+            child: Text(
+              widget.personName,
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontFamily: 'Vazirmatn',
+                  ),
+            ),
           ),
           if (widget.record.assetLabel == 'ارز') ...[
-            const SizedBox(height: 8),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              enabled: !_saving,
-              title: const Text('نوع ارز'),
-              subtitle: Text(
-                _selectedCurrency?.displayLabel ?? 'انتخاب نوع ارز',
+            const SizedBox(height: 14),
+            InkWell(
+              onTap: _saving
+                  ? null
+                  : () async {
+                      final selected = await showCurrencyPickerBottomSheet(
+                        context,
+                        _currencyCode,
+                        options: widget.currencies.isEmpty
+                            ? kCurrencyOptions
+                            : widget.currencies
+                                  .where((currency) => !currency.archived)
+                                  .map(currencyOptionFromDomain)
+                                  .toList(growable: false),
+                      );
+                      if (mounted && selected != null) {
+                        setState(() => _currencyCode = selected.code);
+                      }
+                    },
+              borderRadius: BorderRadius.circular(14),
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'نوع ارز',
+                  suffixIcon: Icon(CupertinoIcons.chevron_down, size: 18),
+                ),
+                child: Text(
+                  _selectedCurrency?.displayLabel ?? 'انتخاب نوع ارز',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
               ),
-              trailing: const Icon(CupertinoIcons.chevron_down),
-              onTap: () async {
-                final selected = await showCurrencyPickerBottomSheet(
-                  context,
-                  _currencyCode,
-                  options: widget.currencies.isEmpty
-                      ? kCurrencyOptions
-                      : widget.currencies
-                            .where((currency) => !currency.archived)
-                            .map(currencyOptionFromDomain)
-                            .toList(growable: false),
-                );
-                if (mounted && selected != null) {
-                  setState(() => _currencyCode = selected.code);
-                }
-              },
             ),
           ],
           if (zarRecordSupportsCashboxAttribution(
             assetLabel: widget.record.assetLabel,
           )) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
             ZarCashboxPickerField(
               cashboxes: widget.cashboxes,
               selectedId: zarResolveSelectedCashboxId(
@@ -354,7 +377,7 @@ class _ConfirmedRecordEditorSheetState
               onSelected: (id) => setState(() => _selectedCashboxId = id),
             ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: 14),
           TextField(
             controller: _amount,
             enabled: !_saving,
@@ -371,7 +394,7 @@ class _ConfirmedRecordEditorSheetState
             textAlign: TextAlign.right,
             decoration: const InputDecoration(labelText: 'مبلغ/مقدار'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           TextField(
             controller: _note,
             enabled: !_saving,

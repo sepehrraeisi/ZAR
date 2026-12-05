@@ -85,9 +85,11 @@ class ZarLegacyPresentationBridge {
     return AppRecord(
       id: settlement.id,
       type: RecordType.settlement,
+      // Money/obligation settlements use پرداخت; deal physical goods stay
+      // «تحویل» on cash-entry delivery paths, not here.
       operationLabel: settlement.direction == ZarSettlementDirection.receive
           ? 'دریافت'
-          : 'تحویل',
+          : 'پرداخت',
       personId: settlement.personId,
       amountDisplay: _amountDisplay(settlement.amount),
       assetLabel: _assetLabel(settlement.amount),
@@ -340,7 +342,8 @@ class ZarLegacyPresentationBridge {
     if (record.currencyCode != null ||
         record.assetLabel == 'ارز' ||
         record.assetLabel == 'وجه نقد') {
-      final code = record.currencyCode ?? 'USD';
+      final code = record.currencyCode ??
+          (record.assetLabel == 'وجه نقد' ? 'TOMAN' : 'USD');
       return ZarCurrencyAssetAmount(
         ZarAmountParser.currency(
           _numericOnly(record.amountDisplay),
@@ -385,8 +388,8 @@ class ZarLegacyPresentationBridge {
     if (record.goldFineness == null) {
       throw FormatException(
         _isSilverUi(record)
-            ? 'Silver fineness is required.'
-            : 'Gold fineness is required.',
+            ? 'عیار نقره را وارد کنید.'
+            : 'عیار طلا را وارد کنید.',
       );
     }
     final inputWeight =
@@ -436,12 +439,16 @@ class ZarLegacyPresentationBridge {
   }
 
   DateTime _uiDateTime(AppRecord record) {
+    // Prefer calendarAt (domain scheduledAt/dealAt) when present so round-trips
+    // keep the real instant; otherwise match dueDateTimeFromJalali (09:00).
+    final stamped = record.calendarAt;
+    if (stamped != null) return stamped.toLocal();
     final gregorian = record.date.toGregorian();
     return DateTime(
       gregorian.year,
       gregorian.month,
       gregorian.day,
-      record.time?.hour ?? 12,
+      record.time?.hour ?? 9,
       record.time?.minute ?? 0,
     );
   }
@@ -464,11 +471,12 @@ class ZarLegacyPresentationBridge {
     }
   }
 
-  String _assetLabel(ZarAssetAmount amount) => switch (amount.assetType) {
-    ZarAssetType.gold => 'گرم طلا',
-    ZarAssetType.silver => 'گرم نقره',
-    ZarAssetType.currency => 'ارز',
-    ZarAssetType.coin => 'سکه',
+  String _assetLabel(ZarAssetAmount amount) => switch (amount) {
+    ZarGoldAssetAmount() => 'گرم طلا',
+    ZarSilverAssetAmount() => 'گرم نقره',
+    ZarCurrencyAssetAmount(:final value) =>
+      value.code == 'TOMAN' ? 'وجه نقد' : 'ارز',
+    ZarCoinBundleAmount() => 'سکه',
   };
 
   List<AppCoinLine> _coinLinesToUi(

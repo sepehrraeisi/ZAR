@@ -137,23 +137,23 @@ class ZarCustomerOperationalBalanceProjector {
     for (final allocation in allocationList) {
       final source = settlementById[allocation.settlementId];
       if (source == null) {
-        throw const FormatException('Allocation source is missing.');
+        throw const FormatException('منبع تخصیص پیدا نشد.');
       }
       final key = '${allocation.targetType.name}:${allocation.targetId}';
       if (!seen.add('${source.id}:$key')) {
-        throw const FormatException('Duplicate payment allocation.');
+        throw const FormatException('تخصیص پرداخت تکراری است.');
       }
       final sourceAmount = _toman(source.amount);
       if (sourceAmount == null) {
         throw const FormatException(
-          'Financial allocation requires whole Toman.',
+          'تخصیص مالی فقط برای تومان صحیح است.',
         );
       }
       final assigned = BigInt.from(allocation.amount.wholeTomans);
       final sourceTotal =
           (allocatedBySource[source.id] ?? BigInt.zero) + assigned;
       if (sourceTotal > sourceAmount) {
-        throw const FormatException('Allocations exceed payment amount.');
+        throw const FormatException('جمع تخصیص از مبلغ سند بیشتر است.');
       }
       allocatedBySource[source.id] = sourceTotal;
 
@@ -165,7 +165,7 @@ class ZarCustomerOperationalBalanceProjector {
         case ZarPaymentAllocationTarget.deal:
           final target = dealById[allocation.targetId];
           if (target == null || target.pricing == null) {
-            throw const FormatException('Allocation requires a priced deal.');
+            throw const FormatException('تخصیص به معامله قیمت‌دار نیاز دارد.');
           }
           targetPerson = target.personId;
           targetBusiness = target.businessId;
@@ -177,15 +177,15 @@ class ZarCustomerOperationalBalanceProjector {
           final target = settlementById[allocation.targetId];
           if (target == null || _toman(target.amount) == null) {
             throw const FormatException(
-              'Allocation requires a Toman obligation.',
+              'تخصیص به تعهد تومانی نیاز دارد.',
             );
           }
           if (target.id == source.id) {
-            throw const FormatException('Self allocation is not allowed.');
+            throw const FormatException('تخصیص به خود سند مجاز نیست.');
           }
           if (allocationSources.contains(target.id)) {
             throw const FormatException(
-              'Select the original obligation instead of an allocated payment.',
+              'به‌جای پرداخت تخصیص‌خورده، تعهد اصلی را انتخاب کنید.',
             );
           }
           targetPerson = target.personId;
@@ -197,7 +197,7 @@ class ZarCustomerOperationalBalanceProjector {
           source.businessId != targetBusiness ||
           source.direction != direction) {
         throw const FormatException(
-          'Allocation person, business or direction mismatch.',
+          'طرف حساب، فضای کاری یا جهت تخصیص هم‌خوان نیست.',
         );
       }
       if (!cancelled && source.status != ZarSettlementStatus.cancelled) {
@@ -222,7 +222,7 @@ class ZarCustomerOperationalBalanceProjector {
     ) {
       final allocated = allocatedByTarget['${type.name}:$id'] ?? BigInt.zero;
       if (allocated > total) {
-        throw const FormatException('Allocations exceed target obligation.');
+        throw const FormatException('جمع تخصیص از تعهد هدف بیشتر است.');
       }
       result.add(
         ZarCustomerTomanObligation(
@@ -256,7 +256,17 @@ class ZarCustomerOperationalBalanceProjector {
       if (settlement.personId != personId || !settlement.isOpen) continue;
       final amount = _toman(settlement.amount);
       if (amount == null) continue;
-      // Legacy dealId does not prove financial allocation or coverage.
+      // While the linked deal still posts as a TOMAN target, the open
+      // installment must not appear beside it (double destination).
+      final linkedDealId = settlement.dealId;
+      if (linkedDealId != null) {
+        final linked = dealById[linkedDealId];
+        if (linked != null &&
+            linked.personId == personId &&
+            zarDealPostsCommercialToman(linked, dealNetOut)) {
+          continue;
+        }
+      }
       add(
         ZarPaymentAllocationTarget.settlement,
         settlement.id,
@@ -269,6 +279,7 @@ class ZarCustomerOperationalBalanceProjector {
       deals: deals,
       settlements: settlements,
       allocations: allocations,
+      includeOpenObligations: true,
     );
     return ZarCustomerOperationalBalance(
       result,
@@ -521,6 +532,7 @@ class ZarCustomerLedgerProjector {
     required Iterable<ZarSettlement> settlements,
     DateTime? asOf,
     Iterable<ZarPaymentAllocation> allocations = const [],
+    bool includeOpenObligations = false,
   }) {
     final dealNetOut = zarDealReversalNetOutIds(deals);
     final settlementNetOut = zarSettlementReversalNetOutIds(settlements);
@@ -571,11 +583,56 @@ class ZarCustomerLedgerProjector {
         }
       }
       final before = postings.length;
-      _addSettlementPostings(postings, settlement, occurredAt, effective);
+      _addSettlementPostings(
+        postings,
+        settlement,
+        occurredAt,
+        effective,
+        reverseDirection: true,
+      );
       if (excluded.isNotEmpty) {
         final retained = postings.sublist(before).where((p) => !excluded.contains(p.assetKey)).toList();
         postings.removeRange(before, postings.length);
         postings.addAll(retained);
+      }
+    }
+    if (includeOpenObligations) {
+      for (final settlement in settlements) {
+        if (settlement.personId != personId ||
+            !settlement.isOpen ||
+            settlementNetOut.contains(settlement.id) ||
+            _after(settlement.scheduledAt, asOf)) {
+          continue;
+        }
+        final amount = settlement.amount;
+        if (amount is ZarCurrencyAssetAmount &&
+            amount.value.code.toUpperCase() == 'TOMAN' &&
+            settlement.dealId != null) {
+          ZarDeal? linked;
+          for (final deal in deals) {
+            if (deal.id == settlement.dealId) {
+              linked = deal;
+              break;
+            }
+          }
+          // Skip only while the deal still contributes commercial TOMAN.
+          // Cancelled / unpriced / netted-out deals leave the open face live.
+          if (linked != null &&
+              zarDealPostsCommercialToman(linked, dealNetOut) &&
+              !_after(linked.dealAt, asOf)) {
+            continue;
+          }
+        }
+        _addSettlementPostings(
+          postings,
+          settlement,
+          settlement.scheduledAt,
+          amount,
+          reverseDirection: false,
+          sourceLabelOverride: settlement.direction == ZarSettlementDirection.receive
+              ? 'تعهد دریافت'
+              : 'تعهد پرداخت',
+        );
       }
     }
     postings.sort(_comparePosting);
@@ -591,15 +648,21 @@ class ZarCustomerLedgerProjector {
     List<ZarCustomerLedgerPosting> postings,
     ZarSettlement settlement,
     DateTime occurredAt,
-    ZarAssetAmount effective,
-  ) {
-    // Receiving an asset reduces what the customer is owed; paying/delivering
-    // reduces what the customer owes. Reversing the position naturally models
-    // over-receipt and over-payment without a special-case balance flag.
-    final balanceDirection =
-        settlement.direction == ZarSettlementDirection.receive
-        ? ZarSettlementDirection.deliver
-        : ZarSettlementDirection.receive;
+    ZarAssetAmount effective, {
+    required bool reverseDirection,
+    String? sourceLabelOverride,
+  }) {
+    // Completed movements reverse: receiving an asset credits the counterparty.
+    // Open obligations keep face direction (open receive = they still owe us).
+    final balanceDirection = reverseDirection
+        ? (settlement.direction == ZarSettlementDirection.receive
+              ? ZarSettlementDirection.deliver
+              : ZarSettlementDirection.receive)
+        : settlement.direction;
+    final defaultLabel = settlement.direction == ZarSettlementDirection.receive
+        ? 'دریافت'
+        : 'پرداخت';
+    final sourceLabel = sourceLabelOverride ?? defaultLabel;
     switch (effective) {
       case ZarCurrencyAssetAmount(:final value):
         final code = value.code.toUpperCase();
@@ -615,9 +678,7 @@ class ZarCustomerLedgerProjector {
             currencyCode: code,
             amount: _currencyDecimal(value),
             occurredAt: occurredAt,
-            sourceLabel: settlement.direction == ZarSettlementDirection.receive
-                ? 'دریافت'
-                : 'پرداخت',
+            sourceLabel: sourceLabel,
           ),
         );
       case ZarGoldAssetAmount(:final value):
@@ -635,9 +696,7 @@ class ZarCustomerLedgerProjector {
             goldFineness: fineness,
             amount: grams,
             occurredAt: occurredAt,
-            sourceLabel: settlement.direction == ZarSettlementDirection.receive
-                ? 'دریافت'
-                : 'پرداخت',
+            sourceLabel: sourceLabel,
           ),
         );
       case ZarSilverAssetAmount(:final value):
@@ -655,9 +714,7 @@ class ZarCustomerLedgerProjector {
             silverFineness: fineness,
             amount: grams,
             occurredAt: occurredAt,
-            sourceLabel: settlement.direction == ZarSettlementDirection.receive
-                ? 'دریافت'
-                : 'پرداخت',
+            sourceLabel: sourceLabel,
           ),
         );
       case ZarCoinBundleAmount(:final lines):
@@ -676,10 +733,7 @@ class ZarCustomerLedgerProjector {
               displayName: _coinDisplayName(line),
               amount: line.quantity.toString(),
               occurredAt: occurredAt,
-              sourceLabel:
-                  settlement.direction == ZarSettlementDirection.receive
-                  ? 'دریافت'
-                  : 'پرداخت',
+              sourceLabel: sourceLabel,
             ),
           );
         }

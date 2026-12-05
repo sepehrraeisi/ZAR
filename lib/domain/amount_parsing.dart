@@ -68,7 +68,7 @@ String normalizeNumericInput(String input) {
       .replaceAll('٬', '');
 
   if (!RegExp(r'^\d+(\.\d+)?$').hasMatch(value)) {
-    throw const FormatException('Invalid numeric value.');
+    throw const FormatException('مقدار واردشده معتبر نیست.');
   }
   return value;
 }
