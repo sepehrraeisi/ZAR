@@ -3,6 +3,17 @@
 Date: 2026-12-09  
 Branch: `feature/p5-financial-reporting`  
 PR: #187  
+HEAD: `d3e2779c6197c6c642799bd107fdcf75877e2c3c`
+
+## CI (PR #187)
+
+All required checks PASS on HEAD:
+
+- flutter-checks
+- pocketbase-authorization
+- secrets-scan
+- dependency-sbom
+- GitGuardian Security Checks  
 
 ## Scope
 
