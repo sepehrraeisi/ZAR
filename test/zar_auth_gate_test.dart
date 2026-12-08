@@ -77,12 +77,14 @@ class _FakeAuthService implements ZarAuthService {
   }
 }
 
-Widget _app(_FakeAuthService? auth) => MaterialApp(
-  home: ZarAuthGate(
-    auth: auth,
-    child: const Scaffold(body: Text('shell-reached')),
-  ),
-);
+Widget _app(_FakeAuthService? auth, {bool enablePhoneOtp = true}) =>
+    MaterialApp(
+      home: ZarAuthGate(
+        auth: auth,
+        enablePhoneOtp: enablePhoneOtp,
+        child: const Scaffold(body: Text('shell-reached')),
+      ),
+    );
 
 Future<void> _switchToEmailPassword(WidgetTester tester) async {
   await tester.tap(find.text('ورود با ایمیل و رمز عبور'));
@@ -146,6 +148,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(auth.signInCalls, 1);
+    expect(find.text('shell-reached'), findsOneWidget);
+  });
+
+  testWidgets('lab mode (phone OTP off) defaults to email password login', (
+    tester,
+  ) async {
+    final auth = _FakeAuthService();
+    await tester.pumpWidget(_app(auth, enablePhoneOtp: false));
+    await tester.pump();
+
+    expect(find.text('ورود با ایمیل'), findsOneWidget);
+    expect(find.text('ارسال کد ورود'), findsNothing);
+    expect(find.text('ورود با ایمیل و رمز عبور'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'ایمیل'),
+      'android-lab@zarplus.lab',
+    );
+    await tester.enterText(find.widgetWithText(TextField, 'رمز عبور'), 'secret1');
+    await tester.tap(find.text('ورود'));
+    await tester.pumpAndSettle();
+
+    expect(auth.signInCalls, 1);
+    expect(auth.requestOtpCalls, 0);
     expect(find.text('shell-reached'), findsOneWidget);
   });
 

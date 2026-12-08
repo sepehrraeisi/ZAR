@@ -11,6 +11,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import 'app_core.dart';
 import 'application/persisted_reminder_coordinator.dart';
+import 'application/canonical_home_obligations_projector.dart';
 import 'application/operational_dashboard_projector.dart';
 import 'application/operational_inventory_projector.dart';
 import 'application/zar_auto_backup.dart';
@@ -20,10 +21,14 @@ import 'application/zar_cash_projector.dart';
 import 'application/zar_phase_a2_store.dart';
 import 'application/zar_workspace_epoch_watcher.dart';
 import 'application/zar_write_coordinator.dart';
+import 'data/local/zar_accounting_sqlite.dart';
+import 'data/local/zar_persistent_accounting_repository.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
 import 'data/pocketbase/zar_pocketbase_client.dart';
 import 'data/pocketbase/zar_workspace_membership.dart';
 import 'data/zar_domain_repository.dart';
+import 'domain/accounting/zar_accounting.dart';
+import 'domain/industry/zar_industry.dart';
 import 'domain/zar_cashbox.dart';
 import 'domain/zar_amount_formatter.dart';
 import 'domain/zar_amount_parser.dart';
@@ -41,6 +46,7 @@ import 'features/coins/coin_catalog_screen.dart';
 import 'features/currencies/currency_catalog_screen.dart';
 import 'features/editors/confirmed_quick_add_sheet.dart';
 import 'features/history/operational_history_screen.dart';
+import 'features/industry/zar_industry_prefs_store.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
@@ -74,6 +80,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     this.syncStatus,
     this.workspaceMembership,
     this.onSwitchWorkspace,
+    this.accountingDb,
   });
 
   final ZarDomainRepository? repository;
@@ -82,6 +89,10 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
   final ZarWorkspaceMembershipClient? workspaceMembership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
+
+  /// Shared persistent accounting DB (same SQLite file as ops). Required for
+  /// foundation-enabled production shell; null only for preview/widget tests.
+  final ZarAccountingSqlite? accountingDb;
 
   @override
   Widget build(BuildContext context) {
@@ -118,6 +129,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
           syncStatus: syncStatus,
           workspaceMembership: workspaceMembership,
           onSwitchWorkspace: onSwitchWorkspace,
+          accountingDb: accountingDb,
         ),
       ),
     );
@@ -151,6 +163,7 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     this.syncStatus,
     this.workspaceMembership,
     this.onSwitchWorkspace,
+    this.accountingDb,
   });
 
   final ZarDomainRepository repository;
@@ -159,6 +172,7 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
   final ValueListenable<ZarCloudSyncStatus>? syncStatus;
   final ZarWorkspaceMembershipClient? workspaceMembership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
+  final ZarAccountingSqlite? accountingDb;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -192,6 +206,34 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     businessId: widget.businessId,
     reconcileRemindersAfterRestore: () =>
         _persistedReminders.reconcileAfterReplacement(records),
+    accountingDbProvider: () => widget.accountingDb ?? _accountingDb,
+    requireAccountingComplete: widget.accountingDb != null ||
+        const bool.fromEnvironment(
+          'ZAR_ACCOUNTING_FOUNDATION_LAB',
+          defaultValue: false,
+        ),
+    // Signed-in cloud account: format-complete backups still need owner secret.
+    requireOwnerConfirmation: widget.account != null,
+    loadLocalSnapshotForBackup: () async {
+      final repo = widget.repository;
+      if (repo is ZarCloudOfflineRepository) {
+        return repo.loadLocalMirrorSnapshot();
+      }
+      return repo.loadCompleteSnapshot();
+    },
+    loadUiPreferences: () {
+      // Non-secret industry / UX prefs only (never credentials).
+      return <String, Object?>{
+        'homeActiveCashboxId': _homeActiveCashboxId,
+      };
+    },
+    onAccountingRestored: () {
+      final accounting = _accountingRepo;
+      if (accounting != null && accounting.isReady) {
+        accounting.rehydrateFromSqlite();
+      }
+      _bindAccountingSnapshotHydrate();
+    },
   );
   ZarWorkspaceEpochWatcher? _epochWatcher;
 
@@ -199,6 +241,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   final ZarDeviceAttributionStore _deviceAttribution =
       ZarDeviceAttributionStore();
   final ZarActiveCashboxPrefs _activeCashboxPrefs = ZarActiveCashboxPrefs();
+  final ZarIndustryPrefsStore _industryPrefs = ZarIndustryPrefsStore();
+  ZarAccountingSqlite? _accountingDb;
+  ZarPersistentAccountingRepository? _accountingRepo;
+  ZarCanonicalLiveWriter? _liveWriter;
+  ZarQuickAddCanonicalBridge? _quickAddBridge;
   /// Home cash hero mirrors the till selected on the cashbox screen (not the
   /// aggregate of every till).
   String _homeActiveCashboxId = zarDefaultCashboxId;
@@ -230,7 +277,23 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     WidgetsBinding.instance.removeObserver(this);
     _epochWatcher?.dispose();
     ZarNativeNotificationRuntime.instance.setRecordTapHandler(null);
+    // Injected shared DB is owned by main/cloud entry — do not close it here.
+    if (widget.accountingDb == null) {
+      _accountingDb?.close();
+    }
     super.dispose();
+  }
+
+  /// Financial posting requires workspace ownership (or lab local-user).
+  /// Membership alone / non-empty userId is never sufficient. Revoked owner
+  /// status is re-read from membership snapshot — not cached indefinitely.
+  bool get _mayAuthorizeFinancialPosting {
+    // Local-first / preview (no cloud account): device acts as owner.
+    if (widget.account == null) return true;
+    final id = widget.account?.userId?.trim();
+    if (id == null || id.isEmpty) return false;
+    // Cloud: only workspace owner may post until finer role grants land.
+    return _actorIsOwner;
   }
 
   @override
@@ -255,6 +318,85 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   /// into a Deal or treated as completed activity.
   List<AppRecord> get historyRecords => records.toList(growable: false);
 
+  String get _actorId {
+    final id = widget.account?.userId?.trim();
+    if (id != null && id.isNotEmpty) return id;
+    return 'local-user';
+  }
+
+  /// Runs without a full accounting bootstrap so ops decode cannot see null
+  /// currency minor units that foundation already knows from event payloads.
+  void _repairOpsCurrencyMinorUnitsEarly() {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return;
+    final db = widget.accountingDb ?? _accountingDb;
+    if (db == null) return;
+    ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: widget.businessId,
+    ).repairOpsCurrencyMinorUnits();
+  }
+
+  /// Boots Accounting Core when foundation lab/cutover flag is on.
+  /// Callsites: [_load], tests that enable [ZarAccountingFeatureFlags].
+  void _ensureAccountingCoreReady() {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) {
+      _quickAddBridge = null;
+      _liveWriter = null;
+      return;
+    }
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    // Never reuse a previous workspace's in-memory accounting repository.
+    if (_accountingRepo != null &&
+        _accountingRepo!.workspaceId != widget.businessId) {
+      _accountingRepo = null;
+      _liveWriter = null;
+      _quickAddBridge = null;
+    }
+    if (_accountingRepo != null && _accountingRepo!.isReady) {
+      if (_mayAuthorizeFinancialPosting) {
+        _accountingRepo!.memoryStore.grantFinancialPosting(_actorId);
+        _accountingRepo!.memoryStore.memberUserIds.add(_actorId);
+      }
+      _liveWriter ??= ZarCanonicalLiveWriter(_accountingRepo!);
+      _quickAddBridge ??= ZarQuickAddCanonicalBridge(_liveWriter!);
+      _bindAccountingSnapshotHydrate();
+      return;
+    }
+    final injected = widget.accountingDb;
+    if (injected != null) {
+      _accountingDb = injected;
+    } else {
+      // memory() only for isolated unit/widget fixtures without a shared DB.
+      _accountingDb = ZarAccountingSqlite.memory();
+    }
+    final cashIds = _store.cashboxes.map((c) => c.id).toList(growable: false);
+    final ids = cashIds.isEmpty ? <String>['main'] : cashIds;
+    _accountingRepo = ZarPersistentAccountingRepository(
+      db: _accountingDb!,
+      workspaceId: widget.businessId,
+    );
+    _accountingRepo!.bootstrap(
+      cashboxIds: ids,
+      actorId: _actorId,
+      authorizeActorToPost: _mayAuthorizeFinancialPosting,
+    );
+    _liveWriter = ZarCanonicalLiveWriter(_accountingRepo!);
+    _quickAddBridge = ZarQuickAddCanonicalBridge(_liveWriter!);
+    _bindAccountingSnapshotHydrate();
+  }
+
+  void _bindAccountingSnapshotHydrate() {
+    final repo = widget.repository;
+    if (repo is! ZarCloudOfflineRepository) return;
+    repo.onAccountingSnapshotApplied = () {
+      final accounting = _accountingRepo;
+      if (accounting == null || !accounting.isReady) return;
+      accounting.rehydrateFromSqlite();
+      if (!mounted) return;
+      setState(() {});
+    };
+  }
+
   Future<void> _load() async {
     try {
       try {
@@ -265,8 +407,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       } catch (_) {
         // Attribution is best-effort; writes still succeed without a stamp.
       }
+      // Backfill incomplete currency deal rows BEFORE ops snapshot decode.
+      _repairOpsCurrencyMinorUnitsEarly();
       await _store.refresh();
       if (!mounted) return;
+      _ensureAccountingCoreReady();
       // SharedPreferences has no platform channel under plain widget tests and
       // can hang forever — same trap as secure storage above. Fall back to the
       // catalog default so the shell can paint.
@@ -342,6 +487,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         _actorEmails = next;
         _actorIsOwner = snap.actorIsOwner;
       });
+      // Revoke cached financial posting if ownership was removed.
+      final repo = _accountingRepo;
+      if (repo != null && repo.isReady) {
+        repo.clearSessionAuthorization();
+        if (_mayAuthorizeFinancialPosting) {
+          repo.memoryStore.grantFinancialPosting(_actorId);
+          repo.memoryStore.memberUserIds.add(_actorId);
+        }
+      }
     } catch (_) {
       // Label resolution is best-effort; UI falls back to truncated user id.
     }
@@ -728,6 +882,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final isSettlement =
         draft.operation == 'دریافت' || draft.operation == 'تحویل';
     if (draft.asset == 'سکه') {
+      if (ZarAccountingFeatureFlags.foundationEnabled) {
+        throw const FormatException(
+          'ثبت سکه از مسیر حسابداری یکپارچه هنوز پشتیبانی نمی‌شود.',
+        );
+      }
       final coinId = await _saveCoinQuickAdd(
         draft,
         isSettlement: isSettlement,
@@ -807,7 +966,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         draft.time ?? TimeOfDay.fromDateTime(DateTime.now());
 
     final record = AppRecord(
-      id: zarNewId('n'),
+      id: (draft.operationIdentity != null &&
+              draft.operationIdentity!.trim().isNotEmpty)
+          ? draft.operationIdentity!.trim()
+          : zarNewId('n'),
       type: isSettlement ? RecordType.settlement : RecordType.deal,
       operationLabel: draft.operation,
       personId: draft.personId,
@@ -846,11 +1008,172 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
 
     setState(() => _writing = true);
     try {
-      await _store.saveRecord(
-        record,
-        auditAction: 'create',
-        reminderPlan: isSettlement ? reminderPlanToDomain(runtimePlan) : null,
-      );
+      // Canonical accounting first. Never persist a presentation document if
+      // the financial writer rejects the economic command.
+      if (ZarAccountingFeatureFlags.foundationEnabled) {
+        _ensureAccountingCoreReady();
+        final bridge = _quickAddBridge;
+        if (bridge == null) {
+          throw const FormatException(
+            'Accounting Core برای Quick Add آماده نیست.',
+          );
+        }
+        final total = totalToman != null
+            ? BigInt.from(totalToman)
+            : (draft.totalToman == null
+                  ? null
+                  : BigInt.parse(draft.totalToman!));
+        BigInt settled = BigInt.zero;
+        if (draft.settledToman != null && draft.settledToman!.trim().isNotEmpty) {
+          settled = BigInt.parse(
+            normalizeDecimal(draft.settledToman!).split('.').first,
+          );
+        }
+        final inputUnit = ZarGoldUnit.values.byName(
+          draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+        );
+        var qtyCanonical = normalizeDecimal(draft.amount);
+        var deliveredCanonical = (draft.deliveredQuantity ?? '').trim();
+        if (isWeightMetal) {
+          qtyCanonical = zarGoldWeightInGrams(qtyCanonical, inputUnit);
+          if (deliveredCanonical.isNotEmpty) {
+            deliveredCanonical =
+                zarGoldWeightInGrams(deliveredCanonical, inputUnit);
+          }
+        }
+        final g = draft.date.toGregorian();
+        final t = draft.time;
+        final effectiveAt = t == null
+            ? DateTime.utc(g.year, g.month, g.day, 12)
+            : DateTime(g.year, g.month, g.day, t.hour, t.minute).toUtc();
+        final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
+        final dealAtMicros = effectiveAt.microsecondsSinceEpoch;
+        final summary = bridge.postFromQuickAddDraft(
+          opsDocumentId: record.id,
+          operation: draft.operation,
+          assetLabel: draft.asset,
+          personId: draft.personId,
+          amount: qtyCanonical,
+          currencyCode: currencyCode,
+          goldFineness: draft.goldFineness,
+          totalToman: total,
+          cashboxId: draft.cashboxId,
+          actorId: _actorId,
+          effectiveAt: effectiveAt,
+          deliveredQuantity: deliveredCanonical,
+          settledToman: settled,
+          opsWriter: () {
+            // Same SQLite txn as accounting+outbox (unified local DB).
+            if (isSettlement) {
+              final scheduled = DateTime(
+                draft.date.year,
+                draft.date.month,
+                draft.date.day,
+                transactionTime.hour,
+                transactionTime.minute,
+              ).toUtc();
+              _accountingRepo!.insertOpsSettlementRaw(
+                id: record.id,
+                businessId: widget.businessId,
+                personId: draft.personId,
+                direction:
+                    draft.operation == 'دریافت' ? 'receive' : 'deliver',
+                assetType: isCurrency
+                    ? 'currency'
+                    : (isSilver ? 'silver' : 'gold'),
+                goldDecimal: isWeightMetal ? qtyCanonical : null,
+                goldUnit: isWeightMetal ? 'gram' : null,
+                goldPurity: isWeightMetal ? draft.goldFineness : null,
+                currencyCode: isCurrency ? currencyCode : null,
+                currencyMinorUnits: isCurrency
+                    ? ZarAmountParser.currency(
+                        draft.amount,
+                        code: currencyCode!,
+                        minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                      ).minorUnits
+                    : null,
+                currencyMinorUnitScale: isCurrency
+                    ? (currencyCode == 'TOMAN' ? 0 : 2)
+                    : null,
+                scheduledAtMicros: scheduled.microsecondsSinceEpoch,
+                hasTime: true,
+                status: 'open',
+                note: draft.note.isEmpty ? null : draft.note,
+                createdBy: _actorId,
+                createdAtMicros: nowMicros,
+                updatedAtMicros: nowMicros,
+                cashboxId: draft.cashboxId,
+              );
+              return;
+            }
+            _accountingRepo!.insertOpsDealRaw(
+              id: record.id,
+              businessId: widget.businessId,
+              type: draft.operation == 'فروش' ? 'sell' : 'buy',
+              personId: draft.personId,
+              assetType: isCurrency
+                  ? 'currency'
+                  : (isSilver ? 'silver' : 'gold'),
+              goldDecimal: isWeightMetal ? qtyCanonical : null,
+              goldUnit: isWeightMetal ? 'gram' : null,
+              goldPurity: isWeightMetal ? draft.goldFineness : null,
+              currencyCode: isCurrency ? currencyCode : null,
+              currencyMinorUnits: isCurrency
+                  ? ZarAmountParser.currency(
+                      draft.amount,
+                      code: currencyCode!,
+                      minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                    ).minorUnits
+                  : null,
+              currencyMinorUnitScale: isCurrency
+                  ? (currencyCode == 'TOMAN' ? 0 : 2)
+                  : null,
+              pricingKind: isCurrency
+                  ? 'currency'
+                  : (isSilver ? 'silver' : 'gold'),
+              goldFinenessDecimal: isWeightMetal ? draft.goldFineness : null,
+              goldPriceReferenceFineness:
+                  isWeightMetal ? draft.goldPriceReferenceFineness : null,
+              goldInputDecimal: isWeightMetal ? qtyCanonical : null,
+              goldInputUnit: isWeightMetal ? 'gram' : null,
+              tomanRateDecimal: draft.tomanRate,
+              totalToman: totalToman,
+              dealAtMicros: dealAtMicros,
+              status: 'active',
+              note: draft.note.isEmpty ? null : draft.note,
+              createdBy: _actorId,
+              createdAtMicros: nowMicros,
+              updatedAtMicros: nowMicros,
+              cashboxId: draft.cashboxId,
+            );
+          },
+        );
+        if (mounted && summary.persianLines.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(summary.persianLines.join(' · '))),
+          );
+        }
+      }
+
+      if (ZarAccountingFeatureFlags.foundationEnabled) {
+        // Ops row already committed inside accounting+outbox txn.
+        if (isSettlement) {
+          _store.adoptUiSettlement(
+            record,
+            reminderPlan: reminderPlanToDomain(runtimePlan),
+          );
+        } else {
+          _store.adoptUiDeal(record);
+        }
+      } else {
+        await _store.saveRecord(
+          record,
+          auditAction: 'create',
+          reminderPlan:
+              isSettlement ? reminderPlanToDomain(runtimePlan) : null,
+        );
+      }
+
       final persisted = _store.recordById(record.id);
       if (persisted?.isObligation == true) {
         try {
@@ -1074,6 +1397,43 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       _store.cashboxes,
     );
     if (!mounted) return;
+
+    // Industry-adaptive prefill from workspace profile (if configured).
+    var resolvedAsset = initialAsset;
+    var resolvedCurrency = initialCurrencyCode;
+    var resolvedFineness = initialGoldFineness;
+    List<String>? enabledAssetLabels;
+    try {
+      final profile = _industryPrefs.profileFor(
+        workspaceId: widget.businessId,
+        userId: _actorId,
+      );
+      final form = initialOperation == 'فروش'
+          ? ZarAdaptiveExperience.tradeFormForSell(profile)
+          : ZarAdaptiveExperience.tradeFormForBuy(profile);
+      enabledAssetLabels = [
+        for (final a in profile.capabilities.tradingAssets.identities)
+          if (a.key.startsWith('currency:')) 'ارز'
+          else if (a.key.startsWith('gold:')) 'طلا'
+          else if (a.key.startsWith('silver:')) 'نقره'
+          else if (a.key.startsWith('coin:')) 'سکه',
+      ].toSet().toList(growable: false);
+      if (form.skipAssetPicker && form.prefilledAsset != null) {
+        final pref = form.prefilledAsset!;
+        if (pref.key.startsWith('currency:')) {
+          resolvedAsset = 'ارز';
+          resolvedCurrency ??= pref.key.substring('currency:'.length);
+        } else if (pref.key.startsWith('gold:')) {
+          resolvedAsset = 'طلا';
+          resolvedFineness ??= pref.key.substring('gold:'.length);
+        } else if (pref.key.startsWith('silver:')) {
+          resolvedAsset = 'نقره';
+        }
+      }
+    } catch (_) {
+      // No industry profile yet — keep caller defaults.
+    }
+
     final result = await showModalBottomSheet<QuickAddDraft>(
       context: context,
       isScrollControlled: true,
@@ -1090,12 +1450,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         balanceFor: _store.balanceFor,
         deals: _store.deals,
         initialOperation: initialOperation,
-        initialAsset: initialAsset,
-        initialCurrencyCode: initialCurrencyCode,
-        initialGoldFineness: initialGoldFineness,
+        initialAsset: resolvedAsset,
+        initialCurrencyCode: resolvedCurrency,
+        initialGoldFineness: resolvedFineness,
         initialCoinTypeId: initialCoinTypeId,
         initialPersonId: initialPersonId,
         initialDate: initialDate,
+        enabledTradingAssetLabels: enabledAssetLabels,
         onSave: (draft) => _saveQuickAddDraftOrThrow(
           draft,
           onSaved: (id) => savedRecordId = id,
@@ -1739,6 +2100,21 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   }
 
   Future<void> _openCommercialInventory() async {
+    if (ZarAccountingFeatureFlags.foundationEnabled) {
+      // One cashbox concept — do not open competing commercial inventory.
+      _cashboxTab.value = 0;
+      setState(() => _index = 1);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'موجودی فیزیکی از صندوق یکپارچه خوانده می‌شود.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => OperationalInventoryScreen(
@@ -1765,14 +2141,29 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   }
 
   Future<void> _openPending(ZarSettlementDirection direction) async {
-    final filtered = openObligations
-        .where(
-          (record) => direction == ZarSettlementDirection.receive
-              ? record.operationLabel == 'دریافت'
-              : record.operationLabel == 'تحویل' ||
-                  record.operationLabel == 'پرداخت',
-        )
-        .toList(growable: false);
+    final filtered = <AppRecord>[
+      ...openObligations.where(
+        (record) => direction == ZarSettlementDirection.receive
+            ? record.operationLabel == 'دریافت'
+            : record.operationLabel == 'تحویل' ||
+                record.operationLabel == 'پرداخت',
+      ),
+    ];
+    if (ZarAccountingFeatureFlags.foundationEnabled &&
+        _accountingRepo != null &&
+        _accountingRepo!.isReady) {
+      final linked =
+          const ZarCanonicalHomeObligationsProjector().openLinkedRecordIds(
+            store: _accountingRepo!.memoryStore,
+            direction: direction,
+          );
+      final seen = filtered.map((r) => r.id).toSet();
+      for (final id in linked) {
+        if (!seen.add(id)) continue;
+        final record = _store.recordById(id);
+        if (record != null) filtered.add(record);
+      }
+    }
     final now = DateTime.now();
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -1868,12 +2259,20 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       return const Scaffold(body: Center(child: CupertinoActivityIndicator()));
     }
 
-    final dashboard = const ZarOperationalDashboardProjector().project(
+    var dashboard = const ZarOperationalDashboardProjector().project(
       allocations: _store.paymentAllocations,
       deals: _store.deals,
       settlements: _store.settlements,
       now: DateTime.now(),
     );
+    if (ZarAccountingFeatureFlags.foundationEnabled &&
+        _accountingRepo != null &&
+        _accountingRepo!.isReady) {
+      dashboard = const ZarCanonicalHomeObligationsProjector().overlay(
+        ops: dashboard,
+        store: _accountingRepo!.memoryStore,
+      );
+    }
     final recentRecords = dashboard.recentActivities
         .map((item) => _store.recordById(item.id))
         .whereType<AppRecord>()
@@ -1900,12 +2299,19 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             _openPending(ZarSettlementDirection.receive),
         onOpenPendingDeliver: () =>
             _openPending(ZarSettlementDirection.deliver),
-        cash: const ZarCashProjector().project(
-          entries: _store.cashEntries,
-          settlements: _store.settlements,
-          allocations: _store.paymentAllocations,
-          cashboxId: _homeActiveCashboxId,
-        ),
+        cash: ZarAccountingFeatureFlags.foundationEnabled &&
+                _accountingRepo != null &&
+                _accountingRepo!.isReady
+            ? const ZarCanonicalCashProjector().project(
+                store: _accountingRepo!.memoryStore,
+                cashboxId: _homeActiveCashboxId,
+              )
+            : const ZarCashProjector().project(
+                entries: _store.cashEntries,
+                settlements: _store.settlements,
+                allocations: _store.paymentAllocations,
+                cashboxId: _homeActiveCashboxId,
+              ),
         onOpenCommitments: () {
           _cashboxTab.value = 2;
           setState(() => _index = 1);
@@ -1930,6 +2336,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         onOpenDailyReportForDate: _openDailyReport,
         tabNotifier: _cashboxTab,
         onReload: _refreshFromServer,
+        canonicalCashProjection:
+            ZarAccountingFeatureFlags.foundationEnabled &&
+                    _accountingRepo != null &&
+                    _accountingRepo!.isReady
+                ? (cashboxId) => const ZarCanonicalCashProjector().project(
+                      store: _accountingRepo!.memoryStore,
+                      cashboxId: cashboxId,
+                    )
+                : null,
         onChanged: () {
           if (mounted) setState(() {});
           unawaited(_persistedReminders.reconcileAll(records));
@@ -1944,7 +2359,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             unawaited(_openQuickAdd(initialDate: _calendarSelectedDate)),
       ),
       OperationalPeopleScreen(
-        balanceFor: _store.balanceFor,
+        balanceFor: (personId) {
+          if (ZarAccountingFeatureFlags.foundationEnabled &&
+              _accountingRepo != null &&
+              _accountingRepo!.isReady) {
+            return const ZarCanonicalCustomerBalance().project(
+              store: _accountingRepo!.memoryStore,
+              personId: personId,
+            );
+          }
+          return _store.balanceFor(personId);
+        },
         people: _store.activePeople,
         records: records,
         archivedCount: _store.archivedPeople.length,
@@ -2088,13 +2513,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       valueListenable: statusListenable,
       builder: (context, status, _) {
         if (status == ZarCloudSyncStatus.online) return shell;
+        final degraded = status == ZarCloudSyncStatus.degraded;
         final message = status == ZarCloudSyncStatus.offline
             ? 'آفلاین — بعداً همگام می‌شود'
+            : degraded
+            ? 'همگام‌سازی حسابداری ناقص — وضعیت synced نیست'
             : 'در صف همگام‌سازی با سرور';
+        final bannerColor = degraded
+            ? Theme.of(context).colorScheme.errorContainer
+            : Theme.of(context).colorScheme.tertiaryContainer;
+        final onBanner = degraded
+            ? Theme.of(context).colorScheme.onErrorContainer
+            : Theme.of(context).colorScheme.onTertiaryContainer;
         return Column(
           children: [
             Material(
-              color: Theme.of(context).colorScheme.tertiaryContainer,
+              color: bannerColor,
               child: SafeArea(
                 bottom: false,
                 child: Padding(
@@ -2105,22 +2539,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   child: Row(
                     children: [
                       Icon(
-                        CupertinoIcons.wifi_slash,
+                        degraded
+                            ? CupertinoIcons.exclamationmark_triangle
+                            : CupertinoIcons.wifi_slash,
                         size: 18,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onTertiaryContainer,
+                        color: onBanner,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           message,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onTertiaryContainer,
-                              ),
+                              ?.copyWith(color: onBanner),
                         ),
                       ),
                     ],

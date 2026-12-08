@@ -38,12 +38,33 @@ class ZarPeriod {
     if (lockedBy != null) 'lockedBy': lockedBy,
   };
 
-  factory ZarPeriod.fromMap(Map<String, Object?> map) => ZarPeriod(
-    id: map['id']! as String,
-    label: map['label']! as String,
-    startsAt: DateTime.parse(map['startsAt']! as String).toUtc(),
-    endsAt: DateTime.parse(map['endsAt']! as String).toUtc(),
-    lockedAt: DateTime.parse(map['lockedAt']! as String).toUtc(),
-    lockedBy: map['lockedBy'] as String?,
-  );
+  factory ZarPeriod.fromMap(Map<String, Object?> map) {
+    final id = map['id'];
+    final label = map['label'];
+    final startsRaw = map['startsAt'] ?? map['starts_at'];
+    final endsRaw = map['endsAt'] ?? map['ends_at'];
+    final lockedAtRaw = map['lockedAt'] ?? map['locked_at'];
+    if (id is! String ||
+        label is! String ||
+        startsRaw is! String ||
+        endsRaw is! String) {
+      throw const FormatException(
+        'Period id, label, startsAt, and endsAt are required.',
+      );
+    }
+    final startsAt = DateTime.parse(startsRaw).toUtc();
+    final endsAt = DateTime.parse(endsRaw).toUtc();
+    // Open / unlocked period rows (lab + pre-lock seeds) may omit lockedAt.
+    final lockedAt = lockedAtRaw is String && lockedAtRaw.trim().isNotEmpty
+        ? DateTime.parse(lockedAtRaw).toUtc()
+        : startsAt;
+    return ZarPeriod(
+      id: id,
+      label: label,
+      startsAt: startsAt,
+      endsAt: endsAt,
+      lockedAt: lockedAt,
+      lockedBy: map['lockedBy'] as String? ?? map['locked_by'] as String?,
+    );
+  }
 }

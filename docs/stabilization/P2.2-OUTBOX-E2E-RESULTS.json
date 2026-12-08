@@ -1,0 +1,30 @@
+[
+  {
+    "name": "outbox drain first post",
+    "expected": "200 replayed=false",
+    "actual": "200 {'replayed': False, 'eventId': '9x89llz5nkxqf79', 'payloadFingerprint': '60f11f621a4bcaf0403865f58cdafc27b063cd5a3ada7ef007cd14b6c0c48ab0'}",
+    "status": "PASS",
+    "testFile": "server/tests/pocketbase_accounting_outbox_e2e_test.py"
+  },
+  {
+    "name": "outbox retry after timeout",
+    "expected": "200 replayed=true same event",
+    "actual": "200 replayed=True same=True",
+    "status": "PASS",
+    "testFile": "server/tests/pocketbase_accounting_outbox_e2e_test.py"
+  },
+  {
+    "name": "server rejection keeps inspectable outbox row",
+    "expected": "rejected + payload retained",
+    "actual": "400 status=rejected err='AmountToman must be a positive integer toman string.' payload_len=195",
+    "status": "PASS",
+    "testFile": "server/tests/pocketbase_accounting_outbox_e2e_test.py"
+  },
+  {
+    "name": "exactly one committed opening event",
+    "expected": "1 event",
+    "actual": "count=1",
+    "status": "PASS",
+    "testFile": "server/tests/pocketbase_accounting_outbox_e2e_test.py"
+  }
+]

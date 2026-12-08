@@ -11,10 +11,20 @@ import 'zar_auth_service.dart';
 /// renders immediately, exactly like the pre-cloud builds. In cloud mode the
 /// gate listens to the auth state and shows [LoginScreen] while signed out.
 class ZarAuthGate extends StatelessWidget {
-  const ZarAuthGate({super.key, required this.child, this.auth});
+  const ZarAuthGate({
+    super.key,
+    required this.child,
+    this.auth,
+    /// Commercial / production cloud keeps Melipayamak phone OTP as default.
+    /// Lab builds (`ZAR_ACCOUNTING_FOUNDATION_LAB`) set this false so the
+    /// email+password path is the only sign-in UI — OTP routes stay in the
+    /// auth service for prod, but are not wired here.
+    this.enablePhoneOtp = true,
+  });
 
   final Widget child;
   final ZarAuthService? auth;
+  final bool enablePhoneOtp;
 
   @override
   Widget build(BuildContext context) {
@@ -55,13 +65,15 @@ class ZarAuthGate extends StatelessWidget {
               displayName: displayName,
             ),
             onResetPassword: service.sendPasswordReset,
-            onRequestPhoneOtp: service.requestPhoneOtp,
-            onVerifyPhoneOtp: (phone, code, {displayName}) =>
-                service.verifyPhoneOtp(
-                  phone,
-                  code,
-                  displayName: displayName,
-                ),
+            onRequestPhoneOtp:
+                enablePhoneOtp ? service.requestPhoneOtp : null,
+            onVerifyPhoneOtp: enablePhoneOtp
+                ? (phone, code, {displayName}) => service.verifyPhoneOtp(
+                      phone,
+                      code,
+                      displayName: displayName,
+                    )
+                : null,
           ),
         );
       },

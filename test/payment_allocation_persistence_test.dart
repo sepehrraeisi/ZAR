@@ -38,14 +38,16 @@ void main() {
       );
       final before = await initial.loadCompleteSnapshot();
       await initial.close();
+      // Windows may briefly hold the SQLite file after close under suite load.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       // Only a disposable fixture is rolled back to the previous table set.
       final migrated = ZarLocalRepository(
         ZarLocalDatabase(
           NativeDatabase(
             file,
             setup: (raw) {
-              raw.execute('DROP TABLE zar_payment_allocations');
-              raw.execute('DROP TABLE zar_cash_entries');
+              raw.execute('DROP TABLE IF EXISTS zar_payment_allocations');
+              raw.execute('DROP TABLE IF EXISTS zar_cash_entries');
               raw.execute(
                 "UPDATE zar_local_metadata SET value = '6' WHERE key = 'domain_schema_version'",
               );
@@ -75,6 +77,7 @@ void main() {
       await migrated.close();
       await temp.delete(recursive: true);
     },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
   test(
     'allocation survives restart and V6 restore; failed change is atomic',

@@ -58,3 +58,49 @@ design_ref/
 
 # Local PocketBase binary downloads (CI fetches its own)
 .tools/
+
+# Local disposable PocketBase / UAT scratch
+.tmp-p4-uat-pb/
+.tmp*/
+uat_*.sqlite
+uat_*.png
+uat_*.xml
+uat_*.py
+uat_*.ps1
+*_tmp_*.dart
+test/_tmp_*.dart
+
+# Review packages / binaries (deliver APK/ZIP out-of-band, not via git)
+*.apk
+*.aab
+*.exe
+*.zip
+*.zip.sha256
+*.SHA256
+*.b64
+*.sqlite
+*.sqlite3
+*.db
+TitanGold-*.zip
+TitanGold-*.sha256
+docs/stabilization/**/review-pack-*/
+docs/stabilization/**/*.zip
+docs/stabilization/**/*.apk
+docs/stabilization/**/*-screenshots/
+docs/stabilization/p4-uat-screenshots/
+docs/stabilization/p4-uat-completed-screenshots/
+docs/stabilization/**/source-slice/
+docs/stabilization/**/_auth-debug.txt
+docs/stabilization/**/live-drain-v11-backup.json
+docs/stabilization/**/app-debug-*.apk
+docs/stabilization/**/device-db-*.sqlite
+docs/stabilization/**/backup-with-pending.*
+docs/stabilization/**/mutated-*.*
+docs/stabilization/build_*_review_zip.ps1
+docs/stabilization/p4-uat-completed-adb.ps1
+
+# Agent / local ops noise
+agent-tools/
+*.jks
+*.keystore
+**/*credentials*

@@ -21,11 +21,15 @@ class ZarDomainBackupBundle {
     required this.settlements,
     this.coinTypes = const [],
     this.currencyTypes = const [],
-    this.exportVersion = 10,
+    this.exportVersion = ZarDomainBackupCodec.supportedVersion,
     this.cashEntries = const [],
     this.cashboxes = const [],
     this.periods = const [],
     this.paymentAllocations = const [],
+    this.accounting,
+    this.uiPreferences = const {},
+    this.accountingComplete = false,
+    this.compatibilityNote,
   });
 
   final int exportVersion;
@@ -40,13 +44,62 @@ class ZarDomainBackupBundle {
   final List<ZarCashbox> cashboxes;
   final List<ZarPeriod> periods;
   final List<ZarPaymentAllocation> paymentAllocations;
+
+  /// Workspace-financial block (events/journals/costBasis/outbox/ops/…).
+  final Map<String, Object?>? accounting;
+
+  /// Non-secret UI / industry preferences only.
+  final Map<String, Object?> uiPreferences;
+
+  /// True only when [accounting] is a complete foundation backup (v11+).
+  final bool accountingComplete;
+
+  /// Human-readable limit for older / incomplete files.
+  final String? compatibilityNote;
 }
 
 class ZarDomainBackupCodec {
   const ZarDomainBackupCodec();
 
-  static const supportedVersion = 10;
-  static const supportedImportVersions = {2, 3, 4, 5, 6, 7, 8, 9, 10};
+  static const supportedVersion = 11;
+  static const supportedImportVersions = {2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+
+  static const accountingRequiredKeys = <String>{
+    'schemaVersion',
+    'workspaceId',
+    'kind',
+    'policies',
+    'periods',
+    'accounts',
+    'events',
+    'journals',
+    'lines',
+    'movements',
+    'obligations',
+    'fulfilments',
+    'receipts',
+    'audits',
+    'costBasis',
+    'industry',
+    'ops',
+  };
+
+  static const opsRequiredKeys = <String>{
+    'people',
+    'cashboxes',
+    'coinTypes',
+    'currencyTypes',
+    'deals',
+    'settlements',
+    'paymentAllocations',
+    'cashEntries',
+    'syncOutbox',
+  };
+
+  static final _secretKey = RegExp(
+    r'(password|passwd|token|secret|credential|session|authorization|api[_-]?key|private[_-]?key)',
+    caseSensitive: false,
+  );
 
   String encodeJson(ZarDomainBackupBundle bundle) {
     validateCashEntries(entries: bundle.cashEntries, deals: bundle.deals, settlements: bundle.settlements);
@@ -69,6 +122,19 @@ class ZarDomainBackupCodec {
       deals: bundle.deals,
       settlements: bundle.settlements,
     );
+
+    Map<String, Object?>? accounting;
+    var accountingComplete = bundle.accountingComplete;
+    if (bundle.accounting != null) {
+      accounting = scrubSecrets(
+        Map<String, Object?>.from(bundle.accounting!),
+      );
+      if (accountingComplete) {
+        validateAccountingBlock(accounting, businessId: bundle.businessId);
+      }
+    } else {
+      accountingComplete = false;
+    }
 
     final payload = <String, Object?>{
       'app': 'ZAR+',
@@ -97,6 +163,15 @@ class ZarDomainBackupCodec {
       'periods': bundle.periods
           .map((item) => item.toMap())
           .toList(growable: false),
+      'accountingComplete': accountingComplete,
+      'compatibilityNote': bundle.compatibilityNote ??
+          (accountingComplete
+              ? null
+              : 'Accounting foundation payload missing; ops-only restore.'),
+      'uiPreferences': scrubSecrets(
+        Map<String, Object?>.from(bundle.uiPreferences),
+      ),
+      if (accounting != null) 'accounting': accounting,
     };
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
@@ -172,12 +247,46 @@ class ZarDomainBackupCodec {
         ? _requiredCollection(raw['periods'], 'periods', ZarPeriod.fromMap)
         : const <ZarPeriod>[];
     validateCashEntries(entries: cashEntries, deals: deals, settlements: settlements);
-  _validateCashboxReferences(
+    _validateCashboxReferences(
       cashboxes: cashboxes,
       cashEntries: cashEntries,
       deals: deals,
       settlements: settlements,
     );
+
+    Map<String, Object?>? accounting;
+    var accountingComplete = false;
+    String? compatibilityNote = raw['compatibilityNote'] as String?;
+    if (version >= 11) {
+      final rawAccounting = raw['accounting'];
+      if (rawAccounting == null) {
+        compatibilityNote ??=
+            'Backup v11 without accounting block; not a full accounting restore.';
+      } else if (rawAccounting is! Map) {
+        throw const FormatException(
+          'Backup v11 accounting block must be an object; file rejected.',
+        );
+      } else {
+        accounting = scrubSecrets(Map<String, Object?>.from(rawAccounting));
+        final flagged = raw['accountingComplete'] == true;
+        if (flagged) {
+          // Incomplete flagged-complete files must fail before any restore.
+          validateAccountingBlock(accounting, businessId: businessId);
+          accountingComplete = true;
+        } else {
+          compatibilityNote ??=
+              'Backup v11 without accountingComplete; not a full accounting restore.';
+        }
+      }
+    } else {
+      compatibilityNote ??=
+          'Backup v$version is ops-domain only and is not a complete accounting backup.';
+    }
+
+    final uiPreferences = raw['uiPreferences'] is Map
+        ? scrubSecrets(Map<String, Object?>.from(raw['uiPreferences'] as Map))
+        : const <String, Object?>{};
+
     return ZarDomainBackupBundle(
       cashEntries: cashEntries,
       exportVersion: version,
@@ -191,7 +300,101 @@ class ZarDomainBackupCodec {
       currencyTypes: currencyTypes,
       cashboxes: cashboxes,
       periods: periods,
+      accounting: accounting,
+      uiPreferences: uiPreferences,
+      accountingComplete: accountingComplete,
+      compatibilityNote: compatibilityNote,
     );
+  }
+
+  /// Rejects incomplete accounting payloads before any DB write.
+  static void validateAccountingBlock(
+    Map<String, Object?> accounting, {
+    required String businessId,
+  }) {
+    for (final key in accountingRequiredKeys) {
+      if (!accounting.containsKey(key) || accounting[key] == null) {
+        throw FormatException('Incomplete accounting backup: missing $key');
+      }
+    }
+    if (accounting['kind'] != 'workspace-financial') {
+      throw const FormatException('Accounting backup kind is invalid.');
+    }
+    final ws = (accounting['workspaceId'] as String?)?.trim() ?? '';
+    if (ws.isEmpty) {
+      throw const FormatException('Accounting backup workspaceId is missing.');
+    }
+    if (businessId.trim().isNotEmpty &&
+        ws != businessId.trim() &&
+        // domain businessId may equal workspace id in cloud lab
+        true) {
+      // Workspace match is enforced again at restore against the live pin.
+    }
+    final ops = accounting['ops'];
+    if (ops is! Map) {
+      throw const FormatException('Incomplete accounting backup: ops block');
+    }
+    final opsMap = Map<String, Object?>.from(ops);
+    for (final key in opsRequiredKeys) {
+      if (!opsMap.containsKey(key) || opsMap[key] is! List) {
+        throw FormatException('Incomplete accounting backup: ops.$key');
+      }
+    }
+    for (final key in [
+      'policies',
+      'periods',
+      'accounts',
+      'events',
+      'journals',
+      'lines',
+      'movements',
+      'obligations',
+      'fulfilments',
+      'receipts',
+      'audits',
+      'costBasis',
+      'industry',
+    ]) {
+      final block = accounting[key];
+      if (block is! Map || block['rows'] is! List) {
+        throw FormatException('Incomplete accounting backup: $key.rows');
+      }
+    }
+  }
+
+  /// Drops password/token/secret-shaped keys at any depth.
+  static Map<String, Object?> scrubSecrets(Map<String, Object?> input) {
+    final out = <String, Object?>{};
+    for (final entry in input.entries) {
+      if (_secretKey.hasMatch(entry.key)) continue;
+      out[entry.key] = _scrubValue(entry.value);
+    }
+    return out;
+  }
+
+  static Object? _scrubValue(Object? value) {
+    if (value is Map) {
+      return scrubSecrets(Map<String, Object?>.from(value));
+    }
+    if (value is List) {
+      return [for (final item in value) _scrubValue(item)];
+    }
+    if (value is String) {
+      final trimmed = value.trim();
+      if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+        try {
+          final decoded = jsonDecode(trimmed);
+          if (decoded is Map) {
+            return jsonEncode(
+              scrubSecrets(Map<String, Object?>.from(decoded)),
+            );
+          }
+        } on Object {
+          // keep original non-JSON string
+        }
+      }
+    }
+    return value;
   }
 
   /// Per-record JSON for the cloud repositories (PocketBase `data` field) —

@@ -1,0 +1,100 @@
+/// Foundation enums for the unified accounting engine (P1).
+library;
+
+/// Double-entry account classification.
+enum ZarAccountType {
+  asset,
+  liability,
+  equity,
+  revenue,
+  cogs,
+  expense,
+  otherGainLoss,
+}
+
+enum ZarNormalBalance { debit, credit }
+
+enum ZarJournalStatus { draft, posted, reversed }
+
+/// Explicit economics of a settlement / cash movement — never inferred from
+/// open→completed alone.
+enum ZarSettlementEconomicType {
+  collection,
+  deposit,
+  /// Pay down a recognized payable / deliver-TOMAN obligation (not a deposit).
+  payablePayment,
+  delivery,
+  tradeAgreement,
+  /// Customer pays before control transfer on a sell (not revenue).
+  customerAdvance,
+  /// Shop pays before control transfer on a buy (not AP).
+  supplierPrepayment,
+  /// Refund of customer deposit liability.
+  depositRefund,
+  /// Lab/fixture: seed owned inventory with known historical cost.
+  openingInventory,
+  expense,
+  transfer,
+  opening,
+  contribution,
+  withdrawal,
+  adjustment,
+  other,
+}
+
+/// Economic origin of an obligation — drives offset accounts (never client bool).
+enum ZarObligationEconomicKind {
+  /// Executory trade commitment (no GL AR/AP yet).
+  executoryTrade,
+  /// Recognized accounts receivable.
+  recognizedReceivable,
+  /// Recognized accounts payable.
+  recognizedPayable,
+  /// Cash received before revenue recognition.
+  customerAdvance,
+  /// Cash paid before inventory recognition.
+  supplierPrepayment,
+  /// Customer deposit liability.
+  customerDeposit,
+  /// Custody/consignment (non-owned).
+  custody,
+}
+
+enum ZarOwnershipKind { owned, consignment }
+
+enum ZarObligationDirection {
+  /// Counterparty owes the shop (receivable).
+  receive,
+
+  /// Shop owes the counterparty (payable).
+  deliver,
+}
+
+enum ZarAccountingUiMode { simple, professional }
+
+enum ZarReportCompleteness { complete, incomplete, notApplicable }
+
+/// Stable system roles — posting logic binds to these, not editable names/codes.
+abstract final class ZarAccountSystemRole {
+  static const cashControl = 'cash_control';
+  static const cashboxPrefix = 'cashbox:';
+  static const capital = 'capital';
+  static const drawings = 'drawings';
+  static const retainedEarnings = 'retained_earnings';
+  static const arControl = 'ar_control';
+  static const apControl = 'ap_control';
+  static const customerDeposits = 'customer_deposits';
+  /// Advances received before sale recognition (unearned).
+  static const customerAdvances = 'customer_advances';
+  /// Advances paid on unfulfilled purchases (not recognized AP).
+  static const supplierAdvances = 'supplier_advances';
+  static const openingEquity = 'opening_equity';
+  static const expenseOperating = 'expense_operating';
+  static const revenueSales = 'revenue_sales';
+  static const cogs = 'cogs';
+  static const inventoryGold = 'inventory_gold';
+  /// Homogeneous FX inventory / trade position (managerial historical cost).
+  static const inventoryFx = 'inventory_fx';
+
+  static String cashbox(String cashboxId) => '$cashboxPrefix$cashboxId';
+}

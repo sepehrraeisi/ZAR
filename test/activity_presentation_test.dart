@@ -38,6 +38,8 @@ void main() {
   testWidgets(
     'calendar shows deals and settlements without sharing lifecycle labels',
     (tester) async {
+      final today = Jalali.now().toDateTime();
+      final noon = DateTime(today.year, today.month, today.day, 12);
       await tester.pumpWidget(
         _host(
           CalendarScreen(
@@ -51,10 +53,7 @@ void main() {
             ],
             personName: (_) => 'هما',
             onTapRecord: (_) {},
-            clock: () {
-              final date = Jalali.now().toDateTime();
-              return DateTime(date.year, date.month, date.day, 12);
-            },
+            clock: () => noon,
           ),
         ),
       );
@@ -99,6 +98,10 @@ void main() {
         _host(
           PersonDetailScreen(
             person: AppPerson(id: 'p1', name: 'سهیل'),
+            clock: () {
+              final date = Jalali.now().toDateTime();
+              return DateTime(date.year, date.month, date.day, 12);
+            },
             records: [
               _record(id: 'd1', type: RecordType.deal, operation: 'خرید'),
               _record(

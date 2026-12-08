@@ -1,0 +1,2052 @@
+import '../zar_domain_models.dart';
+import '../zar_id_generator.dart';
+import 'zar_accounting_event.dart';
+import 'zar_accounting_feature_flags.dart';
+import 'zar_accounting_ledger_store.dart';
+import 'zar_accounting_types.dart';
+import 'zar_asset_identity.dart';
+import 'zar_canonical_command.dart';
+import 'zar_cost_basis.dart';
+import 'zar_journal.dart';
+import 'zar_physical_movement.dart';
+import 'zar_posting_receipt.dart';
+import 'zar_trade_obligation.dart';
+
+/// Command envelope for the central posting path.
+class ZarPostAccountingCommand {
+  ZarPostAccountingCommand({
+    required this.workspaceId,
+    required this.idempotencyKey,
+    required this.actorId,
+    required this.economicType,
+    required this.effectiveAt,
+    required this.payload,
+  });
+
+  final String workspaceId;
+  final String idempotencyKey;
+  final String actorId;
+  final ZarSettlementEconomicType economicType;
+  final DateTime effectiveAt;
+
+  /// Structured payload — fingerprint is derived for idempotency.
+  final Map<String, Object?> payload;
+
+  String fingerprint() => ZarCanonicalAccountingCommand.fingerprint(
+    workspaceId: workspaceId,
+    economicType: economicType,
+    effectiveAt: effectiveAt,
+    payload: payload,
+  );
+}
+
+/// Central posting engine — local authoritative rules for P1 slice.
+class ZarPostAccountingEvent {
+  ZarPostAccountingEvent(this.store);
+
+  final ZarAccountingLedgerStore store;
+
+  ZarPostingReceipt post(ZarPostAccountingCommand command) {
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    store.assertWorkspace(command.workspaceId);
+    store.assertFinancialPoster(command.actorId);
+
+    final fingerprint = command.fingerprint();
+    final existingId = store.idempotencyToEventId[command.idempotencyKey];
+    if (existingId != null) {
+      final priorFp = store.idempotencyFingerprint[command.idempotencyKey];
+      if (priorFp != fingerprint) {
+        throw const FormatException(
+          'کلید تکرار با محتوای متفاوت رد شد.',
+        );
+      }
+      // Replay of a committed key returns the original receipt even if the
+      // covering period was locked afterwards.
+      final event = store.events[existingId]!;
+      return ZarPostingReceipt(
+        event: event,
+        journals: store.journals.values
+            .where((j) => j.eventId == existingId)
+            .toList(growable: false),
+        movements: store.movements.values
+            .where((m) => m.eventId == existingId)
+            .toList(growable: false),
+        obligationsCreated: store.obligations.values
+            .where((o) => o.eventId == existingId)
+            .toList(growable: false),
+        obligationsUpdated: const [],
+        costLayersUpserted: store.costLayers.values
+            .where((c) => c.acquisitionEventId == existingId)
+            .toList(growable: false),
+        replayed: true,
+        postedAt: event.createdAt,
+      );
+    }
+
+    store.assertPeriodOpen(command.effectiveAt);
+
+    final now = DateTime.now().toUtc();
+    final event = ZarAccountingEvent(
+      eventId: zarNewId('aev'),
+      workspaceId: command.workspaceId,
+      idempotencyKey: command.idempotencyKey,
+      economicType: command.economicType,
+      effectiveAt: command.effectiveAt.toUtc(),
+      createdAt: now,
+      actorId: command.actorId,
+      payloadFingerprint: fingerprint,
+      sourceDealId: command.payload['dealId'] as String?,
+      sourceSettlementId: command.payload['settlementId'] as String?,
+      memo: command.payload['memo'] as String?,
+    );
+
+    final built = _buildEffects(event, command);
+
+    // Atomic apply: validate journals first, then commit with rollback.
+    for (final journal in built.journals) {
+      store.assertDocumentNumberUnique(
+        workspaceId: journal.workspaceId,
+        periodId: journal.periodId,
+        documentNumber: journal.documentNumber,
+      );
+      for (final line in journal.lines) {
+        store.assertAccountPostable(line.accountId);
+        store.assertLineDimensions(line);
+      }
+      if (journal.totalDebit != journal.totalCredit) {
+        throw const FormatException('سند نامتوازن رد شد.');
+      }
+    }
+
+    final snapshot = store.exportSnapshot();
+    try {
+      store.events[event.eventId] = event;
+      store.idempotencyToEventId[command.idempotencyKey] = event.eventId;
+      store.idempotencyFingerprint[command.idempotencyKey] = fingerprint;
+      for (final j in built.journals) {
+        store.journals[j.journalId] = j;
+      }
+      for (final m in built.movements) {
+        store.movements[m.movementId] = m;
+      }
+      for (final o in built.obligationsCreated) {
+        store.obligations[o.obligationId] = o;
+      }
+      for (final o in built.obligationsUpdated) {
+        store.obligations[o.obligationId] = o;
+      }
+      for (final layer in built.costLayersUpserted) {
+        store.costLayers[layer.layerId] = layer;
+      }
+      if (debugFailAfterPartialWrite) {
+        throw const FormatException('شبیه‌سازی شکست نوشتن اتمی');
+      }
+      store.audits.add(
+        ZarAuditEvent(
+          auditId: zarNewId('aud'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          actorId: event.actorId,
+          action: 'post',
+          at: now,
+          detail: event.economicType.name,
+        ),
+      );
+    } catch (e) {
+      store.restoreSnapshot(snapshot);
+      rethrow;
+    }
+
+    return ZarPostingReceipt(
+      event: event,
+      journals: built.journals,
+      movements: built.movements,
+      obligationsCreated: built.obligationsCreated,
+      obligationsUpdated: built.obligationsUpdated,
+      costLayersUpserted: built.costLayersUpserted,
+      replayed: false,
+      postedAt: now,
+    );
+  }
+
+  /// Test-only hook: when true, commit throws after partial map writes so
+  /// callers can assert snapshot rollback. Never enable in production paths.
+  bool debugFailAfterPartialWrite = false;
+
+  /// Posts a reversing journal for [original] with an independent effective date.
+  /// Does not invent physical returns — only GL mirror reverse.
+  ZarPostingReceipt postJournalReversal({
+    required ZarJournalEntry original,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String idempotencyKey,
+  }) {
+    final reverseLines = original.lines
+        .map(
+          (l) => ZarJournalLine(
+            lineId: zarNewId('jl'),
+            accountId: l.accountId,
+            debitToman: l.creditToman,
+            creditToman: l.debitToman,
+            personId: l.personId,
+            cashboxId: l.cashboxId,
+            branchId: l.branchId,
+            assetIdentityKey: l.assetIdentityKey,
+            quantity: l.quantity,
+            originalCurrencyCode: l.originalCurrencyCode,
+            valuationRate: l.valuationRate,
+            valuationDate: l.valuationDate,
+            valuationBasis: l.valuationBasis,
+            sourceDocumentId: l.sourceDocumentId,
+            memo: l.memo,
+          ),
+        )
+        .toList(growable: false);
+
+    // reverseLines computed only to validate original is reversible; engine
+    // re-derives from the stored journal (never trusts client lines).
+    if (reverseLines.isEmpty) {
+      throw const FormatException('سند اصلی خط قابل ابطال ندارد.');
+    }
+    return post(
+      ZarPostAccountingCommand(
+        workspaceId: original.workspaceId,
+        idempotencyKey: idempotencyKey,
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.adjustment,
+        effectiveAt: effectiveAt,
+        payload: {
+          'kind': 'journal_reversal',
+          'reversesJournalId': original.journalId,
+          'documentNumber': 'REV-${original.documentNumber}',
+          'memo': 'ابطال سند ${original.documentNumber}',
+        },
+      ),
+    );
+  }
+
+  _BuiltEffects _buildEffects(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    switch (command.economicType) {
+      case ZarSettlementEconomicType.opening:
+        return _openingCapital(event, command);
+      case ZarSettlementEconomicType.expense:
+        return _expense(event, command);
+      case ZarSettlementEconomicType.transfer:
+        return _transfer(event, command);
+      case ZarSettlementEconomicType.collection:
+        return _collection(event, command);
+      case ZarSettlementEconomicType.deposit:
+        return _deposit(event, command);
+      case ZarSettlementEconomicType.payablePayment:
+        return _payablePayment(event, command);
+      case ZarSettlementEconomicType.delivery:
+        return _physicalDelivery(event, command);
+      case ZarSettlementEconomicType.tradeAgreement:
+        return _tradeAgreement(event, command);
+      case ZarSettlementEconomicType.customerAdvance:
+        return _customerAdvance(event, command);
+      case ZarSettlementEconomicType.supplierPrepayment:
+        return _supplierPrepayment(event, command);
+      case ZarSettlementEconomicType.depositRefund:
+        return _depositRefund(event, command);
+      case ZarSettlementEconomicType.openingInventory:
+        return _openingInventory(event, command);
+      case ZarSettlementEconomicType.adjustment:
+        return _journalReversalAdjustment(event, command);
+      default:
+        throw FormatException(
+          'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',
+        );
+    }
+  }
+
+  _BuiltEffects _journalReversalAdjustment(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    if (command.payload['kind'] != 'journal_reversal') {
+      throw const FormatException('تعدیل پشتیبانی‌نشده در P1.');
+    }
+    // Client-authored lines are ignored — engine derives reverse lines.
+    if (command.payload.containsKey('lines')) {
+      throw const FormatException(
+        'خطوط ابطال باید از سند اصلی استخراج شوند، نه از کلاینت.',
+      );
+    }
+    final reversesId = command.payload['reversesJournalId']! as String;
+    final original = store.journals[reversesId];
+    if (original == null) {
+      throw const FormatException('سند اصلی برای ابطال یافت نشد.');
+    }
+    if (original.workspaceId != store.workspaceId) {
+      throw const FormatException('ابطال بین فضای کاری مجاز نیست.');
+    }
+    final already = store.journals.values.any(
+      (j) =>
+          j.reversesJournalId == reversesId &&
+          j.status == ZarJournalStatus.posted,
+    );
+    if (already) {
+      throw const FormatException('این سند قبلاً ابطال شده است.');
+    }
+    final lines = original.lines
+        .map(
+          (l) => ZarJournalLine(
+            lineId: zarNewId('jl'),
+            accountId: l.accountId,
+            debitToman: l.creditToman,
+            creditToman: l.debitToman,
+            personId: l.personId,
+            cashboxId: l.cashboxId,
+            branchId: l.branchId,
+            assetIdentityKey: l.assetIdentityKey,
+            quantity: l.quantity,
+            originalCurrencyCode: l.originalCurrencyCode,
+            valuationRate: l.valuationRate,
+            valuationDate: l.valuationDate,
+            valuationBasis: l.valuationBasis,
+            sourceDocumentId: l.sourceDocumentId,
+            memo: l.memo,
+          ),
+        )
+        .toList(growable: false);
+    // Original stays posted so as-of reports before the reversal effective
+    // date still show historical truth; the reversing JE nets after its date.
+    final journal = _journal(
+      event: event,
+      documentNumber:
+          (command.payload['documentNumber'] as String?) ??
+          'REV-${original.documentNumber}',
+      lines: lines,
+      memo: command.payload['memo'] as String? ??
+          'ابطال سند ${original.documentNumber}',
+      reversesJournalId: reversesId,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: const [],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _openingCapital(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final capital = store.requireRole(ZarAccountSystemRole.capital);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'OPEN-${event.eventId}',
+      lines: [
+        _debit(cash.accountId, amount, cashboxId: cashboxId),
+        _credit(capital.accountId, amount),
+      ],
+      memo: 'افتتاحیه سرمایه نقدی',
+    );
+    final movement = ZarPhysicalAssetMovement(
+      movementId: zarNewId('pam'),
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      cashboxId: cashboxId,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      quantityDelta: amount.toString(),
+      ownership: ZarOwnershipKind.owned,
+      effectiveAt: event.effectiveAt,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [movement],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _expense(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final expense = store.requireRole(ZarAccountSystemRole.expenseOperating);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'EXP-${event.eventId}',
+      lines: [
+        _debit(expense.accountId, amount),
+        _credit(cash.accountId, amount, cashboxId: cashboxId),
+      ],
+      memo: 'هزینه عملیاتی',
+    );
+    final movement = ZarPhysicalAssetMovement(
+      movementId: zarNewId('pam'),
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      cashboxId: cashboxId,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      quantityDelta: '-$amount',
+      ownership: ZarOwnershipKind.owned,
+      effectiveAt: event.effectiveAt,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [movement],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _transfer(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final fromId = command.payload['fromCashboxId']! as String;
+    final toId = command.payload['toCashboxId']! as String;
+    if (fromId == toId) {
+      throw const FormatException('انتقال داخل یک صندوق مجاز نیست.');
+    }
+    final group = zarNewId('xfer');
+    final assetKey = command.payload['assetIdentityKey'] as String?;
+    final qtyRaw = command.payload['quantity'] as String?;
+
+    // Multi-asset physical transfer (gold/USD/…). Not a sale — no P&L.
+    if (assetKey != null &&
+        assetKey != 'currency:TOMAN' &&
+        qtyRaw != null &&
+        qtyRaw.trim().isNotEmpty) {
+      final asset = ZarAssetIdentity.parse(assetKey);
+      final qty = qtyRaw.trim();
+      ZarExactDecimal.parse(qty);
+      final available = store.cashboxQuantity(
+        cashboxId: fromId,
+        identity: asset,
+        ownershipFilter: ZarOwnershipKind.owned,
+      );
+      final headroom = ZarExactDecimal.parse(available).add(
+        ZarExactDecimal.parseSigned('-$qty'),
+      );
+      if (headroom.unscaled < BigInt.zero) {
+        throw FormatException(
+          'موجودی فیزیکی صندوق مبدأ کافی نیست (موجود: $available، درخواست: $qty).',
+        );
+      }
+      return _BuiltEffects(
+        journals: const [],
+        movements: [
+          ZarPhysicalAssetMovement(
+            movementId: zarNewId('pam'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            cashboxId: fromId,
+            assetIdentity: asset,
+            quantityDelta: '-$qty',
+            ownership: ZarOwnershipKind.owned,
+            effectiveAt: event.effectiveAt,
+            transferGroupId: group,
+          ),
+          ZarPhysicalAssetMovement(
+            movementId: zarNewId('pam'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            cashboxId: toId,
+            assetIdentity: asset,
+            quantityDelta: qty,
+            ownership: ZarOwnershipKind.owned,
+            effectiveAt: event.effectiveAt,
+            transferGroupId: group,
+          ),
+        ],
+        obligationsCreated: const [],
+        obligationsUpdated: const [],
+      );
+    }
+
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final from = store.requireRole(ZarAccountSystemRole.cashbox(fromId));
+    final to = store.requireRole(ZarAccountSystemRole.cashbox(toId));
+    final availableCash = store.cashboxQuantity(
+      cashboxId: fromId,
+      identity: ZarAssetIdentity.currency('TOMAN'),
+      ownershipFilter: ZarOwnershipKind.owned,
+    );
+    final cashHeadroom = ZarExactDecimal.parse(availableCash).add(
+      ZarExactDecimal.parseSigned('-$amount'),
+    );
+    if (cashHeadroom.unscaled < BigInt.zero) {
+      throw FormatException(
+        'موجودی نقد صندوق مبدأ کافی نیست (موجود: $availableCash).',
+      );
+    }
+    final journal = _journal(
+      event: event,
+      documentNumber: 'XFER-${event.eventId}',
+      lines: [
+        _debit(to.accountId, amount, cashboxId: toId),
+        _credit(from.accountId, amount, cashboxId: fromId),
+      ],
+      memo: 'انتقال داخلی صندوق',
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: fromId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: '-$amount',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+          transferGroupId: group,
+        ),
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: toId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: amount.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+          transferGroupId: group,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  /// Opening AR then collections reduce receivable — never invent payable.
+  _BuiltEffects _collection(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final obligationId = command.payload['obligationId'] as String?;
+
+    final ZarTradeObligation target;
+    if (obligationId != null) {
+      final found = store.obligations[obligationId];
+      if (found == null) {
+        throw const FormatException('تعهد هدف یافت نشد.');
+      }
+      _assertCollectionTarget(
+        target: found,
+        workspaceId: event.workspaceId,
+        personId: personId,
+        effectiveAt: event.effectiveAt,
+      );
+      target = found;
+    } else {
+      final open = store.obligations.values
+          .where(
+            (o) =>
+                o.workspaceId == event.workspaceId &&
+                o.personId == personId &&
+                o.direction == ZarObligationDirection.receive &&
+                o.assetIdentity.key == 'currency:TOMAN' &&
+                o.isRecognizedReceivable &&
+                o.isOpen,
+          )
+          .toList();
+      if (open.length == 1) {
+        target = open.first;
+      } else if (open.isEmpty) {
+        throw const FormatException(
+          'طلب شناسایی‌شده برای وصول یافت نشد (تعهد اجرایی فروش ≠ AR).',
+        );
+      } else {
+        throw const FormatException(
+          'چند تعهد باز؛ obligationId صریح الزامی است.',
+        );
+      }
+    }
+    if (!target.isRecognizedReceivable) {
+      throw const FormatException(
+        'وصول فقط روی حساب دریافتنی شناسایی‌شده مجاز است.',
+      );
+    }
+    final remaining = BigInt.parse(target.remainingQuantity);
+    if (amount > remaining) {
+      throw const FormatException('مبلغ وصول از مانده طلب بیشتر است.');
+    }
+    final nextRemaining = remaining - amount;
+    final updated = target.copyWithRemaining(
+      nextRemaining.toString(),
+      closedAt: nextRemaining == BigInt.zero ? event.effectiveAt : null,
+    );
+
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'COL-${event.eventId}',
+      lines: [
+        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(ar.accountId, amount, personId: personId),
+      ],
+      memo: 'وصول طلب',
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: amount.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: [updated],
+    );
+  }
+
+  _BuiltEffects _deposit(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final deposits = store.requireRole(ZarAccountSystemRole.customerDeposits);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'DEP-${event.eventId}',
+      lines: [
+        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(deposits.accountId, amount, personId: personId),
+      ],
+      memo: 'ودیعه مشتری',
+    );
+    final obligation = ZarTradeObligation(
+      obligationId: zarNewId('tob'),
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      personId: personId,
+      direction: ZarObligationDirection.deliver,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      originalQuantity: amount.toString(),
+      remainingQuantity: amount.toString(),
+      unitLabel: 'TOMAN',
+      openedAt: event.effectiveAt,
+      economicKind: ZarObligationEconomicKind.customerDeposit,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: amount.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: [obligation],
+      obligationsUpdated: const [],
+    );
+  }
+
+  /// Pay down recognized AP — never invent AP from client boolean.
+  /// For executory monetary legs, use supplierPrepayment instead.
+  _BuiltEffects _payablePayment(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final obligationId = command.payload['obligationId'] as String?;
+    ZarTradeObligation? target;
+    if (obligationId != null) {
+      target = store.obligations[obligationId];
+    } else {
+      final open = store.obligations.values
+          .where(
+            (o) =>
+                o.workspaceId == event.workspaceId &&
+                o.personId == personId &&
+                o.direction == ZarObligationDirection.deliver &&
+                o.assetIdentity.key == 'currency:TOMAN' &&
+                o.isRecognizedPayable &&
+                o.isOpen,
+          )
+          .toList();
+      if (open.length == 1) target = open.first;
+      if (open.length > 1) {
+        throw const FormatException('چند بدهی باز؛ obligationId صریح الزامی است.');
+      }
+    }
+    if (target == null || !target.isOpen) {
+      throw const FormatException('بدهی شناسایی‌شده برای پرداخت یافت نشد.');
+    }
+    if (target.personId != personId || target.workspaceId != event.workspaceId) {
+      throw const FormatException('تعهد پرداختنی با شخص/فضا هم‌خوان نیست.');
+    }
+    if (!target.isRecognizedPayable) {
+      throw const FormatException(
+        'پرداخت بدهی فقط روی AP شناسایی‌شده؛ برای پیش‌پرداخت از supplierPrepayment استفاده کنید.',
+      );
+    }
+    final remaining = BigInt.parse(target.remainingQuantity);
+    if (amount > remaining) {
+      throw const FormatException('مبلغ پرداخت از مانده بدهی بیشتر است.');
+    }
+    final next = remaining - amount;
+    final updated = target.copyWithRemaining(
+      next.toString(),
+      closedAt: next == BigInt.zero ? event.effectiveAt : null,
+    );
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final ap = store.requireRole(ZarAccountSystemRole.apControl);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'PAY-${event.eventId}',
+      lines: [
+        _debit(ap.accountId, amount, personId: personId),
+        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+      ],
+      memo: 'پرداخت بدهی شناسایی‌شده',
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: '-$amount',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: [updated],
+    );
+  }
+
+  _BuiltEffects _supplierPrepayment(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final tradeId = command.payload['tradeId'] as String?;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final advances = store.requireRole(ZarAccountSystemRole.supplierAdvances);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'SPP-${event.eventId}',
+      lines: [
+        _debit(advances.accountId, amount, personId: personId),
+        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+      ],
+      memo: 'پیش‌پرداخت تأمین‌کننده',
+    );
+    // Prepayment creates a supplier-advance asset only. Do NOT reduce the
+    // executory monetary leg here — recognition applies advances against AP
+    // so remaining payment = unrecognized executory + recognized AP.
+    if (tradeId != null) {
+      final hasTrade = store.obligations.values.any(
+        (o) =>
+            o.linkedTradeId == tradeId &&
+            o.personId == personId &&
+            o.isOpen,
+      );
+      if (!hasTrade) {
+        throw const FormatException(
+          'پیش‌پرداخت باید به معامله و شخص معتبر همان فضای کاری متصل باشد.',
+        );
+      }
+    }
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: '-$amount',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: [
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: personId,
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: amount.toString(),
+          remainingQuantity: amount.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.supplierPrepayment,
+          linkedTradeId: tradeId,
+        ),
+      ],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _customerAdvance(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final tradeId = command.payload['tradeId'] as String?;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final advances = store.requireRole(ZarAccountSystemRole.customerAdvances);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'CAD-${event.eventId}',
+      lines: [
+        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(advances.accountId, amount, personId: personId),
+      ],
+      memo: 'پیش‌دریافت مشتری (قبل از انتقال کنترل)',
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: amount.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: [
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: personId,
+          direction: ZarObligationDirection.deliver,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: amount.toString(),
+          remainingQuantity: amount.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.customerAdvance,
+          linkedTradeId: tradeId,
+        ),
+      ],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _depositRefund(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final personId = command.payload['personId']! as String;
+    final obligationId = command.payload['obligationId'] as String?;
+    ZarTradeObligation? target;
+    if (obligationId != null) {
+      target = store.obligations[obligationId];
+    } else {
+      final open = store.obligations.values
+          .where(
+            (o) =>
+                o.workspaceId == event.workspaceId &&
+                o.personId == personId &&
+                o.economicKind == ZarObligationEconomicKind.customerDeposit &&
+                o.isOpen,
+          )
+          .toList();
+      if (open.length == 1) target = open.first;
+      if (open.length > 1) {
+        throw const FormatException('چند ودیعه باز؛ obligationId صریح الزامی است.');
+      }
+    }
+    if (target == null ||
+        target.economicKind != ZarObligationEconomicKind.customerDeposit) {
+      throw const FormatException('ودیعه مشتری برای استرداد یافت نشد.');
+    }
+    final remaining = BigInt.parse(target.remainingQuantity);
+    if (amount > remaining) {
+      throw const FormatException('مبلغ استرداد از مانده ودیعه بیشتر است.');
+    }
+    final next = remaining - amount;
+    final updated = target.copyWithRemaining(
+      next.toString(),
+      closedAt: next == BigInt.zero ? event.effectiveAt : null,
+    );
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final deposits = store.requireRole(ZarAccountSystemRole.customerDeposits);
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'DRF-${event.eventId}',
+          lines: [
+            _debit(deposits.accountId, amount, personId: personId),
+            _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+          ],
+          memo: 'استرداد ودیعه مشتری',
+        ),
+      ],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: '-$amount',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: [updated],
+    );
+  }
+
+  _BuiltEffects _openingInventory(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final qty = command.payload['quantity']! as String;
+    final cost = _requirePositiveToman(command.payload['carryingCostToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final asset = _resolveAssetIdentity(command.payload);
+    ZarExactDecimal.parse(qty);
+    final invRole = asset.assetType == ZarAssetType.currency
+        ? ZarAccountSystemRole.inventoryFx
+        : ZarAccountSystemRole.inventoryGold;
+    final inv = store.requireRole(invRole);
+    final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
+    final method = asset.assetType == ZarAssetType.currency
+        ? store.policy.meltedGoldCostMethod // FX uses same MWA machinery
+        : store.policy.meltedGoldCostMethod;
+    final layer = ZarMovingWeightedAverage.acquireOnto(
+      existing: store.costLayerForAsset(asset.key),
+      workspaceId: event.workspaceId,
+      asset: asset,
+      acquiredQuantity: qty,
+      acquisitionCostToman: cost,
+      acquisitionEventId: event.eventId,
+      effectiveAt: event.effectiveAt,
+      policy: store.policy,
+      method: method,
+    );
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'OINV-${event.eventId}',
+          lines: [
+            _debit(inv.accountId, cost),
+            _credit(opening.accountId, cost),
+          ],
+          memo: 'افتتاحیه موجودی با بهای تاریخی',
+        ),
+      ],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: asset,
+          quantityDelta: qty,
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+      costLayersUpserted: [layer],
+    );
+  }
+
+  /// Physical delivery with optional economic control transfer.
+  /// Buy receive + transferControl → inventory + recognized AP + cost basis.
+  /// Sell deliver + transferControl → COGS + revenue + AR (or apply advances).
+  _BuiltEffects _physicalDelivery(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final obligationId = command.payload['obligationId']! as String;
+    final qty = command.payload['quantity']! as String;
+    final cashboxId = command.payload['cashboxId']! as String;
+    final transferControl =
+        command.payload['transferControl'] != false; // Simple Mode default
+    final target = store.obligations[obligationId];
+    if (target == null ||
+        target.workspaceId != event.workspaceId ||
+        !target.isOpen) {
+      throw const FormatException('تعهد تحویل معتبر یافت نشد.');
+    }
+    if (target.direction != ZarObligationDirection.receive &&
+        target.direction != ZarObligationDirection.deliver) {
+      throw const FormatException('جهت تعهد تحویل نامعتبر است.');
+    }
+    ZarExactDecimal.parse(qty);
+    final rem = ZarExactDecimal.parse(target.remainingQuantity);
+    final take = ZarExactDecimal.parse(qty);
+    final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
+    if (headroom.unscaled < BigInt.zero || take.unscaled <= BigInt.zero) {
+      throw const FormatException('مقدار تحویل از مانده تعهد بیشتر است.');
+    }
+    final updatedAsset = target.copyWithRemaining(
+      headroom.toString(),
+      closedAt: headroom.unscaled == BigInt.zero ? event.effectiveAt : null,
+    );
+
+    if (!transferControl) {
+      // Custody movement only — ownership not claimed.
+      final signedQty = target.direction == ZarObligationDirection.receive
+          ? qty
+          : '-$qty';
+      return _BuiltEffects(
+        journals: const [],
+        movements: [
+          ZarPhysicalAssetMovement(
+            movementId: zarNewId('pam'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            cashboxId: cashboxId,
+            assetIdentity: target.assetIdentity,
+            quantityDelta: signedQty,
+            ownership: ZarOwnershipKind.consignment,
+            effectiveAt: event.effectiveAt,
+          ),
+        ],
+        obligationsCreated: const [],
+        obligationsUpdated: [updatedAsset],
+      );
+    }
+
+    if (target.direction == ZarObligationDirection.receive) {
+      return _deliveryPurchaseRecognition(
+        event: event,
+        command: command,
+        assetObl: target,
+        updatedAsset: updatedAsset,
+        qty: qty,
+        cashboxId: cashboxId,
+      );
+    }
+    return _deliverySaleRecognition(
+      event: event,
+      command: command,
+      assetObl: target,
+      updatedAsset: updatedAsset,
+      qty: qty,
+      cashboxId: cashboxId,
+    );
+  }
+
+  _BuiltEffects _deliveryPurchaseRecognition({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarTradeObligation assetObl,
+    required ZarTradeObligation updatedAsset,
+    required String qty,
+    required String cashboxId,
+  }) {
+    final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
+    final totalMoney = BigInt.parse(
+      assetObl.totalConsiderationToman ??
+          (throw const FormatException(
+            'مبلغ معامله برای شناسایی موجودی موجود نیست.',
+          )),
+    );
+    final already = BigInt.parse(assetObl.allocatedConsiderationToman ?? '0');
+    final portion = zarProportionalConsideration(
+      totalQuantity: totalQty,
+      portionQuantity: qty,
+      totalConsiderationToman: totalMoney,
+      alreadyAllocated: already,
+      remainingQuantityAfterPortion: updatedAsset.remainingQuantity,
+    );
+    final assetWithAlloc = updatedAsset.copyWithRemaining(
+      updatedAsset.remainingQuantity,
+      closedAt: updatedAsset.closedAt,
+      allocatedConsiderationToman: (already + portion).toString(),
+    );
+    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
+        ? ZarAccountSystemRole.inventoryFx
+        : ZarAccountSystemRole.inventoryGold;
+    final inv = store.requireRole(invRole);
+    final ap = store.requireRole(ZarAccountSystemRole.apControl);
+    final lines = <ZarJournalLine>[
+      _debit(inv.accountId, portion),
+      _credit(ap.accountId, portion, personId: assetObl.personId),
+    ];
+
+    // Apply supplier prepayment advances against recognized AP (same person/trade).
+    final advances = store.obligations.values
+        .where(
+          (o) =>
+              o.linkedTradeId == assetObl.linkedTradeId &&
+              o.personId == assetObl.personId &&
+              o.workspaceId == event.workspaceId &&
+              o.economicKind == ZarObligationEconomicKind.supplierPrepayment &&
+              o.isOpen,
+        )
+        .toList();
+    final obligationsUpdated = <ZarTradeObligation>[assetWithAlloc];
+    final obligationsCreated = <ZarTradeObligation>[];
+    final movements = <ZarPhysicalAssetMovement>[
+      ZarPhysicalAssetMovement(
+        movementId: zarNewId('pam'),
+        workspaceId: event.workspaceId,
+        eventId: event.eventId,
+        cashboxId: cashboxId,
+        assetIdentity: assetObl.assetIdentity,
+        quantityDelta: qty,
+        ownership: ZarOwnershipKind.owned,
+        effectiveAt: event.effectiveAt,
+      ),
+    ];
+    var apRemaining = portion;
+    final advanceAcct = store.requireRole(ZarAccountSystemRole.supplierAdvances);
+    for (final adv in advances) {
+      if (apRemaining <= BigInt.zero) break;
+      final avail = BigInt.parse(adv.remainingQuantity);
+      final apply = avail < apRemaining ? avail : apRemaining;
+      lines.add(_debit(ap.accountId, apply, personId: assetObl.personId));
+      lines.add(_credit(advanceAcct.accountId, apply, personId: assetObl.personId));
+      final nextAdv = avail - apply;
+      obligationsUpdated.add(
+        adv.copyWithRemaining(
+          nextAdv.toString(),
+          closedAt: nextAdv == BigInt.zero ? event.effectiveAt : null,
+        ),
+      );
+      apRemaining -= apply;
+    }
+
+    // Reduce executory monetary deliver leg by recognized portion only.
+    ZarTradeObligation? moneyLeg;
+    if (assetObl.counterpartObligationId != null) {
+      moneyLeg = store.obligations[assetObl.counterpartObligationId!];
+    }
+    if (moneyLeg == null) {
+      for (final o in store.obligations.values) {
+        if (o.linkedTradeId == assetObl.linkedTradeId &&
+            o.direction == ZarObligationDirection.deliver &&
+            o.assetIdentity.key == 'currency:TOMAN' &&
+            o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+            o.isOpen) {
+          moneyLeg = o;
+          break;
+        }
+      }
+    }
+    if (moneyLeg != null) {
+      final remMoney = BigInt.parse(moneyLeg.remainingQuantity);
+      final cut = portion < remMoney ? portion : remMoney;
+      final nextMoney = remMoney - cut;
+      obligationsUpdated.add(
+        moneyLeg.copyWithRemaining(
+          nextMoney.toString(),
+          closedAt: nextMoney == BigInt.zero ? event.effectiveAt : null,
+        ),
+      );
+    }
+
+    if (apRemaining > BigInt.zero) {
+      obligationsCreated.add(
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: assetObl.personId,
+          direction: ZarObligationDirection.deliver,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: apRemaining.toString(),
+          remainingQuantity: apRemaining.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.recognizedPayable,
+          linkedTradeId: assetObl.linkedTradeId,
+          sourceDealId: assetObl.sourceDealId,
+        ),
+      );
+    }
+
+    // Simultaneous cash: prior open AP + newly recognized AP + remaining
+    // executory; excess → supplier advance against undelivered consideration.
+    final settleNow = command.payload['settleAmountToman'];
+    final settleCashbox =
+        command.payload['settleCashboxId'] as String? ?? cashboxId;
+    if (settleNow != null) {
+      final pay = _requirePositiveToman(settleNow);
+      ZarTradeObligation? execMoney;
+      for (final o in obligationsUpdated) {
+        if (o.linkedTradeId == assetObl.linkedTradeId &&
+            o.direction == ZarObligationDirection.deliver &&
+            o.assetIdentity.key == 'currency:TOMAN' &&
+            o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+            o.isOpen) {
+          execMoney = o;
+          break;
+        }
+      }
+      final execRem = execMoney == null
+          ? BigInt.zero
+          : BigInt.parse(execMoney.remainingQuantity);
+      final priorAp = store.obligations.values
+          .where(
+            (o) =>
+                o.linkedTradeId == assetObl.linkedTradeId &&
+                o.personId == assetObl.personId &&
+                o.economicKind == ZarObligationEconomicKind.recognizedPayable &&
+                o.assetIdentity.key == 'currency:TOMAN' &&
+                o.isOpen,
+          )
+          .toList();
+      var priorApSum = BigInt.zero;
+      for (final o in priorAp) {
+        priorApSum += BigInt.parse(o.remainingQuantity);
+      }
+      final maxPayable = priorApSum + apRemaining + execRem;
+      if (pay > maxPayable) {
+        throw FormatException(
+          'مبلغ تسویه از مانده قراردادی معامله بیشتر است (حداکثر $maxPayable).',
+        );
+      }
+      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      var payLeft = pay;
+      for (final o in priorAp) {
+        if (payLeft <= BigInt.zero) break;
+        final rem = BigInt.parse(o.remainingQuantity);
+        final take = rem < payLeft ? rem : payLeft;
+        lines.add(_debit(ap.accountId, take, personId: assetObl.personId));
+        lines.add(_credit(cash.accountId, take, cashboxId: settleCashbox));
+        final next = rem - take;
+        obligationsUpdated.add(
+          o.copyWithRemaining(
+            next.toString(),
+            closedAt: next == BigInt.zero ? event.effectiveAt : null,
+          ),
+        );
+        payLeft -= take;
+      }
+      final againstAp = payLeft < apRemaining ? payLeft : apRemaining;
+      final excess = payLeft - againstAp;
+      if (againstAp > BigInt.zero) {
+        lines.add(_debit(ap.accountId, againstAp, personId: assetObl.personId));
+        lines.add(
+          _credit(cash.accountId, againstAp, cashboxId: settleCashbox),
+        );
+        final lastAp =
+            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        if (lastAp != null &&
+            lastAp.economicKind ==
+                ZarObligationEconomicKind.recognizedPayable) {
+          final nextAp = BigInt.parse(lastAp.remainingQuantity) - againstAp;
+          obligationsCreated[obligationsCreated.length - 1] =
+              lastAp.copyWithRemaining(
+            nextAp.toString(),
+            closedAt: nextAp == BigInt.zero ? event.effectiveAt : null,
+          );
+        }
+        apRemaining -= againstAp;
+        payLeft -= againstAp;
+      }
+      if (excess > BigInt.zero) {
+        final advAcct =
+            store.requireRole(ZarAccountSystemRole.supplierAdvances);
+        lines.add(
+          _debit(advAcct.accountId, excess, personId: assetObl.personId),
+        );
+        lines.add(_credit(cash.accountId, excess, cashboxId: settleCashbox));
+        obligationsCreated.add(
+          ZarTradeObligation(
+            obligationId: zarNewId('tob'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            personId: assetObl.personId,
+            direction: ZarObligationDirection.receive,
+            assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+            originalQuantity: excess.toString(),
+            remainingQuantity: excess.toString(),
+            unitLabel: 'TOMAN',
+            openedAt: event.effectiveAt,
+            economicKind: ZarObligationEconomicKind.supplierPrepayment,
+            linkedTradeId: assetObl.linkedTradeId,
+            sourceDealId: assetObl.sourceDealId,
+          ),
+        );
+      }
+      movements.add(
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: settleCashbox,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          quantityDelta: '-$pay',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      );
+    }
+
+    final method = store.policy.meltedGoldCostMethod;
+    final layer = ZarMovingWeightedAverage.acquireOnto(
+      existing: store.costLayerForAsset(assetObl.assetIdentity.key),
+      workspaceId: event.workspaceId,
+      asset: assetObl.assetIdentity,
+      acquiredQuantity: qty,
+      acquisitionCostToman: portion,
+      acquisitionEventId: event.eventId,
+      effectiveAt: event.effectiveAt,
+      policy: store.policy,
+      method: method,
+    );
+
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'DLV-BUY-${event.eventId}',
+          lines: lines,
+          memo: 'تحویل خرید و انتقال کنترل',
+        ),
+      ],
+      movements: movements,
+      obligationsCreated: obligationsCreated,
+      obligationsUpdated: obligationsUpdated,
+      costLayersUpserted: [layer],
+    );
+  }
+
+  _BuiltEffects _deliverySaleRecognition({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarTradeObligation assetObl,
+    required ZarTradeObligation updatedAsset,
+    required String qty,
+    required String cashboxId,
+  }) {
+    final layer = store.costLayerForAsset(assetObl.assetIdentity.key);
+    if (layer == null) {
+      throw const FormatException(
+        'فروش بدون بهای تمام‌شده معتبر مسدود شد (COGS ساختگی مجاز نیست).',
+      );
+    }
+    final available = store.cashboxQuantity(
+      cashboxId: cashboxId,
+      identity: assetObl.assetIdentity,
+      ownershipFilter: ZarOwnershipKind.owned,
+    );
+    final saleHeadroom = ZarExactDecimal.parse(available).add(
+      ZarExactDecimal.parseSigned('-$qty'),
+    );
+    if (saleHeadroom.unscaled < BigInt.zero) {
+      throw FormatException(
+        'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
+      );
+    }
+
+    final cogsAmount = ZarMovingWeightedAverage.allocateCogs(
+      layer: layer,
+      soldQuantity: qty,
+    );
+    final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
+    final totalMoney = BigInt.parse(
+      assetObl.totalConsiderationToman ??
+          (throw const FormatException('مبلغ فروش برای شناسایی درآمد موجود نیست.')),
+    );
+    final already = BigInt.parse(assetObl.allocatedConsiderationToman ?? '0');
+    final revenue = zarProportionalConsideration(
+      totalQuantity: totalQty,
+      portionQuantity: qty,
+      totalConsiderationToman: totalMoney,
+      alreadyAllocated: already,
+      remainingQuantityAfterPortion: updatedAsset.remainingQuantity,
+    );
+    final assetWithAlloc = updatedAsset.copyWithRemaining(
+      updatedAsset.remainingQuantity,
+      closedAt: updatedAsset.closedAt,
+      allocatedConsiderationToman: (already + revenue).toString(),
+    );
+
+    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
+        ? ZarAccountSystemRole.inventoryFx
+        : ZarAccountSystemRole.inventoryGold;
+    final inv = store.requireRole(invRole);
+    final cogsAcct = store.requireRole(ZarAccountSystemRole.cogs);
+    final revenueAcct = store.requireRole(ZarAccountSystemRole.revenueSales);
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final advancesAcct = store.requireRole(ZarAccountSystemRole.customerAdvances);
+
+    // Zero allocated COGS from rounding is valid — omit zero journal lines.
+    final lines = <ZarJournalLine>[
+      if (cogsAmount > BigInt.zero) ...[
+        _debit(cogsAcct.accountId, cogsAmount),
+        _credit(inv.accountId, cogsAmount),
+      ],
+      _debit(ar.accountId, revenue, personId: assetObl.personId),
+      _credit(revenueAcct.accountId, revenue),
+    ];
+
+    final obligationsUpdated = <ZarTradeObligation>[assetWithAlloc];
+    final obligationsCreated = <ZarTradeObligation>[];
+
+    // Apply customer advances against recognized AR.
+    var arRemaining = revenue;
+    final advances = store.obligations.values
+        .where(
+          (o) =>
+              o.linkedTradeId == assetObl.linkedTradeId &&
+              o.personId == assetObl.personId &&
+              o.workspaceId == event.workspaceId &&
+              o.economicKind == ZarObligationEconomicKind.customerAdvance &&
+              o.isOpen,
+        )
+        .toList();
+    for (final adv in advances) {
+      if (arRemaining <= BigInt.zero) break;
+      final avail = BigInt.parse(adv.remainingQuantity);
+      final apply = avail < arRemaining ? avail : arRemaining;
+      lines.add(_debit(advancesAcct.accountId, apply, personId: assetObl.personId));
+      lines.add(_credit(ar.accountId, apply, personId: assetObl.personId));
+      final nextAdv = avail - apply;
+      obligationsUpdated.add(
+        adv.copyWithRemaining(
+          nextAdv.toString(),
+          closedAt: nextAdv == BigInt.zero ? event.effectiveAt : null,
+        ),
+      );
+      arRemaining -= apply;
+    }
+
+    // Reduce executory monetary receive leg.
+    ZarTradeObligation? moneyLeg;
+    if (assetObl.counterpartObligationId != null) {
+      moneyLeg = store.obligations[assetObl.counterpartObligationId!];
+    }
+    if (moneyLeg == null) {
+      for (final o in store.obligations.values) {
+        if (o.linkedTradeId == assetObl.linkedTradeId &&
+            o.direction == ZarObligationDirection.receive &&
+            o.assetIdentity.key == 'currency:TOMAN' &&
+            o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+            o.isOpen) {
+          moneyLeg = o;
+          break;
+        }
+      }
+    }
+    if (moneyLeg != null) {
+      final remMoney = BigInt.parse(moneyLeg.remainingQuantity);
+      final cut = revenue < remMoney ? revenue : remMoney;
+      final nextMoney = remMoney - cut;
+      obligationsUpdated.add(
+        moneyLeg.copyWithRemaining(
+          nextMoney.toString(),
+          closedAt: nextMoney == BigInt.zero ? event.effectiveAt : null,
+        ),
+      );
+    }
+
+    if (arRemaining > BigInt.zero) {
+      obligationsCreated.add(
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: assetObl.personId,
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: arRemaining.toString(),
+          remainingQuantity: arRemaining.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+          linkedTradeId: assetObl.linkedTradeId,
+          sourceDealId: assetObl.sourceDealId,
+        ),
+      );
+    }
+
+    // Immediate cash: collect AR; excess becomes customer advance (undelivered).
+    // Cash movement is created only when matching journal cash lines are posted.
+    final settleNow = command.payload['settleAmountToman'];
+    final settleCashbox =
+        command.payload['settleCashboxId'] as String? ?? cashboxId;
+    BigInt? cashInMovement;
+    if (settleNow != null) {
+      final pay = _requirePositiveToman(settleNow);
+      ZarTradeObligation? execMoney;
+      for (final o in obligationsUpdated) {
+        if (o.linkedTradeId == assetObl.linkedTradeId &&
+            o.direction == ZarObligationDirection.receive &&
+            o.assetIdentity.key == 'currency:TOMAN' &&
+            o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+            o.isOpen) {
+          execMoney = o;
+          break;
+        }
+      }
+      final execRem = execMoney == null
+          ? BigInt.zero
+          : BigInt.parse(execMoney.remainingQuantity);
+      final maxCollectable = arRemaining + execRem;
+      if (pay > maxCollectable) {
+        throw FormatException(
+          'مبلغ دریافت از مانده قراردادی معامله بیشتر است (حداکثر $maxCollectable).',
+        );
+      }
+      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      final againstAr = pay < arRemaining ? pay : arRemaining;
+      final excess = pay - againstAr;
+      if (againstAr > BigInt.zero) {
+        lines.add(_debit(cash.accountId, againstAr, cashboxId: settleCashbox));
+        lines.add(_credit(ar.accountId, againstAr, personId: assetObl.personId));
+        final lastAr =
+            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        if (lastAr != null &&
+            lastAr.economicKind ==
+                ZarObligationEconomicKind.recognizedReceivable) {
+          final nextAr = BigInt.parse(lastAr.remainingQuantity) - againstAr;
+          obligationsCreated[obligationsCreated.length - 1] =
+              lastAr.copyWithRemaining(
+            nextAr.toString(),
+            closedAt: nextAr == BigInt.zero ? event.effectiveAt : null,
+          );
+        }
+        arRemaining -= againstAr;
+      }
+      if (excess > BigInt.zero) {
+        lines.add(_debit(cash.accountId, excess, cashboxId: settleCashbox));
+        lines.add(
+          _credit(advancesAcct.accountId, excess, personId: assetObl.personId),
+        );
+        obligationsCreated.add(
+          ZarTradeObligation(
+            obligationId: zarNewId('tob'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            personId: assetObl.personId,
+            direction: ZarObligationDirection.deliver,
+            assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+            originalQuantity: excess.toString(),
+            remainingQuantity: excess.toString(),
+            unitLabel: 'TOMAN',
+            openedAt: event.effectiveAt,
+            economicKind: ZarObligationEconomicKind.customerAdvance,
+            linkedTradeId: assetObl.linkedTradeId,
+            sourceDealId: assetObl.sourceDealId,
+          ),
+        );
+      }
+      if (againstAr > BigInt.zero || excess > BigInt.zero) {
+        cashInMovement = pay;
+      }
+    }
+
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'DLV-SELL-${event.eventId}',
+          lines: lines,
+          memo: 'تحویل فروش، درآمد و بهای تمام‌شده',
+        ),
+      ],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: assetObl.assetIdentity,
+          quantityDelta: '-$qty',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+        if (cashInMovement != null)
+          ZarPhysicalAssetMovement(
+            movementId: zarNewId('pam'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            cashboxId: settleCashbox,
+            assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+            quantityDelta: '$cashInMovement',
+            ownership: ZarOwnershipKind.owned,
+            effectiveAt: event.effectiveAt,
+          ),
+      ],
+      obligationsCreated: obligationsCreated,
+      obligationsUpdated: obligationsUpdated,
+      costLayersUpserted: [layer],
+    );
+  }
+
+  /// Multi-asset trade agreement: obligations only until control transfers.
+  _BuiltEffects _tradeAgreement(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final personId = command.payload['personId']! as String;
+    final side = (command.payload['side'] as String?) ?? 'buy';
+    if (side != 'buy' && side != 'sell') {
+      throw const FormatException('سمت معامله باید buy یا sell باشد.');
+    }
+    final asset = _resolveAssetIdentity(command.payload);
+    final quantity = (command.payload['quantity'] as String?) ??
+        (command.payload['goldGrams'] as String?);
+    if (quantity == null) {
+      throw const FormatException('مقدار دارایی معامله الزامی است.');
+    }
+    ZarExactDecimal.parse(quantity);
+    final toman = _requirePositiveToman(command.payload['amountToman']);
+    final unit = (command.payload['unit'] as String?) ??
+        (asset.assetType == ZarAssetType.currency ? asset.key.split(':').last : 'gram');
+    final tradeId = (command.payload['tradeId'] as String?) ??
+        (command.payload['dealId'] as String?) ??
+        zarNewId('trd');
+
+    final assetDirection = side == 'buy'
+        ? ZarObligationDirection.receive
+        : ZarObligationDirection.deliver;
+    final moneyDirection = side == 'buy'
+        ? ZarObligationDirection.deliver
+        : ZarObligationDirection.receive;
+
+    final assetOblId = zarNewId('tob');
+    final moneyOblId = zarNewId('tob');
+    final assetObl = ZarTradeObligation(
+      obligationId: assetOblId,
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      personId: personId,
+      direction: assetDirection,
+      assetIdentity: asset,
+      originalQuantity: quantity,
+      remainingQuantity: quantity,
+      unitLabel: unit,
+      openedAt: event.effectiveAt,
+      sourceDealId: command.payload['dealId'] as String?,
+      economicKind: ZarObligationEconomicKind.executoryTrade,
+      linkedTradeId: tradeId,
+      counterpartObligationId: moneyOblId,
+      totalConsiderationToman: toman.toString(),
+      totalAssetQuantity: quantity,
+    );
+    final moneyObl = ZarTradeObligation(
+      obligationId: moneyOblId,
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      personId: personId,
+      direction: moneyDirection,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      originalQuantity: toman.toString(),
+      remainingQuantity: toman.toString(),
+      unitLabel: 'TOMAN',
+      openedAt: event.effectiveAt,
+      sourceDealId: command.payload['dealId'] as String?,
+      economicKind: ZarObligationEconomicKind.executoryTrade,
+      linkedTradeId: tradeId,
+      counterpartObligationId: assetOblId,
+      totalConsiderationToman: toman.toString(),
+      totalAssetQuantity: quantity,
+    );
+    return _BuiltEffects(
+      journals: const [],
+      movements: const [],
+      obligationsCreated: [assetObl, moneyObl],
+      obligationsUpdated: const [],
+    );
+  }
+
+}
+
+ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
+  final key = payload['assetIdentityKey'] as String?;
+  if (key != null && key.trim().isNotEmpty) {
+    return ZarAssetIdentity.parse(key);
+  }
+  final type = (payload['assetType'] as String?)?.toLowerCase();
+  if (type == 'currency' || type == 'usd' || type == 'fx') {
+    final code = (payload['currencyCode'] as String?) ?? 'USD';
+    return ZarAssetIdentity.currency(code);
+  }
+  if (type == 'silver') {
+    return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
+  }
+  // Default / gold path (also accepts legacy goldGrams+fineness payloads).
+  final fineness = (payload['fineness'] as String?) ?? '750';
+  return ZarAssetIdentity.gold(fineness: fineness);
+}
+
+
+extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
+  ZarPostingReceipt postCustomerOpeningReceivable({
+    required String personId,
+    required BigInt amountToman,
+    required String idempotencyKey,
+    required String actorId,
+    DateTime? effectiveAt,
+  }) {
+    final at = (effectiveAt ?? DateTime.now()).toUtc();
+    store.assertWorkspace(store.workspaceId);
+    store.assertFinancialPoster(actorId);
+
+    final fingerprint = 'opening_ar:$personId:$amountToman';
+    final existing = store.idempotencyToEventId[idempotencyKey];
+    if (existing != null) {
+      if (store.idempotencyFingerprint[idempotencyKey] != fingerprint) {
+        throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+      }
+      final event = store.events[existing]!;
+      return ZarPostingReceipt(
+        event: event,
+        journals: store.journals.values
+            .where((j) => j.eventId == existing)
+            .toList(),
+        movements: const [],
+        obligationsCreated: store.obligations.values
+            .where((o) => o.eventId == existing)
+            .toList(),
+        obligationsUpdated: const [],
+        replayed: true,
+        postedAt: event.createdAt,
+      );
+    }
+
+    store.assertPeriodOpen(at);
+
+    final now = DateTime.now().toUtc();
+    final event = ZarAccountingEvent(
+      eventId: zarNewId('aev'),
+      workspaceId: store.workspaceId,
+      idempotencyKey: idempotencyKey,
+      economicType: ZarSettlementEconomicType.opening,
+      effectiveAt: at,
+      createdAt: now,
+      actorId: actorId,
+      payloadFingerprint: fingerprint,
+      memo: 'افتتاحیه طلب اشخاص',
+    );
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
+    final journal = ZarJournalEntry(
+      journalId: zarNewId('jrn'),
+      workspaceId: store.workspaceId,
+      eventId: event.eventId,
+      documentNumber: 'OAR-${event.eventId}',
+      effectiveAt: at,
+      createdAt: now,
+      periodId: store.openPeriod!.periodId,
+      status: ZarJournalStatus.posted,
+      policyVersion: store.policy.version,
+      actorId: actorId,
+      lines: [
+        ZarJournalLine(
+          lineId: zarNewId('jln'),
+          accountId: ar.accountId,
+          debitToman: amountToman,
+          creditToman: BigInt.zero,
+          personId: personId,
+        ),
+        ZarJournalLine(
+          lineId: zarNewId('jln'),
+          accountId: opening.accountId,
+          debitToman: BigInt.zero,
+          creditToman: amountToman,
+        ),
+      ],
+      memo: 'افتتاحیه طلب',
+    );
+    final obligation = ZarTradeObligation(
+      obligationId: zarNewId('tob'),
+      workspaceId: store.workspaceId,
+      eventId: event.eventId,
+      personId: personId,
+      direction: ZarObligationDirection.receive,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      originalQuantity: amountToman.toString(),
+      remainingQuantity: amountToman.toString(),
+      unitLabel: 'TOMAN',
+      openedAt: at,
+      economicKind: ZarObligationEconomicKind.recognizedReceivable,
+    );
+
+    store.events[event.eventId] = event;
+    store.idempotencyToEventId[idempotencyKey] = event.eventId;
+    store.idempotencyFingerprint[idempotencyKey] = fingerprint;
+    store.journals[journal.journalId] = journal;
+    store.obligations[obligation.obligationId] = obligation;
+    store.audits.add(
+      ZarAuditEvent(
+        auditId: zarNewId('aud'),
+        workspaceId: store.workspaceId,
+        eventId: event.eventId,
+        actorId: actorId,
+        action: 'post',
+        at: now,
+        detail: 'opening_receivable',
+      ),
+    );
+    return ZarPostingReceipt(
+      event: event,
+      journals: [journal],
+      movements: const [],
+      obligationsCreated: [obligation],
+      obligationsUpdated: const [],
+      replayed: false,
+      postedAt: now,
+    );
+  }
+
+  /// Opening AP (recognized) — not revenue/expense; creates deliver-TOMAN obligation.
+  ZarPostingReceipt postCustomerOpeningPayable({
+    required String personId,
+    required BigInt amountToman,
+    required String idempotencyKey,
+    required String actorId,
+    DateTime? effectiveAt,
+  }) {
+    final at = (effectiveAt ?? DateTime.now()).toUtc();
+    store.assertWorkspace(store.workspaceId);
+    store.assertFinancialPoster(actorId);
+    ZarCanonicalAccountingCommand.assertSafeTomanInteger(amountToman);
+
+    final fingerprint = 'opening_ap:$personId:$amountToman';
+    final existing = store.idempotencyToEventId[idempotencyKey];
+    if (existing != null) {
+      if (store.idempotencyFingerprint[idempotencyKey] != fingerprint) {
+        throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+      }
+      final event = store.events[existing]!;
+      return ZarPostingReceipt(
+        event: event,
+        journals: store.journals.values
+            .where((j) => j.eventId == existing)
+            .toList(),
+        movements: const [],
+        obligationsCreated: store.obligations.values
+            .where((o) => o.eventId == existing)
+            .toList(),
+        obligationsUpdated: const [],
+        replayed: true,
+        postedAt: event.createdAt,
+      );
+    }
+    store.assertPeriodOpen(at);
+    final now = DateTime.now().toUtc();
+    final event = ZarAccountingEvent(
+      eventId: zarNewId('aev'),
+      workspaceId: store.workspaceId,
+      idempotencyKey: idempotencyKey,
+      economicType: ZarSettlementEconomicType.opening,
+      effectiveAt: at,
+      createdAt: now,
+      actorId: actorId,
+      payloadFingerprint: fingerprint,
+      memo: 'افتتاحیه بدهی اشخاص',
+    );
+    final ap = store.requireRole(ZarAccountSystemRole.apControl);
+    final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
+    final journal = ZarJournalEntry(
+      journalId: zarNewId('jrn'),
+      workspaceId: store.workspaceId,
+      eventId: event.eventId,
+      documentNumber: 'OAP-${event.eventId}',
+      effectiveAt: at,
+      createdAt: now,
+      periodId: store.openPeriod!.periodId,
+      status: ZarJournalStatus.posted,
+      policyVersion: store.policy.version,
+      actorId: actorId,
+      lines: [
+        ZarJournalLine(
+          lineId: zarNewId('jln'),
+          accountId: opening.accountId,
+          debitToman: amountToman,
+          creditToman: BigInt.zero,
+        ),
+        ZarJournalLine(
+          lineId: zarNewId('jln'),
+          accountId: ap.accountId,
+          debitToman: BigInt.zero,
+          creditToman: amountToman,
+          personId: personId,
+        ),
+      ],
+      memo: 'افتتاحیه بدهی',
+    );
+    final obligation = ZarTradeObligation(
+      obligationId: zarNewId('tob'),
+      workspaceId: store.workspaceId,
+      eventId: event.eventId,
+      personId: personId,
+      direction: ZarObligationDirection.deliver,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      originalQuantity: amountToman.toString(),
+      remainingQuantity: amountToman.toString(),
+      unitLabel: 'TOMAN',
+      openedAt: at,
+      economicKind: ZarObligationEconomicKind.recognizedPayable,
+    );
+    store.events[event.eventId] = event;
+    store.idempotencyToEventId[idempotencyKey] = event.eventId;
+    store.idempotencyFingerprint[idempotencyKey] = fingerprint;
+    store.journals[journal.journalId] = journal;
+    store.obligations[obligation.obligationId] = obligation;
+    return ZarPostingReceipt(
+      event: event,
+      journals: [journal],
+      movements: const [],
+      obligationsCreated: [obligation],
+      obligationsUpdated: const [],
+      replayed: false,
+      postedAt: now,
+    );
+  }
+}
+
+void _assertCollectionTarget({
+  required ZarTradeObligation target,
+  required String workspaceId,
+  required String personId,
+  required DateTime effectiveAt,
+}) {
+  if (target.workspaceId != workspaceId) {
+    throw const FormatException('تعهد متعلق به فضای کاری دیگری است.');
+  }
+  if (target.personId != personId) {
+    throw const FormatException('تعهد متعلق به شخص دیگری است.');
+  }
+  if (target.direction != ZarObligationDirection.receive) {
+    throw const FormatException('فقط تعهد دریافتنی قابل وصول است.');
+  }
+  if (target.assetIdentity.key != 'currency:TOMAN') {
+    throw const FormatException('هویت دارایی تعهد با وصول تومان سازگار نیست.');
+  }
+  if (!target.isRecognizedReceivable) {
+    throw const FormatException(
+      'وصول فقط روی حساب دریافتنی شناسایی‌شده مجاز است.',
+    );
+  }
+  if (!target.isOpen) {
+    throw const FormatException('تعهد بسته‌شده قابل وصول نیست.');
+  }
+  if (effectiveAt.toUtc().isBefore(target.openedAt.toUtc())) {
+    throw const FormatException('تاریخ وصول قبل از ایجاد تعهد است.');
+  }
+}
+
+class _BuiltEffects {
+  const _BuiltEffects({
+    required this.journals,
+    required this.movements,
+    required this.obligationsCreated,
+    required this.obligationsUpdated,
+    this.costLayersUpserted = const [],
+  });
+
+  final List<ZarJournalEntry> journals;
+  final List<ZarPhysicalAssetMovement> movements;
+  final List<ZarTradeObligation> obligationsCreated;
+  final List<ZarTradeObligation> obligationsUpdated;
+  final List<ZarCostBasisLayer> costLayersUpserted;
+}
+
+BigInt _requirePositiveToman(Object? raw) {
+  final v = raw is int
+      ? BigInt.from(raw)
+      : raw is BigInt
+      ? raw
+      : BigInt.parse('$raw');
+  if (v <= BigInt.zero) {
+    throw const FormatException('مبلغ تومان باید مثبت باشد.');
+  }
+  return v;
+}
+
+ZarJournalLine _debit(
+  String accountId,
+  BigInt amount, {
+  String? cashboxId,
+  String? personId,
+}) => ZarJournalLine(
+  lineId: zarNewId('jln'),
+  accountId: accountId,
+  debitToman: amount,
+  creditToman: BigInt.zero,
+  cashboxId: cashboxId,
+  personId: personId,
+);
+
+ZarJournalLine _credit(
+  String accountId,
+  BigInt amount, {
+  String? cashboxId,
+  String? personId,
+}) => ZarJournalLine(
+  lineId: zarNewId('jln'),
+  accountId: accountId,
+  debitToman: BigInt.zero,
+  creditToman: amount,
+  cashboxId: cashboxId,
+  personId: personId,
+);
+
+extension on ZarPostAccountingEvent {
+  ZarJournalEntry _journal({
+    required ZarAccountingEvent event,
+    required String documentNumber,
+    required List<ZarJournalLine> lines,
+    String? memo,
+    String? reversesJournalId,
+  }) => ZarJournalEntry(
+    journalId: zarNewId('jrn'),
+    workspaceId: event.workspaceId,
+    eventId: event.eventId,
+    documentNumber: documentNumber,
+    effectiveAt: event.effectiveAt,
+    createdAt: event.createdAt,
+    periodId: store.openPeriod!.periodId,
+    status: ZarJournalStatus.posted,
+    policyVersion: store.policy.version,
+    actorId: event.actorId,
+    lines: lines,
+    reversesJournalId: reversesJournalId,
+    memo: memo,
+  );
+}

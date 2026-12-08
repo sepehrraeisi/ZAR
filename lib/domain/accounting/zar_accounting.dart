@@ -1,0 +1,23 @@
+/// Unified accounting foundation barrel (P1).
+library;
+
+export 'zar_account.dart';
+export 'zar_accounting_event.dart';
+export 'zar_accounting_feature_flags.dart';
+export 'zar_accounting_ledger_store.dart';
+export 'zar_accounting_policy.dart';
+export 'zar_accounting_reports.dart';
+export 'zar_accounting_types.dart';
+export 'zar_asset_identity.dart';
+export 'zar_canonical_command.dart';
+export 'zar_canonical_live_writer.dart';
+export 'zar_canonical_cash_projector.dart';
+export 'zar_canonical_customer_balance.dart';
+export 'zar_cost_basis.dart';
+export 'zar_default_coa.dart';
+export 'zar_quick_add_canonical_bridge.dart';
+export 'zar_journal.dart';
+export 'zar_physical_movement.dart';
+export 'zar_post_accounting_event.dart';
+export 'zar_posting_receipt.dart';
+export 'zar_trade_obligation.dart';

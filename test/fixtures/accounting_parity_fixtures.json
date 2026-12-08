@@ -1,0 +1,147 @@
+{
+  "schemaVersion": "acct-cmd-v1",
+  "notes": "Expected values independent of Dart/PB engines. Reversal/adjustment: PARTIAL on server.",
+  "cases": [
+    {
+      "id": "opening-1000",
+      "workspaceId": "ws-parity",
+      "economicType": "opening",
+      "effectiveAt": "2026-06-01T12:00:00.000Z",
+      "payload": { "amountToman": 1000, "cashboxId": "cashbox-a" },
+      "expected": {
+        "journalDebit": "1000",
+        "journalCredit": "1000",
+        "cashboxA": "1000",
+        "capital": "1000",
+        "lineRoles": ["cashbox:cashbox-a", "capital"]
+      }
+    },
+    {
+      "id": "expense-100",
+      "workspaceId": "ws-parity",
+      "economicType": "expense",
+      "effectiveAt": "2026-06-01T12:01:00.000Z",
+      "payload": { "amountToman": 100, "cashboxId": "cashbox-a" },
+      "expected": {
+        "journalDebit": "100",
+        "journalCredit": "100",
+        "lineRoles": ["expense_operating", "cashbox:cashbox-a"]
+      }
+    },
+    {
+      "id": "transfer-200",
+      "workspaceId": "ws-parity",
+      "economicType": "transfer",
+      "effectiveAt": "2026-06-01T12:02:00.000Z",
+      "payload": {
+        "amountToman": 200,
+        "fromCashboxId": "cashbox-a",
+        "toCashboxId": "cashbox-b"
+      },
+      "expected": {
+        "journalDebit": "200",
+        "journalCredit": "200",
+        "lineRoles": ["cashbox:cashbox-b", "cashbox:cashbox-a"]
+      }
+    },
+    {
+      "id": "deposit-100",
+      "workspaceId": "ws-parity",
+      "economicType": "deposit",
+      "effectiveAt": "2026-06-01T12:03:00.000Z",
+      "payload": {
+        "amountToman": 100,
+        "cashboxId": "cashbox-a",
+        "personId": "person-2"
+      },
+      "expected": {
+        "journalDebit": "100",
+        "journalCredit": "100",
+        "obligationDirection": "deliver",
+        "obligationQty": "100"
+      }
+    },
+    {
+      "id": "openingReceivable-100",
+      "workspaceId": "ws-parity",
+      "economicType": "openingReceivable",
+      "effectiveAt": "2026-06-01T12:04:00.000Z",
+      "payload": { "amountToman": 100, "personId": "person-1" },
+      "expected": {
+        "journalDebit": "100",
+        "journalCredit": "100",
+        "receivable": "100"
+      }
+    },
+    {
+      "id": "collection-explicit-o2-50",
+      "workspaceId": "ws-parity",
+      "economicType": "collection",
+      "effectiveAt": "2026-06-01T12:05:00.000Z",
+      "payload": {
+        "amountToman": 50,
+        "cashboxId": "cashbox-a",
+        "personId": "person-1",
+        "obligationId": "EXPLICIT"
+      },
+      "expected": {
+        "journalDebit": "50",
+        "journalCredit": "50",
+        "targetRemainingDelta": "-50"
+      }
+    },
+    {
+      "id": "tradeAgreement-unfulfilled",
+      "workspaceId": "ws-parity",
+      "economicType": "tradeAgreement",
+      "effectiveAt": "2026-06-01T12:06:00.000Z",
+      "payload": {
+        "personId": "person-3",
+        "goldGrams": "100",
+        "fineness": "750",
+        "amountToman": 1000000000
+      },
+      "expected": {
+        "journalCount": 0,
+        "obligationCount": 2
+      }
+    },
+    {
+      "id": "historical-asof-oar-collect",
+      "workspaceId": "ws-parity",
+      "economicType": "openingReceivable",
+      "effectiveAt": "2026-06-01T12:00:00.000Z",
+      "payload": { "amountToman": 100, "personId": "person-asof" },
+      "followUps": [
+        {
+          "economicType": "collection",
+          "effectiveAt": "2026-06-02T12:00:00.000Z",
+          "payload": { "amountToman": 40, "cashboxId": "cashbox-a", "personId": "person-asof" }
+        },
+        {
+          "economicType": "collection",
+          "effectiveAt": "2026-06-03T12:00:00.000Z",
+          "payload": { "amountToman": 60, "cashboxId": "cashbox-a", "personId": "person-asof" }
+        }
+      ],
+      "expected": {
+        "asOfDay1": "100",
+        "asOfDay2": "60",
+        "asOfDay3": "0"
+      }
+    },
+    {
+      "id": "reversal-adjustment",
+      "workspaceId": "ws-parity",
+      "economicType": "reversal",
+      "note": "Dart: postJournalReversal. PocketBase: must implement in P3-A (not PASS until server switch exists)."
+    },
+    {
+      "id": "adjustment-generic",
+      "workspaceId": "ws-parity",
+      "economicType": "adjustment",
+      "status": "PARTIAL",
+      "note": "Generic non-reversal adjustment still limited; journal_reversal kind is supported in Dart."
+    }
+  ]
+}

@@ -45,6 +45,8 @@ class ZarPocketBaseRepository
   final String _businessId;
   final ZarDomainBackupCodec _codec;
 
+  String get workspaceId => _workspaceId;
+
   /// Server-issued revisions for people/deals/settlements CAS upserts.
   /// Keyed as `collection:id`. Missing means create (`expectedRevision=0`).
   final Map<String, int> _revisions = <String, int>{};
@@ -307,6 +309,38 @@ class ZarPocketBaseRepository
     expectedRevision: expectedRevision,
   );
 
+  /// Posts one accounting command (compound event) to the lab route.
+  /// Idempotent by [body.idempotencyKey]; replays return `{replayed: true}`.
+  Future<Map<String, Object?>> syncAccountingPost(Map<String, Object?> body) async {
+    try {
+      return await _client.requestJson(
+        'POST',
+        '/api/zar/accounting/post',
+        body: body,
+      );
+    } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
+      rethrow;
+    }
+  }
+
+  /// Authoritative accounting pull (events/journals/obligations/movements/COGS).
+  Future<Map<String, Object?>> fetchAccountingSnapshot() async {
+    try {
+      return await _client.requestJson(
+        'GET',
+        '/api/zar/accounting/snapshot?workspaceId=$_workspaceId',
+      );
+    } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
+      rethrow;
+    }
+  }
+
   /// CAS + idempotent upsert for people/deals/settlements/coin/currency.
   ///
   /// [idempotencyKey] / [expectedRevision] let the offline outbox replay the
@@ -495,9 +529,7 @@ class ZarPocketBaseRepository
       cashboxes: cashboxes
           .map((row) => ZarCashbox.fromMap(_data(row)))
           .toList(growable: false),
-      periods: periods
-          .map((row) => ZarPeriod.fromMap(_data(row)))
-          .toList(growable: false),
+      periods: _decodePeriods(periods),
       paymentAllocations: allocations
           .map((row) => ZarPaymentAllocation.fromMap(_data(row)))
           .toList(growable: false),
@@ -511,6 +543,18 @@ class ZarPocketBaseRepository
       return Map<String, Object?>.from(jsonDecode(data) as Map);
     }
     throw const FormatException('Invalid ZAR+ cloud record payload.');
+  }
+
+  static List<ZarPeriod> _decodePeriods(List<Map<String, Object?>> rows) {
+    final out = <ZarPeriod>[];
+    for (final row in rows) {
+      try {
+        out.add(ZarPeriod.fromMap(_data(row)));
+      } catch (_) {
+        // One bad period row must not block the whole workspace load.
+      }
+    }
+    return List.unmodifiable(out);
   }
 
   @override

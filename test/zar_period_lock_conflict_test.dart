@@ -27,4 +27,16 @@ void main() {
     final map = period.toMap();
     expect(ZarPeriod.fromMap(map).label, 'آبان');
   });
+
+  test('ZarPeriod.fromMap tolerates open period without lockedAt', () {
+    final period = ZarPeriod.fromMap({
+      'id': 'period-p4uat-open',
+      'label': 'P4-UAT open',
+      'startsAt': '2026-01-01T00:00:00.000Z',
+      'endsAt': '2026-12-31T23:59:59.000Z',
+      'locked': false,
+    });
+    expect(period.id, 'period-p4uat-open');
+    expect(period.lockedAt, DateTime.utc(2026, 1, 1));
+  });
 }

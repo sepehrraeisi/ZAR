@@ -1,0 +1,456 @@
+import '../zar_amount_parser.dart';
+import 'zar_accounting.dart';
+import 'zar_asset_identity.dart';
+import 'zar_canonical_live_writer.dart';
+
+/// Result shown to the user after a Simple Mode composite post.
+class ZarQuickAddPostingSummary {
+  const ZarQuickAddPostingSummary({
+    required this.persianLines,
+    required this.receipts,
+    required this.idempotencyRoot,
+  });
+
+  final List<String> persianLines;
+  final List<ZarPostingReceipt> receipts;
+  final String idempotencyRoot;
+}
+
+/// Maps a Quick Add draft into one or more canonical economic commands.
+///
+/// Called from the real application shell — not from test-only helpers.
+class ZarQuickAddCanonicalBridge {
+  ZarQuickAddCanonicalBridge(this.writer);
+
+  final ZarCanonicalLiveWriter writer;
+
+  /// Posts financial effects for a confirmed Quick Add draft.
+  /// [opsDocumentId] is the presentation deal/settlement id (stable idempotency root).
+  ///
+  /// Delivery and settlement are independent: empty [deliveredQuantity] never
+  /// implies full delivery from a full payment.
+  ZarQuickAddPostingSummary postFromQuickAddDraft({
+    required String opsDocumentId,
+    required String operation,
+    required String assetLabel,
+    required String personId,
+    required String amount,
+    required String? currencyCode,
+    required String? goldFineness,
+    required BigInt? totalToman,
+    required String? cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    String deliveredQuantity = '',
+    BigInt? settledToman,
+    /// Runs inside the same SQLite transaction as accounting+outbox.
+    void Function()? opsWriter,
+    String? debugFailAt,
+  }) {
+    final settled = settledToman ?? BigInt.zero;
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    if (!ZarAccountingFeatureFlags.foundationEnabled) {
+      throw const FormatException('Accounting Core غیرفعال است.');
+    }
+    if (ZarAccountingFeatureFlags.legacyFinancialWritersActive) {
+      throw const FormatException('legacy financial writers باید خاموش باشند.');
+    }
+
+    final root = 'qa:$opsDocumentId';
+    final cashbox = cashboxId ?? 'main';
+
+    final isBuy = operation == 'خرید';
+    final isSell = operation == 'فروش';
+    final isReceive = operation == 'دریافت';
+    final isDeliver = operation == 'تحویل';
+
+    if (isReceive && (assetLabel == 'وجه نقد' || currencyCode == 'TOMAN')) {
+      final amt = totalToman ?? BigInt.parse(amount.replaceAll(',', ''));
+      final openAr = writer.repo.memoryStore.obligations.values.where(
+        (o) =>
+            o.personId == personId &&
+            o.isOpen &&
+            o.economicKind == ZarObligationEconomicKind.recognizedReceivable &&
+            o.assetIdentity.key == 'currency:TOMAN',
+      );
+      final economic = openAr.isEmpty
+          ? ZarSettlementEconomicType.customerAdvance
+          : ZarSettlementEconomicType.collection;
+      if (openAr.length > 1) {
+        throw const FormatException(
+          'چند طلب باز وجود دارد؛ معامله هدف را مشخص کنید.',
+        );
+      }
+      final receipts = writer.runAtomic(
+        (postOne) {
+          postOne(
+            ZarPostAccountingCommand(
+              workspaceId: writer.repo.workspaceId,
+              idempotencyKey: '$root:${economic.name}',
+              actorId: actorId,
+              economicType: economic,
+              effectiveAt: effectiveAt,
+              payload: {
+                'personId': personId,
+                'cashboxId': cashbox,
+                'amountToman': amt.toString(),
+                if (openAr.length == 1)
+                  'obligationId': openAr.first.obligationId,
+                if (economic == ZarSettlementEconomicType.customerAdvance &&
+                    openAr.isEmpty)
+                  'tradeId': opsDocumentId,
+              },
+            ),
+          );
+        },
+        opsWriter: opsWriter,
+        debugFailAt: debugFailAt,
+      );
+      return ZarQuickAddPostingSummary(
+        persianLines: _summaryFromReceipts(receipts, isBuy: false),
+        receipts: receipts,
+        idempotencyRoot: root,
+      );
+    }
+
+    if (isDeliver && (assetLabel == 'وجه نقد' || currencyCode == 'TOMAN')) {
+      final amt = totalToman ?? BigInt.parse(amount.replaceAll(',', ''));
+      final openAp = writer.repo.memoryStore.obligations.values.where(
+        (o) =>
+            o.personId == personId &&
+            o.isOpen &&
+            o.economicKind == ZarObligationEconomicKind.recognizedPayable &&
+            o.assetIdentity.key == 'currency:TOMAN',
+      );
+      final economic = openAp.isEmpty
+          ? ZarSettlementEconomicType.supplierPrepayment
+          : ZarSettlementEconomicType.payablePayment;
+      if (openAp.length > 1) {
+        throw const FormatException(
+          'چند بدهی باز وجود دارد؛ معامله هدف را مشخص کنید.',
+        );
+      }
+      final receipts = writer.runAtomic(
+        (postOne) {
+          postOne(
+            ZarPostAccountingCommand(
+              workspaceId: writer.repo.workspaceId,
+              idempotencyKey: '$root:${economic.name}',
+              actorId: actorId,
+              economicType: economic,
+              effectiveAt: effectiveAt,
+              payload: {
+                'personId': personId,
+                'cashboxId': cashbox,
+                'amountToman': amt.toString(),
+                if (openAp.length == 1)
+                  'obligationId': openAp.first.obligationId,
+                if (economic == ZarSettlementEconomicType.supplierPrepayment)
+                  'tradeId': opsDocumentId,
+              },
+            ),
+          );
+        },
+        opsWriter: opsWriter,
+        debugFailAt: debugFailAt,
+      );
+      return ZarQuickAddPostingSummary(
+        persianLines: _summaryFromReceipts(receipts, isBuy: true),
+        receipts: receipts,
+        idempotencyRoot: root,
+      );
+    }
+
+    // Non-TOMAN receive/deliver → fulfill open asset obligation (gold/USD).
+    if (isReceive || isDeliver) {
+      if (assetLabel == 'سکه' || assetLabel == 'جواهر') {
+        throw FormatException(
+          'مسیر $assetLabel در Accounting Core فعلاً غیرفعال است.',
+        );
+      }
+      final asset = _assetFromDraft(
+        assetLabel: assetLabel,
+        currencyCode: currencyCode,
+        goldFineness: goldFineness,
+      );
+      final wantDir = isReceive
+          ? ZarObligationDirection.receive
+          : ZarObligationDirection.deliver;
+      final candidates = writer.repo.memoryStore.obligations.values
+          .where(
+            (o) =>
+                o.personId == personId &&
+                o.isOpen &&
+                o.direction == wantDir &&
+                o.assetIdentity.key == asset.key &&
+                (o.economicKind == ZarObligationEconomicKind.executoryTrade ||
+                    o.economicKind == ZarObligationEconomicKind.custody),
+          )
+          .toList(growable: false);
+      if (candidates.isEmpty) {
+        final openAp = writer.repo.memoryStore.obligations.values.any(
+          (o) =>
+              o.personId == personId &&
+              o.isOpen &&
+              o.economicKind == ZarObligationEconomicKind.recognizedPayable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        );
+        final openAr = writer.repo.memoryStore.obligations.values.any(
+          (o) =>
+              o.personId == personId &&
+              o.isOpen &&
+              o.economicKind == ZarObligationEconomicKind.recognizedReceivable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        );
+        if (isDeliver && openAp) {
+          throw const FormatException(
+            'برای پرداخت بدهی تومانی، دارایی را «وجه نقد» انتخاب کنید (نه طلا/ارز).',
+          );
+        }
+        if (isReceive && openAr) {
+          throw const FormatException(
+            'برای دریافت طلب تومانی، دارایی را «وجه نقد» انتخاب کنید (نه طلا/ارز).',
+          );
+        }
+        throw FormatException(
+          isReceive
+              ? 'تعهد دریافت باز برای این دارایی یافت نشد.'
+              : 'تعهد تحویل باز برای این دارایی یافت نشد.',
+        );
+      }
+      if (candidates.length > 1) {
+        throw const FormatException(
+          'چند معامله باز برای این دارایی وجود دارد؛ معامله هدف را مشخص کنید.',
+        );
+      }
+      final qty = ZarAmountParser.normalizeExactDecimal(
+        deliveredQuantity.trim().isNotEmpty
+            ? deliveredQuantity.trim()
+            : amount,
+      );
+      final receipts = writer.runAtomic(
+        (postOne) {
+          postOne(
+            ZarPostAccountingCommand(
+              workspaceId: writer.repo.workspaceId,
+              idempotencyKey: '$root:delivery',
+              actorId: actorId,
+              economicType: ZarSettlementEconomicType.delivery,
+              effectiveAt: effectiveAt,
+              payload: {
+                'obligationId': candidates.single.obligationId,
+                'quantity': qty,
+                'cashboxId': cashbox,
+                'transferControl': true,
+                if (settled > BigInt.zero)
+                  'settleAmountToman': settled.toString(),
+                'settleCashboxId': cashbox,
+              },
+            ),
+          );
+        },
+        opsWriter: opsWriter,
+        debugFailAt: debugFailAt,
+      );
+      return ZarQuickAddPostingSummary(
+        persianLines: _summaryFromReceipts(receipts, isBuy: isReceive),
+        receipts: receipts,
+        idempotencyRoot: root,
+      );
+    }
+
+    if (!isBuy && !isSell) {
+      throw FormatException('عملیات Quick Add پشتیبانی‌نشده برای Core: $operation');
+    }
+    if (totalToman == null || totalToman <= BigInt.zero) {
+      throw const FormatException('مبلغ معامله برای ثبت مالی الزامی است.');
+    }
+
+    final asset = _assetFromDraft(
+      assetLabel: assetLabel,
+      currencyCode: currencyCode,
+      goldFineness: goldFineness,
+    );
+    final qtyExact = ZarAmountParser.normalizeExactDecimal(amount);
+    final qtyToDeliver = deliveredQuantity.trim().isEmpty
+        ? ''
+        : ZarAmountParser.normalizeExactDecimal(deliveredQuantity.trim());
+
+    final receipts = writer.runAtomic(
+      (postOne) {
+        final trade = postOne(
+          ZarPostAccountingCommand(
+            workspaceId: writer.repo.workspaceId,
+            idempotencyKey: '$root:trade',
+            actorId: actorId,
+            economicType: ZarSettlementEconomicType.tradeAgreement,
+            effectiveAt: effectiveAt,
+            payload: {
+              'personId': personId,
+              'side': isBuy ? 'buy' : 'sell',
+              'assetIdentityKey': asset.key,
+              'quantity': qtyExact,
+              'amountToman': totalToman.toString(),
+              'tradeId': opsDocumentId,
+              'dealId': opsDocumentId,
+              if (goldFineness != null && asset.key.startsWith('gold:'))
+                'fineness': goldFineness,
+              if (asset.key.startsWith('gold:')) 'goldGrams': qtyExact,
+            },
+          ),
+        );
+
+        final assetObl = trade.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == asset.key,
+        );
+
+        if (qtyToDeliver.isNotEmpty) {
+          postOne(
+            ZarPostAccountingCommand(
+              workspaceId: writer.repo.workspaceId,
+              idempotencyKey: '$root:delivery',
+              actorId: actorId,
+              economicType: ZarSettlementEconomicType.delivery,
+              effectiveAt: effectiveAt,
+              payload: {
+                'obligationId': assetObl.obligationId,
+                'quantity': qtyToDeliver,
+                'cashboxId': cashbox,
+                'transferControl': true,
+                if (settled > BigInt.zero)
+                  'settleAmountToman': settled.toString(),
+                'settleCashboxId': cashbox,
+              },
+            ),
+          );
+        } else if (settled > BigInt.zero) {
+          postOne(
+            ZarPostAccountingCommand(
+              workspaceId: writer.repo.workspaceId,
+              idempotencyKey: isBuy ? '$root:prepay' : '$root:advance',
+              actorId: actorId,
+              economicType: isBuy
+                  ? ZarSettlementEconomicType.supplierPrepayment
+                  : ZarSettlementEconomicType.customerAdvance,
+              effectiveAt: effectiveAt,
+              payload: {
+                'personId': personId,
+                'cashboxId': cashbox,
+                'amountToman': settled.toString(),
+                'tradeId': opsDocumentId,
+              },
+            ),
+          );
+        }
+      },
+      opsWriter: opsWriter,
+      debugFailAt: debugFailAt,
+    );
+
+    return ZarQuickAddPostingSummary(
+      persianLines: _summaryFromReceipts(receipts, isBuy: isBuy),
+      receipts: receipts,
+      idempotencyRoot: root,
+    );
+  }
+
+  /// Summary is derived from committed receipt effects — never advertise an
+  /// unposted payment or delivery.
+  List<String> _summaryFromReceipts(
+    List<ZarPostingReceipt> receipts, {
+    required bool isBuy,
+  }) {
+    final lines = <String>[];
+    for (final r in receipts) {
+      switch (r.event.economicType) {
+        case ZarSettlementEconomicType.tradeAgreement:
+          lines.add(
+            isBuy
+                ? 'توافق خرید ثبت شد (بدون درآمد).'
+                : 'توافق فروش ثبت شد (بدون درآمد تا تحویل).',
+          );
+        case ZarSettlementEconomicType.delivery:
+          lines.add(
+            isBuy
+                ? 'تحویل خرید — موجودی و بدهی از اثرات ثبت‌شده.'
+                : 'تحویل فروش — درآمد و بهای تمام‌شده از اثرات ثبت‌شده.',
+          );
+          final cashMoves = r.movements.where(
+            (m) => m.assetIdentity.key == 'currency:TOMAN',
+          );
+          for (final m in cashMoves) {
+            final q = m.quantityDelta;
+            if (q.startsWith('-')) {
+              lines.add('پرداخت همزمان ثبت‌شده: ${q.substring(1)} تومان');
+            } else if (BigInt.parse(q) > BigInt.zero) {
+              lines.add('دریافت همزمان ثبت‌شده: $q تومان');
+            }
+          }
+        case ZarSettlementEconomicType.supplierPrepayment:
+          final cashOut = r.movements
+              .where((m) => m.assetIdentity.key == 'currency:TOMAN')
+              .toList(growable: false);
+          final amt = cashOut.isEmpty
+              ? null
+              : cashOut.first.quantityDelta.replaceFirst('-', '');
+          lines.add(
+            amt == null
+                ? 'پیش‌پرداخت ثبت شد.'
+                : 'پیش‌پرداخت $amt تومان (قبل از تحویل).',
+          );
+        case ZarSettlementEconomicType.customerAdvance:
+          final cashIn = r.movements
+              .where((m) => m.assetIdentity.key == 'currency:TOMAN')
+              .toList(growable: false);
+          final amt = cashIn.isEmpty ? null : cashIn.first.quantityDelta;
+          lines.add(
+            amt == null
+                ? 'پیش‌دریافت ثبت شد.'
+                : 'پیش‌دریافت $amt تومان (قبل از تحویل).',
+          );
+        case ZarSettlementEconomicType.collection:
+          lines.add('وصول طلب ثبت شد.');
+        case ZarSettlementEconomicType.payablePayment:
+          lines.add('پرداخت بدهی ثبت شد.');
+        default:
+          lines.add('رویداد مالی ${r.event.economicType.name} ثبت شد.');
+      }
+    }
+    if (lines.isEmpty) {
+      lines.add('بدون تحویل و بدون تسویه — فقط تعهد اجرایی.');
+    }
+    lines.add('وضعیت تحویل و تسویه از دفتر مالی قابل پیگیری است.');
+    return lines;
+  }
+
+  ZarAssetIdentity _assetFromDraft({
+    required String assetLabel,
+    required String? currencyCode,
+    required String? goldFineness,
+  }) {
+    if (assetLabel == 'ارز' || assetLabel == 'وجه نقد') {
+      final code = currencyCode?.trim();
+      if (code == null || code.isEmpty) {
+        throw const FormatException(
+          'کد ارز الزامی است؛ پیش‌فرض USD اعمال نمی‌شود.',
+        );
+      }
+      return ZarAssetIdentity.currency(code);
+    }
+    if (assetLabel == 'نقره') {
+      return ZarAssetIdentity.silver(fineness: goldFineness);
+    }
+    if (assetLabel == 'طلا' || assetLabel == 'طلای آب‌شده') {
+      final fineness = goldFineness?.trim();
+      if (fineness == null || fineness.isEmpty) {
+        throw const FormatException(
+          'عیار طلا الزامی است؛ هویت ساختگی ایجاد نمی‌شود.',
+        );
+      }
+      return ZarAssetIdentity.gold(fineness: fineness);
+    }
+    throw FormatException(
+      'دارایی پشتیبانی‌نشده یا ناشناخته برای ثبت مالی: $assetLabel',
+    );
+  }
+}

@@ -28,3 +28,4 @@ Future<QueryExecutor> openZarLocalQueryExecutor({
 Future<void> zarMaybeWriteEncryptionDiagForDevice({
   bool forcePlaintext = false,
 }) async {}
+

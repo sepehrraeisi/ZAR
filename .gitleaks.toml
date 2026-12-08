@@ -1,0 +1,6 @@
+# Keep default gitleaks rules fully active.
+# Historical false-positive fingerprint is listed in .gitleaksignore.
+title = "ZAR gitleaks"
+
+[extend]
+useDefault = true

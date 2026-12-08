@@ -1,0 +1,8 @@
+# P4 final Flutter regression (sanitized summary)
+# Date: 2026-12-08
+# Command: flutter test
+# Env: ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE=<lab snapshot path>
+#
+# Result:
+633 PASS / 0 FAIL / 0 SKIP
+All tests passed!

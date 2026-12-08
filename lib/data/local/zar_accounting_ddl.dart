@@ -1,0 +1,195 @@
+/// Shared DDL for zar_acct_* tables (Drift schema 12 + sqlite3 lab openers).
+/// Schema 3 adds declarative FOREIGN KEY relationships (PRAGMA foreign_keys=ON).
+abstract final class ZarAccountingDdl {
+  static const schemaVersion = 3;
+
+  static const statements = <String>[
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_meta (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_policies (
+  workspace_id TEXT NOT NULL,
+  version TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, version)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_periods (
+  period_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  label TEXT NOT NULL,
+  starts_at TEXT NOT NULL,
+  ends_at TEXT NOT NULL,
+  locked INTEGER NOT NULL DEFAULT 0
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_accounts (
+  account_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  account_type TEXT NOT NULL,
+  parent_account_id TEXT,
+  normal_balance TEXT NOT NULL,
+  control_account INTEGER NOT NULL DEFAULT 0,
+  system_role TEXT,
+  posting_allowed INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (workspace_id, code)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_events (
+  event_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  payload_fingerprint TEXT NOT NULL,
+  economic_type TEXT NOT NULL,
+  effective_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  sync_status TEXT NOT NULL DEFAULT 'acknowledged',
+  UNIQUE (workspace_id, idempotency_key)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_journals (
+  journal_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  document_number TEXT NOT NULL,
+  effective_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  period_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  policy_version TEXT NOT NULL,
+  engine_version TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  reverses_journal_id TEXT,
+  memo TEXT,
+  UNIQUE (workspace_id, period_id, document_number),
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id),
+  FOREIGN KEY (reverses_journal_id) REFERENCES zar_acct_journals(journal_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_journal_lines (
+  line_id TEXT PRIMARY KEY NOT NULL,
+  journal_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  debit_toman TEXT NOT NULL,
+  credit_toman TEXT NOT NULL,
+  person_id TEXT,
+  cashbox_id TEXT,
+  branch_id TEXT,
+  asset_identity_key TEXT,
+  quantity_json TEXT,
+  original_currency_code TEXT,
+  valuation_rate TEXT,
+  valuation_date TEXT,
+  valuation_basis TEXT,
+  source_document_id TEXT,
+  memo TEXT,
+  position INTEGER NOT NULL,
+  FOREIGN KEY (journal_id) REFERENCES zar_acct_journals(journal_id),
+  FOREIGN KEY (account_id) REFERENCES zar_acct_accounts(account_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_movements (
+  movement_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  cashbox_id TEXT NOT NULL,
+  asset_identity_key TEXT NOT NULL,
+  quantity_delta TEXT NOT NULL,
+  ownership TEXT NOT NULL,
+  effective_at TEXT NOT NULL,
+  cost_basis_ref TEXT,
+  transfer_group_id TEXT,
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_obligations (
+  obligation_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  person_id TEXT NOT NULL,
+  direction TEXT NOT NULL,
+  asset_identity_key TEXT NOT NULL,
+  opened_quantity TEXT NOT NULL,
+  remaining_quantity TEXT NOT NULL,
+  opened_at TEXT NOT NULL,
+  is_open INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_obligation_fulfilments (
+  fulfilment_id TEXT PRIMARY KEY NOT NULL,
+  obligation_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  quantity TEXT NOT NULL,
+  at TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  FOREIGN KEY (obligation_id) REFERENCES zar_acct_obligations(obligation_id),
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_receipts (
+  receipt_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  payload_fingerprint TEXT NOT NULL,
+  posted_at TEXT NOT NULL,
+  replayed INTEGER NOT NULL,
+  payload_json TEXT NOT NULL,
+  UNIQUE (workspace_id, idempotency_key),
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_audits (
+  audit_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  at TEXT NOT NULL,
+  detail TEXT,
+  FOREIGN KEY (event_id) REFERENCES zar_acct_events(event_id)
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_cost_basis (
+  basis_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  asset_identity_key TEXT NOT NULL,
+  quantity TEXT NOT NULL,
+  unit_cost_toman TEXT NOT NULL,
+  method TEXT NOT NULL,
+  payload_json TEXT NOT NULL
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_industry_config (
+  workspace_id TEXT PRIMARY KEY NOT NULL,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_user_prefs (
+  workspace_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, user_id)
+)''',
+    'CREATE INDEX IF NOT EXISTS idx_acct_journals_ws_eff ON zar_acct_journals (workspace_id, effective_at)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_lines_account ON zar_acct_journal_lines (workspace_id, account_id)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_movements_cashbox ON zar_acct_movements (workspace_id, cashbox_id, asset_identity_key)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_events_idem ON zar_acct_events (workspace_id, idempotency_key)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_obl_person ON zar_acct_obligations (workspace_id, person_id, direction)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '3')",
+  ];
+}

@@ -1,0 +1,156 @@
+[
+  {
+    "name": "migrate 1793604712 accounting foundation",
+    "expected": "migrate up succeeds",
+    "actual": "ok",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "enable zarAccountingFoundation meta",
+    "expected": "HTTP 200",
+    "actual": "enabled",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "seed people/cashboxes for reference integrity",
+    "expected": "HTTP 200 seeds",
+    "actual": "ok",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "seed open covering period (fail-closed)",
+    "expected": "HTTP 200 open period",
+    "actual": "200",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "missing cashbox rejected",
+    "expected": "400",
+    "actual": "400 {'data': {}, 'message': 'Cashbox not found in workspace.', 'status': 400}",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "unauthenticated posting rejected",
+    "expected": "401/403",
+    "actual": "401",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "unauthorized member rejected",
+    "expected": "403 or 400 forbidden/bad-request",
+    "actual": "403",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "direct journal create rejected",
+    "expected": "403",
+    "actual": "403",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "client-supplied journals rejected",
+    "expected": "400 (reject client journals)",
+    "actual": "400",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "server opening capital",
+    "expected": "HTTP 200 replayed=false",
+    "actual": "200 {'replayed': False, 'eventId': 'q8srcsrwoj9dwpy', 'payloadFingerprint': 'cd94fb0289238ae657ab243fb652eee295c6a8079e249dd53eb7fff66d4d2d0b'}",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "opening creates one event+journal",
+    "expected": "1 event, >=1 journal",
+    "actual": "events=1 journals=1",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "invalid monetary amount rejected",
+    "expected": "400 with positive-amount message",
+    "actual": "400 AmountToman must be a positive integer toman string.",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "locked period rejected",
+    "expected": "400 mentioning locked",
+    "actual": "400 Accounting period is locked.",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "invalid asset/monetary negative rejected",
+    "expected": "400",
+    "actual": "400",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario A concurrent duplicate",
+    "expected": "exactly one event; no duplicate balance rows",
+    "actual": "codes=[200, 200] ids={'1x2detmb4ln7kaa'} dup_rows=1",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario B conflicting duplicate",
+    "expected": "one accept + one reject OR unique single row",
+    "actual": "statuses=[200, 400] rows=1",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario C timeout retry replay",
+    "expected": "second replayed=true same eventId",
+    "actual": "200/200 replayed=True same=True",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario D opening receivable seed",
+    "expected": "HTTP 200",
+    "actual": "200 {'replayed': False, 'eventId': '3ow7ctxtaewhkem', 'payloadFingerprint': '3035ba085a977d591583eb4605ffde781fcba0c06cf91c9f0893c127d779640f'}",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario D concurrent collection over receivable",
+    "expected": "exactly one HTTP 200 (prevent 160 on 100 AR)",
+    "actual": "statuses=[200, 400] ok=1",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "Scenario E txn failure rolls back",
+    "expected": "non-200 and no new committed rows",
+    "actual": "status=400 dEvents=0 dJ=0 body={'data': {}, 'message': 'Injected failure after journal.', 'status': 400}",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "deposit posting",
+    "expected": "200",
+    "actual": "200",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  },
+  {
+    "name": "unfulfilled trade no journal",
+    "expected": "200 and journal count unchanged",
+    "actual": "status=200 dj=0",
+    "status": "PASS",
+    "file": "server/tests/pocketbase_accounting_p2_1_test.py"
+  }
+]

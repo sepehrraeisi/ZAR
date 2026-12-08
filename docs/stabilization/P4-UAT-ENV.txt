@@ -1,0 +1,19 @@
+﻿date=2026-12-06T14:57:30Z
+flutter=Flutter 3.47.2 • channel stable (from prior session; startup lock during concurrent flutter test)
+dart=Dart SDK version: 3.13.2 (stable) on windows_x64
+pb=pocketbase.exe version 0.40.4
+adb=Android Debug Bridge version 1.0.41
+devices=
+List of devices attached
+ZY22HS8MV4	device
+
+flutter_devices=
+Found 4 connected devices:
+  moto e13 (mobile) • ZY22HS8MV4 • android-arm64  • Android 13 (API 33)
+  Windows (desktop) • windows    • windows-x64    • Microsoft Windows [Version 10.0.26300.10075]
+  Chrome (web)      • chrome     • web-javascript
+  Edge (web)        • edge       • web-javascript
+emulators=none
+keyguard=isKeyguardShowing=true (PIN lock BLOCKED interactive UAT)
+android_lab_launch=PARTIAL — flutter run attached after uninstall of versionCode 20126; lab define present
+windows_desktop=prior FAIL MSB8066 file-lock; retry after flutter test

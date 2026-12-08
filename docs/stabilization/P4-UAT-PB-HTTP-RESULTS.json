@@ -1,0 +1,215 @@
+{
+  "results": [
+    {
+      "name": "A inventory carrying",
+      "expected": "400000000",
+      "actual": "400000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "A recognized AP",
+      "expected": "400000000",
+      "actual": "400000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "A unrecognized commitment",
+      "expected": "600000000",
+      "actual": "600000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "A total remaining payment",
+      "expected": "1000000000",
+      "actual": "1000000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "A remaining gold delivery",
+      "expected": "60",
+      "actual": "60",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "A physical gold",
+      "expected": "40",
+      "actual": "40",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B recognized AP",
+      "expected": "100000000",
+      "actual": "100000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B supplier advance remaining",
+      "expected": "0",
+      "actual": "0",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B unrecognized commitment",
+      "expected": "600000000",
+      "actual": "600000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B total remaining payment",
+      "expected": "700000000",
+      "actual": "700000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B complete remaining delivery+pay HTTP",
+      "expected": "200",
+      "actual": "200",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "B trade obligations reconcile to zero",
+      "expected": "0 open",
+      "actual": "0",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C remaining qty",
+      "expected": "120",
+      "actual": "120",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C carrying",
+      "expected": "1280000000",
+      "actual": "1280000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C COGS",
+      "expected": "320000000",
+      "actual": "320000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C revenue",
+      "expected": "390000000",
+      "actual": "390000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C gross profit",
+      "expected": "70000000",
+      "actual": "70000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C after restart carrying",
+      "expected": "1280000000",
+      "actual": "1280000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "C after restart qty",
+      "expected": "120",
+      "actual": "120",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "D concurrent exclusivity",
+      "expected": "1 ok + >=1 reject; rem=20",
+      "actual": "ok=1 reject=1 rem=20 r1=200 r2=400",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "E remaining USD",
+      "expected": "600",
+      "actual": "600",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "E carrying remaining",
+      "expected": "60000000",
+      "actual": "60000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "E allocated COGS",
+      "expected": "40000000",
+      "actual": "40000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "E revenue",
+      "expected": "44000000",
+      "actual": "44000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "E trading margin",
+      "expected": "4000000",
+      "actual": "4000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "F inventory after partial+full pay",
+      "expected": "400000000",
+      "actual": "400000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "F recognized AP",
+      "expected": "0",
+      "actual": "0",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "F supplier advance",
+      "expected": "600000000",
+      "actual": "600000000",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "F remaining delivery",
+      "expected": "60",
+      "actual": "60",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    },
+    {
+      "name": "F final reconcile zero",
+      "expected": "0 open",
+      "actual": "0",
+      "status": "PASS",
+      "testFile": "server/tests/pocketbase_accounting_p4_final_test.py"
+    }
+  ],
+  "failCount": 0
+}

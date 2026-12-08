@@ -8,9 +8,12 @@ import '../../domain/zar_cashbox.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import '../../domain/zar_payment_allocation.dart';
+import '../local/zar_accounting_outbox.dart';
+import '../local/zar_accounting_sqlite.dart';
 import '../local/zar_local_database.dart';
 import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
+import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
@@ -30,16 +33,29 @@ class ZarCloudOfflineRepository
     required ZarPocketBaseRepository remote,
     required ZarLocalRepository local,
     required ZarSyncOutbox outbox,
+    ZarAccountingSqlite? accounting,
     ValueNotifier<ZarCloudSyncStatus>? syncStatus,
+    void Function()? onAccountingSnapshotApplied,
   }) : _remote = remote,
        _local = local,
        _outbox = outbox,
-       syncStatus = syncStatus ?? ValueNotifier(ZarCloudSyncStatus.online);
+       _accounting = accounting,
+       syncStatus = syncStatus ?? ValueNotifier(ZarCloudSyncStatus.online),
+       onAccountingSnapshotApplied = onAccountingSnapshotApplied;
 
   final ZarPocketBaseRepository _remote;
   final ZarLocalRepository _local;
   final ZarSyncOutbox _outbox;
+  final ZarAccountingSqlite? _accounting;
   final ValueNotifier<ZarCloudSyncStatus> syncStatus;
+
+  /// Last non-transport accounting snapshot/ack failure (UI-visible).
+  final ValueNotifier<String?> accountingSyncError = ValueNotifier<String?>(null);
+
+  /// Invoked after a successful authoritative accounting snapshot commit so the
+  /// in-memory ledger / UI store can re-hydrate from SQLite.
+  void Function()? onAccountingSnapshotApplied;
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -59,6 +75,14 @@ class ZarCloudOfflineRepository
   bool get isOffline => syncStatus.value == ZarCloudSyncStatus.offline;
 
   void _markOnline() {
+    // An unresolved accounting snapshot/mapping fault must stay degraded —
+    // a later ops/post success must not silently claim full synced health.
+    if (accountingSyncError.value != null) {
+      if (syncStatus.value != ZarCloudSyncStatus.degraded) {
+        syncStatus.value = ZarCloudSyncStatus.degraded;
+      }
+      return;
+    }
     if (syncStatus.value != ZarCloudSyncStatus.online) {
       syncStatus.value = ZarCloudSyncStatus.online;
     }
@@ -67,6 +91,19 @@ class ZarCloudOfflineRepository
   void _markOffline() {
     if (syncStatus.value != ZarCloudSyncStatus.offline) {
       syncStatus.value = ZarCloudSyncStatus.offline;
+    }
+  }
+
+  void _markDegraded(String reason) {
+    accountingSyncError.value = reason;
+    if (syncStatus.value != ZarCloudSyncStatus.degraded) {
+      syncStatus.value = ZarCloudSyncStatus.degraded;
+    }
+  }
+
+  void _clearAccountingSyncError() {
+    if (accountingSyncError.value != null) {
+      accountingSyncError.value = null;
     }
   }
 
@@ -115,6 +152,12 @@ class ZarCloudOfflineRepository
     }
   }
 
+  /// Local ops mirror only — does **not** drain the outbox (backup export).
+  Future<ZarDomainSnapshot> loadLocalMirrorSnapshot() async {
+    await _restoreRevisionMap();
+    return _local.loadCompleteSnapshot();
+  }
+
   @override
   Future<ZarDomainSnapshot> loadCompleteSnapshot() async {
     try {
@@ -131,6 +174,7 @@ class ZarCloudOfflineRepository
       final remote = await _remote.loadCompleteSnapshot();
       _markOnline();
       await _local.replaceCompleteSnapshot(remote);
+      await _pullAuthoritativeAccounting();
       await _persistRevisionMap();
       await ensureDefaultCatalogs(pushRemote: true);
       await drainOutbox();
@@ -324,6 +368,87 @@ class ZarCloudOfflineRepository
     final pending = await _outbox.pending();
     for (final entry in pending) {
       try {
+        if (entry.entityType == ZarAccountingOutbox.entityType) {
+          final acctOutbox = ZarAccountingOutbox(_local.database);
+          try {
+            final envelope = Map<String, Object?>.from(
+              jsonDecode(entry.payloadJson) as Map,
+            );
+            final command = Map<String, Object?>.from(
+              envelope['command'] as Map,
+            );
+            await _outbox.markAttempt(entry.id, attempts: entry.attempts + 1);
+            late final Map<String, Object?> response;
+            try {
+              response = await _remote.syncAccountingPost(command);
+            } on ZarPocketBaseException catch (error) {
+              final msg = error.message;
+              if (error.statusCode == 409 ||
+                  msg.contains('idempotency key reused')) {
+                throw ZarAccountingOutboxConflict(msg);
+              }
+              if (error.statusCode >= 400 && error.statusCode < 500) {
+                throw ZarAccountingOutboxRejected(msg);
+              }
+              rethrow;
+            }
+            final ok = _acceptAccountingPostResponse(
+              outboxRow: entry,
+              command: command,
+              response: response,
+            );
+            if (!ok) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError: 'accounting ack validation failed',
+              );
+              continue;
+            }
+            _markAccountingEventStatus(
+              entry.entityId,
+              ZarAccountingLedgerStore.syncAcknowledged,
+            );
+            await acctOutbox.markStatus(
+              entry.id,
+              ZarAccountingSyncStatus.acknowledged,
+            );
+            await _outbox.remove(entry.id);
+            await _persistRevisionMap();
+            _markOnline();
+          } on ZarAccountingOutboxRejected catch (error) {
+            await acctOutbox.markStatus(
+              entry.id,
+              ZarAccountingSyncStatus.rejected,
+              lastError: error.message,
+            );
+            _markAccountingEventStatus(
+              entry.entityId,
+              ZarAccountingLedgerStore.syncRejected,
+            );
+          } on ZarAccountingOutboxConflict catch (error) {
+            await acctOutbox.markStatus(
+              entry.id,
+              ZarAccountingSyncStatus.conflict,
+              lastError: error.message,
+            );
+            _markAccountingEventStatus(
+              entry.entityId,
+              ZarAccountingLedgerStore.syncConflict,
+            );
+          } catch (error) {
+            if (_isTransport(error)) {
+              _markOffline();
+              return;
+            }
+            await acctOutbox.markStatus(
+              entry.id,
+              ZarAccountingSyncStatus.pending,
+              lastError: error.toString(),
+            );
+          }
+          continue;
+        }
         final payload = Map<String, Object?>.from(
           jsonDecode(entry.payloadJson) as Map,
         );
@@ -390,6 +515,106 @@ class ZarCloudOfflineRepository
           await _outbox.markParked(entry.id, lastError: error.toString());
         }
       }
+    }
+  }
+
+  void _markAccountingEventStatus(String eventId, String status) {
+    final accounting = _accounting;
+    if (accounting == null || eventId.trim().isEmpty) return;
+    accounting.markEventSyncStatus(eventId, status);
+  }
+
+  bool _acceptAccountingPostResponse({
+    required ZarSyncOutboxEntryRow outboxRow,
+    required Map<String, Object?> command,
+    required Map<String, Object?> response,
+  }) {
+    final eventId = response['eventId'];
+    final fingerprint = response['payloadFingerprint'];
+    final responseKey = response['idempotencyKey'];
+    final responseWs = response['workspaceId'];
+    if (eventId is! String || eventId.trim().isEmpty) {
+      return false;
+    }
+    if (fingerprint is! String || fingerprint.trim().isEmpty) {
+      return false;
+    }
+    if (responseKey is! String || responseKey.trim().isEmpty) {
+      return false;
+    }
+    if (responseWs is! String || responseWs.trim().isEmpty) {
+      return false;
+    }
+    if (responseWs != _remote.workspaceId) {
+      return false;
+    }
+    final commandKey = command['idempotencyKey'];
+    final commandWs = command['workspaceId'];
+    if (commandKey is! String ||
+        commandKey.isEmpty ||
+        commandKey != outboxRow.id) {
+      return false;
+    }
+    if (responseKey != commandKey || responseKey != outboxRow.id) {
+      return false;
+    }
+    if (commandWs is String &&
+        commandWs.isNotEmpty &&
+        commandWs != responseWs) {
+      return false;
+    }
+    // Local provisional event must exist with matching fingerprint — never
+    // promote confirmed without a durable local identity. Server may mint a
+    // different eventId; idempotencyKey + fingerprint bind the command.
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    if (outboxRow.entityId.trim().isEmpty) return false;
+    final localFp = accounting.eventPayloadFingerprint(outboxRow.entityId);
+    if (localFp == null || localFp.isEmpty || localFp != fingerprint) {
+      return false;
+    }
+    // Effects must already be present locally before confirmed promotion.
+    // tradeAgreement creates obligations only (no journal) — still valid.
+    if (!accounting.hasPostedEffectsForEvent(outboxRow.entityId)) {
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _pullAuthoritativeAccounting() async {
+    final accounting = _accounting;
+    if (accounting == null) return;
+    try {
+      final snap = await _remote.fetchAccountingSnapshot();
+      if (snap['complete'] == false || snap['truncated'] == true) {
+        throw const FormatException(
+          'اسنپ‌شات حسابداری ناقص/truncated است؛ رد شد.',
+        );
+      }
+      final snapWs = snap['workspaceId'];
+      if (snapWs is! String || snapWs != _remote.workspaceId) {
+        throw const FormatException('اسنپ‌شات متعلق به این فضا نیست.');
+      }
+      accounting.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: _remote.workspaceId,
+      );
+      // Snapshot is durable in SQLite — clear degrade even if in-memory
+      // rehydrate below fails (otherwise banner sticks forever).
+      _clearAccountingSyncError();
+      try {
+        onAccountingSnapshotApplied?.call();
+      } catch (error, stack) {
+        debugPrint('accounting rehydrate after snapshot failed: $error\n$stack');
+      }
+      _markOnline();
+    } catch (error) {
+      if (_isTransport(error)) {
+        _markOffline();
+        return;
+      }
+      _markDegraded('accounting snapshot failed: $error');
+      // Do not claim online/synced for accounting after a mapping/server fault.
     }
   }
 

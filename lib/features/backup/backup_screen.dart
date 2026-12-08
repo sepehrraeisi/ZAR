@@ -22,6 +22,7 @@ class ZarAccountSection {
     this.userId,
     this.loadProfile,
     this.saveProfile,
+    this.confirmPassword,
   });
 
   final String email;
@@ -36,6 +37,10 @@ class ZarAccountSection {
     required String phone,
   })?
   saveProfile;
+
+  /// Re-authenticates the signed-in owner before a destructive restore.
+  /// Format completeness of a backup must never replace this check.
+  final Future<void> Function(String password)? confirmPassword;
 }
 
 class BackupScreen extends StatefulWidget {
@@ -221,9 +226,21 @@ class _BackupScreenState extends State<BackupScreen> {
       );
       if (confirmed != true) return;
       String? confirmationSecret;
+      // Owner re-auth is required for any signed-in restore — including
+      // accounting-complete v11. Backup format completeness is not authority.
       if (widget.account != null) {
         confirmationSecret = await _requestRestorePassword();
         if (confirmationSecret == null) return;
+        final confirm = widget.account!.confirmPassword;
+        if (confirm != null) {
+          try {
+            await confirm(confirmationSecret);
+          } catch (_) {
+            if (!mounted) return;
+            _message('تأیید هویت ناموفق بود. رمز عبور را بررسی کنید.');
+            return;
+          }
+        }
       }
       await widget.manager.restore(
         preview,
@@ -419,7 +436,8 @@ class _BackupScreenState extends State<BackupScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                 child: Text(
-                  'نسخه کامل JSON برای بازیابی ابری و محلی. CSV جایگزین بکاپ نیست.',
+                  'نسخه ۱۱ JSON شامل عملیات + حسابداری + صف همگام‌سازی است. '
+                  'نسخه ۱۰ و قبل‌تر بکاپ کامل حسابداری نیستند. CSV جایگزین بکاپ نیست.',
                   style: theme.textTheme.bodySmall,
                 ),
               ),
@@ -1766,6 +1784,16 @@ class _BackupSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('نسخه قالب: ${toPersianDigits(bundle.exportVersion.toString())}'),
+        Text(
+          preview.accountingComplete
+              ? 'حسابداری: کامل (رویداد، دفتر، بهای تمام‌شده، تعهد، outbox)'
+              : 'حسابداری: ناقص — بکاپ کامل حسابداری نیست',
+        ),
+        if (preview.compatibilityNote != null)
+          Text(preview.compatibilityNote!),
+        Text(
+          'صف همگام‌سازی pending: ${toPersianDigits(preview.pendingOutboxCount.toString())}',
+        ),
         Text('زمان ساخت: ${formatJalaliDate(jalali)}، $time'),
         Text('افراد: ${toPersianDigits(preview.peopleCount.toString())}'),
         Text(
