@@ -61,7 +61,10 @@ import 'features/people/operational_people_screen.dart';
 import 'features/reminders/record_reminder_registry.dart';
 import 'features/reminders/reminder_model.dart';
 import 'features/reminders/reminder_plan_editor.dart';
+import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
+import 'domain/industry/zar_security_permissions.dart';
+import 'features/accounting/zar_accounting_mode_prefs.dart';
 import 'features/settlements/operational_pending_screen.dart';
 import 'features/settlements/repository_settlement_action_sheet.dart';
 import 'features/theme/zar_theme.dart';
@@ -2222,6 +2225,37 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+  Future<void> _openFinancialReports() async {
+    final accounting = _accountingRepo;
+    if (accounting == null || !accounting.isReady) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('دفتر حسابداری هنوز آماده نیست.')),
+      );
+      return;
+    }
+    final mode = await ZarAccountingModePrefs().read(_actorId);
+    final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FinancialReportsHubScreen(
+          store: accounting.memoryStore,
+          uiMode: mode,
+          permissions: ZarUserPermissionSnapshot(
+            userId: _actorId,
+            canPostManualJournal: true,
+            canManageMembers: true,
+            // Owner/actor shell: professional reports allowed when flag on.
+            canViewProfessionalReports: true,
+          ),
+          shopName: _store.workspaceDisplayName,
+          marketQuotes: quotes,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadError != null && !_ready) {
@@ -2334,6 +2368,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         },
         onOpenDailyReport: _openDailyReport,
         onOpenDailyReportForDate: _openDailyReport,
+        onOpenFinancialReports: _openFinancialReports,
         tabNotifier: _cashboxTab,
         onReload: _refreshFromServer,
         canonicalCashProjection:

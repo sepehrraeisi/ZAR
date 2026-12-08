@@ -22,7 +22,8 @@ import 'zar_cashbox_picker_field.dart';
 class CashboxScreen extends StatefulWidget {
   const CashboxScreen({super.key, required this.store, required this.businessId,
     required this.onOpenRecord, required this.onChanged, this.onOpenDailyReport,
-    this.onOpenDailyReportForDate, this.initialTab, this.tabNotifier,
+    this.onOpenDailyReportForDate, this.onOpenFinancialReports,
+    this.initialTab, this.tabNotifier,
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
     this.canonicalCashProjection});
   final ZarPhaseA2Store store;
@@ -31,6 +32,7 @@ class CashboxScreen extends StatefulWidget {
   final VoidCallback onChanged;
   final VoidCallback? onOpenDailyReport;
   final ValueChanged<Jalali>? onOpenDailyReportForDate;
+  final VoidCallback? onOpenFinancialReports;
   final int? initialTab;
   final ValueNotifier<int>? tabNotifier;
   final Future<void> Function()? onReload;
@@ -212,6 +214,7 @@ class _CashboxScreenState extends State<CashboxScreen>
             tooltip: 'گزینه‌های بیشتر',
             onSelected: (value) {
               if (value == 'report') widget.onOpenDailyReport?.call();
+              if (value == 'financial') widget.onOpenFinancialReports?.call();
               if (value == 'transfer') _openTransfer();
             },
             itemBuilder: (_) => [
@@ -225,6 +228,12 @@ class _CashboxScreenState extends State<CashboxScreen>
                   key: ValueKey('cashbox-daily-report'),
                   value: 'report',
                   child: Text('گزارش روزانه امروز'),
+                ),
+              if (widget.onOpenFinancialReports != null)
+                const PopupMenuItem(
+                  key: ValueKey('cashbox-financial-reports'),
+                  value: 'financial',
+                  child: Text('گزارش‌های مالی'),
                 ),
             ],
             icon: const Icon(Icons.more_vert),
