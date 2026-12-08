@@ -115,6 +115,11 @@ class ZarAccountingSqlite {
   Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
       _webUnavailable();
 
+  void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();
+
+  List<ZarMarketRateQuote> listMarketRateQuotes(String workspaceId) =>
+      _webUnavailable();
+
   void saveUserPrefs(
     String workspaceId,
     String userId,

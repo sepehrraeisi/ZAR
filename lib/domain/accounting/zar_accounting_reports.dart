@@ -1,3 +1,5 @@
+import 'reporting/zar_capital_reports.dart';
+import 'reporting/zar_market_rate_quote.dart';
 import 'reporting/zar_report_models.dart';
 import 'reporting/zar_report_period.dart';
 import 'reporting/zar_reporting_engine.dart';
@@ -6,6 +8,8 @@ import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_journal.dart';
 
+export 'reporting/zar_capital_reports.dart';
+export 'reporting/zar_market_rate_quote.dart';
 export 'reporting/zar_report_models.dart';
 export 'reporting/zar_report_period.dart';
 export 'reporting/zar_reporting_engine.dart';
@@ -183,6 +187,32 @@ class ZarAccountingReports {
       engine.inventoryValuation(
         asOf: asOf,
         marketUnitPriceByAssetKey: marketUnitPriceByAssetKey,
+      );
+
+  ZarCapitalReporting get capital => ZarCapitalReporting(store);
+
+  ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) =>
+      capital.ownerCapitalStatement(asOf: asOf);
+
+  ZarBookEquity bookEquity({DateTime? asOf}) => capital.bookEquity(asOf: asOf);
+
+  ZarMarketNetWorth marketNetWorth({
+    DateTime? asOf,
+    required Iterable<ZarMarketRateQuote> quotes,
+  }) =>
+      capital.marketNetWorth(asOf: asOf, quotes: quotes);
+
+  ZarGoldEquivalentCapital goldEquivalentCapital({
+    required ZarBookEquity book,
+    required ZarMarketNetWorth market,
+    required ZarOwnerCapitalStatement registered,
+    required BigInt referenceRateTomanPerGram,
+  }) =>
+      capital.goldEquivalent(
+        book: book,
+        market: market,
+        registered: registered,
+        referenceRateTomanPerGram: referenceRateTomanPerGram,
       );
 
   /// Gross trading profit when both revenue and COGS are posted.

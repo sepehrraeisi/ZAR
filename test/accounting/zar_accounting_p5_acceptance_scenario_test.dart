@@ -211,6 +211,18 @@ void main() {
 
     // Market valuation (managerial) — no journal mutation.
     final journalCountBefore = store.journals.length;
+    final quote = ZarMarketRateQuote(
+      quoteId: 'q-gold-750',
+      workspaceId: ws,
+      assetIdentity: gold,
+      unitPriceToman: BigInt.from(12000000),
+      quotedAt: opsStart.add(const Duration(hours: 7)),
+      sourceKind: ZarMarketRateSourceKind.manual,
+      fineness: '750',
+    );
+    repo.db.upsertMarketRateQuote(quote);
+    expect(repo.db.listMarketRateQuotes(ws), hasLength(1));
+
     final inv = reports.inventoryValuation(
       marketUnitPriceByAssetKey: {
         'gold:750': BigInt.from(12000000),
@@ -219,6 +231,23 @@ void main() {
     final goldRow = inv.rows.singleWhere((r) => r.asset.key == 'gold:750');
     expect(goldRow.marketValueToman, BigInt.from(1440000000));
     expect(goldRow.unrealizedDifferenceToman, BigInt.from(160000000));
+
+    final book = reports.bookEquity();
+    expect(book.bookEquityToman, BigInt.from(2040000000));
+    final market = reports.marketNetWorth(quotes: [quote]);
+    expect(market.unrealizedGapToman, BigInt.from(160000000));
+    expect(market.marketNetWorthToman, BigInt.from(2200000000));
+    final registered = reports.ownerCapitalStatement();
+    expect(registered.withdrawalsToman, BigInt.from(10000000));
+    final goldEq = reports.goldEquivalentCapital(
+      book: book,
+      market: market,
+      registered: registered,
+      referenceRateTomanPerGram: BigInt.from(12000000),
+    );
+    expect(goldEq.bookEquityGrams, '170');
+    expect(goldEq.marketNetWorthGrams.startsWith('183.333'), isTrue);
+
     expect(store.journals.length, journalCountBefore);
     expect(pl.netProfit, BigInt.from(50000000));
   });

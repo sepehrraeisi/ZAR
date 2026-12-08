@@ -7,6 +7,8 @@ export 'zar_accounting_feature_flags.dart';
 export 'zar_accounting_ledger_store.dart';
 export 'zar_accounting_policy.dart';
 export 'zar_accounting_reports.dart';
+export 'reporting/zar_capital_reports.dart';
+export 'reporting/zar_market_rate_quote.dart';
 export 'zar_accounting_types.dart';
 export 'zar_asset_identity.dart';
 export 'zar_canonical_command.dart';
