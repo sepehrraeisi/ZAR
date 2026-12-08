@@ -90,9 +90,12 @@ class ZarAccountingReports {
     return rows;
   }
 
-  ZarReportCompleteness get _ledgerCompleteness => store.hasProvisionalEvents
-      ? ZarReportCompleteness.incomplete
-      : ZarReportCompleteness.complete;
+  ZarReportCompleteness get _ledgerCompleteness =>
+      (store.hasProvisionalEvents ||
+              store.hasUnconfirmedOrDegradedEvents ||
+              store.hasMissingSyncStatusEvents)
+          ? ZarReportCompleteness.incomplete
+          : ZarReportCompleteness.complete;
 
   ZarTrialBalanceReport trialBalance({DateTime? asOf}) {
     var debit = BigInt.zero;
@@ -206,13 +209,15 @@ class ZarAccountingReports {
     required ZarBookEquity book,
     required ZarMarketNetWorth market,
     required ZarOwnerCapitalStatement registered,
-    required BigInt referenceRateTomanPerGram,
+    BigInt? referenceRateTomanPerGram,
+    ZarCapitalConversionQuotes? quotes,
   }) =>
       capital.goldEquivalent(
         book: book,
         market: market,
         registered: registered,
         referenceRateTomanPerGram: referenceRateTomanPerGram,
+        quotes: quotes,
       );
 
   /// Gross trading profit when both revenue and COGS are posted.

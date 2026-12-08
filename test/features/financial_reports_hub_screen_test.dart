@@ -49,6 +49,7 @@ void main() {
             userId: 'u1',
             canPostManualJournal: false,
             canManageMembers: false,
+            canViewSensitiveFinancial: true,
             canViewProfessionalReports: false,
           ),
         ),
@@ -65,8 +66,17 @@ void main() {
     );
     final profitText =
         tester.widget<Text>(find.byKey(ValueKey('simple-چقدر سود کردم؟')));
-    expect(profitText.data, isNotNull);
     expect(pl.netProfit, BigInt.from(-100000));
+    expect(profitText.data, '-۱۰۰٬۰۰۰');
+    expect(find.text('-۱۰۰٬۰۰۰'), findsWidgets);
+    expect(find.text('۱۰۰٬۰۰۰'), findsWidgets); // operating expense
+    final p6Finder = find.byKey(
+      const ValueKey('p6-ui-deferred-note'),
+      skipOffstage: false,
+    );
+    expect(p6Finder, findsOneWidget);
+    final p6 = tester.widget<Text>(p6Finder);
+    expect(p6.data, contains('P6'));
     expect(find.text('گزارش‌های حرفه‌ای'), findsNothing);
   });
 
@@ -84,6 +94,7 @@ void main() {
             userId: 'u1',
             canPostManualJournal: false,
             canManageMembers: false,
+            canViewSensitiveFinancial: true,
             canViewProfessionalReports: false,
           ),
         ),

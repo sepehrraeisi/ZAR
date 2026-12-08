@@ -253,6 +253,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   String _homeActiveCashboxId = zarDefaultCashboxId;
   Map<String, String> _actorEmails = const {};
   bool _actorIsOwner = false;
+  /// Trusted role from membership list (`owner`/`member`) or null if revoked.
+  String? _actorMembershipRole;
   int _index = 0;
   final ValueNotifier<int> _cashboxTab = ValueNotifier<int>(0);
   bool _ready = false;
@@ -485,9 +487,20 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           if (_actorLabelForMember(member) != null)
             member.userId: _actorLabelForMember(member)!,
       };
+      String? myRole;
+      for (final member in snap.members) {
+        if (member.userId == _actorId) {
+          myRole = member.role;
+          break;
+        }
+      }
+      if (snap.actorIsOwner) {
+        myRole = 'owner';
+      }
       setState(() {
         _actorEmails = next;
         _actorIsOwner = snap.actorIsOwner;
+        _actorMembershipRole = myRole;
       });
       // Revoke cached financial posting if ownership was removed.
       final repo = _accountingRepo;
@@ -2224,12 +2237,45 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+  ZarUserPermissionSnapshot _resolveFinancialPermissions() {
+    // Local-first / preview (no cloud account): device acts as owner.
+    if (widget.account == null) {
+      return ZarUserPermissionSnapshot.localOwner(
+        userId: _actorId,
+        workspaceId: widget.businessId,
+      );
+    }
+    final membership = widget.workspaceMembership;
+    if (membership == null) {
+      return ZarUserPermissionSnapshot.denied(_actorId);
+    }
+    // Trusted role from last membership refresh — never hardcode grants.
+    final role = _actorMembershipRole;
+    return ZarUserPermissionSnapshot.fromMembership(
+      userId: _actorId,
+      workspaceId: membership.workspaceId,
+      expectedWorkspaceId: widget.businessId,
+      role: role,
+      isActiveMember: role != null,
+    );
+  }
+
   Future<void> _openFinancialReports() async {
     final accounting = _accountingRepo;
     if (accounting == null || !accounting.isReady) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('دفتر حسابداری هنوز آماده نیست.')),
+      );
+      return;
+    }
+    final permissions = _resolveFinancialPermissions();
+    if (!permissions.canViewSensitiveFinancial) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('دسترسی به گزارش‌های مالی برای این کاربر مجاز نیست.'),
+        ),
       );
       return;
     }
@@ -2241,13 +2287,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         builder: (_) => FinancialReportsHubScreen(
           store: accounting.memoryStore,
           uiMode: mode,
-          permissions: ZarUserPermissionSnapshot(
-            userId: _actorId,
-            canPostManualJournal: true,
-            canManageMembers: true,
-            // Owner/actor shell: professional reports allowed when flag on.
-            canViewProfessionalReports: true,
-          ),
+          permissions: permissions,
           shopName: _store.workspaceDisplayName,
           marketQuotes: quotes,
         ),

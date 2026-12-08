@@ -36,7 +36,12 @@ class ZarBookEquity {
   final ZarReportCompleteness completeness;
 }
 
+enum ZarMarketValuationStatus { complete, partial, unavailable }
+
 /// C — Market net worth (managerial); unrealized gap outside official P&L.
+///
+/// Missing quotes must **not** silently substitute carrying cost into the
+/// market total. Prefer [status] + [missingAssetKeys] + [bookValueSubtotalToman].
 class ZarMarketNetWorth {
   const ZarMarketNetWorth({
     required this.bookEquityToman,
@@ -45,6 +50,10 @@ class ZarMarketNetWorth {
     required this.unrealizedGapToman,
     required this.marketNetWorthToman,
     required this.completeness,
+    required this.status,
+    this.missingAssetKeys = const [],
+    this.bookValueSubtotalToman,
+    this.quotedAssets = const [],
     this.note,
   });
 
@@ -52,60 +61,119 @@ class ZarMarketNetWorth {
   final BigInt inventoryCarryingToman;
   final BigInt inventoryMarketToman;
   final BigInt unrealizedGapToman;
+  /// Artificial complete total only when [status] == complete; otherwise zero
+  /// so callers cannot present a false market total.
   final BigInt marketNetWorthToman;
   final ZarReportCompleteness completeness;
+  final ZarMarketValuationStatus status;
+  final List<String> missingAssetKeys;
+  /// Book equity (carrying) subtotal clearly labeled when market is partial.
+  final BigInt? bookValueSubtotalToman;
+  final List<ZarMarketQuotedAsset> quotedAssets;
   final String? note;
+}
+
+class ZarMarketQuotedAsset {
+  const ZarMarketQuotedAsset({
+    required this.assetKey,
+    required this.unitPriceToman,
+    required this.quotedAt,
+    required this.sourceKind,
+    required this.unitLabel,
+    this.fineness,
+    this.sourceLabel,
+    required this.marketValueToman,
+  });
+
+  final String assetKey;
+  final BigInt unitPriceToman;
+  final DateTime quotedAt;
+  final ZarMarketRateSourceKind sourceKind;
+  final String unitLabel;
+  final String? fineness;
+  final String? sourceLabel;
+  final BigInt marketValueToman;
 }
 
 enum ZarGoldEquivalentDisplayUnit { toman, rial, g750, g999, usd }
 
-/// D — Gold-equivalent display of capital concepts (display only; books unchanged).
+/// Positive reference quotes for display conversion (never mutate books).
+class ZarCapitalConversionQuotes {
+  const ZarCapitalConversionQuotes({
+    this.gold750TomanPerGram,
+    this.gold999TomanPerGram,
+    this.usdTomanPerUnit,
+  });
+
+  final BigInt? gold750TomanPerGram;
+  final BigInt? gold999TomanPerGram;
+  final BigInt? usdTomanPerUnit;
+}
+
+/// D — Gold/FX-equivalent display of capital concepts (display only).
 class ZarGoldEquivalentCapital {
   const ZarGoldEquivalentCapital({
-    required this.referenceRateTomanPerGram,
-    required this.bookEquityGrams,
-    required this.marketNetWorthGrams,
-    required this.registeredCapitalGrams,
+    required this.sourceTomanBook,
+    required this.sourceTomanMarket,
+    required this.sourceTomanRegistered,
+    required this.quotes,
     required this.completeness,
     this.note,
   });
 
-  final BigInt referenceRateTomanPerGram;
-  final String bookEquityGrams;
-  final String marketNetWorthGrams;
-  final String registeredCapitalGrams;
+  /// Original TOMAN values preserved — never reconstructed from rounded grams.
+  final BigInt sourceTomanBook;
+  final BigInt sourceTomanMarket;
+  final BigInt sourceTomanRegistered;
+  final ZarCapitalConversionQuotes quotes;
   final ZarReportCompleteness completeness;
   final String? note;
 
+  /// Backward-compatible field: grams at 750 reference when available.
+  BigInt get referenceRateTomanPerGram =>
+      quotes.gold750TomanPerGram ?? BigInt.zero;
+
+  String get bookEquityGrams =>
+      display(unit: ZarGoldEquivalentDisplayUnit.g750, toman: sourceTomanBook);
+
+  String get marketNetWorthGrams => display(
+        unit: ZarGoldEquivalentDisplayUnit.g750,
+        toman: sourceTomanMarket,
+      );
+
+  String get registeredCapitalGrams => display(
+        unit: ZarGoldEquivalentDisplayUnit.g750,
+        toman: sourceTomanRegistered,
+      );
+
   String display({
     required ZarGoldEquivalentDisplayUnit unit,
-    required String gramsField,
+    required BigInt toman,
+    String? gramsField,
   }) {
-    final g = ZarExactDecimal.parse(gramsField);
+    // Preserve signed TOMAN / IRR exactly — do not round-trip via grams.
     switch (unit) {
-      case ZarGoldEquivalentDisplayUnit.g750:
-      case ZarGoldEquivalentDisplayUnit.g999:
-        return g.toString();
       case ZarGoldEquivalentDisplayUnit.toman:
-        return g
-            .multiply(ZarExactDecimal.parse(referenceRateTomanPerGram.toString()))
-            .floorToIntString();
+        return toman.toString();
       case ZarGoldEquivalentDisplayUnit.rial:
-        return g
-            .multiply(ZarExactDecimal.parse(referenceRateTomanPerGram.toString()))
-            .multiply(ZarExactDecimal.parse('10'))
-            .floorToIntString();
+        return (toman * BigInt.from(10)).toString();
+      case ZarGoldEquivalentDisplayUnit.g750:
+        return _divideExact(toman, quotes.gold750TomanPerGram);
+      case ZarGoldEquivalentDisplayUnit.g999:
+        return _divideExact(toman, quotes.gold999TomanPerGram);
       case ZarGoldEquivalentDisplayUnit.usd:
-        return gramsField; // FX conversion requires separate USD quote — incomplete alone.
+        return _divideExact(toman, quotes.usdTomanPerUnit);
     }
   }
-}
 
-extension on ZarExactDecimal {
-  String floorToIntString() {
-    final s = toString();
-    final i = s.indexOf('.');
-    return i < 0 ? s : s.substring(0, i);
+  static String _divideExact(BigInt toman, BigInt? rate) {
+    if (rate == null || rate <= BigInt.zero) return 'unavailable';
+    final neg = toman < BigInt.zero;
+    final abs = toman.abs();
+    final t = ZarExactDecimal.parse(abs.toString());
+    final r = ZarExactDecimal.parse(rate.toString());
+    final g = t.divide(r, decimalPlaces: 6).toString();
+    return neg ? '-$g' : g;
   }
 }
 
@@ -120,18 +188,22 @@ class ZarCapitalReporting {
     final drawings = store.findRole(ZarAccountSystemRole.drawings);
     final openingEquity = store.findRole(ZarAccountSystemRole.openingEquity);
 
-    BigInt roleBal(String? id) =>
-        id == null ? BigInt.zero : store.accountBalanceToman(id, asOf: asOf);
+    BigInt roleBal(String? id) => id == null
+        ? BigInt.zero
+        : store.accountBalanceToman(
+            id,
+            asOf: asOf,
+            scope: ZarAccountingEffectScope.confirmed,
+          );
 
     final capitalBal = roleBal(capital?.accountId);
     final openingBal = roleBal(openingEquity?.accountId);
 
-    // Contributions ≈ capital credits beyond opening seed tracked via events.
     var contributions = BigInt.zero;
     var withdrawals = BigInt.zero;
     for (final e in store.events.values) {
       if (asOf != null && e.effectiveAt.isAfter(asOf)) continue;
-      if (!store.isDefinitiveEvent(e.eventId)) continue;
+      if (!store.isConfirmedEvent(e.eventId)) continue;
       if (e.economicType == ZarSettlementEconomicType.contribution) {
         for (final j in store.journals.values) {
           if (j.eventId != e.eventId || j.status != ZarJournalStatus.posted) {
@@ -162,13 +234,13 @@ class ZarCapitalReporting {
     final closing = openingRegistered + contributions - withdrawals;
 
     return ZarOwnerCapitalStatement(
-      openingCapitalToman: openingRegistered < BigInt.zero
-          ? BigInt.zero
-          : openingRegistered,
+      openingCapitalToman: openingRegistered,
       contributionsToman: contributions,
       withdrawalsToman: withdrawals,
       closingRegisteredCapitalToman: closing,
-      completeness: store.hasProvisionalEvents
+      completeness: store.hasProvisionalEvents ||
+              store.hasUnconfirmedOrDegradedEvents ||
+              store.hasMissingSyncStatusEvents
           ? ZarReportCompleteness.incomplete
           : ZarReportCompleteness.complete,
     );
@@ -189,9 +261,12 @@ class ZarCapitalReporting {
     required Iterable<ZarMarketRateQuote> quotes,
   }) {
     final book = bookEquity(asOf: asOf);
-    // Prefer latest by quotedAt.
+    final reportDate = asOf ?? DateTime.now().toUtc();
+
+    // Latest quote at-or-before report date per asset (TOMAN never requires one).
     final byAsset = <String, ZarMarketRateQuote>{};
     for (final q in quotes) {
+      if (q.quotedAt.isAfter(reportDate)) continue;
       final prev = byAsset[q.assetIdentity.key];
       if (prev == null || q.quotedAt.isAfter(prev.quotedAt)) {
         byAsset[q.assetIdentity.key] = q;
@@ -208,35 +283,75 @@ class ZarCapitalReporting {
 
     var carrying = BigInt.zero;
     var market = BigInt.zero;
-    var missing = false;
+    final missing = <String>[];
+    final quotedAssets = <ZarMarketQuotedAsset>[];
+
     for (final row in inv.rows) {
       if (row.asset.key == 'currency:TOMAN') continue;
-      carrying += row.carryingCostToman;
-      if (row.marketValueToman == null) {
-        if (ZarExactDecimal.parse(row.ownedQuantity).unscaled != BigInt.zero) {
-          missing = true;
-        }
+      if (ZarExactDecimal.parse(row.ownedQuantity).unscaled == BigInt.zero) {
+        continue;
+      }
+      if (row.carryingAvailable) {
+        carrying += row.carryingCostToman;
+      }
+      final q = byAsset[row.asset.key];
+      if (q == null || row.marketValueToman == null) {
+        missing.add(row.asset.key);
         continue;
       }
       market += row.marketValueToman!;
+      quotedAssets.add(
+        ZarMarketQuotedAsset(
+          assetKey: row.asset.key,
+          unitPriceToman: q.unitPriceToman,
+          quotedAt: q.quotedAt,
+          sourceKind: q.sourceKind,
+          unitLabel: q.unitLabel,
+          fineness: q.fineness,
+          sourceLabel: q.sourceLabel,
+          marketValueToman: row.marketValueToman!,
+        ),
+      );
     }
 
-    final gap = market - carrying;
-    final mnw = book.bookEquityToman + gap;
+    // Gap only when every owned non-TOMAN asset has a valid quote — never
+    // silently fold carrying cost into a fake market total for missing assets.
+    final quotesComplete = missing.isEmpty;
+    final gap = quotesComplete ? market - carrying : BigInt.zero;
+    final ZarMarketValuationStatus status;
+    if (quotesComplete) {
+      status = ZarMarketValuationStatus.complete;
+    } else if (quotedAssets.isEmpty) {
+      status = ZarMarketValuationStatus.unavailable;
+    } else {
+      status = ZarMarketValuationStatus.partial;
+    }
+
+    final completeMarket =
+        quotesComplete ? book.bookEquityToman + gap : BigInt.zero;
+
+    final ledgerOk = book.completeness == ZarReportCompleteness.complete &&
+        inv.completeness == ZarReportCompleteness.complete;
+
     return ZarMarketNetWorth(
       bookEquityToman: book.bookEquityToman,
       inventoryCarryingToman: carrying,
       inventoryMarketToman: market,
       unrealizedGapToman: gap,
-      marketNetWorthToman: mnw,
-      completeness: missing ||
-              inv.completeness != ZarReportCompleteness.complete ||
-              book.completeness != ZarReportCompleteness.complete
-          ? ZarReportCompleteness.incomplete
-          : ZarReportCompleteness.complete,
-      note: missing
-          ? 'نرخ بازار برای حداقل یک دارایی مالکانه موجود نیست — صفر فرض نشد.'
-          : null,
+      marketNetWorthToman: completeMarket,
+      completeness: quotesComplete && ledgerOk
+          ? ZarReportCompleteness.complete
+          : ZarReportCompleteness.incomplete,
+      status: status,
+      missingAssetKeys: missing,
+      bookValueSubtotalToman: book.bookEquityToman,
+      quotedAssets: quotedAssets,
+      note: missing.isEmpty
+          ? (ledgerOk
+              ? null
+              : 'نرخ‌ها کامل‌اند ولی دفتر/موجودی از نظر همگام‌سازی ناقص است.')
+          : 'نرخ بازار برای ${missing.join(', ')} در تاریخ گزارش موجود نیست — '
+              'جمع بازار کامل ارائه نمی‌شود؛ زیرجمع دفتری جداگانه است.',
     );
   }
 
@@ -244,30 +359,30 @@ class ZarCapitalReporting {
     required ZarBookEquity book,
     required ZarMarketNetWorth market,
     required ZarOwnerCapitalStatement registered,
-    required BigInt referenceRateTomanPerGram,
+    BigInt? referenceRateTomanPerGram,
+    ZarCapitalConversionQuotes? quotes,
   }) {
-    if (referenceRateTomanPerGram <= BigInt.zero) {
-      return ZarGoldEquivalentCapital(
-        referenceRateTomanPerGram: referenceRateTomanPerGram,
-        bookEquityGrams: '0',
-        marketNetWorthGrams: '0',
-        registeredCapitalGrams: '0',
-        completeness: ZarReportCompleteness.incomplete,
-        note: 'نرخ مرجع طلا موجود نیست.',
-      );
-    }
-    String grams(BigInt toman) {
-      final t = ZarExactDecimal.parse(toman.toString());
-      final r = ZarExactDecimal.parse(referenceRateTomanPerGram.toString());
-      return t.divide(r, decimalPlaces: 6).toString();
-    }
+    final q = quotes ??
+        ZarCapitalConversionQuotes(
+          gold750TomanPerGram: referenceRateTomanPerGram,
+        );
+    final missingRate = (q.gold750TomanPerGram == null ||
+            q.gold750TomanPerGram! <= BigInt.zero) &&
+        (q.gold999TomanPerGram == null || q.gold999TomanPerGram! <= BigInt.zero) &&
+        (q.usdTomanPerUnit == null || q.usdTomanPerUnit! <= BigInt.zero);
 
     return ZarGoldEquivalentCapital(
-      referenceRateTomanPerGram: referenceRateTomanPerGram,
-      bookEquityGrams: grams(book.bookEquityToman),
-      marketNetWorthGrams: grams(market.marketNetWorthToman),
-      registeredCapitalGrams: grams(registered.closingRegisteredCapitalToman),
-      completeness: market.completeness,
+      sourceTomanBook: book.bookEquityToman,
+      sourceTomanMarket: market.status == ZarMarketValuationStatus.complete
+          ? market.marketNetWorthToman
+          : book.bookEquityToman,
+      sourceTomanRegistered: registered.closingRegisteredCapitalToman,
+      quotes: q,
+      completeness: missingRate ||
+              market.completeness != ZarReportCompleteness.complete
+          ? ZarReportCompleteness.incomplete
+          : ZarReportCompleteness.complete,
+      note: missingRate ? 'نرخ مرجع تبدیل موجود نیست.' : null,
     );
   }
 }

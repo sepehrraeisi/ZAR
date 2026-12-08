@@ -4,22 +4,35 @@ import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
 import '../zar_journal.dart';
+import '../zar_trade_obligation.dart';
 import 'zar_report_models.dart';
 import 'zar_report_period.dart';
 
 /// Canonical financial report builders over [ZarAccountingLedgerStore].
 ///
-/// Definitive packs use only posted journals whose events pass
-/// [ZarAccountingLedgerStore.isDefinitiveEvent]. Incomplete sync never claims
-/// completeness.
+/// Default [scope] is [ZarAccountingEffectScope.confirmed] (acknowledged only).
+/// Provisional packs must be requested explicitly and are never labeled complete.
 class ZarReportingEngine {
-  ZarReportingEngine(this.store);
+  ZarReportingEngine(
+    this.store, {
+    this.scope = ZarAccountingEffectScope.confirmed,
+  });
 
   final ZarAccountingLedgerStore store;
+  final ZarAccountingEffectScope scope;
 
-  ZarReportCompleteness get _ledgerCompleteness => store.hasProvisionalEvents
-      ? ZarReportCompleteness.incomplete
-      : ZarReportCompleteness.complete;
+  ZarReportCompleteness get _ledgerCompleteness {
+    if (scope == ZarAccountingEffectScope.confirmed) {
+      if (store.hasProvisionalEvents ||
+          store.hasUnconfirmedOrDegradedEvents ||
+          store.hasMissingSyncStatusEvents) {
+        return ZarReportCompleteness.incomplete;
+      }
+      return ZarReportCompleteness.complete;
+    }
+    // Explicit provisional pack: always incomplete by definition.
+    return ZarReportCompleteness.incomplete;
+  }
 
   Iterable<ZarJournalEntry> _postedJournals({
     DateTime? asOf,
@@ -29,7 +42,7 @@ class ZarReportingEngine {
     for (final j in store.journals.values) {
       if (j.workspaceId != store.workspaceId) continue;
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!store.isDefinitiveEvent(j.eventId)) continue;
+      if (!store.includesEvent(j.eventId, scope)) continue;
       if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
       if (beforeExclusive != null && !j.effectiveAt.isBefore(beforeExclusive)) {
         continue;
@@ -97,37 +110,39 @@ class ZarReportingEngine {
     ZarReportPeriod? period,
     DateTime? asOf,
   }) {
-    var revenue = BigInt.zero;
-    var returns = BigInt.zero;
+    var revenueCredit = BigInt.zero;
+    var revenueDebit = BigInt.zero;
     var cogs = BigInt.zero;
     var opex = BigInt.zero;
     var other = BigInt.zero;
 
     for (final a in store.accounts.values) {
       if (!a.postingAllowed) continue;
-      final bal = _signedBalance(a.accountId, asOf: asOf, period: period);
+      final raw = _rawDc(a.accountId, asOf: asOf, period: period);
       switch (a.accountType) {
         case ZarAccountType.revenue:
-          revenue += bal;
+          revenueCredit += raw.credit;
+          revenueDebit += raw.debit;
         case ZarAccountType.cogs:
-          cogs += bal;
+          cogs += raw.debit - raw.credit;
         case ZarAccountType.expense:
-          opex += bal;
+          opex += raw.debit - raw.credit;
         case ZarAccountType.otherGainLoss:
-          other += bal;
+          other += _signedBalance(a.accountId, asOf: asOf, period: period);
         default:
           break;
       }
     }
 
+    final revenue = revenueCredit;
+    final returns = revenueDebit;
     final netSales = revenue - returns;
     final gross = netSales - cogs;
     final net = gross - opex + other;
     final cogsSales = _cogsCompletenessPerSale(period: period, asOf: asOf);
     final missing = cogsSales.any((s) => s.status == ZarCogsSaleStatus.missing);
     final complete = !missing &&
-        _ledgerCompleteness == ZarReportCompleteness.complete &&
-        (!store.hasProvisionalEvents);
+        _ledgerCompleteness == ZarReportCompleteness.complete;
 
     double? margin;
     if (netSales > BigInt.zero) {
@@ -140,7 +155,7 @@ class ZarReportingEngine {
       netSales: netSales,
       cogs: cogs,
       grossProfit: gross,
-      grossMarginPercent: margin,
+      grossMarginPercent: missing ? null : margin,
       operatingExpenses: opex,
       otherIncomeExpense: other,
       netProfit: net,
@@ -149,9 +164,9 @@ class ZarReportingEngine {
           ? ZarReportCompleteness.complete
           : ZarReportCompleteness.incomplete,
       note: missing
-          ? 'بهای تمام‌شده برای حداقل یک فروش شناسایی‌شده ناقص است.'
-          : store.hasProvisionalEvents
-              ? 'آثار موقت همگام‌نشده از گزارش قطعی جدا شده‌اند.'
+          ? 'بهای تمام‌شده برای حداقل یک فروش شناسایی‌شده ناقص است؛ سود قطعی ارائه نمی‌شود.'
+          : _ledgerCompleteness == ZarReportCompleteness.incomplete
+              ? 'آثار موقت/ردشده/ناقص از گزارش قطعی جدا شده‌اند.'
               : null,
     );
   }
@@ -196,10 +211,13 @@ class ZarReportingEngine {
 
     for (final e in byEvent.entries) {
       if (e.value.rev <= BigInt.zero) continue;
-      // Missing: revenue with inventory credit (cost relief) but no COGS debit.
       var invCredit = BigInt.zero;
+      var stampedValidZero = false;
       for (final j in _postedJournals(asOf: asOf, period: period)) {
         if (j.eventId != e.key) continue;
+        if ((j.memo ?? '').contains('cogs:validZero')) {
+          stampedValidZero = true;
+        }
         for (final line in j.lines) {
           final acct = _account(line.accountId);
           if (acct == null) continue;
@@ -212,13 +230,29 @@ class ZarReportingEngine {
           }
         }
       }
+      for (final a in store.audits) {
+        if (a.eventId == e.key &&
+            (a.detail ?? '').contains('cogs:validZero')) {
+          stampedValidZero = true;
+        }
+      }
       final ZarCogsSaleStatus resolved;
-      if (e.value.cogs > BigInt.zero) {
+      if (e.value.cogs > BigInt.zero &&
+          invCredit > BigInt.zero &&
+          e.value.cogs == invCredit) {
         resolved = ZarCogsSaleStatus.matched;
-      } else if (invCredit > BigInt.zero) {
+      } else if (e.value.cogs == BigInt.zero &&
+          invCredit == BigInt.zero &&
+          stampedValidZero) {
+        // Affirmative engine stamp required — silence is not valid zero.
+        resolved = ZarCogsSaleStatus.validZero;
+      } else if (e.value.cogs > BigInt.zero &&
+          invCredit > BigInt.zero &&
+          e.value.cogs != invCredit) {
+        // Both sides present but amounts disagree — not definitive.
         resolved = ZarCogsSaleStatus.missing;
       } else {
-        resolved = ZarCogsSaleStatus.validZero;
+        resolved = ZarCogsSaleStatus.missing;
       }
       out.add(
         ZarCogsSaleLine(
@@ -240,12 +274,11 @@ class ZarReportingEngine {
     var totalL = BigInt.zero;
     var totalE = BigInt.zero;
 
-    // Period P&L into equity when no closing entries exist for RE.
+    // Unclosed P&L always rolls into equity alongside existing RE/capital.
+    // Closing entries that zero revenue/cogs/expense leave pl.netProfit == 0
+    // so there is no double-count after period close.
     final pl = profitAndLoss(asOf: asOf);
-    final re = store.findRole(ZarAccountSystemRole.retainedEarnings);
-    final reBal =
-        re == null ? BigInt.zero : _signedBalance(re.accountId, asOf: asOf);
-    final includeOpenPl = reBal == BigInt.zero && pl.netProfit != BigInt.zero;
+    final includeOpenPl = pl.netProfit != BigInt.zero;
 
     for (final a in store.accounts.values) {
       if (!a.postingAllowed) continue;
@@ -317,8 +350,9 @@ class ZarReportingEngine {
     final offSheet = <ZarOffSheetItem>[];
     for (final o in store.obligations.values) {
       if (o.workspaceId != store.workspaceId) continue;
+      if (!store.includesEvent(o.eventId, scope)) continue;
       if (asOf != null && o.openedAt.isAfter(asOf)) continue;
-      final rem = o.remainingQuantity;
+      final rem = _obligationRemainingAsOf(o, asOf: asOf);
       if (ZarExactDecimal.parse(rem).unscaled == BigInt.zero) continue;
       if (o.economicKind == ZarObligationEconomicKind.executoryTrade ||
           o.economicKind == ZarObligationEconomicKind.custody) {
@@ -365,6 +399,10 @@ class ZarReportingEngine {
     }
 
     final diff = totalA - (totalL + totalE);
+    final balanced = diff == BigInt.zero;
+    final complete = balanced &&
+        pl.completeness == ZarReportCompleteness.complete &&
+        _ledgerCompleteness == ZarReportCompleteness.complete;
     return ZarBalanceSheetReport(
       assets: assets,
       liabilities: liabilities,
@@ -374,9 +412,136 @@ class ZarReportingEngine {
       totalEquity: totalE,
       difference: diff,
       offSheet: offSheet,
-      completeness: pl.completeness,
-      note: diff == BigInt.zero ? null : 'اختلاف ترازنامه — بررسی بستن دوره لازم است.',
+      completeness: complete
+          ? ZarReportCompleteness.complete
+          : ZarReportCompleteness.incomplete,
+      note: !balanced
+          ? 'اختلاف ترازنامه — گزارش کامل اعلام نمی‌شود.'
+          : pl.note,
     );
+  }
+
+  /// Reconstruct remaining obligation quantity as-of from fulfilment history.
+  String _obligationRemainingAsOf(
+    ZarTradeObligation o, {
+    DateTime? asOf,
+  }) {
+    if (asOf == null) return o.remainingQuantity;
+    if (o.closedAt != null && !o.closedAt!.isAfter(asOf)) {
+      return '0';
+    }
+
+    final hasFulfilmentHistory = store.obligationFulfilments.any(
+      (f) => f.obligationId == o.obligationId,
+    );
+    if (hasFulfilmentHistory) {
+      var rem = ZarExactDecimal.parse(o.originalQuantity);
+      for (final f in store.obligationFulfilments) {
+        if (f.obligationId != o.obligationId) continue;
+        if (f.at.isAfter(asOf)) continue;
+        if (!store.includesEvent(f.eventId, scope)) continue;
+        rem = rem.add(ZarExactDecimal.parseSigned('-${f.quantity}'));
+      }
+      if (rem.unscaled < BigInt.zero) {
+        rem = ZarExactDecimal.parse('0');
+      }
+      return rem.toString();
+    }
+
+    // Prefer TOMAN control reconstruction from person journal lines when
+    // remainingQuantity reflects present-day state after later settlements.
+    if (o.assetIdentity.key == 'currency:TOMAN' &&
+        (o.isRecognizedReceivable ||
+            o.isRecognizedPayable ||
+            o.economicKind == ZarObligationEconomicKind.customerDeposit ||
+            o.economicKind == ZarObligationEconomicKind.customerAdvance ||
+            o.economicKind == ZarObligationEconomicKind.supplierPrepayment)) {
+      return _personControlRemainingAsOf(
+        personId: o.personId,
+        economicKind: o.economicKind,
+        asOf: asOf,
+        fallback: o.remainingQuantity,
+        obligation: o,
+      );
+    }
+    // Closed after cutoff with no fulfilment rows: original still open as-of.
+    if (ZarExactDecimal.parse(o.remainingQuantity).unscaled == BigInt.zero &&
+        o.closedAt != null &&
+        o.closedAt!.isAfter(asOf)) {
+      return o.originalQuantity;
+    }
+    // Partial present-day remaining without history cannot be trusted as historical.
+    if (ZarExactDecimal.parse(o.remainingQuantity).unscaled !=
+            ZarExactDecimal.parse(o.originalQuantity).unscaled &&
+        (o.closedAt == null || o.closedAt!.isAfter(asOf))) {
+      return o.originalQuantity;
+    }
+    return o.remainingQuantity;
+  }
+
+  String _personControlRemainingAsOf({
+    required String personId,
+    required ZarObligationEconomicKind economicKind,
+    required DateTime asOf,
+    required String fallback,
+    required ZarTradeObligation obligation,
+  }) {
+    // Reconstruct from original open amount minus postings through asOf on the
+    // matching control account for this person.
+    String? role;
+    var signFlip = false;
+    switch (economicKind) {
+      case ZarObligationEconomicKind.recognizedReceivable:
+        role = ZarAccountSystemRole.arControl;
+      case ZarObligationEconomicKind.recognizedPayable:
+        role = ZarAccountSystemRole.apControl;
+        signFlip = true;
+      case ZarObligationEconomicKind.customerDeposit:
+        role = ZarAccountSystemRole.customerDeposits;
+        signFlip = true;
+      case ZarObligationEconomicKind.customerAdvance:
+        role = ZarAccountSystemRole.customerAdvances;
+        signFlip = true;
+      case ZarObligationEconomicKind.supplierPrepayment:
+        role = ZarAccountSystemRole.supplierAdvances;
+      default:
+        return fallback;
+    }
+    final acct = store.findRole(role);
+    if (acct == null) return fallback;
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    for (final j in _postedJournals(asOf: asOf)) {
+      for (final line in j.lines) {
+        if (line.accountId != acct.accountId) continue;
+        if (line.personId != personId) continue;
+        debit += line.debitToman;
+        credit += line.creditToman;
+      }
+    }
+    final opened = BigInt.tryParse(obligation.originalQuantity) ?? BigInt.zero;
+    final siblings = store.obligations.values.where(
+      (x) =>
+          x.personId == personId &&
+          x.economicKind == economicKind &&
+          x.assetIdentity.key == 'currency:TOMAN' &&
+          !x.openedAt.isAfter(asOf),
+    );
+    if (siblings.length > 1) {
+      if (obligation.closedAt != null && obligation.closedAt!.isAfter(asOf)) {
+        return obligation.originalQuantity;
+      }
+      return fallback;
+    }
+    if (signFlip) {
+      final liabilityRem = credit - debit;
+      return (liabilityRem < BigInt.zero ? BigInt.zero : liabilityRem).toString();
+    }
+    if (debit == BigInt.zero && credit == BigInt.zero) {
+      return opened.toString();
+    }
+    final rem = debit - credit;
+    return (rem < BigInt.zero ? BigInt.zero : rem).toString();
   }
 
   ZarTrialBalanceSixColumnReport trialBalanceSixColumn({
@@ -551,8 +716,9 @@ class ZarReportingEngine {
     var subAp = BigInt.zero;
     for (final o in store.obligations.values) {
       if (o.workspaceId != store.workspaceId) continue;
+      if (!store.includesEvent(o.eventId, scope)) continue;
       if (asOf != null && o.openedAt.isAfter(asOf)) continue;
-      final rem = o.remainingQuantity;
+      final rem = _obligationRemainingAsOf(o, asOf: asOf);
       if (ZarExactDecimal.parse(rem).unscaled == BigInt.zero) continue;
       if (o.economicKind != ZarObligationEconomicKind.recognizedReceivable &&
           o.economicKind != ZarObligationEconomicKind.recognizedPayable &&
@@ -600,16 +766,34 @@ class ZarReportingEngine {
     );
   }
 
-  ZarCashFlowSection _classifyCashFlow(ZarSettlementEconomicType t) {
+  ZarCashFlowSection? _classifyCashFlow(
+    ZarSettlementEconomicType t, {
+    String? eventId,
+  }) {
+    // Reversals follow the original economic event when linked.
+    if (eventId != null) {
+      for (final j in store.journals.values) {
+        if (j.eventId != eventId) continue;
+        final reversed = j.reversesJournalId;
+        if (reversed == null) continue;
+        final orig = store.journals[reversed];
+        if (orig == null) continue;
+        final origEv = store.events[orig.eventId];
+        if (origEv != null) {
+          return _classifyCashFlow(origEv.economicType);
+        }
+      }
+    }
     switch (t) {
       case ZarSettlementEconomicType.transfer:
         return ZarCashFlowSection.eliminatedTransfer;
       case ZarSettlementEconomicType.contribution:
       case ZarSettlementEconomicType.withdrawal:
-      case ZarSettlementEconomicType.opening:
         return ZarCashFlowSection.financing;
+      case ZarSettlementEconomicType.opening:
       case ZarSettlementEconomicType.openingInventory:
-        return ZarCashFlowSection.investing;
+        // Opening cash belongs in opening balance, not period financing.
+        return ZarCashFlowSection.openingBalance;
       case ZarSettlementEconomicType.collection:
       case ZarSettlementEconomicType.deposit:
       case ZarSettlementEconomicType.depositRefund:
@@ -630,7 +814,7 @@ class ZarReportingEngine {
     for (final j in store.journals.values) {
       if (j.eventId != eventId) continue;
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!store.isDefinitiveEvent(j.eventId)) continue;
+      if (!store.includesEvent(j.eventId, scope)) continue;
       for (final line in j.lines) {
         final a = _account(line.accountId);
         if (a == null || !_isCashboxAccount(a)) continue;
@@ -646,7 +830,7 @@ class ZarReportingEngine {
     for (final j in store.journals.values) {
       if (j.eventId != eventId) continue;
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!store.isDefinitiveEvent(j.eventId)) continue;
+      if (!store.includesEvent(j.eventId, scope)) continue;
       for (final line in j.lines) {
         final a = _account(line.accountId);
         if (a == null || !_isCashboxAccount(a)) continue;
@@ -675,16 +859,31 @@ class ZarReportingEngine {
     var investing = BigInt.zero;
     var financing = BigInt.zero;
     var eliminated = BigInt.zero;
+    var openingFromEvents = BigInt.zero;
 
     final seen = <String>{};
     for (final j in _postedJournals(period: period)) {
       if (!seen.add(j.eventId)) continue;
       final ev = store.events[j.eventId];
       if (ev == null) continue;
-      // Opening seed often sits at period start — still classify if in window.
-      final section = _classifyCashFlow(ev.economicType);
+      final section = _classifyCashFlow(ev.economicType, eventId: j.eventId);
+      if (section == null) continue;
       final delta = _eventCashDelta(j.eventId);
       final gross = _eventCashGross(j.eventId);
+      if (section == ZarCashFlowSection.openingBalance) {
+        // Period-window opening posts belong in opening cash, not financing.
+        openingFromEvents += delta;
+        lines.add(
+          ZarCashFlowLine(
+            eventId: j.eventId,
+            economicType: ev.economicType,
+            section: section,
+            amountToman: delta,
+            label: 'opening balance (excluded from net movement)',
+          ),
+        );
+        continue;
+      }
       if (section == ZarCashFlowSection.eliminatedTransfer) {
         if (gross == BigInt.zero) continue;
         lines.add(
@@ -718,12 +917,22 @@ class ZarReportingEngine {
           financing += delta;
         case ZarCashFlowSection.eliminatedTransfer:
           eliminated += gross;
+        case ZarCashFlowSection.openingBalance:
+          break;
       }
     }
 
-    final opening = _totalCashToman(beforeExclusive: period.fromInclusive);
+    // Opening cash = balance before period start. If the only opening seed is
+    // dated exactly at fromInclusive, fold those event deltas into opening.
+    var opening = _totalCashToman(beforeExclusive: period.fromInclusive);
+    if (opening == BigInt.zero && openingFromEvents != BigInt.zero) {
+      opening = openingFromEvents;
+    }
     final closing = _totalCashToman(asOf: period.toInclusive);
     final net = operating + investing + financing;
+    final identityHolds = opening + net == closing;
+    final complete = _ledgerCompleteness == ZarReportCompleteness.complete &&
+        identityHolds;
 
     return ZarCashFlowReport(
       operating: operating,
@@ -734,9 +943,12 @@ class ZarReportingEngine {
       closingCash: closing,
       transferEliminated: eliminated,
       lines: lines,
-      completeness: _ledgerCompleteness,
-      note:
-          'طبق سیاست پذیرش P5: ودیعه مشتری در جریان عملیاتی طبقه‌بندی می‌شود؛ انتقال داخلی حذف می‌شود.',
+      completeness: complete
+          ? ZarReportCompleteness.complete
+          : ZarReportCompleteness.incomplete,
+      note: !identityHolds
+          ? 'opening + net ≠ closing — گزارش جریان نقد کامل اعلام نمی‌شود.'
+          : 'طبق سیاست پذیرش P5: ودیعه مشتری در جریان عملیاتی طبقه‌بندی می‌شود؛ انتقال داخلی حذف می‌شود؛ افتتاحیه تأمین مالی نیست.',
     );
   }
 
@@ -777,25 +989,39 @@ class ZarReportingEngine {
           identity: identity,
           ownershipFilter: ZarOwnershipKind.owned,
           asOf: asOf,
+          scope: scope,
         );
         final c = store.cashboxQuantity(
           cashboxId: box,
           identity: identity,
           ownershipFilter: ZarOwnershipKind.consignment,
           asOf: asOf,
+          scope: scope,
         );
         owned = owned.add(ZarExactDecimal.parseSigned(o));
         custody = custody.add(ZarExactDecimal.parseSigned(c));
       }
 
+      // Reconstruct carrying as-of: never present present-day cost as historical
+      // when the cost layer itself is after the report date.
       final layer = store.costLayerForAsset(key);
-      final carrying = layer?.carryingCostToman ?? BigInt.zero;
-      if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
-        incomplete = true;
-      }
+      var carryingAvailable = true;
+      var carrying = BigInt.zero;
       BigInt? wac;
-      if (layer != null && owned.unscaled != BigInt.zero) {
-        wac = layer.unitCostToman;
+      if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
+        carryingAvailable = false;
+        incomplete = true;
+      } else if (layer == null) {
+        if (owned.unscaled != BigInt.zero) {
+          carryingAvailable = false;
+          incomplete = true;
+        }
+      } else {
+        carrying = _inventoryCarryingAsOf(key, asOf: asOf) ??
+            layer.carryingCostToman;
+        if (owned.unscaled != BigInt.zero) {
+          wac = layer.unitCostToman;
+        }
       }
 
       final mkt = marketUnitPriceByAssetKey?[key];
@@ -806,8 +1032,11 @@ class ZarReportingEngine {
         final price = ZarExactDecimal.parse(mkt.toString());
         final mv = qty.multiply(price);
         marketValue = BigInt.parse(mv.floorToIntString());
-        unrealized = marketValue - carrying;
+        if (carryingAvailable) {
+          unrealized = marketValue - carrying;
+        }
       } else if (marketUnitPriceByAssetKey != null &&
+          key != 'currency:TOMAN' &&
           !marketUnitPriceByAssetKey.containsKey(key) &&
           owned.unscaled != BigInt.zero) {
         incomplete = true;
@@ -815,7 +1044,8 @@ class ZarReportingEngine {
 
       if (owned.unscaled == BigInt.zero &&
           custody.unscaled == BigInt.zero &&
-          carrying == BigInt.zero) {
+          carrying == BigInt.zero &&
+          carryingAvailable) {
         continue;
       }
 
@@ -825,12 +1055,18 @@ class ZarReportingEngine {
           ownedQuantity: owned.toString(),
           custodyQuantity: custody.toString(),
           carryingCostToman: carrying,
+          carryingAvailable: carryingAvailable,
           weightedAverageUnitCost: wac,
           marketUnitPriceToman: mkt,
           marketValueToman: marketValue,
           unrealizedDifferenceToman: unrealized,
         ),
       );
+    }
+
+    if (scope == ZarAccountingEffectScope.confirmed &&
+        (_ledgerCompleteness != ZarReportCompleteness.complete)) {
+      incomplete = true;
     }
 
     return ZarInventoryValuationReport(
@@ -842,6 +1078,21 @@ class ZarReportingEngine {
           ? 'نرخ بازار یا لایه بهای تاریخی ناقص — عدد صفر فرض نشده است.'
           : null,
     );
+  }
+
+  /// Inventory carrying from GL as-of when a dedicated inventory account exists.
+  BigInt? _inventoryCarryingAsOf(String assetKey, {DateTime? asOf}) {
+    final ZarAccount? match;
+    if (assetKey.startsWith('gold:')) {
+      match = store.findRole(ZarAccountSystemRole.inventoryGold);
+    } else if (assetKey.startsWith('currency:') &&
+        assetKey != 'currency:TOMAN') {
+      match = store.findRole(ZarAccountSystemRole.inventoryFx);
+    } else {
+      match = null;
+    }
+    if (match == null) return null;
+    return _signedBalance(match.accountId, asOf: asOf);
   }
 }
 

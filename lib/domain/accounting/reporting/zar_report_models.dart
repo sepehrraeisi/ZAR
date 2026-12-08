@@ -3,7 +3,14 @@ import '../zar_asset_identity.dart';
 
 enum ZarCogsSaleStatus { matched, validZero, missing }
 
-enum ZarCashFlowSection { operating, investing, financing, eliminatedTransfer }
+enum ZarCashFlowSection {
+  operating,
+  investing,
+  financing,
+  eliminatedTransfer,
+  /// Opening / opening-inventory cash that belongs in opening balance, not period activity.
+  openingBalance,
+}
 
 class ZarCogsSaleLine {
   const ZarCogsSaleLine({
@@ -330,6 +337,7 @@ class ZarInventoryValuationRow {
     required this.custodyQuantity,
     required this.carryingCostToman,
     required this.weightedAverageUnitCost,
+    this.carryingAvailable = true,
     this.marketUnitPriceToman,
     this.marketValueToman,
     this.unrealizedDifferenceToman,
@@ -338,7 +346,9 @@ class ZarInventoryValuationRow {
   final ZarAssetIdentity asset;
   final String ownedQuantity;
   final String custodyQuantity;
+  /// Null/zero with [carryingAvailable]=false means historical cost unavailable.
   final BigInt carryingCostToman;
+  final bool carryingAvailable;
   final BigInt? weightedAverageUnitCost;
   final BigInt? marketUnitPriceToman;
   final BigInt? marketValueToman;

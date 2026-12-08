@@ -115,15 +115,24 @@ class ZarPersistentAccountingRepository {
       ZarPostingReceipt postOne(ZarPostAccountingCommand command) {
         final receipt = engine.post(command);
         if (!receipt.replayed) {
+          // Demote to provisional only when a real sync outbox exists.
+          // Lab/memory DBs without local outbox keep engine acknowledged so
+          // confirmed reports remain usable; operational scope still covers
+          // explicit provisional marks in counterexample tests.
+          final pendingSync = enqueueOutbox && db.local != null;
           db.commitReceipt(
             receipt: receipt,
             commandPayload: command.payload,
             engineVersion: ZarAccountingFeatureFlags.engineVersion,
             ensureAccounts: store.accounts.values,
-            syncStatus: 'provisional',
+            syncStatus: pendingSync
+                ? ZarAccountingLedgerStore.syncProvisional
+                : ZarAccountingLedgerStore.syncAcknowledged,
             alreadyInTransaction: true,
           );
-          if (enqueueOutbox && db.local != null) {
+          if (pendingSync) {
+            store.eventSyncStatus[receipt.event.eventId] =
+                ZarAccountingLedgerStore.syncProvisional;
             _enqueueOutboxRaw(
               eventId: receipt.event.eventId,
               command: command,
@@ -463,6 +472,7 @@ ON CONFLICT(id) DO UPDATE SET
         effectiveAt: effectiveAt,
       );
       if (!receipt.replayed) {
+        final pendingSync = enqueueOutbox && db.local != null;
         db.commitReceipt(
           receipt: receipt,
           commandPayload: {
@@ -472,8 +482,14 @@ ON CONFLICT(id) DO UPDATE SET
           },
           engineVersion: ZarAccountingFeatureFlags.engineVersion,
           ensureAccounts: store.accounts.values,
-          syncStatus: 'provisional',
+          syncStatus: pendingSync
+              ? ZarAccountingLedgerStore.syncProvisional
+              : ZarAccountingLedgerStore.syncAcknowledged,
         );
+        if (pendingSync) {
+          store.eventSyncStatus[receipt.event.eventId] =
+              ZarAccountingLedgerStore.syncProvisional;
+        }
       }
       return receipt;
     } catch (e) {
@@ -504,6 +520,7 @@ ON CONFLICT(id) DO UPDATE SET
         effectiveAt: effectiveAt,
       );
       if (!receipt.replayed) {
+        final pendingSync = enqueueOutbox && db.local != null;
         db.commitReceipt(
           receipt: receipt,
           commandPayload: {
@@ -512,8 +529,14 @@ ON CONFLICT(id) DO UPDATE SET
           },
           engineVersion: ZarAccountingFeatureFlags.engineVersion,
           ensureAccounts: store.accounts.values,
-          syncStatus: 'provisional',
+          syncStatus: pendingSync
+              ? ZarAccountingLedgerStore.syncProvisional
+              : ZarAccountingLedgerStore.syncAcknowledged,
         );
+        if (pendingSync) {
+          store.eventSyncStatus[receipt.event.eventId] =
+              ZarAccountingLedgerStore.syncProvisional;
+        }
       }
       return receipt;
     } catch (e) {

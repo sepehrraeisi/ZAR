@@ -74,6 +74,13 @@ enum ZarAccountingUiMode { simple, professional }
 
 enum ZarReportCompleteness { complete, incomplete, notApplicable }
 
+/// Which ledger effects a report or balance query may include.
+///
+/// [confirmed] — server-acknowledged only (definitive financial reports).
+/// [operational] — confirmed + provisional offline posts (day-to-day balances).
+/// Rejected/conflict/missing sync status are never included in either scope.
+enum ZarAccountingEffectScope { confirmed, operational }
+
 /// Stable system roles — posting logic binds to these, not editable names/codes.
 abstract final class ZarAccountSystemRole {
   static const cashControl = 'cash_control';

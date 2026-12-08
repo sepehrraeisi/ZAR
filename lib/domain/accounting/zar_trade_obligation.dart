@@ -141,3 +141,41 @@ class ZarTradeObligation {
             map['allocatedConsiderationToman'] as String?,
       );
 }
+
+/// Quantity reduction against an obligation (settlement / delivery / collection).
+class ZarObligationFulfilment {
+  ZarObligationFulfilment({
+    required this.fulfilmentId,
+    required this.obligationId,
+    required this.workspaceId,
+    required this.eventId,
+    required this.quantity,
+    required this.at,
+  });
+
+  final String fulfilmentId;
+  final String obligationId;
+  final String workspaceId;
+  final String eventId;
+  final String quantity;
+  final DateTime at;
+
+  Map<String, Object?> toMap() => {
+        'fulfilmentId': fulfilmentId,
+        'obligationId': obligationId,
+        'workspaceId': workspaceId,
+        'eventId': eventId,
+        'quantity': quantity,
+        'at': at.toUtc().toIso8601String(),
+      };
+
+  factory ZarObligationFulfilment.fromMap(Map<String, Object?> map) =>
+      ZarObligationFulfilment(
+        fulfilmentId: map['fulfilmentId']! as String,
+        obligationId: map['obligationId']! as String,
+        workspaceId: map['workspaceId']! as String,
+        eventId: map['eventId']! as String,
+        quantity: map['quantity']! as String,
+        at: DateTime.parse(map['at']! as String).toUtc(),
+      );
+}

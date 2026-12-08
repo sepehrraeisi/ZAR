@@ -122,6 +122,10 @@ class ZarPostAccountingEvent {
     final snapshot = store.exportSnapshot();
     try {
       store.events[event.eventId] = event;
+      // In-memory / lab posts are confirmed until a persistence layer marks
+      // them provisional (or rejected/conflict after sync).
+      store.eventSyncStatus[event.eventId] =
+          ZarAccountingLedgerStore.syncAcknowledged;
       store.idempotencyToEventId[command.idempotencyKey] = event.eventId;
       store.idempotencyFingerprint[command.idempotencyKey] = fingerprint;
       for (final j in built.journals) {
@@ -134,6 +138,26 @@ class ZarPostAccountingEvent {
         store.obligations[o.obligationId] = o;
       }
       for (final o in built.obligationsUpdated) {
+        final prior = store.obligations[o.obligationId];
+        if (prior != null) {
+          final before = ZarExactDecimal.parse(prior.remainingQuantity);
+          final after = ZarExactDecimal.parse(o.remainingQuantity);
+          final fulfilled = before.add(
+            ZarExactDecimal.parseSigned('-${after.toString()}'),
+          );
+          if (fulfilled.unscaled > BigInt.zero) {
+            store.obligationFulfilments.add(
+              ZarObligationFulfilment(
+                fulfilmentId: zarNewId('ful'),
+                obligationId: o.obligationId,
+                workspaceId: o.workspaceId,
+                eventId: event.eventId,
+                quantity: fulfilled.toString(),
+                at: event.effectiveAt,
+              ),
+            );
+          }
+        }
         store.obligations[o.obligationId] = o;
       }
       for (final layer in built.costLayersUpserted) {
@@ -142,6 +166,9 @@ class ZarPostAccountingEvent {
       if (debugFailAfterPartialWrite) {
         throw const FormatException('شبیه‌سازی شکست نوشتن اتمی');
       }
+      final cogsValidZero = built.journals.any(
+        (j) => (j.memo ?? '').contains('cogs:validZero'),
+      );
       store.audits.add(
         ZarAuditEvent(
           auditId: zarNewId('aud'),
@@ -150,7 +177,9 @@ class ZarPostAccountingEvent {
           actorId: event.actorId,
           action: 'post',
           at: now,
-          detail: event.economicType.name,
+          detail: cogsValidZero
+              ? '${event.economicType.name};cogs:validZero'
+              : event.economicType.name,
         ),
       );
     } catch (e) {
@@ -1673,13 +1702,16 @@ class ZarPostAccountingEvent {
       }
     }
 
+    final saleMemo = cogsAmount == BigInt.zero
+        ? 'تحویل فروش، درآمد و بهای تمام‌شده;cogs:validZero'
+        : 'تحویل فروش، درآمد و بهای تمام‌شده';
     return _BuiltEffects(
       journals: [
         _journal(
           event: event,
           documentNumber: 'DLV-SELL-${event.eventId}',
           lines: lines,
-          memo: 'تحویل فروش، درآمد و بهای تمام‌شده',
+          memo: saleMemo,
         ),
       ],
       movements: [

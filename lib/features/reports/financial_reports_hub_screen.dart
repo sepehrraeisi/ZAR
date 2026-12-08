@@ -7,8 +7,11 @@ import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import '../backup/backup_file_service.dart';
 
-/// Functional P5 reports hub — Simple cards and Professional list from one
+/// Functional P5 reports hub — Simple cards and Professional summary from one
 /// canonical [ZarAccountingReports] source. Mode is display-only.
+///
+/// Full journal / GL / subsidiary / six-column TB / inventory **views** are
+/// deferred to P6; report **models** already expose the required data.
 class FinancialReportsHubScreen extends StatefulWidget {
   const FinancialReportsHubScreen({
     super.key,
@@ -38,13 +41,20 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
 
   ZarAccountingReports get _reports => ZarAccountingReports(widget.store);
 
+  bool get _mayViewSensitive => widget.permissions.canViewSensitiveFinancial;
+
   bool get _mayOpenProfessional =>
+      _mayViewSensitive &&
       widget.permissions.canViewProfessionalReports &&
       ZarAccountingFeatureFlags.professionalUiSurfacesEnabled;
 
   String _fmt(BigInt v) => toPersianNumberText(v.toString());
 
   Future<void> _shareCsv(String name, String csv) async {
+    if (!_mayViewSensitive) {
+      _openSensitiveDenied();
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.files.shareCsv(fileName: name, contents: csv);
@@ -58,6 +68,10 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
   }
 
   Future<void> _sharePlPdf(ZarProfitAndLossReport pl) async {
+    if (!_mayViewSensitive) {
+      _openSensitiveDenied();
+      return;
+    }
     setState(() => _busy = true);
     try {
       final bytes = await _export.rowsPdf(
@@ -100,8 +114,34 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
     );
   }
 
+  void _openSensitiveDenied() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('دسترسی به اطلاعات مالی حساس برای این کاربر مجاز نیست.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_mayViewSensitive) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('گزارش‌های مالی')),
+          body: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'دسترسی به گزارش‌های مالی برای این کاربر مجاز نیست.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final pl = _reports.profitAndLoss();
     final bs = _reports.balanceSheet();
     final book = _reports.bookEquity();
@@ -199,6 +239,14 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 16),
+            Text(
+              'نمای کامل دفتر روزنامه، دفتر کل، معین، تراز آزمایشی شش‌ستونه و '
+              'گزارش موجودی در فاز P6 پیاده‌سازی بصری می‌شود؛ مدل‌های گزارش همین '
+              'الان دادهٔ کامل را در اختیار دارند.',
+              key: const ValueKey('p6-ui-deferred-note'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
             if (widget.uiMode == ZarAccountingUiMode.professional) ...[
               const SizedBox(height: 24),
               Text(
@@ -212,7 +260,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                     'دفتر روزنامه / کل / تراز آزمایشی / جریان نقد',
                   ),
                   subtitle: const Text(
-                    'نیاز به مجوز واقعی مشاهده گزارش حرفه‌ای',
+                    'نیاز به مجوز واقعی مشاهده گزارش حرفه‌ای — نمای کامل در P6',
                   ),
                   onTap: _openProDenied,
                 )
@@ -262,11 +310,27 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                       context,
                       title: 'جریان نقدی',
                       lines: [
+                        ('موجودی اول دوره', cf.openingCash),
                         ('عملیاتی', cf.operating),
                         ('سرمایه‌گذاری', cf.investing),
                         ('تأمین مالی', cf.financing),
                         ('خالص', cf.netMovement),
+                        ('موجودی پایان', cf.closingCash),
                       ],
+                    );
+                  },
+                ),
+                _proTile(
+                  context,
+                  title: 'دفتر روزنامه / کل / معین / تراز شش‌ستونه',
+                  subtitle: 'مدل داده آماده — نمای بصری کامل در P6',
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'نمای کامل این گزارش‌ها برای فاز P6 برنامه‌ریزی شده است.',
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -279,14 +343,24 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                       final m = _reports.marketNetWorth(
                         quotes: widget.marketQuotes,
                       );
-                      _pushDetail(
-                        context,
-                        title: 'ارزش روز سرمایه',
-                        lines: [
-                          ('حقوق دفتری', m.bookEquityToman),
+                      final lines = <(String, BigInt)>[
+                        ('حقوق دفتری', m.bookEquityToman),
+                        if (m.bookValueSubtotalToman != null)
+                          ('زیرجمع دفتری', m.bookValueSubtotalToman!),
+                        ('ارزش بازار موجودی (نقل‌قول‌شده)', m.inventoryMarketToman),
+                        if (m.status == ZarMarketValuationStatus.complete) ...[
                           ('شکاف ارزیابی', m.unrealizedGapToman),
                           ('خالص ارزش روز', m.marketNetWorthToman),
                         ],
+                      ];
+                      _pushDetail(
+                        context,
+                        title: 'ارزش روز سرمایه',
+                        lines: lines,
+                        footer: m.note ??
+                            (m.status == ZarMarketValuationStatus.complete
+                                ? null
+                                : 'ارزش‌گذاری بازار ناقص/ناموجود — جمع کامل ارائه نمی‌شود.'),
                       );
                     },
                   ),
@@ -330,6 +404,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
     BuildContext context, {
     required String title,
     required List<(String, BigInt)> lines,
+    String? footer,
   }) {
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -346,6 +421,11 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                       _fmt(line.$2),
                       key: ValueKey('pro-$title-${line.$1}'),
                     ),
+                  ),
+                if (footer != null)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(footer),
                   ),
               ],
             ),

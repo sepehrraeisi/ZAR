@@ -1196,6 +1196,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     store.journals.clear();
     store.movements.clear();
     store.obligations.clear();
+    store.obligationFulfilments.clear();
     store.costLayers.clear();
     store.audits.clear();
     store.idempotencyToEventId.clear();
@@ -1361,6 +1362,24 @@ WHERE obligation_id = ? AND workspace_id = ?
         ),
       );
       store.obligations[o.obligationId] = o;
+    }
+
+    final fulRows = _db.select(
+      '''SELECT fulfilment_id, obligation_id, workspace_id, event_id, quantity, at
+         FROM zar_acct_obligation_fulfilments WHERE workspace_id = ?''',
+      [ws],
+    );
+    for (final r in fulRows) {
+      store.obligationFulfilments.add(
+        ZarObligationFulfilment(
+          fulfilmentId: r['fulfilment_id'] as String,
+          obligationId: r['obligation_id'] as String,
+          workspaceId: r['workspace_id'] as String,
+          eventId: r['event_id'] as String,
+          quantity: r['quantity'] as String,
+          at: DateTime.parse(r['at'] as String).toUtc(),
+        ),
+      );
     }
 
     final moveRows = _db.select(

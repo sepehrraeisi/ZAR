@@ -236,6 +236,7 @@ void main() {
         userId: actor,
         canPostManualJournal: false,
         canManageMembers: false,
+        canViewSensitiveFinancial: false,
         canViewProfessionalReports: false,
       );
       store.putPermissions(before);
