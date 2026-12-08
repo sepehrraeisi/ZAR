@@ -1,18 +1,6 @@
-# Extends default rules. Allowlist only synthetic test false-positives.
+# Keep default gitleaks rules fully active.
+# Historical false-positive fingerprint is listed in .gitleaksignore.
 title = "ZAR gitleaks"
 
 [extend]
 useDefault = true
-
-# Historical PR commit 883e568 flagged synthetic test correlation id
-# `xfer-cash-50m` as generic-api-key. Not a credential; no rotation needed.
-[[allowlists]]
-id = "synthetic-idempotency-xfer-cash-50m"
-description = "False positive: Dart named arg idempotencyKey with synthetic test id"
-paths = [
-  '''test/accounting/zar_accounting_p4_multicashbox_test\.dart''',
-]
-regexes = [
-  '''xfer-cash-50m''',
-  '''xfer-cash-fifty-million''',
-]
