@@ -5,7 +5,7 @@
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/187  
 **Base:** `feature/unified-accounting-foundation` (PR #186 left untouched)  
 **Baseline SHA:** `de83806cfa562537fcf538e68ea476c6258cfbf4`  
-**Head SHA:** `77d75db0a0e171d19ff5801b0a087d312ae48069`  
+**Head SHA:** `7b5f701eb04a65c869dacc4fd50066f78f3f05a2`  
 **No merge / no force push / no production deploy / no PocketBase prod migration.**
 
 ## Verdict
@@ -72,13 +72,21 @@ P5 reporting & capital management implemented on the **existing** accounting eng
 
 Ops `zar_periods` and accounting `zar_acct_periods` remain dual. P5 reports respect accounting definitive filters; they do not accept unauthorized posts into a locked accounting period and do not silently rewrite historical report numbers when locks diverge — operators must treat dual locks as an explicit ops concern.
 
-## Test evidence (local)
+## Test evidence
 
-- `flutter test test/accounting/zar_accounting_p5_acceptance_scenario_test.dart`
-- `flutter test test/accounting/zar_accounting_p5_capital_revenue_test.dart`
-- `flutter test test/accounting/zar_accounting_p5_edge_cases_test.dart`
-- `flutter test test/features/financial_reports_hub_screen_test.dart`
-- Full `flutter analyze --no-fatal-infos` + `flutter test` recorded on tip after docs/CI pass
+Local:
+
+- `flutter analyze --no-fatal-infos` (clean; infos only)
+- Full `flutter test` → **647 passed**, 1 skipped
+- Focused: acceptance, capital/revenue, edges, financial hub widgets
+
+Draft PR #187 CI (head `7b5f701`):
+
+- `flutter-checks` — pass
+- `pocketbase-authorization` — pass
+- `secrets-scan` — pass
+- `dependency-sbom` — pass
+- GitGuardian — pass
 
 ## Out of scope (honored)
 
