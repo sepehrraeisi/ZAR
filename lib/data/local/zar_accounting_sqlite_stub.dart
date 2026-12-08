@@ -2,72 +2,43 @@ import '../../domain/accounting/zar_accounting.dart';
 import 'zar_accounting_ddl.dart';
 import 'zar_local_database.dart';
 
-/// Web stub: keeps types in the compile graph without FFI `sqlite3`.
-///
-/// Production product surface is Android; web is CI preview / smoke only.
+Never _webUnavailable() =>
+    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
+
+/// Web stub: full public surface so `flutter analyze` (multi-platform) and
+/// `flutter build web` compile without FFI `sqlite3`.
 class ZarAccountingSqlite {
   ZarAccountingSqlite._();
 
-  final ZarLocalDatabase? local = null;
+  ZarLocalDatabase? get local => null;
   final bool ownsDatabase = false;
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
 
-  static Future<ZarAccountingSqlite> openUnifiedMemory() async {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  final ZarAccountingSqliteRawStub rawDatabase = ZarAccountingSqliteRawStub();
 
-  static Future<ZarAccountingSqlite> openUnifiedFile(String path) async {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
+      _webUnavailable();
 
-  static ZarAccountingSqlite memory() {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  static Future<ZarAccountingSqlite> openUnifiedFile(String path) async =>
+      _webUnavailable();
 
-  static ZarAccountingSqlite openFile(String path) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  static ZarAccountingSqlite memory() => _webUnavailable();
+
+  static ZarAccountingSqlite openFile(String path) => _webUnavailable();
 
   static ZarAccountingSqlite fromSharedDatabase(
     Object db, {
     ZarLocalDatabase? local,
     bool ownsDatabase = false,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  }) =>
+      _webUnavailable();
 
-  /// Fake handle so `db.rawDatabase.execute/select` still type-checks on web.
-  final ZarAccountingSqliteRawStub rawDatabase = ZarAccountingSqliteRawStub();
-
-  void ensureSchema() {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  void ensureSchema() => _webUnavailable();
 
   void close() {}
 
   Future<void> closeAsync() async {}
-
-  bool hasAccounts(String workspaceId) => false;
-
-  void hydrateInto(ZarAccountingLedgerStore store) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
-
-  void bootstrapAccounts(Iterable<ZarAccount> accounts) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
-
-  void upsertPolicy(
-    ZarAccountingPolicy policy, {
-    required String workspaceId,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
-
-  void upsertPeriod(ZarAccountingOpenPeriod period) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
 
   void commitReceipt({
     required ZarPostingReceipt receipt,
@@ -79,55 +50,114 @@ class ZarAccountingSqlite {
     ZarAccountingOpenPeriod? period,
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  }) =>
+      _webUnavailable();
+
+  void bootstrapAccounts(Iterable<ZarAccount> accounts) => _webUnavailable();
+
+  void upsertPolicy(
+    ZarAccountingPolicy policy, {
+    required String workspaceId,
+  }) =>
+      _webUnavailable();
+
+  void upsertPeriod(ZarAccountingOpenPeriod period) => _webUnavailable();
+
+  BigInt accountBalanceToman({
+    required String workspaceId,
+    required String accountId,
+    required ZarNormalBalance normal,
+    DateTime? asOf,
+  }) =>
+      _webUnavailable();
+
+  String cashboxQuantity({
+    required String workspaceId,
+    required String cashboxId,
+    required String assetIdentityKey,
+  }) =>
+      _webUnavailable();
+
+  BigInt personReceivableToman(String workspaceId, String personId) =>
+      _webUnavailable();
+
+  int journalCount(String workspaceId) => _webUnavailable();
+
+  int eventCount(String workspaceId) => _webUnavailable();
 
   Map<String, Object?> exportBackup(
     String workspaceId, {
-    bool includeUserPrefs = true,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+    bool includeUserPrefs = false,
+  }) =>
+      _webUnavailable();
 
   void restoreBackup(
     Map<String, Object?> backup, {
     required String targetWorkspaceId,
     bool restoreUserPrefs = false,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  }) =>
+      _webUnavailable();
 
-  void markEventSyncStatus(String eventId, String syncStatus) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  BigInt receivableAsOf({
+    required String workspaceId,
+    required String personId,
+    required DateTime asOf,
+  }) =>
+      _webUnavailable();
 
-  String? eventPayloadFingerprint(String eventId) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  void hydrateInto(ZarAccountingLedgerStore store) => _webUnavailable();
 
-  bool hasPostedEffectsForEvent(String eventId) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  bool hasAccounts(String workspaceId) => false;
+
+  void saveIndustryConfig(String workspaceId, Map<String, Object?> payload) =>
+      _webUnavailable();
+
+  Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
+      _webUnavailable();
+
+  void saveUserPrefs(
+    String workspaceId,
+    String userId,
+    Map<String, Object?> payload,
+  ) =>
+      _webUnavailable();
+
+  void rejectDirectJournalUpdate(String journalId) => _webUnavailable();
+
+  void markEventSyncStatus(String eventId, String syncStatus) =>
+      _webUnavailable();
+
+  String? eventPayloadFingerprint(String eventId) => _webUnavailable();
+
+  bool hasPostedEffectsForEvent(String eventId) => _webUnavailable();
+
+  String? eventIdForIdempotency(String workspaceId, String idempotencyKey) =>
+      _webUnavailable();
+
+  Map<String, Object?>? loadReceiptByIdempotencyKey({
+    required String workspaceId,
+    required String idempotencyKey,
+  }) =>
+      _webUnavailable();
+
+  Map<String, Object?>? loadUserPrefs(String workspaceId, String userId) =>
+      _webUnavailable();
 
   void applyServerAccountingSnapshot(
     Map<String, Object?> server, {
     required String workspaceId,
-  }) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  }) =>
+      _webUnavailable();
 }
 
 /// Minimal stand-in for sqlite3 [Database] member access on web.
 class ZarAccountingSqliteRawStub {
-  void execute(String sql, [List<Object?> parameters = const []]) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  void execute(String sql, [List<Object?> parameters = const []]) =>
+      _webUnavailable();
 
   List<Map<String, Object?>> select(
     String sql, [
     List<Object?> parameters = const [],
-  ]) {
-    throw UnsupportedError('ZarAccountingSqlite is unavailable on web');
-  }
+  ]) =>
+      _webUnavailable();
 }
