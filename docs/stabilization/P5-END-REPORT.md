@@ -5,7 +5,7 @@
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/187  
 **Base:** `feature/unified-accounting-foundation` (PR #186 left untouched)  
 **Baseline SHA:** `de83806cfa562537fcf538e68ea476c6258cfbf4`  
-**Head tip:** updated on each docs/CI commit on this branch  
+**Head SHA:** `77511ad4845aeed2175f5fb8e6681e7137ae5abb`  
 **No merge / no force push / no production deploy / no PocketBase prod migration.**
 
 ## Verdict
