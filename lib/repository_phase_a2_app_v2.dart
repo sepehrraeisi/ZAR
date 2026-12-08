@@ -63,7 +63,6 @@ import 'features/reminders/reminder_model.dart';
 import 'features/reminders/reminder_plan_editor.dart';
 import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
-import 'domain/industry/zar_security_permissions.dart';
 import 'features/accounting/zar_accounting_mode_prefs.dart';
 import 'features/settlements/operational_pending_screen.dart';
 import 'features/settlements/repository_settlement_action_sheet.dart';

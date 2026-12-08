@@ -2,7 +2,6 @@ import '../../zar_domain_models.dart';
 import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
 import 'zar_market_rate_quote.dart';
-import 'zar_report_models.dart';
 import 'zar_reporting_engine.dart';
 
 /// A — Registered owner capital from capital/drawings journals (not revenue).
@@ -126,7 +125,6 @@ class ZarCapitalReporting {
 
     final capitalBal = roleBal(capital?.accountId);
     final openingBal = roleBal(openingEquity?.accountId);
-    final drawingsBal = roleBal(drawings?.accountId);
 
     // Contributions ≈ capital credits beyond opening seed tracked via events.
     var contributions = BigInt.zero;
