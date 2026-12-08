@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../data/local/zar_accounting_sqlite.dart';
 import '../../data/local/zar_local_database.dart';
 import '../../data/local/zar_local_repository.dart';
 import '../../data/local/zar_sync_outbox.dart';
@@ -30,12 +31,14 @@ class ZarCloudShell extends StatefulWidget {
     required this.auth,
     required this.client,
     required this.localDatabase,
+    this.accountingDb,
     ZarTokenStore? tokenStore,
   }) : _tokenStore = tokenStore;
 
   final ZarAuthService auth;
   final ZarPocketBaseClient client;
   final ZarLocalDatabase localDatabase;
+  final ZarAccountingSqlite? accountingDb;
   final ZarTokenStore? _tokenStore;
 
   @override
@@ -167,6 +170,7 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                 'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
               ),
               repository: mount.repository,
+              accountingDb: widget.accountingDb,
               syncStatus: mount.syncStatus,
               workspaceMembership: membership,
               onSwitchWorkspace: _remountActiveWorkspace,
@@ -181,6 +185,19 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                       displayName: displayName,
                       phone: phone,
                     ),
+                confirmPassword: (password) async {
+                  final identity = (user.email ?? '').trim().isNotEmpty
+                      ? user.email!.trim()
+                      : accountEmail;
+                  if (identity.isEmpty) {
+                    throw const FormatException('شناسه حساب برای تأیید نیست.');
+                  }
+                  await widget.client.authWithPassword(
+                    'users',
+                    identity: identity,
+                    password: password,
+                  );
+                },
               ),
             );
           },
@@ -219,6 +236,7 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
       remote: remote,
       local: local,
       outbox: outbox,
+      accounting: widget.accountingDb,
       syncStatus: syncStatus,
     );
     if (resolved.fromPin) {

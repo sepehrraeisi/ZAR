@@ -293,6 +293,11 @@ class QuickAddDraft {
     this.coinSettlementValuation,
     this.customReminderAt,
     this.cashboxId,
+    /// کامل | جزئی | بدون — Simple Mode settlement posture.
+    this.fulfillmentMode = 'کامل',
+    this.deliveredQuantity,
+    this.settledToman,
+    this.operationIdentity,
   });
 
   final String operation;
@@ -317,6 +322,14 @@ class QuickAddDraft {
 
   /// Operational till for currency / وجه نقد quick entries (multi-cashbox).
   final String? cashboxId;
+
+  /// Simple Mode: کامل / جزئی / بدون
+  final String fulfillmentMode;
+  final String? deliveredQuantity;
+  final String? settledToman;
+
+  /// Stable identity for retry after a failed/ambiguous compound post.
+  final String? operationIdentity;
 }
 
 String formatJalaliDate(Jalali date) =>
@@ -992,6 +1005,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     activity: item,
                     personName: widget.personName(item.record.personId),
                     onTap: () => widget.onTapRecord(item.record),
+                    now: _now,
                   );
                 },
               ),
@@ -1167,20 +1181,22 @@ class _CalendarAgendaRow extends StatelessWidget {
     required this.activity,
     required this.personName,
     required this.onTap,
+    required this.now,
   });
 
   final _CalendarActivity activity;
   final String personName;
   final VoidCallback onTap;
+  final DateTime now;
 
   String get _statusLabel {
     if (activity.record.type == RecordType.deal) return 'ثبت شده';
-    if (activity.overdue) return 'عقب‌افتاده';
-    return activity.record.statusLabel();
+    if (activity.record.isOpenOverdue(now)) return 'عقب‌افتاده';
+    return activity.record.statusLabel(now: now);
   }
 
   Color _statusColor(BuildContext context) {
-    if (activity.overdue ||
+    if (activity.record.isOpenOverdue(now) ||
         activity.record.status == SettlementStatus.cancelled) {
       return const Color(0xFF9D3636);
     }
@@ -1375,6 +1391,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.onShareStatement,
     this.onShareBalanceBucket,
     this.onQuickEntry,
+    this.clock,
   });
 
   final AppPerson person;
@@ -1389,6 +1406,9 @@ class PersonDetailScreen extends StatelessWidget {
   final VoidCallback? onShareStatement;
   final ValueChanged<ZarCustomerBalanceAssetBucket>? onShareBalanceBucket;
   final VoidCallback? onQuickEntry;
+  final DateTime Function()? clock;
+
+  DateTime get _now => clock?.call() ?? DateTime.now();
 
   @override
   Widget build(BuildContext context) {
@@ -1441,7 +1461,11 @@ class PersonDetailScreen extends StatelessWidget {
               else
                 ...openItems.map(
                   (e) =>
-                      _PersonRecordRow(record: e, onTap: () => onTapRecord(e)),
+                      _PersonRecordRow(
+                        record: e,
+                        onTap: () => onTapRecord(e),
+                        now: _now,
+                      ),
                 ),
             ],
           ),
@@ -1456,6 +1480,7 @@ class PersonDetailScreen extends StatelessWidget {
                         (e) => _PersonRecordRow(
                           record: e,
                           onTap: () => onTapRecord(e),
+                          now: _now,
                         ),
                       )
                       .toList(growable: false),
@@ -1991,17 +2016,19 @@ class PersonDetailScreen extends StatelessWidget {
 /// surrounding page is RTL, but the row itself is laid out left-to-right so
 /// the disclosure chevron and Amount/Unit block never jump as labels change.
 class _PersonRecordRow extends StatelessWidget {
-  const _PersonRecordRow({required this.record, this.onTap});
+  const _PersonRecordRow({required this.record, this.onTap, required this.now});
 
   final AppRecord record;
   final VoidCallback? onTap;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final statusColor = record.status == SettlementStatus.completed
         ? const Color(0xFF2F7D4C)
-        : record.status == SettlementStatus.cancelled || record.isOpenOverdue()
+        : record.status == SettlementStatus.cancelled ||
+              record.isOpenOverdue(now)
         ? const Color(0xFF9D3636)
         : theme.textTheme.bodyMedium?.color;
     return InkWell(
@@ -2060,7 +2087,7 @@ class _PersonRecordRow extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       record.type == RecordType.settlement
-                          ? record.statusLabel()
+                          ? record.statusLabel(now: now)
                           : 'معامله',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

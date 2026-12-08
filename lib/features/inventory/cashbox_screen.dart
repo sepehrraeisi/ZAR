@@ -23,7 +23,8 @@ class CashboxScreen extends StatefulWidget {
   const CashboxScreen({super.key, required this.store, required this.businessId,
     required this.onOpenRecord, required this.onChanged, this.onOpenDailyReport,
     this.onOpenDailyReportForDate, this.initialTab, this.tabNotifier,
-    this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged});
+    this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
+    this.canonicalCashProjection});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -35,6 +36,10 @@ class CashboxScreen extends StatefulWidget {
   final Future<void> Function()? onReload;
   final ZarActiveCashboxPrefs? activeCashboxPrefs;
   final ValueChanged<String>? onActiveCashboxChanged;
+
+  /// When Accounting Core is live, supply physical balances from canonical
+  /// movements (same projector as Home). Legacy cash entries are not used.
+  final ZarCashProjection Function(String cashboxId)? canonicalCashProjection;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -49,12 +54,16 @@ class _CashboxScreenState extends State<CashboxScreen>
   ValueNotifier<int>? _listenedTab;
   ZarPhaseA2Store get store => widget.store;
   List<ZarCashbox> get _activeTills => zarActiveCashboxes(store.cashboxes);
-  ZarCashProjection get projection => const ZarCashProjector().project(
-    entries: store.cashEntries,
-    settlements: store.settlements,
-    allocations: store.paymentAllocations,
-    cashboxId: _activeCashboxId,
-  );
+  ZarCashProjection get projection {
+    final canonical = widget.canonicalCashProjection;
+    if (canonical != null) return canonical(_activeCashboxId);
+    return const ZarCashProjector().project(
+      entries: store.cashEntries,
+      settlements: store.settlements,
+      allocations: store.paymentAllocations,
+      cashboxId: _activeCashboxId,
+    );
+  }
 
   String get _activeCashboxLabel {
     final match = store.cashboxes.where((c) => c.id == _activeCashboxId);

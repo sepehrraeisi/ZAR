@@ -1,7 +1,11 @@
 import 'package:flutter/widgets.dart';
 
 /// Product brand (launcher icon label + in-app mark only).
+/// Official FA name — Titan Gold / تایتان گلد (repo codename remains ZAR).
 const zarProductBrandName = 'تایتان گلد';
+
+/// Official English product name (docs / future EN surfaces).
+const zarProductBrandNameEn = 'Titan Gold';
 
 /// Launcher + home-header mark asset.
 const zarProductBrandMarkAsset = 'assets/branding/titan_gold_mark.png';

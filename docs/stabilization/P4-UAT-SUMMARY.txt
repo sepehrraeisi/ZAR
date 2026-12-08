@@ -1,0 +1,27 @@
+﻿Titan Gold P4 Operational Acceptance — short summary
+Date: 2026-12-06
+Base: adb6329311db71989e6bba04e2cf8cbd5f3a3571
+Prior ZIP preserved SHA-256: 1A6E15C43FB967B58341F5A2EFD94674D0D2A3FABF5AA0F2FADCB9DC73DACD68
+
+VERDICT: P4 NOT CLOSED
+
+PASS:
+- Env diagnostics executed (Flutter/Dart/ADB/PB/devices)
+- PocketBase HTTP scenarios A–F (failCount 0, re-run)
+- Dart WAC/settle parity tests
+- ops+acct+outbox atomicity for deals AND settlements (failure injection)
+- Partial auth HTTP (unauth/unauthorized/owner/direct journal)
+- Android debug APK launched with ZAR_ACCOUNTING_FOUNDATION_LAB=true (attached)
+- Windows desktop flutter_app.exe launched with same lab define (process live)
+
+BLOCKED / NOT EXECUTED:
+- Interactive Quick Add working-day (moto e13 PIN lockscreen)
+- Cashbox/customer UI screenshots of unlocked app
+- Offline app sync + outbox drain
+- Two app-instance convergence
+- App backup/restore
+- Read-only/revoked role matrix
+- Industry profile UI acceptance
+- Windows UI capture / interactive day (screenshot unsupported; window grab incomplete)
+
+No commit / no push / no production / no P5.

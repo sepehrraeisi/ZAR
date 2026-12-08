@@ -1,0 +1,2654 @@
+/// Authoritative experimental accounting posting (P2.1 / Titan Gold).
+/// Economic commands only — never trusts client journal lines / fingerprints.
+/// Enabled only when app.settings().meta.zarAccountingFoundation === true.
+
+let zarAcctMath;
+try {
+  zarAcctMath = require(`${__hooks}/zar_accounting_math.js`);
+} catch (_) {
+  zarAcctMath = require('./zar_accounting_math.js');
+}
+
+function zarAccountingIsObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function zarAccountingPlainData(value) {
+  // PocketBase JSON fields may be objects, JSON strings, or types.JSONRaw
+  // (byte arrays). Property access on JSONRaw yields undefined.
+  if (value === null || value === undefined) {
+    return {};
+  }
+  if (zarAccountingIsObject(value)) {
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch (_) {
+      return value;
+    }
+  }
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value);
+    } catch (_) {
+      return {};
+    }
+  }
+  try {
+    return JSON.parse(toString(value));
+  } catch (_) {
+    return {};
+  }
+}
+
+function zarAccountingCanonical(value) {
+  if (Array.isArray(value)) {
+    return value.map(zarAccountingCanonical);
+  }
+  if (zarAccountingIsObject(value)) {
+    const keys = Object.keys(value).sort();
+    const out = {};
+    for (const k of keys) {
+      // Strip client-only / non-economic keys from fingerprint envelope payload.
+      if (k === '_debugFailAfterJournal' || k === 'clientFingerprint' || k === 'journals') {
+        continue;
+      }
+      const v = value[k];
+      if (v === null || v === undefined) continue;
+      out[k] = zarAccountingCanonical(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function zarAccountingFingerprint(envelope) {
+  const canonical = JSON.stringify(zarAccountingCanonical(envelope));
+  // Node self-tests may inject a hasher; PocketBase uses $security.sha256.
+  if (globalThis.__zarNodeSha256) {
+    return globalThis.__zarNodeSha256(canonical);
+  }
+  return $security.sha256(canonical);
+}
+
+function zarAccountingRequirePositiveToman(raw, field) {
+  // Returns decimal digit string for exact arithmetic.
+  return zarAcctMath.zarAcctRequirePositiveIntString(raw, field);
+}
+
+function zarAccountingAssertBalanced(lines) {
+  if (!Array.isArray(lines) || lines.length < 2) {
+    throw new BadRequestError('journal requires at least two lines.');
+  }
+  let debit = '0';
+  let credit = '0';
+  for (const line of lines) {
+    const d = zarAcctMath.zarAcctNormalizeIntString(line.debitToman || 0, 'debit');
+    const c = zarAcctMath.zarAcctNormalizeIntString(line.creditToman || 0, 'credit');
+    if ((d !== '0' && c !== '0') || (d === '0' && c === '0')) {
+      throw new BadRequestError('journal line must be debit XOR credit.');
+    }
+    debit = zarAcctMath.zarAcctAddIntString(debit, d);
+    credit = zarAcctMath.zarAcctAddIntString(credit, c);
+  }
+  if (zarAcctMath.zarAcctCmpIntString(debit, credit) !== 0) {
+    throw new BadRequestError('journal is unbalanced.');
+  }
+}
+
+function zarAccountingFoundationEnabled(app) {
+  // Lab/CI only: process env (production must leave unset).
+  try {
+    const env = String($os.getenv('ZAR_ACCOUNTING_FOUNDATION') || '');
+    if (env === '1' || env.toLowerCase() === 'true') {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  try {
+    const meta = app.settings().meta || {};
+    if (meta.zarAccountingFoundation === true) {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  // Disposable lab marker file inside --dir data root.
+  try {
+    const marker = app.dataDir() + '/zar_accounting_foundation.enabled';
+    const raw = String($os.readFile(marker) || '');
+    return raw.trim() === '1' || raw.trim().toLowerCase() === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+function zarAccountingAssertMember(app, workspaceId, userId) {
+  const ws = app.findRecordById('zar_workspaces', workspaceId);
+  if (!ws) {
+    throw new NotFoundError('workspace not found.');
+  }
+  const members = ws.get('members') || [];
+  const list = Array.isArray(members) ? members : [];
+  let ok = false;
+  for (const m of list) {
+    if (m === userId || (m && (m === userId || m.id === userId))) {
+      ok = true;
+      break;
+    }
+  }
+  if (!ok) {
+    throw new ForbiddenError('not a workspace member.');
+  }
+  return ws;
+}
+
+function zarAccountingAssertPeriodOpen(app, workspaceId, effectiveAt) {
+  // Fail-closed: missing / uncovered / locked / invalid / overlapping → reject.
+  if (typeof effectiveAt !== 'string' || effectiveAt.length < 10) {
+    throw new BadRequestError('effectiveAt invalid.');
+  }
+  const t = new Date(effectiveAt).getTime();
+  if (typeof t !== 'number' || isNaN(t)) {
+    throw new BadRequestError('effectiveAt invalid.');
+  }
+  const catalog = [];
+  let page = 0;
+  const perPage = 200;
+  try {
+    while (true) {
+      const periods = app.findRecordsByFilter(
+        'zar_periods',
+        'workspace = {:ws}',
+        'id',
+        perPage,
+        page * perPage,
+        { ws: workspaceId },
+      );
+      if (!periods || periods.length === 0) break;
+      for (const p of periods) {
+        const data = zarAccountingPlainData(p.get('data'));
+        if (!data.startsAt || !data.endsAt) {
+          throw new BadRequestError('period data invalid.');
+        }
+        const locked =
+          data.locked === true ||
+          p.get('locked') === true ||
+          (typeof data.lockedAt === 'string' && data.lockedAt.length > 0);
+        const start = new Date(data.startsAt).getTime();
+        const end = new Date(data.endsAt).getTime();
+        if (isNaN(start) || isNaN(end) || end < start) {
+          throw new BadRequestError('period data invalid.');
+        }
+        catalog.push({ id: p.id, start: start, end: end, locked: locked });
+      }
+      if (periods.length < perPage) break;
+      page += 1;
+    }
+  } catch (err) {
+    if (err instanceof BadRequestError) throw err;
+    throw new BadRequestError('period validation failed.');
+  }
+  if (catalog.length === 0) {
+    throw new BadRequestError('accounting period missing.');
+  }
+  for (let i = 0; i < catalog.length; i++) {
+    for (let j = i + 1; j < catalog.length; j++) {
+      const a = catalog[i];
+      const b = catalog[j];
+      if (a.start <= b.end && b.start <= a.end) {
+        throw new BadRequestError('overlapping accounting periods.');
+      }
+    }
+  }
+  let covering = null;
+  for (const p of catalog) {
+    if (t >= p.start && t <= p.end) {
+      covering = p;
+      break;
+    }
+  }
+  if (!covering) {
+    throw new BadRequestError('effectiveAt outside open accounting period.');
+  }
+  if (covering.locked) {
+    throw new BadRequestError('accounting period is locked.');
+  }
+}
+
+function zarAccountingResolvePolicyVersion(app, workspaceId) {
+  // Authoritative: missing/invalid policy rejects new posts (no silent draft).
+  let rows = null;
+  try {
+    rows = app.findRecordsByFilter(
+      'zar_accounting_policies',
+      'workspace = {:ws}',
+      '-updated',
+      1,
+      0,
+      { ws: workspaceId },
+    );
+  } catch (err) {
+    throw new BadRequestError('accounting policy lookup failed.');
+  }
+  if (!rows || rows.length === 0) {
+    throw new BadRequestError('accounting policy missing.');
+  }
+  const data = zarAccountingPlainData(rows[0].get('data'));
+  const version = data.version ? String(data.version) : String(rows[0].id || '');
+  if (!version || version.trim().length === 0) {
+    throw new BadRequestError('accounting policy invalid.');
+  }
+  return version;
+}
+
+function zarAccountingEnsureLabPolicy(txApp, workspaceId) {
+  // Disposable lab only: seed a policy row inside the posting transaction when
+  // foundation marker is on and none exists yet (first post after migrate).
+  try {
+    const existing = txApp.findRecordsByFilter(
+      'zar_accounting_policies',
+      'workspace = {:ws}',
+      'id',
+      1,
+      0,
+      { ws: workspaceId },
+    );
+    if (existing && existing.length > 0) return;
+  } catch (_) {
+    // fall through to create
+  }
+  if (!zarAccountingFoundationEnabled(txApp)) {
+    throw new BadRequestError('accounting policy missing.');
+  }
+  const col = txApp.findCollectionByNameOrId('zar_accounting_policies');
+  const id = $security.randomStringWithAlphabet(
+    15,
+    'abcdefghijklmnopqrstuvwxyz0123456789',
+  );
+  const rec = new Record(col);
+  rec.set('id', id);
+  rec.set('workspace', workspaceId);
+  rec.set('data', {
+    version: 'policy-lab-v1',
+    engine: 'acct-engine-p3b',
+  });
+  rec.set('revision', 1);
+  txApp.save(rec);
+}
+
+function zarAccountingHeaderValue(headers, name) {
+  if (!headers || typeof headers !== 'object') return '';
+  const want = String(name).toLowerCase();
+  for (const key of Object.keys(headers)) {
+    if (String(key).toLowerCase() !== want) continue;
+    const raw = headers[key];
+    if (Array.isArray(raw)) return String(raw[0] || '');
+    return String(raw || '');
+  }
+  return '';
+}
+
+function zarAccountingTestInjectLabGate(app) {
+  // Server-side disposable-lab control. NEVER set on production.
+  // Client header / body flag alone must never enable injection.
+  if (!zarAccountingFoundationEnabled(app)) {
+    return false;
+  }
+  try {
+    const meta = app.settings().meta || {};
+    if (meta.zarAccountingTestInject === true) {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  try {
+    const marker = app.dataDir() + '/zar_accounting_test_inject.enabled';
+    const raw = String($os.readFile(marker) || '');
+    if (raw.trim() === '1' || raw.trim().toLowerCase() === 'true') {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  try {
+    const env = String($os.getenv('ZAR_ACCOUNTING_TEST_INJECT') || '');
+    if (env === '1' || env.toLowerCase() === 'true') {
+      return true;
+    }
+  } catch (_) {
+    // ignore
+  }
+  return false;
+}
+
+function zarAccountingTestInjectAuthorized(e, app, payload) {
+  // Authorization = lab gate only. Trigger = explicit fail flag and/or header.
+  if (!zarAccountingTestInjectLabGate(app)) {
+    return false;
+  }
+  const bodyFlag =
+    payload &&
+    (payload._debugFailAfterJournal === true ||
+      payload._debugFailAfterJournal === 1 ||
+      String(payload._debugFailAfterJournal || '') === '1');
+  let headerFlag = false;
+  try {
+    const info = e.requestInfo ? e.requestInfo() : null;
+    const headers = (info && info.headers) || {};
+    const h = zarAccountingHeaderValue(headers, 'X-Zar-Accounting-Test-Inject');
+    headerFlag = h.trim() === '1';
+  } catch (_) {
+    headerFlag = false;
+  }
+  // Either trigger is enough once the server lab gate is open.
+  return bodyFlag || headerFlag;
+}
+
+function zarAccountingBuildOpening(amount, cashboxId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId) throw new BadRequestError('cashboxId required.');
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'OPEN',
+        lines: [
+          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          { accountRole: 'capital', debitToman: '0', creditToman: n },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [],
+  };
+}
+
+function zarAccountingBuildExpense(amount, cashboxId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId) throw new BadRequestError('cashboxId required.');
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'EXP',
+        lines: [
+          { accountRole: 'expense_operating', debitToman: n, creditToman: '0' },
+          { accountRole: 'cashbox:' + cashboxId, debitToman: '0', creditToman: n, cashboxId: cashboxId },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: '-' + n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [],
+  };
+}
+
+function zarAccountingBuildTransfer(app, workspaceId, payload) {
+  const fromId = payload.fromCashboxId;
+  const toId = payload.toCashboxId;
+  if (!fromId || !toId || fromId === toId) {
+    throw new BadRequestError('transfer cashboxes invalid.');
+  }
+  const assetKey = String(payload.assetIdentityKey || 'currency:TOMAN').trim();
+  const qtyRaw = payload.quantity != null ? String(payload.quantity).trim() : '';
+
+  // Multi-asset physical transfer (gold/USD) — custody move only, no P&L.
+  if (assetKey && assetKey !== 'currency:TOMAN' && qtyRaw) {
+    const qty = zarAcctMath.zarAcctRequirePositiveDecimal(qtyRaw, 'quantity');
+    const available = zarAccountingOwnedQuantity(
+      app,
+      workspaceId,
+      fromId,
+      assetKey,
+    );
+    try {
+      zarAcctMath.zarAcctSubDecimal(available, qty);
+    } catch (_) {
+      throw new BadRequestError(
+        'insufficient owned quantity in source cashbox (' + available + ').',
+      );
+    }
+    return {
+      journals: [],
+      movements: [
+        {
+          cashboxId: fromId,
+          assetIdentityKey: assetKey,
+          quantityDelta: '-' + qty,
+          ownership: 'owned',
+          transferGroupId: 'xfer',
+        },
+        {
+          cashboxId: toId,
+          assetIdentityKey: assetKey,
+          quantityDelta: qty,
+          ownership: 'owned',
+          transferGroupId: 'xfer',
+        },
+      ],
+      obligations: [],
+      costLayers: [],
+    };
+  }
+
+  const n = zarAccountingRequirePositiveToman(
+    payload.amountToman,
+    'amountToman',
+  );
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'XFER',
+        lines: [
+          { accountRole: 'cashbox:' + toId, debitToman: n, creditToman: '0', cashboxId: toId },
+          { accountRole: 'cashbox:' + fromId, debitToman: '0', creditToman: n, cashboxId: fromId },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: fromId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: '-' + n,
+        ownership: 'owned',
+        transferGroupId: 'xfer',
+      },
+      {
+        cashboxId: toId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: n,
+        ownership: 'owned',
+        transferGroupId: 'xfer',
+      },
+    ],
+    obligations: [],
+    costLayers: [],
+  };
+}
+
+function zarAccountingBuildDeposit(amount, cashboxId, personId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId || !personId) {
+    throw new BadRequestError('deposit requires cashboxId and personId.');
+  }
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'DEP',
+        lines: [
+          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          { accountRole: 'customer_deposits', debitToman: '0', creditToman: n, personId: personId },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [
+      {
+        personId: personId,
+        direction: 'deliver',
+        assetIdentityKey: 'currency:TOMAN',
+        quantity: n,
+      },
+    ],
+  };
+}
+
+function zarAccountingBuildOpeningReceivable(amount, personId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!personId) throw new BadRequestError('personId required.');
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'OAR',
+        lines: [
+          { accountRole: 'ar_control', debitToman: n, creditToman: '0', personId: personId },
+          { accountRole: 'opening_equity', debitToman: '0', creditToman: n },
+        ],
+      },
+    ],
+    movements: [],
+    obligations: [
+      {
+        personId: personId,
+        direction: 'receive',
+        assetIdentityKey: 'currency:TOMAN',
+        quantity: n,
+      },
+    ],
+  };
+}
+
+function zarAccountingListObligationsForPerson(app, workspaceId, personId) {
+  const out = [];
+  let page = 0;
+  const perPage = 200;
+  while (true) {
+    const rows = app.findRecordsByFilter(
+      'zar_accounting_obligations',
+      'workspace = {:ws}',
+      'id',
+      perPage,
+      page * perPage,
+      { ws: workspaceId },
+    );
+    if (!rows || rows.length === 0) break;
+    for (const row of rows) {
+      const data = zarAccountingPlainData(row.get('data'));
+      if (data.personId !== personId) continue;
+      out.push({ row: row, data: data });
+    }
+    if (rows.length < perPage) break;
+    page += 1;
+  }
+  return out;
+}
+
+function zarAccountingListWorkspaceObligations(app, workspaceId) {
+  const out = [];
+  let page = 0;
+  const perPage = 200;
+  while (true) {
+    const rows = app.findRecordsByFilter(
+      'zar_accounting_obligations',
+      'workspace = {:ws}',
+      'id',
+      perPage,
+      page * perPage,
+      { ws: workspaceId },
+    );
+    if (!rows || rows.length === 0) break;
+    for (const row of rows) {
+      out.push({ row: row, data: zarAccountingPlainData(row.get('data')) });
+    }
+    if (rows.length < perPage) break;
+    page += 1;
+  }
+  return out;
+}
+
+function zarAccountingObligationOpen(data) {
+  const rem = String(data.remainingQuantity || '0');
+  return !zarAcctMath.zarAcctIsZeroDecimal(rem);
+}
+
+function zarAccountingFindCostLayer(app, workspaceId, assetIdentityKey) {
+  try {
+    const rows = app.findRecordsByFilter(
+      'zar_accounting_cost_basis',
+      'workspace = {:ws} && assetIdentityKey = {:key}',
+      'id',
+      1,
+      0,
+      { ws: workspaceId, key: assetIdentityKey },
+    );
+    if (rows && rows.length > 0) {
+      return {
+        row: rows[0],
+        data: zarAccountingPlainData(rows[0].get('data')),
+      };
+    }
+  } catch (_) {
+    // Collection may be absent on older lab DBs.
+  }
+  return null;
+}
+
+function zarAccountingOwnedQuantity(app, workspaceId, cashboxId, assetIdentityKey) {
+  // Signed common-scale accumulation (order-independent).
+  let unscaled = 0n;
+  let scale = 0;
+  let page = 0;
+  const perPage = 200;
+  const bump = (raw) => {
+    const s = String(raw || '0');
+    const neg = s.startsWith('-');
+    const body = neg ? s.slice(1) : s;
+    const parts = body.split('.');
+    const sc = parts[1] ? parts[1].length : 0;
+    if (sc > scale) {
+      unscaled = unscaled * BigInt(10) ** BigInt(sc - scale);
+      scale = sc;
+    }
+    const pad = scale - sc;
+    const u =
+      BigInt(
+        ((parts[0] || '0') + (parts[1] || '') + '0'.repeat(pad)).replace(
+          /^0+(?=\d)/,
+          '',
+        ) || '0',
+      ) * (neg ? -1n : 1n);
+    unscaled += u;
+  };
+  while (true) {
+    const rows = app.findRecordsByFilter(
+      'zar_accounting_movements',
+      'workspace = {:ws}',
+      'id',
+      perPage,
+      page * perPage,
+      { ws: workspaceId },
+    );
+    if (!rows || rows.length === 0) break;
+    for (const row of rows) {
+      const data = zarAccountingPlainData(row.get('data'));
+      if (data.cashboxId !== cashboxId) continue;
+      if (data.assetIdentityKey !== assetIdentityKey) continue;
+      if ((data.ownership || 'owned') !== 'owned') continue;
+      bump(data.quantityDelta);
+    }
+    if (rows.length < perPage) break;
+    page += 1;
+  }
+  if (unscaled < 0n) {
+    throw new BadRequestError('owned physical quantity went negative.');
+  }
+  if (scale <= 0) return unscaled.toString();
+  let s = unscaled.toString();
+  while (s.length <= scale) s = '0' + s;
+  const whole = s.slice(0, s.length - scale).replace(/^0+(?=\d)/, '') || '0';
+  const frac = s.slice(s.length - scale).replace(/0+$/, '');
+  return frac ? whole + '.' + frac : whole;
+}
+
+function zarAccountingAcquireCostLayerEffect(
+  app,
+  workspaceId,
+  assetIdentityKey,
+  acquiredQty,
+  acquisitionCost,
+  eventIdHint,
+  effectiveAt,
+) {
+  const cost = zarAcctMath.zarAcctNormalizeIntString(
+    acquisitionCost,
+    'acquisitionCost',
+  );
+  const qty = zarAcctMath.zarAcctRequirePositiveDecimal(
+    acquiredQty,
+    'acquiredQuantity',
+  );
+  const existing = zarAccountingFindCostLayer(app, workspaceId, assetIdentityKey);
+  if (!existing) {
+    return {
+      assetIdentityKey: assetIdentityKey,
+      create: true,
+      data: {
+        assetIdentityKey: assetIdentityKey,
+        originalQuantity: qty,
+        remainingQuantity: qty,
+        carryingCostToman: cost,
+        method: 'movingWeightedAverage',
+        policyVersion: 'lab-default',
+        acquisitionEventId: eventIdHint || null,
+        effectiveAt: effectiveAt,
+        originalCurrencyCode: 'TOMAN',
+      },
+    };
+  }
+  const rem = String(existing.data.remainingQuantity || '0');
+  const carrying = zarAcctMath.zarAcctNormalizeIntString(
+    existing.data.carryingCostToman || '0',
+    'carryingCost',
+  );
+  return {
+    assetIdentityKey: assetIdentityKey,
+    layerId: existing.row.id,
+    create: false,
+    data: {
+      remainingQuantity: zarAcctMath.zarAcctAddDecimal(rem, qty),
+      carryingCostToman: zarAcctMath.zarAcctAddIntString(carrying, cost),
+      lastAcquisitionEventId: eventIdHint || null,
+      lastEffectiveAt: effectiveAt,
+    },
+  };
+}
+
+function zarAccountingRemainingReceivable(app, workspaceId, personId) {
+  let remaining = '0';
+  const rows = zarAccountingListObligationsForPerson(app, workspaceId, personId);
+  for (const item of rows) {
+    const data = item.data;
+    if (data.direction !== 'receive') continue;
+    if (data.assetIdentityKey !== 'currency:TOMAN') continue;
+    const rem = zarAcctMath.zarAcctNormalizeIntString(
+      data.remainingQuantity || data.quantity || 0,
+      'remaining',
+    );
+    remaining = zarAcctMath.zarAcctAddIntString(remaining, rem);
+  }
+  return remaining;
+}
+
+function zarAccountingAssertCollectionTarget(data, workspaceId, personId, effectiveAt) {
+  if (data.personId !== personId) {
+    throw new BadRequestError('obligation belongs to another person.');
+  }
+  if (data.direction !== 'receive') {
+    throw new BadRequestError('only receive obligations can be collected.');
+  }
+  if (data.assetIdentityKey !== 'currency:TOMAN') {
+    throw new BadRequestError('obligation asset identity mismatch.');
+  }
+  const rem = zarAcctMath.zarAcctNormalizeIntString(
+    data.remainingQuantity || 0,
+    'remaining',
+  );
+  if (rem === '0') {
+    throw new BadRequestError('obligation is closed.');
+  }
+  if (data.openedAt) {
+    const opened = new Date(data.openedAt).getTime();
+    const eff = new Date(effectiveAt).getTime();
+    if (!isNaN(opened) && !isNaN(eff) && eff < opened) {
+      throw new BadRequestError('collection before obligation openedAt.');
+    }
+  }
+}
+
+function zarAccountingBuildCollection(
+  app,
+  workspaceId,
+  amount,
+  cashboxId,
+  personId,
+  obligationId,
+  effectiveAt,
+) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId || !personId) {
+    throw new BadRequestError('collection requires cashboxId and personId.');
+  }
+  let targetId = obligationId || null;
+  if (targetId) {
+    let rec = null;
+    try {
+      rec = app.findRecordById('zar_accounting_obligations', targetId);
+    } catch (_) {
+      rec = null;
+    }
+    if (!rec || rec.get('workspace') !== workspaceId) {
+      throw new BadRequestError('obligation not found in workspace.');
+    }
+    const data = zarAccountingPlainData(rec.get('data'));
+    zarAccountingAssertCollectionTarget(data, workspaceId, personId, effectiveAt);
+    const rem = zarAcctMath.zarAcctNormalizeIntString(
+      data.remainingQuantity || 0,
+      'remaining',
+    );
+    if (zarAcctMath.zarAcctCmpIntString(n, rem) > 0) {
+      throw new BadRequestError(
+        'collection exceeds remaining receivable (' + rem + ').',
+      );
+    }
+  } else {
+    const open = zarAccountingListObligationsForPerson(app, workspaceId, personId).filter(
+      (item) =>
+        item.data.direction === 'receive' &&
+        item.data.assetIdentityKey === 'currency:TOMAN' &&
+        zarAcctMath.zarAcctNormalizeIntString(
+          item.data.remainingQuantity || 0,
+          'remaining',
+        ) !== '0',
+    );
+    if (open.length === 0) {
+      throw new BadRequestError('obligation not found for collection.');
+    }
+    if (open.length > 1) {
+      throw new BadRequestError('multiple open obligations; obligationId required.');
+    }
+    targetId = open[0].row.id;
+    const rem = zarAcctMath.zarAcctNormalizeIntString(
+      open[0].data.remainingQuantity || 0,
+      'remaining',
+    );
+    if (zarAcctMath.zarAcctCmpIntString(n, rem) > 0) {
+      throw new BadRequestError(
+        'collection exceeds remaining receivable (' + rem + ').',
+      );
+    }
+  }
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'COL',
+        lines: [
+          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          { accountRole: 'ar_control', debitToman: '0', creditToman: n, personId: personId },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [
+      {
+        obligationId: targetId,
+        personId: personId,
+        direction: 'receive',
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: '-' + n,
+      },
+    ],
+  };
+}
+
+function zarAccountingBuildPayablePayment(app, workspaceId, payload, effectiveAt) {
+  const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
+  if (!payload.personId || !payload.cashboxId) {
+    throw new BadRequestError('personId and cashboxId required.');
+  }
+  let target = null;
+  if (payload.obligationId) {
+    try {
+      target = app.findRecordById('zar_accounting_obligations', payload.obligationId);
+    } catch (_) {
+      target = null;
+    }
+  }
+  if (!target || target.get('workspace') !== workspaceId) {
+    throw new BadRequestError('recognized payable obligation not found.');
+  }
+  const data = zarAccountingPlainData(target.get('data'));
+  if (data.economicKind && data.economicKind !== 'recognizedPayable') {
+    throw new BadRequestError(
+      'payablePayment requires recognizedPayable; use supplierPrepayment for advances.',
+    );
+  }
+  // Legacy rows without economicKind: treat deliver-TOMAN as recognized if direction matches.
+  if (!data.economicKind && data.direction !== 'deliver') {
+    throw new BadRequestError('payable obligation direction invalid.');
+  }
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'PAY',
+        lines: [
+          {
+            accountRole: 'ap_control',
+            debitToman: n,
+            creditToman: '0',
+            personId: payload.personId,
+          },
+          {
+            accountRole: 'cashbox:' + payload.cashboxId,
+            debitToman: '0',
+            creditToman: n,
+            cashboxId: payload.cashboxId,
+            personId: payload.personId,
+          },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: payload.cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: '-' + n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [
+      {
+        obligationId: target.id,
+        quantityDelta: '-' + n,
+      },
+    ],
+  };
+}
+
+function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effectiveAt) {
+  switch (economicType) {
+    case 'opening':
+      return zarAccountingBuildOpening(payload.amountToman, payload.cashboxId);
+    case 'openingInventory': {
+      if (!payload.cashboxId || !payload.quantity || !payload.carryingCostToman) {
+        throw new BadRequestError(
+          'openingInventory requires cashboxId, quantity, carryingCostToman.',
+        );
+      }
+      let assetKey = String(payload.assetIdentityKey || '').trim();
+      if (!assetKey) {
+        const fineness = String(payload.fineness || '').trim();
+        if (fineness) assetKey = 'gold:' + fineness;
+      }
+      if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+      const qty = zarAcctMath.zarAcctRequirePositiveDecimal(
+        payload.quantity,
+        'quantity',
+      );
+      const cost = zarAccountingRequirePositiveToman(
+        payload.carryingCostToman,
+        'carryingCostToman',
+      );
+      const isFx = assetKey.indexOf('currency:') === 0;
+      const invRole = isFx ? 'inventory_fx' : 'inventory_gold';
+      const costEffect = zarAccountingAcquireCostLayerEffect(
+        app,
+        workspaceId,
+        assetKey,
+        qty,
+        cost,
+        null,
+        effectiveAt,
+      );
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'OINV',
+            lines: [
+              { accountRole: invRole, debitToman: cost, creditToman: '0' },
+              { accountRole: 'opening_equity', debitToman: '0', creditToman: cost },
+            ],
+          },
+        ],
+        movements: [
+          {
+            cashboxId: payload.cashboxId,
+            assetIdentityKey: assetKey,
+            quantityDelta: qty,
+            ownership: 'owned',
+          },
+        ],
+        obligations: [],
+        costLayers: [costEffect],
+      };
+    }
+    case 'expense':
+      return zarAccountingBuildExpense(payload.amountToman, payload.cashboxId);
+    case 'transfer':
+      return zarAccountingBuildTransfer(app, workspaceId, payload);
+    case 'deposit':
+      return zarAccountingBuildDeposit(
+        payload.amountToman,
+        payload.cashboxId,
+        payload.personId,
+      );
+    case 'openingReceivable':
+      return zarAccountingBuildOpeningReceivable(payload.amountToman, payload.personId);
+    case 'collection':
+      return zarAccountingBuildCollection(
+        app,
+        workspaceId,
+        payload.amountToman,
+        payload.cashboxId,
+        payload.personId,
+        payload.obligationId,
+        effectiveAt,
+      );
+    case 'tradeAgreement': {
+      if (!payload.personId) throw new BadRequestError('personId required.');
+      const side = String(payload.side || 'buy');
+      if (side !== 'buy' && side !== 'sell') {
+        throw new BadRequestError('side must be buy or sell.');
+      }
+      let assetKey = String(payload.assetIdentityKey || '').trim();
+      let qty = String(payload.quantity || payload.goldGrams || '').trim();
+      if (!assetKey) {
+        const fineness = String(payload.fineness || '').trim();
+        if (fineness) assetKey = 'gold:' + fineness;
+      }
+      if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+      if (!/^(0|[1-9]\d*)(\.\d+)?$/.test(qty) || qty === '0' || qty === '0.0') {
+        throw new BadRequestError('quantity must be a positive decimal string.');
+      }
+      if (assetKey.indexOf('gold:') === 0) {
+        const fineness = assetKey.substring('gold:'.length);
+        if (!/^(750|875|900|916|999)(\.\d+)?$/.test(fineness)) {
+          throw new BadRequestError('fineness invalid.');
+        }
+      }
+      const consideration = zarAccountingRequirePositiveToman(
+        payload.amountToman,
+        'amountToman',
+      );
+      const assetDir = side === 'buy' ? 'receive' : 'deliver';
+      const moneyDir = side === 'buy' ? 'deliver' : 'receive';
+      // Unfulfilled trade: obligations only — no AR/AP recognition.
+      return {
+        journals: [],
+        movements: [],
+        obligations: [
+          {
+            personId: payload.personId,
+            direction: assetDir,
+            assetIdentityKey: assetKey,
+            quantity: qty,
+            economicKind: 'executoryTrade',
+            linkedTradeId: payload.tradeId || payload.dealId || null,
+            totalConsiderationToman: consideration,
+            totalAssetQuantity: qty,
+          },
+          {
+            personId: payload.personId,
+            direction: moneyDir,
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: consideration,
+            economicKind: 'executoryTrade',
+            linkedTradeId: payload.tradeId || payload.dealId || null,
+            totalConsiderationToman: consideration,
+            totalAssetQuantity: qty,
+          },
+        ],
+      };
+    }
+    case 'openingPayable': {
+      const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
+      if (!payload.personId) throw new BadRequestError('personId required.');
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'OAP',
+            lines: [
+              { accountRole: 'opening_equity', debitToman: n, creditToman: '0' },
+              {
+                accountRole: 'ap_control',
+                debitToman: '0',
+                creditToman: n,
+                personId: payload.personId,
+              },
+            ],
+          },
+        ],
+        movements: [],
+        obligations: [
+          {
+            personId: payload.personId,
+            direction: 'deliver',
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: n,
+            economicKind: 'recognizedPayable',
+          },
+        ],
+      };
+    }
+    case 'payablePayment': {
+      return zarAccountingBuildPayablePayment(
+        app,
+        workspaceId,
+        payload,
+        effectiveAt,
+      );
+    }
+    case 'supplierPrepayment': {
+      const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
+      if (!payload.personId || !payload.cashboxId) {
+        throw new BadRequestError('personId and cashboxId required.');
+      }
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'SPP',
+            lines: [
+              {
+                accountRole: 'supplier_advances',
+                debitToman: n,
+                creditToman: '0',
+                personId: payload.personId,
+              },
+              {
+                accountRole: 'cashbox:' + payload.cashboxId,
+                debitToman: '0',
+                creditToman: n,
+                cashboxId: payload.cashboxId,
+                personId: payload.personId,
+              },
+            ],
+          },
+        ],
+        movements: [
+          {
+            cashboxId: payload.cashboxId,
+            assetIdentityKey: 'currency:TOMAN',
+            quantityDelta: '-' + n,
+            ownership: 'owned',
+          },
+        ],
+        obligations: [
+          {
+            personId: payload.personId,
+            direction: 'receive',
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: n,
+            economicKind: 'supplierPrepayment',
+            linkedTradeId: payload.tradeId || null,
+          },
+        ],
+      };
+    }
+    case 'customerAdvance': {
+      const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
+      if (!payload.personId || !payload.cashboxId) {
+        throw new BadRequestError('personId and cashboxId required.');
+      }
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'CAD',
+            lines: [
+              {
+                accountRole: 'cashbox:' + payload.cashboxId,
+                debitToman: n,
+                creditToman: '0',
+                cashboxId: payload.cashboxId,
+                personId: payload.personId,
+              },
+              {
+                accountRole: 'customer_advances',
+                debitToman: '0',
+                creditToman: n,
+                personId: payload.personId,
+              },
+            ],
+          },
+        ],
+        movements: [
+          {
+            cashboxId: payload.cashboxId,
+            assetIdentityKey: 'currency:TOMAN',
+            quantityDelta: n,
+            ownership: 'owned',
+          },
+        ],
+        obligations: [
+          {
+            personId: payload.personId,
+            direction: 'deliver',
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: n,
+            economicKind: 'customerAdvance',
+            linkedTradeId: payload.tradeId || null,
+          },
+        ],
+      };
+    }
+    case 'depositRefund': {
+      const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
+      if (!payload.personId || !payload.cashboxId) {
+        throw new BadRequestError('personId and cashboxId required.');
+      }
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'DRF',
+            lines: [
+              {
+                accountRole: 'customer_deposits',
+                debitToman: n,
+                creditToman: '0',
+                personId: payload.personId,
+              },
+              {
+                accountRole: 'cashbox:' + payload.cashboxId,
+                debitToman: '0',
+                creditToman: n,
+                cashboxId: payload.cashboxId,
+                personId: payload.personId,
+              },
+            ],
+          },
+        ],
+        movements: [
+          {
+            cashboxId: payload.cashboxId,
+            assetIdentityKey: 'currency:TOMAN',
+            quantityDelta: '-' + n,
+            ownership: 'owned',
+          },
+        ],
+        obligations: payload.obligationId
+          ? [
+              {
+                obligationId: payload.obligationId,
+                quantityDelta: '-' + n,
+              },
+            ]
+          : [],
+      };
+    }
+    case 'delivery':
+    case 'physicalDelivery': {
+      // Authoritative recognition (P4-Final): buy + sell with advances, executory
+      // cut, durable cost layers, COGS, and settle excess → advance.
+      if (!payload.obligationId || !payload.quantity || !payload.cashboxId) {
+        throw new BadRequestError('obligationId, quantity, cashboxId required.');
+      }
+      let target = null;
+      try {
+        target = app.findRecordById('zar_accounting_obligations', payload.obligationId);
+      } catch (_) {
+        target = null;
+      }
+      if (!target || target.get('workspace') !== workspaceId) {
+        throw new BadRequestError('delivery obligation not found.');
+      }
+      const odata = zarAccountingPlainData(target.get('data'));
+      const qty = zarAcctMath.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+      const owned = payload.transferControl !== false;
+      if (!owned) {
+        const dir = odata.direction || 'receive';
+        const delta = dir === 'deliver' ? '-' + qty : qty;
+        return {
+          journals: [],
+          movements: [
+            {
+              cashboxId: payload.cashboxId,
+              assetIdentityKey: odata.assetIdentityKey,
+              quantityDelta: delta,
+              ownership: 'consignment',
+            },
+          ],
+          obligations: [
+            {
+              obligationId: payload.obligationId,
+              quantityDelta: '-' + qty,
+            },
+          ],
+          costLayers: [],
+        };
+      }
+
+      const totalQty = String(
+        odata.totalAssetQuantity || odata.openedQuantity || odata.originalQuantity || '',
+      );
+      const totalMoney = odata.totalConsiderationToman;
+      if (!totalQty || !totalMoney) {
+        throw new BadRequestError(
+          'owned delivery requires totalAssetQuantity and totalConsiderationToman on obligation.',
+        );
+      }
+      const remBefore = String(odata.remainingQuantity || totalQty);
+      let remAfter;
+      try {
+        remAfter = zarAcctMath.zarAcctSubDecimal(remBefore, qty);
+      } catch (_) {
+        throw new BadRequestError('delivery quantity exceeds remaining obligation.');
+      }
+
+      const already = zarAcctMath.zarAcctNormalizeIntString(
+        odata.allocatedConsiderationToman || '0',
+        'allocatedConsideration',
+      );
+      const portion = zarAcctMath.zarAcctProportionalConsideration(
+        totalQty,
+        qty,
+        totalMoney,
+        already,
+        remAfter,
+      );
+      const assetKey = String(odata.assetIdentityKey || '');
+      const isFx = assetKey.indexOf('currency:') === 0;
+      const invRole = isFx ? 'inventory_fx' : 'inventory_gold';
+      const dir = odata.direction || 'receive';
+      const isBuy = dir === 'receive';
+      const tradeId = odata.linkedTradeId || null;
+      const personId = odata.personId;
+
+      const allObl = zarAccountingListWorkspaceObligations(app, workspaceId);
+      const tradeOpen = allObl.filter(
+        (item) =>
+          item.data.linkedTradeId &&
+          tradeId &&
+          item.data.linkedTradeId === tradeId &&
+          item.data.personId === personId &&
+          zarAccountingObligationOpen(item.data),
+      );
+
+      if (isBuy) {
+        const lines = [
+          { accountRole: invRole, debitToman: portion, creditToman: '0' },
+          {
+            accountRole: 'ap_control',
+            debitToman: '0',
+            creditToman: portion,
+            personId: personId,
+          },
+        ];
+        const movements = [
+          {
+            cashboxId: payload.cashboxId,
+            assetIdentityKey: assetKey,
+            quantityDelta: qty,
+            ownership: 'owned',
+          },
+        ];
+        const obligations = [
+          {
+            obligationId: payload.obligationId,
+            quantityDelta: '-' + qty,
+            allocatedConsiderationToman: zarAcctMath.zarAcctAddIntString(
+              already,
+              portion,
+            ),
+          },
+        ];
+
+        let apRemaining = portion;
+        // Apply supplier prepayments against recognized AP (same person/trade).
+        for (const item of tradeOpen) {
+          if (apRemaining === '0') break;
+          if (item.data.economicKind !== 'supplierPrepayment') continue;
+          if (item.data.assetIdentityKey !== 'currency:TOMAN') continue;
+          const avail = zarAcctMath.zarAcctNormalizeIntString(
+            item.data.remainingQuantity || '0',
+            'advanceRemaining',
+          );
+          if (avail === '0') continue;
+          const apply =
+            zarAcctMath.zarAcctCmpIntString(avail, apRemaining) < 0
+              ? avail
+              : apRemaining;
+          lines.push({
+            accountRole: 'ap_control',
+            debitToman: apply,
+            creditToman: '0',
+            personId: personId,
+          });
+          lines.push({
+            accountRole: 'supplier_advances',
+            debitToman: '0',
+            creditToman: apply,
+            personId: personId,
+          });
+          obligations.push({
+            obligationId: item.row.id,
+            quantityDelta: '-' + apply,
+          });
+          apRemaining = zarAcctMath.zarAcctSubIntString(apRemaining, apply);
+        }
+
+        // Reduce executory monetary deliver leg by recognized portion only.
+        for (const item of tradeOpen) {
+          if (
+            item.data.economicKind === 'executoryTrade' &&
+            item.data.direction === 'deliver' &&
+            item.data.assetIdentityKey === 'currency:TOMAN'
+          ) {
+            const remMoney = zarAcctMath.zarAcctNormalizeIntString(
+              item.data.remainingQuantity || '0',
+              'executoryMoney',
+            );
+            const cut =
+              zarAcctMath.zarAcctCmpIntString(portion, remMoney) < 0
+                ? portion
+                : remMoney;
+            if (cut !== '0') {
+              obligations.push({
+                obligationId: item.row.id,
+                quantityDelta: '-' + cut,
+              });
+            }
+            break;
+          }
+        }
+
+        // Simultaneous settle: prior open AP + newly recognized AP + remaining
+        // executory. Excess beyond that → supplier advance (undelivered).
+        let execRemAfter = '0';
+        for (const item of tradeOpen) {
+          if (
+            item.data.economicKind === 'executoryTrade' &&
+            item.data.direction === 'deliver' &&
+            item.data.assetIdentityKey === 'currency:TOMAN'
+          ) {
+            const remMoney = zarAcctMath.zarAcctNormalizeIntString(
+              item.data.remainingQuantity || '0',
+              'executoryMoney',
+            );
+            const cut =
+              zarAcctMath.zarAcctCmpIntString(portion, remMoney) < 0
+                ? portion
+                : remMoney;
+            execRemAfter = zarAcctMath.zarAcctSubIntString(remMoney, cut);
+            break;
+          }
+        }
+        let priorApOpen = '0';
+        const priorApItems = [];
+        for (const item of tradeOpen) {
+          if (item.data.economicKind !== 'recognizedPayable') continue;
+          if (item.data.assetIdentityKey !== 'currency:TOMAN') continue;
+          const rem = zarAcctMath.zarAcctNormalizeIntString(
+            item.data.remainingQuantity || '0',
+            'priorAp',
+          );
+          if (rem === '0') continue;
+          priorApOpen = zarAcctMath.zarAcctAddIntString(priorApOpen, rem);
+          priorApItems.push({ id: item.row.id, rem: rem });
+        }
+
+        if (payload.settleAmountToman != null) {
+          const pay = zarAccountingRequirePositiveToman(
+            payload.settleAmountToman,
+            'settleAmountToman',
+          );
+          const maxPayable = zarAcctMath.zarAcctAddIntString(
+            zarAcctMath.zarAcctAddIntString(priorApOpen, apRemaining),
+            execRemAfter,
+          );
+          if (zarAcctMath.zarAcctCmpIntString(pay, maxPayable) > 0) {
+            throw new BadRequestError(
+              'settleAmountToman exceeds remaining contractual payment (' +
+                maxPayable +
+                ').',
+            );
+          }
+          const settleCashbox = payload.settleCashboxId || payload.cashboxId;
+          let payLeft = pay;
+          // 1) Settle prior open AP obligations for this trade.
+          for (const prior of priorApItems) {
+            if (payLeft === '0') break;
+            const take =
+              zarAcctMath.zarAcctCmpIntString(payLeft, prior.rem) < 0
+                ? payLeft
+                : prior.rem;
+            lines.push({
+              accountRole: 'ap_control',
+              debitToman: take,
+              creditToman: '0',
+              personId: personId,
+            });
+            lines.push({
+              accountRole: 'cashbox:' + settleCashbox,
+              debitToman: '0',
+              creditToman: take,
+              cashboxId: settleCashbox,
+            });
+            obligations.push({
+              obligationId: prior.id,
+              quantityDelta: '-' + take,
+            });
+            payLeft = zarAcctMath.zarAcctSubIntString(payLeft, take);
+          }
+          // 2) Settle newly recognized AP (this delivery).
+          const againstNew =
+            zarAcctMath.zarAcctCmpIntString(payLeft, apRemaining) < 0
+              ? payLeft
+              : apRemaining;
+          if (againstNew !== '0') {
+            lines.push({
+              accountRole: 'ap_control',
+              debitToman: againstNew,
+              creditToman: '0',
+              personId: personId,
+            });
+            lines.push({
+              accountRole: 'cashbox:' + settleCashbox,
+              debitToman: '0',
+              creditToman: againstNew,
+              cashboxId: settleCashbox,
+            });
+            apRemaining = zarAcctMath.zarAcctSubIntString(
+              apRemaining,
+              againstNew,
+            );
+            payLeft = zarAcctMath.zarAcctSubIntString(payLeft, againstNew);
+          }
+          // 3) Excess vs remaining executory → supplier advance.
+          if (payLeft !== '0') {
+            lines.push({
+              accountRole: 'supplier_advances',
+              debitToman: payLeft,
+              creditToman: '0',
+              personId: personId,
+            });
+            lines.push({
+              accountRole: 'cashbox:' + settleCashbox,
+              debitToman: '0',
+              creditToman: payLeft,
+              cashboxId: settleCashbox,
+            });
+            obligations.push({
+              personId: personId,
+              direction: 'receive',
+              assetIdentityKey: 'currency:TOMAN',
+              quantity: payLeft,
+              economicKind: 'supplierPrepayment',
+              linkedTradeId: tradeId,
+            });
+          }
+          if (pay !== '0') {
+            movements.push({
+              cashboxId: settleCashbox,
+              assetIdentityKey: 'currency:TOMAN',
+              quantityDelta: '-' + pay,
+              ownership: 'owned',
+            });
+          }
+        }
+
+        if (apRemaining !== '0') {
+          obligations.push({
+            personId: personId,
+            direction: 'deliver',
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: apRemaining,
+            economicKind: 'recognizedPayable',
+            linkedTradeId: tradeId,
+          });
+        }
+
+        const costLayers = [
+          zarAccountingAcquireCostLayerEffect(
+            app,
+            workspaceId,
+            assetKey,
+            qty,
+            portion,
+            null,
+            effectiveAt,
+          ),
+        ];
+        zarAccountingAssertBalanced(lines);
+        return {
+          journals: [{ documentNumberPrefix: 'DLV-BUY', lines: lines }],
+          movements: movements,
+          obligations: obligations,
+          costLayers: costLayers,
+        };
+      }
+
+      // —— Owned sale recognition ——
+      const ownedQty = zarAccountingOwnedQuantity(
+        app,
+        workspaceId,
+        payload.cashboxId,
+        assetKey,
+      );
+      try {
+        zarAcctMath.zarAcctSubDecimal(ownedQty, qty);
+      } catch (_) {
+        throw new BadRequestError(
+          'sale exceeds owned physical inventory in cashbox (' + ownedQty + ').',
+        );
+      }
+      const layer = zarAccountingFindCostLayer(app, workspaceId, assetKey);
+      if (!layer) {
+        throw new BadRequestError(
+          'owned sale delivery without authoritative cost basis is rejected.',
+        );
+      }
+      const layerRem = String(layer.data.remainingQuantity || '0');
+      const layerCost = zarAcctMath.zarAcctNormalizeIntString(
+        layer.data.carryingCostToman || '0',
+        'carryingCost',
+      );
+      let cogsResult;
+      try {
+        cogsResult = zarAcctMath.zarAcctAllocateCogs(layerRem, qty, layerCost);
+      } catch (_) {
+        throw new BadRequestError(
+          'sale exceeds cost-basis quantity (' + layerRem + ').',
+        );
+      }
+      const revenue = portion;
+      const cogs = cogsResult.cogs;
+      const lines = [];
+      if (cogs !== '0') {
+        lines.push({ accountRole: 'cogs', debitToman: cogs, creditToman: '0' });
+        lines.push({
+          accountRole: invRole,
+          debitToman: '0',
+          creditToman: cogs,
+        });
+      }
+      lines.push({
+        accountRole: 'ar_control',
+        debitToman: revenue,
+        creditToman: '0',
+        personId: personId,
+      });
+      lines.push({
+        accountRole: 'revenue_sales',
+        debitToman: '0',
+        creditToman: revenue,
+      });
+
+      const movements = [
+        {
+          cashboxId: payload.cashboxId,
+          assetIdentityKey: assetKey,
+          quantityDelta: '-' + qty,
+          ownership: 'owned',
+        },
+      ];
+      const obligations = [
+        {
+          obligationId: payload.obligationId,
+          quantityDelta: '-' + qty,
+          allocatedConsiderationToman: zarAcctMath.zarAcctAddIntString(
+            already,
+            revenue,
+          ),
+        },
+      ];
+
+      let arRemaining = revenue;
+      for (const item of tradeOpen) {
+        if (arRemaining === '0') break;
+        if (item.data.economicKind !== 'customerAdvance') continue;
+        if (item.data.assetIdentityKey !== 'currency:TOMAN') continue;
+        const avail = zarAcctMath.zarAcctNormalizeIntString(
+          item.data.remainingQuantity || '0',
+          'advanceRemaining',
+        );
+        if (avail === '0') continue;
+        const apply =
+          zarAcctMath.zarAcctCmpIntString(avail, arRemaining) < 0
+            ? avail
+            : arRemaining;
+        lines.push({
+          accountRole: 'customer_advances',
+          debitToman: apply,
+          creditToman: '0',
+          personId: personId,
+        });
+        lines.push({
+          accountRole: 'ar_control',
+          debitToman: '0',
+          creditToman: apply,
+          personId: personId,
+        });
+        obligations.push({
+          obligationId: item.row.id,
+          quantityDelta: '-' + apply,
+        });
+        arRemaining = zarAcctMath.zarAcctSubIntString(arRemaining, apply);
+      }
+
+      let execRemAfter = '0';
+      for (const item of tradeOpen) {
+        if (
+          item.data.economicKind === 'executoryTrade' &&
+          item.data.direction === 'receive' &&
+          item.data.assetIdentityKey === 'currency:TOMAN'
+        ) {
+          const remMoney = zarAcctMath.zarAcctNormalizeIntString(
+            item.data.remainingQuantity || '0',
+            'executoryMoney',
+          );
+          const cut =
+            zarAcctMath.zarAcctCmpIntString(revenue, remMoney) < 0
+              ? revenue
+              : remMoney;
+          if (cut !== '0') {
+            obligations.push({
+              obligationId: item.row.id,
+              quantityDelta: '-' + cut,
+            });
+          }
+          execRemAfter = zarAcctMath.zarAcctSubIntString(remMoney, cut);
+          break;
+        }
+      }
+
+      if (payload.settleAmountToman != null) {
+        const pay = zarAccountingRequirePositiveToman(
+          payload.settleAmountToman,
+          'settleAmountToman',
+        );
+        const maxCollectable = zarAcctMath.zarAcctAddIntString(
+          arRemaining,
+          execRemAfter,
+        );
+        if (zarAcctMath.zarAcctCmpIntString(pay, maxCollectable) > 0) {
+          throw new BadRequestError(
+            'settleAmountToman exceeds remaining contractual receipt (' +
+              maxCollectable +
+              ').',
+          );
+        }
+        const settleCashbox = payload.settleCashboxId || payload.cashboxId;
+        const againstAr =
+          zarAcctMath.zarAcctCmpIntString(pay, arRemaining) < 0
+            ? pay
+            : arRemaining;
+        const excess = zarAcctMath.zarAcctSubIntString(pay, againstAr);
+        if (againstAr !== '0') {
+          lines.push({
+            accountRole: 'cashbox:' + settleCashbox,
+            debitToman: againstAr,
+            creditToman: '0',
+            cashboxId: settleCashbox,
+          });
+          lines.push({
+            accountRole: 'ar_control',
+            debitToman: '0',
+            creditToman: againstAr,
+            personId: personId,
+          });
+          arRemaining = zarAcctMath.zarAcctSubIntString(arRemaining, againstAr);
+        }
+        if (excess !== '0') {
+          lines.push({
+            accountRole: 'cashbox:' + settleCashbox,
+            debitToman: excess,
+            creditToman: '0',
+            cashboxId: settleCashbox,
+          });
+          lines.push({
+            accountRole: 'customer_advances',
+            debitToman: '0',
+            creditToman: excess,
+            personId: personId,
+          });
+          obligations.push({
+            personId: personId,
+            direction: 'deliver',
+            assetIdentityKey: 'currency:TOMAN',
+            quantity: excess,
+            economicKind: 'customerAdvance',
+            linkedTradeId: tradeId,
+          });
+        }
+        if (againstAr !== '0' || excess !== '0') {
+          movements.push({
+            cashboxId: settleCashbox,
+            assetIdentityKey: 'currency:TOMAN',
+            quantityDelta: pay,
+            ownership: 'owned',
+          });
+        }
+      }
+
+      if (arRemaining !== '0') {
+        obligations.push({
+          personId: personId,
+          direction: 'receive',
+          assetIdentityKey: 'currency:TOMAN',
+          quantity: arRemaining,
+          economicKind: 'recognizedReceivable',
+          linkedTradeId: tradeId,
+        });
+      }
+
+      zarAccountingAssertBalanced(lines);
+      return {
+        journals: [{ documentNumberPrefix: 'DLV-SELL', lines: lines }],
+        movements: movements,
+        obligations: obligations,
+        costLayers: [
+          {
+            assetIdentityKey: assetKey,
+            layerId: layer.row.id,
+            create: false,
+            data: {
+              remainingQuantity: cogsResult.remainingQuantity,
+              carryingCostToman: cogsResult.carryingCostToman,
+              lastDisposalEventId: null,
+              lastEffectiveAt: effectiveAt,
+            },
+          },
+        ],
+      };
+    }
+    case 'reversal':
+    case 'adjustment': {
+      if (payload.kind !== 'journal_reversal') {
+        throw new BadRequestError('adjustment kind not supported.');
+      }
+      const reversesId = payload.reversesJournalId;
+      if (!reversesId) throw new BadRequestError('reversesJournalId required.');
+      let original = null;
+      try {
+        original = app.findRecordById('zar_accounting_journals', reversesId);
+      } catch (_) {
+        original = null;
+      }
+      if (!original || original.get('workspace') !== workspaceId) {
+        throw new BadRequestError('original journal not found.');
+      }
+      const odata = zarAccountingPlainData(original.get('data'));
+      const olines = Array.isArray(odata.lines) ? odata.lines : [];
+      if (olines.length < 2) {
+        throw new BadRequestError('original journal has no lines.');
+      }
+      const revLines = [];
+      for (const line of olines) {
+        revLines.push({
+          accountRole: line.accountRole,
+          accountId: line.accountId,
+          debitToman: line.creditToman || '0',
+          creditToman: line.debitToman || '0',
+          personId: line.personId,
+          cashboxId: line.cashboxId,
+        });
+      }
+      zarAccountingAssertBalanced(revLines);
+      return {
+        journals: [
+          {
+            documentNumberPrefix: 'REV',
+            reversesJournalId: reversesId,
+            lines: revLines,
+          },
+        ],
+        movements: [],
+        obligations: [],
+      };
+    }
+    default:
+      throw new BadRequestError('economicType not supported: ' + economicType);
+  }
+}
+
+function zarAccountingFindByIdempotency(appRef, ws, key) {
+  // Indexed exact lookup — never scan a capped page of history.
+  const rows = appRef.findRecordsByFilter(
+    'zar_accounting_events',
+    'workspace = {:ws} && idempotencyKey = {:key}',
+    'id',
+    1,
+    0,
+    { ws: ws, key: key },
+  );
+  if (rows && rows.length > 0) return rows[0];
+  return null;
+}
+
+function zarAccountingRequirePerson(app, workspaceId, personId) {
+  if (!personId) throw new BadRequestError('personId required.');
+  let rec = null;
+  try {
+    rec = app.findRecordById('zar_people', personId);
+  } catch (_) {
+    rec = null;
+  }
+  if (!rec || rec.get('workspace') !== workspaceId) {
+    throw new BadRequestError('person not found in workspace.');
+  }
+  const data = zarAccountingPlainData(rec.get('data'));
+  if (data.archived === true) {
+    throw new BadRequestError('person is archived.');
+  }
+  return rec;
+}
+
+function zarAccountingRequireCashbox(app, workspaceId, cashboxId) {
+  if (!cashboxId) throw new BadRequestError('cashboxId required.');
+  let rec = null;
+  try {
+    rec = app.findRecordById('zar_cashboxes', cashboxId);
+  } catch (_) {
+    rec = null;
+  }
+  if (!rec || rec.get('workspace') !== workspaceId) {
+    throw new BadRequestError('cashbox not found in workspace.');
+  }
+  const data = zarAccountingPlainData(rec.get('data'));
+  if (data.archived === true) {
+    throw new BadRequestError('cashbox is archived.');
+  }
+  return rec;
+}
+
+function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
+  if (
+    economicType === 'opening' ||
+    economicType === 'openingInventory' ||
+    economicType === 'expense'
+  ) {
+    zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
+  }
+  if (economicType === 'transfer') {
+    zarAccountingRequireCashbox(app, workspaceId, payload.fromCashboxId);
+    zarAccountingRequireCashbox(app, workspaceId, payload.toCashboxId);
+  }
+  if (
+    economicType === 'deposit' ||
+    economicType === 'collection' ||
+    economicType === 'payablePayment' ||
+    economicType === 'supplierPrepayment' ||
+    economicType === 'customerAdvance' ||
+    economicType === 'depositRefund' ||
+    economicType === 'delivery' ||
+    economicType === 'physicalDelivery'
+  ) {
+    zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
+    if (payload.personId) {
+      zarAccountingRequirePerson(app, workspaceId, payload.personId);
+    }
+  }
+  if (
+    economicType === 'openingReceivable' ||
+    economicType === 'openingPayable' ||
+    economicType === 'tradeAgreement'
+  ) {
+    zarAccountingRequirePerson(app, workspaceId, payload.personId);
+  }
+}
+
+function zarAccountingApplyCostLayer(txApp, workspaceId, eventId, layerEff, effectiveAt) {
+  if (!layerEff || !layerEff.assetIdentityKey) {
+    throw new BadRequestError('cost layer effect requires assetIdentityKey.');
+  }
+  let col = null;
+  try {
+    col = txApp.findCollectionByNameOrId('zar_accounting_cost_basis');
+  } catch (_) {
+    col = null;
+  }
+  if (!col) {
+    throw new BadRequestError(
+      'zar_accounting_cost_basis collection missing; run migration 1793604714.',
+    );
+  }
+  if (layerEff.create) {
+    const lid = $security.randomStringWithAlphabet(
+      15,
+      'abcdefghijklmnopqrstuvwxyz0123456789',
+    );
+    const rec = new Record(col);
+    rec.set('id', lid);
+    rec.set('workspace', workspaceId);
+    rec.set('assetIdentityKey', layerEff.assetIdentityKey);
+    const data = Object.assign({}, layerEff.data || {});
+    data.acquisitionEventId = data.acquisitionEventId || eventId;
+    data.effectiveAt = data.effectiveAt || effectiveAt;
+    data.workspaceId = workspaceId;
+    rec.set('data', data);
+    rec.set('revision', 1);
+    txApp.save(rec);
+    return;
+  }
+  let target = null;
+  if (layerEff.layerId) {
+    try {
+      target = txApp.findRecordById('zar_accounting_cost_basis', layerEff.layerId);
+    } catch (_) {
+      target = null;
+    }
+  }
+  if (!target || target.get('workspace') !== workspaceId) {
+    throw new BadRequestError('cost layer not found for update.');
+  }
+  const data = zarAccountingPlainData(target.get('data'));
+  Object.assign(data, layerEff.data || {});
+  if (layerEff.data && layerEff.data.lastDisposalEventId === null) {
+    data.lastDisposalEventId = eventId;
+  }
+  if (layerEff.data && layerEff.data.lastAcquisitionEventId === null) {
+    data.lastAcquisitionEventId = eventId;
+  }
+  target.set('data', data);
+  const rev = Number(target.get('revision') || 1);
+  target.set('revision', rev + 1);
+  txApp.save(target);
+}
+
+function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, effectiveAt) {
+  const col = txApp.findCollectionByNameOrId('zar_accounting_obligations');
+  const at =
+    typeof effectiveAt === 'string' && effectiveAt.length >= 10
+      ? effectiveAt
+      : null;
+  if (!at) {
+    throw new BadRequestError('effectiveAt required for obligation effects.');
+  }
+  if (obl.quantityDelta) {
+    let target = null;
+    if (obl.obligationId) {
+      try {
+        target = txApp.findRecordById('zar_accounting_obligations', obl.obligationId);
+      } catch (_) {
+        target = null;
+      }
+      if (!target || target.get('workspace') !== workspaceId) {
+        throw new BadRequestError('obligation not found for collection.');
+      }
+    } else {
+      const listed = zarAccountingListObligationsForPerson(
+        txApp,
+        workspaceId,
+        obl.personId,
+      );
+      for (const item of listed) {
+        const data = item.data;
+        if (
+          data.direction === obl.direction &&
+          data.assetIdentityKey === obl.assetIdentityKey &&
+          zarAcctMath.zarAcctNormalizeIntString(
+            data.remainingQuantity || 0,
+            'remaining',
+          ) !== '0'
+        ) {
+          target = item.row;
+          break;
+        }
+      }
+    }
+    if (!target) {
+      throw new BadRequestError('obligation not found for collection.');
+    }
+    const data = zarAccountingPlainData(target.get('data'));
+    const before = zarAcctMath.zarAcctNormalizeIntString(
+      data.remainingQuantity || 0,
+      'remaining',
+    );
+    const deltaRaw = String(obl.quantityDelta);
+    const isNeg = deltaRaw.startsWith('-');
+    const deltaAbs = zarAcctMath.zarAcctNormalizeIntString(
+      isNeg ? deltaRaw.slice(1) : deltaRaw,
+      'quantityDelta',
+    );
+    const rem = isNeg
+      ? zarAcctMath.zarAcctSubIntString(before, deltaAbs)
+      : zarAcctMath.zarAcctAddIntString(before, deltaAbs);
+    data.remainingQuantity = rem;
+    data.lastEventId = eventId;
+    if (obl.allocatedConsiderationToman != null) {
+      data.allocatedConsiderationToman = zarAcctMath.zarAcctNormalizeIntString(
+        obl.allocatedConsiderationToman,
+        'allocatedConsiderationToman',
+      );
+    }
+    target.set('data', data);
+    const rev = Number(target.get('revision') || 1);
+    target.set('revision', rev + 1);
+    txApp.save(target);
+
+    // Immutable fulfilment history
+    try {
+      const fcol = txApp.findCollectionByNameOrId('zar_accounting_fulfilments');
+      const fid = $security.randomStringWithAlphabet(
+        15,
+        'abcdefghijklmnopqrstuvwxyz0123456789',
+      );
+      const frec = new Record(fcol);
+      frec.set('id', fid);
+      frec.set('workspace', workspaceId);
+      frec.set('data', {
+        obligationId: target.id,
+        eventId: eventId,
+        quantity: deltaAbs,
+        before: before,
+        after: rem,
+        at: at,
+      });
+      frec.set('revision', 1);
+      txApp.save(frec);
+    } catch (fulErr) {
+      // Collection may be absent on older lab DBs — still fail closed in P2.2.
+      throw new BadRequestError('fulfilment persistence failed.');
+    }
+    return;
+  }
+  const oid = $security.randomStringWithAlphabet(
+    15,
+    'abcdefghijklmnopqrstuvwxyz0123456789',
+  );
+  const rec = new Record(col);
+  rec.set('id', oid);
+  rec.set('workspace', workspaceId);
+  rec.set('data', {
+    eventId: eventId,
+    personId: obl.personId,
+    direction: obl.direction,
+    assetIdentityKey: obl.assetIdentityKey,
+    openedQuantity: obl.quantity,
+    remainingQuantity: obl.quantity,
+    openedAt: at,
+    economicKind: obl.economicKind || 'executoryTrade',
+    linkedTradeId: obl.linkedTradeId || null,
+    totalConsiderationToman: obl.totalConsiderationToman || null,
+    totalAssetQuantity: obl.totalAssetQuantity || null,
+  });
+  rec.set('revision', 1);
+  txApp.save(rec);
+}
+
+function post(e) {
+  const app = e.app;
+  if (!zarAccountingFoundationEnabled(app)) {
+    throw new ForbiddenError('accounting foundation route disabled.');
+  }
+
+  const auth = e.auth;
+  if (!auth || !auth.id) {
+    throw new UnauthorizedError('authentication required.');
+  }
+
+  const body = e.requestInfo().body || {};
+  // Never trust client-authored journals / fingerprints / policy snapshots.
+  if (body.journals || (body.payload && body.payload.journals)) {
+    throw new BadRequestError('client journals are not accepted; send economic command only.');
+  }
+
+  const workspaceId = body.workspaceId;
+  const idempotencyKey = body.idempotencyKey;
+  const economicType = body.economicType;
+  const effectiveAt = body.effectiveAt;
+  const payload = Object.assign({}, body.payload || {});
+  delete payload.journals;
+  delete payload.clientFingerprint;
+
+  if (!workspaceId || !idempotencyKey || !economicType || !effectiveAt) {
+    throw new BadRequestError(
+      'workspaceId, idempotencyKey, economicType, effectiveAt required.',
+    );
+  }
+
+  zarAccountingAssertMember(app, workspaceId, auth.id);
+
+  const envelope = {
+    schemaVersion: 'acct-cmd-v1',
+    workspaceId: String(workspaceId).trim(),
+    economicType: String(economicType),
+    effectiveAt: String(effectiveAt),
+    payload: payload,
+  };
+  const fingerprint = zarAccountingFingerprint(envelope);
+
+  // Idempotency first — replay of committed receipt is allowed even if period later locks.
+  const existing = zarAccountingFindByIdempotency(app, workspaceId, idempotencyKey);
+  if (existing) {
+    const priorFp =
+      existing.get('payloadFingerprint') ||
+      zarAccountingPlainData(existing.get('data')).payloadFingerprint;
+    if (priorFp !== fingerprint) {
+      throw new BadRequestError('idempotency key reused with different payload.');
+    }
+    return e.json(200, {
+      replayed: true,
+      eventId: existing.id,
+      workspaceId: String(workspaceId).trim(),
+      idempotencyKey: String(idempotencyKey).trim(),
+      payloadFingerprint: fingerprint,
+    });
+  }
+
+  const eventId = $security.randomStringWithAlphabet(
+    15,
+    'abcdefghijklmnopqrstuvwxyz0123456789',
+  );
+  // Fault injection: server lab gate required; header alone is never enough.
+  const debugFail = zarAccountingTestInjectAuthorized(e, app, payload);
+
+  try {
+    app.runInTransaction((txApp) => {
+      // Authoritative gates INSIDE the write transaction (P3-B).
+      zarAccountingAssertPeriodOpen(txApp, workspaceId, effectiveAt);
+      zarAccountingValidateRefs(txApp, workspaceId, economicType, payload);
+      zarAccountingEnsureLabPolicy(txApp, workspaceId);
+      const policyVersion = zarAccountingResolvePolicyVersion(txApp, workspaceId);
+
+      // Build effects inside the transaction so collection limits see fresh state.
+      const effects = zarAccountingBuildEffects(
+        txApp,
+        workspaceId,
+        economicType,
+        payload,
+        effectiveAt,
+      );
+      for (const journal of effects.journals) {
+        zarAccountingAssertBalanced(journal.lines);
+      }
+
+      const events = txApp.findCollectionByNameOrId('zar_accounting_events');
+      const event = new Record(events);
+      event.set('id', eventId);
+      event.set('workspace', workspaceId);
+      event.set('idempotencyKey', idempotencyKey);
+      event.set('payloadFingerprint', fingerprint);
+      event.set('data', {
+        economicType: economicType,
+        effectiveAt: effectiveAt,
+        createdAt: new Date().toISOString(),
+        actorId: auth.id,
+        payload: payload,
+        engineVersion: 'acct-engine-p3a',
+        policyVersion: policyVersion,
+      });
+      event.set('revision', 1);
+      txApp.save(event);
+
+      const journalsCol = txApp.findCollectionByNameOrId('zar_accounting_journals');
+      for (const journal of effects.journals) {
+        const jid = $security.randomStringWithAlphabet(
+          15,
+          'abcdefghijklmnopqrstuvwxyz0123456789',
+        );
+        const rec = new Record(journalsCol);
+        rec.set('id', jid);
+        rec.set('workspace', workspaceId);
+        rec.set('data', {
+          eventId: eventId,
+          documentNumber: journal.documentNumberPrefix + '-' + eventId,
+          effectiveAt: effectiveAt,
+          createdAt: new Date().toISOString(),
+          status: 'posted',
+          policyVersion: policyVersion,
+          engineVersion: 'acct-engine-p3a',
+          actorId: auth.id,
+          reversesJournalId: journal.reversesJournalId || null,
+          lines: journal.lines,
+        });
+        rec.set('revision', 1);
+        txApp.save(rec);
+      }
+
+      if (debugFail) {
+        throw new BadRequestError('injected failure after journal');
+      }
+
+      const movesCol = txApp.findCollectionByNameOrId('zar_accounting_movements');
+      for (const m of effects.movements) {
+        const mid = $security.randomStringWithAlphabet(
+          15,
+          'abcdefghijklmnopqrstuvwxyz0123456789',
+        );
+        const rec = new Record(movesCol);
+        rec.set('id', mid);
+        rec.set('workspace', workspaceId);
+        rec.set('data', Object.assign({ eventId: eventId, effectiveAt: effectiveAt }, m));
+        rec.set('revision', 1);
+        txApp.save(rec);
+      }
+
+      for (const obl of effects.obligations || []) {
+        zarAccountingApplyObligationDelta(
+          txApp,
+          workspaceId,
+          eventId,
+          obl,
+          effectiveAt,
+        );
+      }
+
+      for (const layerEff of effects.costLayers || []) {
+        zarAccountingApplyCostLayer(
+          txApp,
+          workspaceId,
+          eventId,
+          layerEff,
+          effectiveAt,
+        );
+      }
+
+      const receipts = txApp.findCollectionByNameOrId('zar_accounting_receipts');
+      const rid = $security.randomStringWithAlphabet(
+        15,
+        'abcdefghijklmnopqrstuvwxyz0123456789',
+      );
+      const receipt = new Record(receipts);
+      receipt.set('id', rid);
+      receipt.set('workspace', workspaceId);
+      receipt.set('data', {
+        eventId: eventId,
+        idempotencyKey: idempotencyKey,
+        payloadFingerprint: fingerprint,
+        replayed: false,
+      });
+      receipt.set('revision', 1);
+      txApp.save(receipt);
+    });
+  } catch (err) {
+    // Concurrent insert / unique race / retry after commit: resolve via key lookup.
+    try {
+      const prior = zarAccountingFindByIdempotency(app, workspaceId, idempotencyKey);
+      if (prior) {
+        const priorFp =
+          prior.get('payloadFingerprint') ||
+          zarAccountingPlainData(prior.get('data')).payloadFingerprint;
+        if (priorFp === fingerprint) {
+          return e.json(200, {
+            replayed: true,
+            eventId: prior.id,
+            workspaceId: String(workspaceId).trim(),
+            idempotencyKey: String(idempotencyKey).trim(),
+            payloadFingerprint: fingerprint,
+          });
+        }
+        throw new BadRequestError('idempotency key reused with different payload.');
+      }
+    } catch (lookupErr) {
+      if (lookupErr instanceof BadRequestError) {
+        throw lookupErr;
+      }
+    }
+    throw err;
+  }
+
+  return e.json(200, {
+    replayed: false,
+    eventId: eventId,
+    workspaceId: String(workspaceId).trim(),
+    idempotencyKey: String(idempotencyKey).trim(),
+    payloadFingerprint: fingerprint,
+  });
+}
+
+/// Dart default CoA account ids (must stay aligned with zar_default_coa.dart).
+function zarAccountingRoleToAccountId(role) {
+  const r = String(role || '').trim();
+  if (!r) return null;
+  if (r.indexOf('cashbox:') === 0) {
+    return 'acct-cashbox-' + r.substring('cashbox:'.length);
+  }
+  const map = {
+    cash_control: 'acct-1100',
+    inventory_fx: 'acct-1300',
+    inventory_gold: 'acct-1400',
+    ar_control: 'acct-1500',
+    supplier_advances: 'acct-1600',
+    ap_control: 'acct-2100',
+    customer_advances: 'acct-2200',
+    customer_deposits: 'acct-2300',
+    capital: 'acct-3100',
+    drawings: 'acct-3200',
+    retained_earnings: 'acct-3300',
+    opening_equity: 'acct-3400',
+    revenue_sales: 'acct-4100',
+    cogs: 'acct-5000',
+    expense_operating: 'acct-6100',
+  };
+  return map[r] || null;
+}
+
+function zarAccountingNormalizeJournalData(data) {
+  const plain = zarAccountingPlainData(data);
+  const linesIn = Array.isArray(plain.lines) ? plain.lines : [];
+  const lines = [];
+  for (let i = 0; i < linesIn.length; i++) {
+    const line = zarAccountingIsObject(linesIn[i]) ? linesIn[i] : {};
+    const role = line.accountRole || line.account_role || null;
+    let accountId = line.accountId || line.account_id || null;
+    if (!accountId && role) {
+      accountId = zarAccountingRoleToAccountId(role);
+    }
+    if (!accountId) {
+      throw new BadRequestError(
+        'journal line missing resolvable account identity (accountId/accountRole).',
+      );
+    }
+    if (
+      line.debitToman === undefined ||
+      line.debitToman === null ||
+      line.creditToman === undefined ||
+      line.creditToman === null
+    ) {
+      throw new BadRequestError('journal line missing debitToman/creditToman.');
+    }
+    lines.push(
+      Object.assign({}, line, {
+        accountId: String(accountId),
+        accountRole: role || undefined,
+        debitToman: String(line.debitToman),
+        creditToman: String(line.creditToman),
+      }),
+    );
+  }
+  plain.lines = lines;
+  return plain;
+}
+
+const ZAR_ACCOUNTING_SNAPSHOT_PAGE = 500;
+const ZAR_ACCOUNTING_SNAPSHOT_MAX = 20000;
+
+function zarAccountingListCollection(app, name, workspaceId) {
+  const col = app.findCollectionByNameOrId(name);
+  if (!col) {
+    return { rows: [], truncated: false, total: 0 };
+  }
+  const out = [];
+  let offset = 0;
+  let truncated = false;
+  while (offset < ZAR_ACCOUNTING_SNAPSHOT_MAX) {
+    const rows = app.findRecordsByFilter(
+      name,
+      'workspace = {:ws}',
+      '-created',
+      ZAR_ACCOUNTING_SNAPSHOT_PAGE,
+      offset,
+      { ws: workspaceId },
+    );
+    const batch = rows || [];
+    for (const rec of batch) {
+      let data = zarAccountingPlainData(rec.get('data'));
+      if (name === 'zar_accounting_journals') {
+        data = zarAccountingNormalizeJournalData(data);
+      }
+      out.push({
+        id: rec.id,
+        workspace: workspaceId,
+        idempotencyKey: rec.get('idempotencyKey') || null,
+        payloadFingerprint: rec.get('payloadFingerprint') || null,
+        revision: rec.get('revision') || 1,
+        assetIdentityKey: rec.get('assetIdentityKey') || null,
+        created: rec.get('created') || null,
+        updated: rec.get('updated') || null,
+        data: data,
+      });
+    }
+    if (batch.length < ZAR_ACCOUNTING_SNAPSHOT_PAGE) {
+      break;
+    }
+    offset += ZAR_ACCOUNTING_SNAPSHOT_PAGE;
+    if (offset >= ZAR_ACCOUNTING_SNAPSHOT_MAX) {
+      truncated = true;
+      break;
+    }
+  }
+  return { rows: out, truncated: truncated, total: out.length };
+}
+
+function zarAccountingListPeriods(app, workspaceId) {
+  // zar_periods is a domain collection; sorting by `-created` can throw on
+  // some lab/prod schemas and was previously swallowed into periods:[].
+  // Prefer `-id`, then unsorted, before giving up.
+  try {
+    return zarAccountingListCollectionSorted(
+      app,
+      'zar_periods',
+      workspaceId,
+      '-id',
+    );
+  } catch (_) {
+    try {
+      return zarAccountingListCollectionSorted(app, 'zar_periods', workspaceId, '');
+    } catch (__) {
+      return { rows: [], truncated: false, total: 0 };
+    }
+  }
+}
+
+function zarAccountingListCollectionSorted(app, name, workspaceId, sort) {
+  const col = app.findCollectionByNameOrId(name);
+  if (!col) {
+    return { rows: [], truncated: false, total: 0 };
+  }
+  const out = [];
+  let offset = 0;
+  let truncated = false;
+  const sortArg = sort == null ? '-created' : sort;
+  while (offset < ZAR_ACCOUNTING_SNAPSHOT_MAX) {
+    const rows = app.findRecordsByFilter(
+      name,
+      'workspace = {:ws}',
+      sortArg,
+      ZAR_ACCOUNTING_SNAPSHOT_PAGE,
+      offset,
+      { ws: workspaceId },
+    );
+    const batch = rows || [];
+    for (const rec of batch) {
+      let data = zarAccountingPlainData(rec.get('data'));
+      if (name === 'zar_accounting_journals') {
+        data = zarAccountingNormalizeJournalData(data);
+      }
+      out.push({
+        id: rec.id,
+        workspace: workspaceId,
+        idempotencyKey: rec.get('idempotencyKey') || null,
+        payloadFingerprint: rec.get('payloadFingerprint') || null,
+        revision: rec.get('revision') || 1,
+        assetIdentityKey: rec.get('assetIdentityKey') || null,
+        created: rec.get('created') || null,
+        updated: rec.get('updated') || null,
+        data: data,
+      });
+    }
+    if (batch.length < ZAR_ACCOUNTING_SNAPSHOT_PAGE) {
+      break;
+    }
+    offset += ZAR_ACCOUNTING_SNAPSHOT_PAGE;
+    if (offset >= ZAR_ACCOUNTING_SNAPSHOT_MAX) {
+      truncated = true;
+      break;
+    }
+  }
+  return { rows: out, truncated: truncated, total: out.length };
+}
+
+/// Authoritative accounting pull for second-device / post-drain hydrate.
+function snapshot(e) {
+  const app = e.app;
+  if (!zarAccountingFoundationEnabled(app)) {
+    throw new ForbiddenError('accounting foundation route disabled.');
+  }
+  const auth = e.auth;
+  if (!auth || !auth.id) {
+    throw new UnauthorizedError('authentication required.');
+  }
+  const q = e.requestInfo().query || {};
+  const body = e.requestInfo().body || {};
+  const workspaceId = String(q.workspaceId || body.workspaceId || '').trim();
+  if (!workspaceId) {
+    throw new BadRequestError('workspaceId required.');
+  }
+  zarAccountingAssertMember(app, workspaceId, auth.id);
+
+  const events = zarAccountingListCollection(app, 'zar_accounting_events', workspaceId);
+  const journals = zarAccountingListCollection(
+    app,
+    'zar_accounting_journals',
+    workspaceId,
+  );
+  const movements = zarAccountingListCollection(
+    app,
+    'zar_accounting_movements',
+    workspaceId,
+  );
+  const obligations = zarAccountingListCollection(
+    app,
+    'zar_accounting_obligations',
+    workspaceId,
+  );
+  const fulfilments = zarAccountingListCollection(
+    app,
+    'zar_accounting_fulfilments',
+    workspaceId,
+  );
+  const costBasis = zarAccountingListCollection(
+    app,
+    'zar_accounting_cost_basis',
+    workspaceId,
+  );
+  const receipts = zarAccountingListCollection(
+    app,
+    'zar_accounting_receipts',
+    workspaceId,
+  );
+  const accounts = zarAccountingListCollection(
+    app,
+    'zar_accounting_accounts',
+    workspaceId,
+  );
+  const policies = zarAccountingListCollection(
+    app,
+    'zar_accounting_policies',
+    workspaceId,
+  );
+  const audits = zarAccountingListCollection(
+    app,
+    'zar_accounting_audits',
+    workspaceId,
+  );
+  const periods = zarAccountingListPeriods(app, workspaceId);
+
+  const truncated =
+    events.truncated ||
+    journals.truncated ||
+    movements.truncated ||
+    obligations.truncated ||
+    fulfilments.truncated ||
+    costBasis.truncated ||
+    receipts.truncated ||
+    accounts.truncated ||
+    policies.truncated ||
+    audits.truncated ||
+    periods.truncated;
+
+  if (truncated) {
+    throw new BadRequestError(
+      'accounting snapshot truncated; refuse incomplete pull.',
+    );
+  }
+
+  // Also echo replay identity fields used by client ack validation.
+  return e.json(200, {
+    workspaceId: workspaceId,
+    complete: true,
+    truncated: false,
+    counts: {
+      events: events.total,
+      journals: journals.total,
+      movements: movements.total,
+      obligations: obligations.total,
+      fulfilments: fulfilments.total,
+      costBasis: costBasis.total,
+      receipts: receipts.total,
+      accounts: accounts.total,
+      policies: policies.total,
+      audits: audits.total,
+      periods: periods.total,
+    },
+    events: events.rows,
+    journals: journals.rows,
+    movements: movements.rows,
+    obligations: obligations.rows,
+    fulfilments: fulfilments.rows,
+    costBasis: costBasis.rows,
+    receipts: receipts.rows,
+    accounts: accounts.rows,
+    policies: policies.rows,
+    audits: audits.rows,
+    periods: periods.rows,
+  });
+}
+
+module.exports = {
+  post,
+  snapshot,
+  zarAccountingFingerprint,
+  zarAccountingCanonical,
+  zarAccountingRequirePositiveToman,
+  zarAccountingAssertBalanced,
+  zarAccountingBuildEffects,
+  zarAccountingAssertPeriodOpen,
+  zarAccountingResolvePolicyVersion,
+};

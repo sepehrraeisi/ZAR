@@ -98,10 +98,12 @@ class ZarCustomerOperationalBalance {
       .fold(BigInt.zero, (sum, item) => sum + item.remainingToman);
 
   BigInt _sumTomanBucket(List<ZarCustomerBalanceAssetBucket> buckets) {
+    var sum = BigInt.zero;
     for (final bucket in buckets) {
-      if (bucket.isToman) return BigInt.parse(bucket.amount);
+      if (!bucket.isToman) continue;
+      sum += BigInt.parse(bucket.amount);
     }
-    return BigInt.zero;
+    return sum;
   }
 }
 

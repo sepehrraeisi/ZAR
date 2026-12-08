@@ -126,7 +126,7 @@ void main() {
       cashEntries: [entry],
     );
     final decoded = codec.decodeJson(codec.encodeJson(bundle));
-    expect(decoded.exportVersion, 10);
+    expect(decoded.exportVersion, 11);
     expect(decoded.cashboxes.single.id, cashbox.id);
     expect(decoded.cashEntries.single.cashboxId, cashbox.id);
   });

@@ -1,0 +1,50 @@
+import 'zar_accounting_types.dart';
+
+/// Resolves server `accountRole` / Dart `systemRole` to durable account ids.
+///
+/// Must stay aligned with [zarBootstrapDefaultChartOfAccounts] and
+/// `zarAccountingRoleToAccountId` in `server/pb_hooks/zar_accounting.js`.
+abstract final class ZarAccountRoleMap {
+  static String? accountIdForRole(String? role) {
+    final r = (role ?? '').trim();
+    if (r.isEmpty) return null;
+    if (r.startsWith(ZarAccountSystemRole.cashboxPrefix)) {
+      final id = r.substring(ZarAccountSystemRole.cashboxPrefix.length);
+      if (id.isEmpty) return null;
+      return 'acct-cashbox-$id';
+    }
+    return switch (r) {
+      ZarAccountSystemRole.cashControl => 'acct-1100',
+      ZarAccountSystemRole.inventoryFx => 'acct-1300',
+      ZarAccountSystemRole.inventoryGold => 'acct-1400',
+      ZarAccountSystemRole.arControl => 'acct-1500',
+      ZarAccountSystemRole.supplierAdvances => 'acct-1600',
+      ZarAccountSystemRole.apControl => 'acct-2100',
+      ZarAccountSystemRole.customerAdvances => 'acct-2200',
+      ZarAccountSystemRole.customerDeposits => 'acct-2300',
+      ZarAccountSystemRole.capital => 'acct-3100',
+      ZarAccountSystemRole.drawings => 'acct-3200',
+      ZarAccountSystemRole.retainedEarnings => 'acct-3300',
+      ZarAccountSystemRole.openingEquity => 'acct-3400',
+      ZarAccountSystemRole.revenueSales => 'acct-4100',
+      ZarAccountSystemRole.cogs => 'acct-5000',
+      ZarAccountSystemRole.expenseOperating => 'acct-6100',
+      _ => null,
+    };
+  }
+
+  static String requireAccountId({
+    String? accountId,
+    String? accountRole,
+  }) {
+    final direct = (accountId ?? '').trim();
+    if (direct.isNotEmpty) return direct;
+    final resolved = accountIdForRole(accountRole);
+    if (resolved == null || resolved.isEmpty) {
+      throw FormatException(
+        'شناسه حساب قابل تطبیق نیست (accountId/accountRole=$accountRole).',
+      );
+    }
+    return resolved;
+  }
+}

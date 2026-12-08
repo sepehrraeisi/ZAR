@@ -1,0 +1,441 @@
+import '../zar_domain_models.dart';
+import 'zar_account.dart';
+import 'zar_accounting_event.dart';
+import 'zar_accounting_policy.dart';
+import 'zar_accounting_types.dart';
+import 'zar_asset_identity.dart';
+import 'zar_cost_basis.dart';
+import 'zar_default_coa.dart';
+import 'zar_journal.dart';
+import 'zar_physical_movement.dart';
+import 'zar_posting_receipt.dart';
+import 'zar_trade_obligation.dart';
+
+class ZarAccountingOpenPeriod {
+  ZarAccountingOpenPeriod({
+    required this.periodId,
+    required this.workspaceId,
+    required this.label,
+    required this.startsAt,
+    required this.endsAt,
+    this.locked = false,
+  });
+
+  final String periodId;
+  final String workspaceId;
+  final String label;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final bool locked;
+
+  bool covers(DateTime instant) {
+    final ms = instant.toUtc().millisecondsSinceEpoch;
+    return ms >= startsAt.toUtc().millisecondsSinceEpoch &&
+        ms <= endsAt.toUtc().millisecondsSinceEpoch;
+  }
+}
+
+/// In-memory canonical ledger for P1 vertical slice (serializable maps ready).
+class ZarAccountingLedgerStore {
+  ZarAccountingLedgerStore({
+    required this.workspaceId,
+    ZarAccountingPolicy? policy,
+  }) : policy = policy ?? ZarAccountingPolicy.bootstrapV1;
+
+  final String workspaceId;
+  ZarAccountingPolicy policy;
+
+  final Map<String, ZarAccount> accounts = {};
+  final Map<String, ZarAccountingEvent> events = {};
+  final Map<String, ZarJournalEntry> journals = {};
+  final Map<String, ZarPhysicalAssetMovement> movements = {};
+  final Map<String, ZarTradeObligation> obligations = {};
+  /// MWA / identity cost layers keyed by layerId.
+  final Map<String, ZarCostBasisLayer> costLayers = {};
+  final List<ZarAuditEvent> audits = [];
+  final Map<String, String> idempotencyToEventId = {};
+  final Map<String, String> idempotencyFingerprint = {};
+  /// Per-event sync status (`provisional` / `acknowledged` / `rejected` / `conflict`).
+  final Map<String, String> eventSyncStatus = {};
+  final Set<String> memberUserIds = {};
+  /// Explicit financial posting authority — membership alone is insufficient.
+  final Set<String> financialPosterIds = {};
+  /// Receipt payloads keyed by idempotency key (cache only; SQLite is SoT).
+  final Map<String, Map<String, Object?>> receiptByIdempotencyKey = {};
+  ZarAccountingOpenPeriod? openPeriod;
+  /// All known periods for overlap / coverage checks (SQLite hydrate).
+  final List<ZarAccountingOpenPeriod> periods = [];
+
+  static const syncAcknowledged = 'acknowledged';
+  static const syncProvisional = 'provisional';
+  static const syncRejected = 'rejected';
+  static const syncConflict = 'conflict';
+
+  /// Rejected/conflict stay on disk for audit but are excluded from definitive totals.
+  bool isDefinitiveEvent(String eventId) {
+    final status = eventSyncStatus[eventId] ?? syncAcknowledged;
+    return status != syncRejected && status != syncConflict;
+  }
+
+  bool get hasProvisionalEvents =>
+      eventSyncStatus.values.any((s) => s == syncProvisional);
+
+  ZarCostBasisLayer? costLayerForAsset(String assetIdentityKey) {
+    for (final layer in costLayers.values) {
+      if (layer.assetIdentityKey == assetIdentityKey &&
+          ZarExactDecimal.parse(layer.remainingQuantity).unscaled >
+              BigInt.zero) {
+        return layer;
+      }
+    }
+    return null;
+  }
+
+  bool get isBootstrapped => accounts.isNotEmpty;
+
+  void bootstrap({
+    required Iterable<String> cashboxIds,
+    required String actorId,
+    ZarAccountingOpenPeriod? period,
+  }) {
+    if (isBootstrapped) return;
+    for (final a in zarBootstrapDefaultChartOfAccounts(
+      workspaceId: workspaceId,
+      cashboxIds: cashboxIds,
+    )) {
+      accounts[a.accountId] = a;
+    }
+    openPeriod =
+        period ??
+        ZarAccountingOpenPeriod(
+          periodId: 'period-open',
+          workspaceId: workspaceId,
+          label: 'دوره آزمایشی',
+          startsAt: DateTime.utc(2020, 1, 1),
+          endsAt: DateTime.utc(2099, 12, 31),
+        );
+    memberUserIds.add(actorId);
+  }
+
+  ZarAccount requireRole(String systemRole) {
+    final match = accounts.values.where((a) => a.systemRole == systemRole);
+    if (match.isEmpty) {
+      throw FormatException('حساب سیستمی یافت نشد: $systemRole');
+    }
+    return match.first;
+  }
+
+  ZarAccount? findRole(String systemRole) {
+    final match = accounts.values.where((a) => a.systemRole == systemRole);
+    return match.isEmpty ? null : match.first;
+  }
+
+  void assertWorkspace(String ws) {
+    if (ws.trim() != workspaceId) {
+      throw const FormatException('دسترسی بین فضای کاری مجاز نیست.');
+    }
+  }
+
+  void assertMember(String userId) {
+    if (!memberUserIds.contains(userId)) {
+      throw const FormatException('کاربر عضو فضای کاری نیست.');
+    }
+  }
+
+  void grantFinancialPosting(String userId) {
+    financialPosterIds.add(userId.trim());
+  }
+
+  void assertFinancialPoster(String userId) {
+    assertMember(userId);
+    if (!financialPosterIds.contains(userId)) {
+      throw const FormatException(
+        'کاربر مجوز ثبت مالی ندارد (عضویت به‌تنهایی کافی نیست).',
+      );
+    }
+  }
+
+  void assertPeriodOpen(DateTime effectiveAt) {
+    final catalog = periods.isNotEmpty
+        ? periods
+        : (openPeriod == null ? const <ZarAccountingOpenPeriod>[] : [openPeriod!]);
+    if (catalog.isEmpty) {
+      throw const FormatException('دوره مالی تعریف نشده است.');
+    }
+    // Overlap / invalid bounds.
+    for (var i = 0; i < catalog.length; i++) {
+      final a = catalog[i];
+      if (!a.endsAt.isAfter(a.startsAt) && a.endsAt != a.startsAt) {
+        throw const FormatException('بازه دوره مالی نامعتبر است.');
+      }
+      for (var j = i + 1; j < catalog.length; j++) {
+        final b = catalog[j];
+        final overlap = a.startsAt.isBefore(b.endsAt) && b.startsAt.isBefore(a.endsAt) ||
+            a.covers(b.startsAt) ||
+            b.covers(a.startsAt);
+        if (overlap && a.periodId != b.periodId) {
+          throw const FormatException('دوره‌های مالی هم‌پوشان رد شدند.');
+        }
+      }
+    }
+    ZarAccountingOpenPeriod? covering;
+    for (final p in catalog) {
+      if (p.covers(effectiveAt)) {
+        covering = p;
+        break;
+      }
+    }
+    if (covering == null) {
+      throw const FormatException('تاریخ مؤثر خارج از دوره مالی باز است.');
+    }
+    if (covering.locked) {
+      throw const FormatException('دوره مالی برای این تاریخ قفل است.');
+    }
+    openPeriod = covering;
+  }
+
+  void assertAccountPostable(String accountId) {
+    final a = accounts[accountId];
+    if (a == null || !a.active || !a.postingAllowed) {
+      throw const FormatException('حساب برای ثبت سند معتبر نیست.');
+    }
+  }
+
+  void assertDocumentNumberUnique({
+    required String workspaceId,
+    required String periodId,
+    required String documentNumber,
+  }) {
+    final clash = journals.values.any(
+      (j) =>
+          j.workspaceId == workspaceId &&
+          j.periodId == periodId &&
+          j.documentNumber == documentNumber,
+    );
+    if (clash) {
+      throw FormatException(
+        'شماره سند تکراری در دوره: $documentNumber',
+      );
+    }
+  }
+
+  /// Posted journals are immutable via ordinary update/delete.
+  void assertJournalMutable(String journalId) {
+    final j = journals[journalId];
+    if (j != null && j.status == ZarJournalStatus.posted) {
+      throw const FormatException(
+        'سند ثبت‌شده قابل ویرایش/حذف مستقیم نیست؛ از reversal استفاده کنید.',
+      );
+    }
+  }
+
+  void rejectDirectJournalMutation(String journalId) {
+    assertJournalMutable(journalId);
+    throw const FormatException('تغییر مستقیم سند مجاز نیست.');
+  }
+
+  void assertLineDimensions(ZarJournalLine line) {
+    if (line.cashboxId != null && line.cashboxId!.trim().isEmpty) {
+      throw const FormatException('شناسه صندوق نامعتبر است.');
+    }
+    if (line.personId != null && line.personId!.trim().isEmpty) {
+      throw const FormatException('شناسه شخص نامعتبر است.');
+    }
+  }
+
+  /// Deep-ish snapshot of mutable ledger maps for atomic rollback / backup.
+  Map<String, Object?> exportSnapshot() => {
+    'workspaceId': workspaceId,
+    'policyVersion': policy.version,
+    'accounts': accounts.map((k, v) => MapEntry(k, v.toMap())),
+    'events': events.map((k, v) => MapEntry(k, v.toMap())),
+    'journals': journals.map((k, v) => MapEntry(k, v.toMap())),
+    'movements': movements.map((k, v) => MapEntry(k, v.toMap())),
+    'obligations': obligations.map((k, v) => MapEntry(k, v.toMap())),
+    'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
+    'audits': audits.map((a) => a.toMap()).toList(growable: false),
+    'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
+    'idempotencyFingerprint': Map<String, String>.from(idempotencyFingerprint),
+    'memberUserIds': memberUserIds.toList(growable: false),
+    'openPeriod': openPeriod == null
+        ? null
+        : {
+            'periodId': openPeriod!.periodId,
+            'workspaceId': openPeriod!.workspaceId,
+            'label': openPeriod!.label,
+            'startsAt': openPeriod!.startsAt.toUtc().toIso8601String(),
+            'endsAt': openPeriod!.endsAt.toUtc().toIso8601String(),
+            'locked': openPeriod!.locked,
+          },
+  };
+
+  void restoreSnapshot(Map<String, Object?> snap) {
+    if (snap['workspaceId'] != workspaceId) {
+      throw const FormatException('بازیابی بک‌آپ بین فضای کاری مجاز نیست.');
+    }
+    accounts
+      ..clear()
+      ..addAll(
+        (snap['accounts']! as Map).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarAccount.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    eventSyncStatus.clear();
+    events
+      ..clear()
+      ..addAll(
+        (snap['events']! as Map).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarAccountingEvent.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    for (final id in events.keys) {
+      eventSyncStatus[id] = syncAcknowledged;
+    }
+    journals
+      ..clear()
+      ..addAll(
+        (snap['journals']! as Map).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarJournalEntry.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    movements
+      ..clear()
+      ..addAll(
+        (snap['movements']! as Map).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarPhysicalAssetMovement.fromMap(
+              Map<String, Object?>.from(v as Map),
+            ),
+          ),
+        ),
+      );
+    obligations
+      ..clear()
+      ..addAll(
+        (snap['obligations']! as Map).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarTradeObligation.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    costLayers
+      ..clear()
+      ..addAll(
+        ((snap['costLayers'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarCostBasisLayer.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    audits
+      ..clear()
+      ..addAll(
+        (snap['audits']! as List).map(
+          (a) => ZarAuditEvent.fromMap(Map<String, Object?>.from(a as Map)),
+        ),
+      );
+    idempotencyToEventId
+      ..clear()
+      ..addAll(
+        Map<String, String>.from(snap['idempotencyToEventId']! as Map),
+      );
+    idempotencyFingerprint
+      ..clear()
+      ..addAll(
+        Map<String, String>.from(snap['idempotencyFingerprint']! as Map),
+      );
+    memberUserIds
+      ..clear()
+      ..addAll((snap['memberUserIds']! as List).cast<String>());
+    final p = snap['openPeriod'] as Map?;
+    openPeriod = p == null
+        ? null
+        : ZarAccountingOpenPeriod(
+            periodId: p['periodId']! as String,
+            workspaceId: p['workspaceId']! as String,
+            label: p['label']! as String,
+            startsAt: DateTime.parse(p['startsAt']! as String).toUtc(),
+            endsAt: DateTime.parse(p['endsAt']! as String).toUtc(),
+            locked: p['locked'] as bool? ?? false,
+          );
+  }
+
+  /// Signed balance in TOMAN using normal balance convention.
+  BigInt accountBalanceToman(String accountId, {DateTime? asOf}) {
+    final account = accounts[accountId];
+    if (account == null) return BigInt.zero;
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    for (final j in journals.values) {
+      if (j.workspaceId != workspaceId) continue;
+      if (j.status != ZarJournalStatus.posted) continue;
+      if (!isDefinitiveEvent(j.eventId)) continue;
+      if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
+      for (final line in j.lines) {
+        if (line.accountId != accountId) continue;
+        debit += line.debitToman;
+        credit += line.creditToman;
+      }
+    }
+    return account.normalBalance == ZarNormalBalance.debit
+        ? debit - credit
+        : credit - debit;
+  }
+
+  String cashboxQuantity({
+    required String cashboxId,
+    required ZarAssetIdentity identity,
+    ZarOwnershipKind? ownershipFilter,
+    DateTime? asOf,
+  }) {
+    var sum = ZarExactDecimal.parse('0');
+    for (final m in movements.values) {
+      if (m.workspaceId != workspaceId) continue;
+      if (m.cashboxId != cashboxId) continue;
+      if (m.assetIdentity.key != identity.key) continue;
+      if (ownershipFilter != null && m.ownership != ownershipFilter) continue;
+      if (asOf != null && m.effectiveAt.isAfter(asOf)) continue;
+      sum = sum.add(ZarExactDecimal.parseSigned(m.quantityDelta));
+    }
+    return sum.toString();
+  }
+
+  BigInt personReceivableToman(String personId, {DateTime? asOf}) {
+    var total = BigInt.zero;
+    for (final o in obligations.values) {
+      if (o.workspaceId != workspaceId || o.personId != personId) continue;
+      if (o.direction != ZarObligationDirection.receive) continue;
+      if (o.assetIdentity.key != 'currency:TOMAN') continue;
+      if (asOf != null && o.openedAt.isAfter(asOf)) continue;
+      if (!o.isOpen && BigInt.parse(o.remainingQuantity) == BigInt.zero) {
+        continue;
+      }
+      total += BigInt.parse(o.remainingQuantity);
+    }
+    return total;
+  }
+
+  BigInt personPayableToman(String personId, {DateTime? asOf}) {
+    var total = BigInt.zero;
+    for (final o in obligations.values) {
+      if (o.workspaceId != workspaceId || o.personId != personId) continue;
+      if (o.direction != ZarObligationDirection.deliver) continue;
+      if (o.assetIdentity.key != 'currency:TOMAN') continue;
+      if (asOf != null && o.openedAt.isAfter(asOf)) continue;
+      total += BigInt.parse(o.remainingQuantity);
+    }
+    return total;
+  }
+}

@@ -67,6 +67,10 @@ class ZarAmountParser {
     );
   }
 
+  /// Latin digits + `.` decimal, exact (no double). For qty/money payload strings.
+  static String normalizeExactDecimal(String input) =>
+      _normalizeNumericInput(input);
+
   static String _normalizeNumericInput(String input) {
     final value = _latinDigits(input.trim())
         .replaceAll(',', '')

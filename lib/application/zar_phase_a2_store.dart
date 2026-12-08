@@ -268,6 +268,37 @@ class ZarPhaseA2Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Memory-only adopt after a durable ops row was written inside the
+  /// accounting SQLite transaction (no second persist).
+  void adoptUiDeal(AppRecord record) {
+    final domain = _bridge.dealFromUi(
+      record,
+      existing: _domainDeals[record.id],
+      now: _clock(),
+    );
+    _domainDeals[domain.id] = domain;
+    notifyListeners();
+  }
+
+  void adoptUiSettlement(
+    AppRecord record, {
+    ZarReminderPlan? reminderPlan,
+  }) {
+    final existing = _domainSettlements[record.id];
+    var domain = existing?.amount is ZarCoinBundleAmount
+        ? _coinSettlementFromUi(record, existing!)
+        : _bridge.settlementFromUi(record, existing: existing, now: _clock());
+    if (reminderPlan != null) {
+      domain = _copySettlement(
+        domain,
+        reminderPlan: reminderPlan,
+        updatedAt: _clock().toUtc(),
+      );
+    }
+    _domainSettlements[domain.id] = domain;
+    notifyListeners();
+  }
+
   Future<void> saveRecord(
     AppRecord record, {
     String auditAction = 'edit',

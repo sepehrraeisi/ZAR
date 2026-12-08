@@ -1,0 +1,6 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug-only: allow cleartext to disposable lab PocketBase (localhost / LAN).
+     Release keeps main/res/xml/network_security_config.xml (cleartext blocked). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

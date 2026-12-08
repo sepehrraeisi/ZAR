@@ -37,6 +37,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.deals = const [],
     this.cashboxes = const [],
     this.preferredCashboxId,
+    this.enabledTradingAssetLabels,
   });
   final List<AppPerson> people;
   final Future<void> Function(QuickAddDraft draft) onSave;
@@ -58,6 +59,8 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final List<ZarCashbox> cashboxes;
   /// Workspace active till; form can still override per document.
   final String? preferredCashboxId;
+  /// Industry-adaptive filter (null = full catalog). Cash/settlement tools stay available.
+  final List<String>? enabledTradingAssetLabels;
   @override
   State<ConfirmedQuickAddSheet> createState() => _ConfirmedQuickAddSheetState();
 }
@@ -81,6 +84,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _notesExpanded = false,
       _customPurity = false,
       _startedInput = false;
+  /// Kept across confirm retries so accounting idempotency roots stay stable.
+  String? _stableOperationId;
   late Jalali _date;
   TimeOfDay? _time;
   DateTime? _customReminderAt;
@@ -94,8 +99,13 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   final _amountFocus = FocusNode();
   final _rateFocus = FocusNode();
   late String _selectedCashboxId;
+  /// Simple Mode: کامل / جزئی / بدون
+  String _fulfillmentMode = 'کامل';
+  final _deliveredQty = TextEditingController();
+  final _settledToman = TextEditingController();
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
+  bool get _isTrade => _operation == 'خرید' || _operation == 'فروش';
   bool get _isGold => _asset == 'طلا';
   bool get _isSilver => _asset == 'نقره';
   bool get _isWeightMetal => _isGold || _isSilver;
@@ -144,9 +154,14 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     _date = widget.initialDate ?? Jalali.fromDateTime(now);
     _time = TimeOfDay.fromDateTime(now);
     _operation = widget.initialOperation;
-    _asset = widget.initialAsset;
-    _selectionExpanded = widget.initialAsset == null;
-    _currencyCode = widget.initialCurrencyCode;
+    final settlementStart =
+        widget.initialOperation == 'دریافت' ||
+        widget.initialOperation == 'تحویل';
+    _asset = widget.initialAsset ?? (settlementStart ? 'وجه نقد' : null);
+    _selectionExpanded = widget.initialAsset == null && !settlementStart;
+    _currencyCode =
+        widget.initialCurrencyCode ??
+        (_asset == 'وجه نقد' ? 'TOMAN' : null);
     if (widget.initialPersonId != null) {
       final selected = widget.people.where(
         (item) => item.id == widget.initialPersonId,
@@ -217,7 +232,15 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
 
   @override
   void dispose() {
-    for (final controller in [_amount, _fineness, _reference, _rate, _note]) {
+    for (final controller in [
+      _amount,
+      _fineness,
+      _reference,
+      _rate,
+      _note,
+      _deliveredQty,
+      _settledToman,
+    ]) {
       controller.dispose();
     }
     for (final row in _coinRows) {
@@ -349,15 +372,35 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
 
   bool get _ready => _validate();
 
-  void _selectOperation(String value) => setState(() {
-    _startedInput = true;
-    _operation = value;
-    if (!_isSettlement) {
-      _settlementValue = false;
-      _reminder = '';
+  void _selectOperation(String value) {
+    setState(() {
+      _startedInput = true;
+      _operation = value;
+      if (!_isSettlement) {
+        _settlementValue = false;
+        _reminder = '';
+      }
+      if (!_isSettlement && _asset == 'وجه نقد') {
+        _asset = null;
+        _currencyCode = null;
+      }
+    });
+    // پرداخت/دریافت نقدی: پیش‌فرض وجه نقد تا کاربر اشتباه طلا/ارز نزند.
+    // Keep the asset chooser expanded so switching to ارز/طلا stays one tap
+    // (do not go through _selectAsset — that collapses the selection chrome).
+    if (_isSettlement &&
+        (_asset == null ||
+            _asset == 'طلا' ||
+            _asset == 'نقره' ||
+            _asset == 'ارز' ||
+            _asset == 'سکه')) {
+      setState(() {
+        _asset = 'وجه نقد';
+        _currencyCode = 'TOMAN';
+        _selectionExpanded = true;
+      });
     }
-    if (!_isSettlement && _asset == 'وجه نقد') _asset = null;
-  });
+  }
 
   void _selectAsset(String value) => setState(() {
     _startedInput = true;
@@ -591,6 +634,22 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       coinDealPricing: coinData?.dealPricing,
       coinSettlementValuation: coinData?.settlementValuation,
       cashboxId: cashboxId,
+      fulfillmentMode: _isTrade ? _fulfillmentMode : 'کامل',
+      deliveredQuantity: _isTrade
+          ? (_fulfillmentMode == 'کامل'
+                ? _amount.text.trim()
+                : _fulfillmentMode == 'بدون'
+                ? ''
+                : _deliveredQty.text.trim())
+          : null,
+      settledToman: _isTrade
+          ? (_fulfillmentMode == 'کامل'
+                ? pricing?.totalToman.wholeTomans.toString()
+                : _fulfillmentMode == 'بدون'
+                ? '0'
+                : _settledToman.text.trim())
+          : null,
+      operationIdentity: _stableOperationId ??= zarNewId('n'),
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -881,15 +940,25 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           const SizedBox(height: 10),
           _label('نوع دارایی'),
           _choices(
-            _isSettlement
-                ? ['طلا', 'نقره', 'سکه', 'ارز', 'وجه نقد']
-                : ['طلا', 'نقره', 'سکه', 'ارز'],
+            _filteredAssetChoices(),
             _asset,
             _selectAsset,
           ),
         ],
       ],
     );
+  }
+
+  List<String> _filteredAssetChoices() {
+    final base = _isSettlement
+        ? ['وجه نقد', 'طلا', 'نقره', 'سکه', 'ارز']
+        : ['طلا', 'نقره', 'سکه', 'ارز'];
+    final enabled = widget.enabledTradingAssetLabels;
+    if (enabled == null || enabled.isEmpty) return base;
+    final filtered = base
+        .where((a) => a == 'وجه نقد' || enabled.contains(a))
+        .toList();
+    return filtered.isEmpty ? base : filtered;
   }
 
   /// Latest priced gold deal rate per gram for the active fineness, exact only
@@ -1053,6 +1122,51 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           _selectedCashboxId = id;
         }),
       ),
+    ],
+    if (_isTrade && !_isCoin) ...[
+      const SizedBox(height: 10),
+      Text('وضعیت معامله', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 6),
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final mode in const ['کامل', 'جزئی', 'بدون'])
+            ChoiceChip(
+              label: Text(mode == 'بدون' ? 'بدون تحویل/تسویه' : mode),
+              selected: _fulfillmentMode == mode,
+              onSelected: _saving
+                  ? null
+                  : (_) => setState(() {
+                      _startedInput = true;
+                      _fulfillmentMode = mode;
+                    }),
+            ),
+        ],
+      ),
+      if (_fulfillmentMode == 'جزئی') ...[
+        const SizedBox(height: 8),
+        TextField(
+          controller: _deliveredQty,
+          decoration: const InputDecoration(
+            labelText: 'مقدار تحویل‌شده',
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            PersianNumericInputFormatter(decimal: true, group: true),
+          ],
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _settledToman,
+          decoration: const InputDecoration(
+            labelText: 'مبلغ پرداخت/دریافت (تومان)',
+          ),
+          keyboardType: TextInputType.number,
+          inputFormatters: [
+            PersianNumericInputFormatter(decimal: false, group: true),
+          ],
+        ),
+      ],
     ],
     if (_isCoin)
       _coinEditor()

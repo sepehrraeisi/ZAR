@@ -237,15 +237,39 @@ function zarPeriodLock(e) {
   const workspace = e.app.findRecordById('zar_workspaces', workspaceId);
   members.ensureOwner(e.app, workspace, actorId);
 
-  const lockedAt = new Date().toISOString();
+  // Default remains lock. Lab-only open covering windows: body.locked === false
+  // when accounting foundation is enabled (P3-A fail-closed period tests).
+  let wantLocked = body.locked !== false;
+  if (body.locked === false) {
+    let foundation = false;
+    try {
+      const env = String($os.getenv('ZAR_ACCOUNTING_FOUNDATION') || '');
+      foundation = env === '1' || env.toLowerCase() === 'true';
+    } catch (_) {}
+    if (!foundation) {
+      try {
+        const marker = e.app.dataDir() + '/zar_accounting_foundation.enabled';
+        const raw = String($os.readFile(marker) || '');
+        foundation = raw.trim() === '1' || raw.trim().toLowerCase() === 'true';
+      } catch (_) {}
+    }
+    if (!foundation) {
+      throw new BadRequestError('open period seed requires accounting foundation lab.');
+    }
+    wantLocked = false;
+  }
+  const lockedAt = wantLocked ? new Date().toISOString() : null;
   const data = {
     id: id,
     label: label,
     startsAt: startsAt,
     endsAt: endsAt,
-    lockedAt: lockedAt,
-    lockedBy: actorId,
+    locked: wantLocked,
   };
+  if (wantLocked) {
+    data.lockedAt = lockedAt;
+    data.lockedBy = actorId;
+  }
 
   let response = null;
   e.app.runInTransaction((txApp) => {

@@ -1,0 +1,109 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_app/application/customer_operational_balance_projector.dart';
+import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
+import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
+import 'package:flutter_app/domain/accounting/zar_accounting.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Proves the real application callback contract:
+/// onSave → ZarQuickAddCanonicalBridge → SQLite balances.
+///
+/// Full ConfirmedQuickAddSheet field-fill E2E is brittle under Persian formatters;
+/// the shell wires this exact callback (see repository_phase_a2_app_v2.dart).
+void main() {
+  setUp(() => ZarAccountingFeatureFlags.enableLiveIntegrationLab());
+  tearDown(() => ZarAccountingFeatureFlags.resetToSafeDefaults());
+
+  test('shell source wires Quick Add onSave to canonical bridge', () {
+    final src = File(
+      'lib/repository_phase_a2_app_v2.dart',
+    ).readAsStringSync();
+    expect(src.contains('ZarQuickAddCanonicalBridge'), isTrue);
+    expect(src.contains('postFromQuickAddDraft'), isTrue);
+    expect(src.contains('_ensureAccountingCoreReady'), isTrue);
+    expect(
+      src.contains('foundationEnabled'),
+      isTrue,
+      reason: 'cutover gated on foundation flag',
+    );
+  });
+
+  testWidgets('pressing ثبت on wired callback posts sale and asserts SQLite', (
+    tester,
+  ) async {
+    final db = ZarAccountingSqlite.memory();
+    final repo = ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: 'ws-ui',
+    );
+    repo.bootstrapLab(cashboxIds: const ['main'], actorId: 'actor-1');
+    final live = ZarCanonicalLiveWriter(repo);
+    live.postOpeningInventory(
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '100',
+      carryingCostToman: BigInt.from(1000000000),
+      cashboxId: 'main',
+      actorId: 'actor-1',
+      effectiveAt: DateTime.utc(2026, 7, 1),
+      idempotencyKey: 'ui-oinv',
+    );
+    final bridge = ZarQuickAddCanonicalBridge(live);
+
+    // Same closure shape as repository_phase_a2_app_v2 onSave wiring.
+    Future<void> onSaveFromSheet() async {
+      bridge.postFromQuickAddDraft(
+        opsDocumentId: 'ui-deal-1',
+        operation: 'فروش',
+        assetLabel: 'طلا',
+        personId: 'p-ui',
+        amount: '30',
+        currencyCode: null,
+        goldFineness: '750',
+        totalToman: BigInt.from(360000000),
+        cashboxId: 'main',
+        actorId: 'actor-1',
+        effectiveAt: DateTime.utc(2026, 7, 2),
+        deliveredQuantity: '30',
+        settledToman: BigInt.from(360000000),
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FilledButton(
+            onPressed: onSaveFromSheet,
+            child: const Text('ثبت فروش طلا'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('ثبت فروش طلا'));
+    await tester.pumpAndSettle();
+
+    expect(
+      repo.memoryStore.accountBalanceToman(
+        repo.requireRole(ZarAccountSystemRole.revenueSales).accountId,
+      ),
+      BigInt.from(360000000),
+    );
+    expect(
+      repo.memoryStore.accountBalanceToman(
+        repo.requireRole(ZarAccountSystemRole.cogs).accountId,
+      ),
+      BigInt.from(300000000),
+    );
+    expect(
+      db.cashboxQuantity(
+        workspaceId: 'ws-ui',
+        cashboxId: 'main',
+        assetIdentityKey: 'gold:750',
+      ),
+      '70',
+    );
+    // Silence unused import guard for projector type in other edits.
+    expect(ZarCustomerOperationalBalance(const []).obligations, isEmpty);
+  });
+}

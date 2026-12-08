@@ -1,0 +1,112 @@
+{
+  "schemaVersion": "acct-cmd-v1",
+  "description": "Shared Dart/JS canonical fingerprint fixtures for P2.1 parity.",
+  "crossRuntime": {
+    "id": "opening-1000-ws1",
+    "envelope": {
+      "schemaVersion": "acct-cmd-v1",
+      "workspaceId": "ws-1",
+      "economicType": "opening",
+      "effectiveAt": "2026-06-01T12:00:00.000Z",
+      "payload": { "amountToman": 1000, "cashboxId": "cashbox-a" }
+    },
+    "sha256": "3bf59244858786a0d966a1705a18e8b7f4a653b424c362a0adb428c0c0322deb"
+  },
+  "cases": [
+    {
+      "id": "key-order-independent",
+      "a": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 1000, "cashboxId": "cashbox-a" }
+      },
+      "b": {
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "cashboxId": "cashbox-a", "amountToman": 1000 },
+        "economicType": "opening",
+        "workspaceId": "ws-1",
+        "schemaVersion": "acct-cmd-v1"
+      },
+      "expectEqual": true
+    },
+    {
+      "id": "persian-memo-unicode",
+      "a": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "expense",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 50, "cashboxId": "c1", "memo": "هزینه اجاره" }
+      },
+      "b": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "expense",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 50, "cashboxId": "c1", "memo": "هزینه اجاره" }
+      },
+      "expectEqual": true
+    },
+    {
+      "id": "null-vs-omitted",
+      "a": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 10, "cashboxId": "c1", "memo": null }
+      },
+      "b": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 10, "cashboxId": "c1" }
+      },
+      "expectEqual": true
+    },
+    {
+      "id": "economic-difference-preserved",
+      "a": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 1000, "cashboxId": "cashbox-a" }
+      },
+      "b": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 1001, "cashboxId": "cashbox-a" }
+      },
+      "expectEqual": false
+    },
+    {
+      "id": "strip-client-journals",
+      "a": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": {
+          "amountToman": 10,
+          "cashboxId": "c1",
+          "journals": [{ "lines": [] }],
+          "clientFingerprint": "deadbeef"
+        }
+      },
+      "b": {
+        "schemaVersion": "acct-cmd-v1",
+        "workspaceId": "ws-1",
+        "economicType": "opening",
+        "effectiveAt": "2026-06-01T12:00:00.000Z",
+        "payload": { "amountToman": 10, "cashboxId": "c1" }
+      },
+      "expectEqual": true
+    }
+  ]
+}

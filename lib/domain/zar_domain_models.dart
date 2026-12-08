@@ -141,6 +141,15 @@ class ZarExactDecimal {
     return ZarExactDecimal._(BigInt.parse(parts.join()), scale);
   }
 
+  /// Like [parse], but accepts an optional leading `-` for signed deltas
+  /// (physical movements, cashbox quantity aggregation).
+  factory ZarExactDecimal.parseSigned(String value) {
+    final trimmed = value.trim();
+    final negative = trimmed.startsWith('-');
+    final mag = ZarExactDecimal.parse(negative ? trimmed.substring(1) : trimmed);
+    return negative ? ZarExactDecimal._(-mag.unscaled, mag.scale) : mag;
+  }
+
   final BigInt unscaled;
   final int scale;
 

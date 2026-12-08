@@ -1,0 +1,370 @@
+import '../../data/local/zar_persistent_accounting_repository.dart';
+import '../zar_id_generator.dart';
+import 'zar_accounting.dart';
+import 'zar_accounting_feature_flags.dart';
+import 'zar_asset_identity.dart';
+
+/// Single canonical financial writer for live application integration.
+///
+/// UI / Quick Add must call this for money effects when foundation is enabled.
+/// Operational deal/settlement *documents* may still be saved for presentation,
+/// but must not drive cash/AR/AP projectors while legacy financial writers
+/// are disabled.
+class ZarCanonicalLiveWriter {
+  ZarCanonicalLiveWriter(this.repo);
+
+  final ZarPersistentAccountingRepository repo;
+
+  /// Compound posting boundary for Quick Add (trade + delivery/prepay).
+  /// Optional [opsWriter] persists the presentation document in the same
+  /// SQLite transaction as accounting + outbox.
+  List<ZarPostingReceipt> runAtomic(
+    void Function(
+      ZarPostingReceipt Function(ZarPostAccountingCommand command) postOne,
+    )
+    body, {
+    void Function()? opsWriter,
+    String? debugFailAt,
+  }) =>
+      repo.runAtomic(body, opsWriter: opsWriter, debugFailAt: debugFailAt);
+
+  ZarPostingReceipt postOpeningReceivable({
+    required String personId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    return repo.postCustomerOpeningReceivable(
+      personId: personId,
+      amountToman: amountToman,
+      idempotencyKey: idempotencyKey ?? zarNewId('oar'),
+      actorId: actorId,
+      effectiveAt: effectiveAt,
+    );
+  }
+
+  ZarPostingReceipt postCollection({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? obligationId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('col'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.collection,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+          if (obligationId != null) 'obligationId': obligationId,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postDeposit({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('dep'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.deposit,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postDepositRefund({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? obligationId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('drf'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.depositRefund,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+          if (obligationId != null) 'obligationId': obligationId,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postOpeningPayable({
+    required String personId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    return repo.postCustomerOpeningPayable(
+      personId: personId,
+      amountToman: amountToman,
+      idempotencyKey: idempotencyKey ?? zarNewId('oap'),
+      actorId: actorId,
+      effectiveAt: effectiveAt,
+    );
+  }
+
+  ZarPostingReceipt postPayablePayment({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? obligationId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('pay'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.payablePayment,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+          if (obligationId != null) 'obligationId': obligationId,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postSupplierPrepayment({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? tradeId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('spp'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.supplierPrepayment,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+          if (tradeId != null) 'tradeId': tradeId,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postCustomerAdvance({
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? tradeId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('cad'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.customerAdvance,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+          if (tradeId != null) 'tradeId': tradeId,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postExpense({
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('exp'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.expense,
+        effectiveAt: effectiveAt,
+        payload: {
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postTransfer({
+    required String fromCashboxId,
+    required String toCashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    BigInt? amountToman,
+    ZarAssetIdentity? asset,
+    String? quantity,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('xfer'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.transfer,
+        effectiveAt: effectiveAt,
+        payload: {
+          'fromCashboxId': fromCashboxId,
+          'toCashboxId': toCashboxId,
+          if (amountToman != null) 'amountToman': amountToman.toString(),
+          if (asset != null) 'assetIdentityKey': asset.key,
+          if (quantity != null) 'quantity': quantity,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postOpeningInventory({
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt carryingCostToman,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('oinv'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.openingInventory,
+        effectiveAt: effectiveAt,
+        payload: {
+          'assetIdentityKey': asset.key,
+          'quantity': quantity,
+          'carryingCostToman': carryingCostToman.toString(),
+          'cashboxId': cashboxId,
+        },
+      ),
+    );
+  }
+
+  /// Multi-asset trade agreement (buy/sell). Gold-only fields are optional.
+  ZarPostingReceipt postTradeAgreement({
+    required String personId,
+    required String side,
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? unit,
+    String? tradeId,
+    String? dealId,
+    String? idempotencyKey,
+    /// Legacy gold helpers — only valid for gold assets.
+    String? goldGrams,
+    String? fineness,
+  }) {
+    final qty = quantity.isNotEmpty ? quantity : (goldGrams ?? '');
+    if (qty.isEmpty) {
+      throw const FormatException('مقدار معامله الزامی است.');
+    }
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('trd'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.tradeAgreement,
+        effectiveAt: effectiveAt,
+        payload: {
+          'personId': personId,
+          'side': side,
+          'assetIdentityKey': asset.key,
+          'quantity': qty,
+          'amountToman': amountToman.toString(),
+          if (unit != null) 'unit': unit,
+          if (tradeId != null) 'tradeId': tradeId,
+          if (dealId != null) 'dealId': dealId,
+          if (fineness != null && asset.key.startsWith('gold:')) 'fineness': fineness,
+          // Keep goldGrams for older PB parity payloads when gold.
+          if (asset.key.startsWith('gold:')) 'goldGrams': qty,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postDelivery({
+    required String obligationId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    bool transferControl = true,
+    BigInt? settleAmountToman,
+    String? settleCashboxId,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('dlv'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: effectiveAt,
+        payload: {
+          'obligationId': obligationId,
+          'quantity': quantity,
+          'cashboxId': cashboxId,
+          'transferControl': transferControl,
+          if (settleAmountToman != null)
+            'settleAmountToman': settleAmountToman.toString(),
+          if (settleCashboxId != null) 'settleCashboxId': settleCashboxId,
+        },
+      ),
+    );
+  }
+}

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import '../../domain/zar_domain_models.dart';
+import 'zar_accounting_ddl.dart';
 import 'zar_local_db_encryption.dart';
 import 'zar_local_db_key_store.dart';
 
@@ -263,7 +264,7 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
     return db;
   }
 
-  static const currentSchemaVersion = 11;
+  static const currentSchemaVersion = 12;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -273,10 +274,11 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
     onCreate: (migrator) async {
       await migrator.createAll();
       await _createCashJournal();
+      await _createAccountingTables();
       await into(zarLocalMetadata).insert(
         ZarLocalMetadataCompanion.insert(
           key: 'domain_schema_version',
-          value: '11',
+          value: '12',
         ),
       );
       await _seedDefaultCashboxes();
@@ -348,21 +350,21 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
             .write(const ZarLocalMetadataCompanion(value: Value('5')));
       }
       if (from < 6) {
-        await migrator.createTable(zarCoinTypes);
-        await migrator.createTable(zarDealCoinLines);
-        await migrator.createTable(zarSettlementCoinLines);
+        await _createTableIfMissing(migrator, zarCoinTypes);
+        await _createTableIfMissing(migrator, zarDealCoinLines);
+        await _createTableIfMissing(migrator, zarSettlementCoinLines);
         await (update(zarLocalMetadata)
               ..where((row) => row.key.equals('domain_schema_version')))
             .write(const ZarLocalMetadataCompanion(value: Value('6')));
       }
       if (from < 7) {
-        await migrator.createTable(zarPaymentAllocations);
+        await _createTableIfMissing(migrator, zarPaymentAllocations);
         await (update(zarLocalMetadata)
               ..where((row) => row.key.equals('domain_schema_version')))
             .write(const ZarLocalMetadataCompanion(value: Value('7')));
       }
       if (from < 8) {
-        await migrator.createTable(zarCurrencyTypes);
+        await _createTableIfMissing(migrator, zarCurrencyTypes);
         await (update(zarLocalMetadata)
               ..where((row) => row.key.equals('domain_schema_version')))
             .write(const ZarLocalMetadataCompanion(value: Value('8')));
@@ -372,7 +374,7 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
         await customStatement("UPDATE zar_local_metadata SET value = '9' WHERE key = 'domain_schema_version'");
       }
       if (from < 10) {
-        await migrator.createTable(zarSyncOutboxEntries);
+        await _createTableIfMissing(migrator, zarSyncOutboxEntries);
         await customStatement(
           "UPDATE zar_local_metadata SET value = '10' WHERE key = 'domain_schema_version'",
         );
@@ -409,6 +411,12 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
           "UPDATE zar_local_metadata SET value = '11' WHERE key = 'domain_schema_version'",
         );
       }
+      if (from < 12) {
+        await _createAccountingTables();
+        await customStatement(
+          "UPDATE zar_local_metadata SET value = '12' WHERE key = 'domain_schema_version'",
+        );
+      }
       if (to > currentSchemaVersion) {
         throw StateError(
           'Unsupported ZAR+ local database migration from $from to $to.',
@@ -430,11 +438,28 @@ class ZarLocalDatabase extends _$ZarLocalDatabase {
   // Explicit SQL journal avoids changing Flutter-generated table APIs. Payload
   // is the exact versioned domain JSON, never a formatted balance.
   Future<void> _createCashJournal() => customStatement('''
-    CREATE TABLE zar_cash_entries (
+    CREATE TABLE IF NOT EXISTS zar_cash_entries (
       id TEXT NOT NULL PRIMARY KEY,
       payload TEXT NOT NULL
     )
   ''');
+
+  Future<void> _createTableIfMissing(Migrator migrator, TableInfo table) async {
+    final tables = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: [Variable.withString(table.actualTableName)],
+    ).get();
+    if (tables.isEmpty) {
+      await migrator.createTable(table);
+    }
+  }
+
+  /// Accounting tables share this SQLite file (P2.2 unified boundary).
+  Future<void> _createAccountingTables() async {
+    for (final sql in ZarAccountingDdl.statements) {
+      await customStatement(sql);
+    }
+  }
 
   Future<void> _seedDefaultCashboxes() async {
     const id = 'cashbox-main';
