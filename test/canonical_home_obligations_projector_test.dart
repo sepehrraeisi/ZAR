@@ -6,7 +6,6 @@ import 'package:flutter_app/domain/accounting/zar_accounting_types.dart';
 import 'package:flutter_app/domain/accounting/zar_asset_identity.dart';
 import 'package:flutter_app/domain/accounting/zar_canonical_customer_balance.dart';
 import 'package:flutter_app/domain/accounting/zar_trade_obligation.dart';
-import 'package:flutter_app/domain/zar_domain_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,7 +1,6 @@
 import '../domain/accounting/zar_accounting_ledger_store.dart';
 import '../domain/accounting/zar_accounting_types.dart';
 import '../domain/accounting/zar_canonical_customer_balance.dart';
-import '../domain/accounting/zar_trade_obligation.dart';
 import '../domain/zar_domain_models.dart';
 import 'customer_operational_balance_projector.dart';
 import 'operational_dashboard_projector.dart';

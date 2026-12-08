@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_app/data/local/zar_accounting_outbox.dart';
@@ -262,7 +261,7 @@ void main() {
       'effectiveAt': day1.toIso8601String(),
       'payload': {'amountToman': 10, 'cashboxId': cashA},
     };
-    final id = await outbox.enqueueCommand(
+    await outbox.enqueueCommand(
       eventId: 'evt-local-1',
       commandEnvelope: command,
       baseRevision: 1,

@@ -257,7 +257,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   bool _writing = false;
   Object? _loadError;
   Jalali _calendarSelectedDate = Jalali.now();
-  String? _lastAccountingSummary;
 
   /// Obligation records the user has already seen through the notification
   /// center or a direct record open. The bell badge counts only unseen open
@@ -394,10 +393,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       if (accounting == null || !accounting.isReady) return;
       accounting.rehydrateFromSqlite();
       if (!mounted) return;
-      setState(() {
-        _lastAccountingSummary =
-            'accounting snapshot hydrated ${DateTime.now().toUtc().toIso8601String()}';
-      });
+      setState(() {});
     };
   }
 
@@ -1152,7 +1148,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             );
           },
         );
-        _lastAccountingSummary = summary.persianLines.join('\n');
         if (mounted && summary.persianLines.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(summary.persianLines.join(' · '))),

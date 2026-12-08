@@ -28,7 +28,6 @@ class ZarCostBasisLayer implements ZarInventoryCostBasis {
   @override
   final String assetIdentityKey;
   final String originalQuantity;
-  @override
   String remainingQuantity;
   BigInt carryingCostToman;
   @override

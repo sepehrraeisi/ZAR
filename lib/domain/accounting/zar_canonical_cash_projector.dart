@@ -3,7 +3,6 @@ import '../zar_domain_models.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
-import 'zar_physical_movement.dart';
 
 /// Builds the existing [ZarCashProjection] UI shape from canonical movements.
 ///

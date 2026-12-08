@@ -534,18 +534,19 @@ class ZarPostAccountingEvent {
     final personId = command.payload['personId']! as String;
     final obligationId = command.payload['obligationId'] as String?;
 
-    ZarTradeObligation? target;
+    final ZarTradeObligation target;
     if (obligationId != null) {
-      target = store.obligations[obligationId];
-      if (target == null) {
+      final found = store.obligations[obligationId];
+      if (found == null) {
         throw const FormatException('تعهد هدف یافت نشد.');
       }
       _assertCollectionTarget(
-        target: target,
+        target: found,
         workspaceId: event.workspaceId,
         personId: personId,
         effectiveAt: event.effectiveAt,
       );
+      target = found;
     } else {
       final open = store.obligations.values
           .where(
@@ -569,9 +570,6 @@ class ZarPostAccountingEvent {
           'چند تعهد باز؛ obligationId صریح الزامی است.',
         );
       }
-    }
-    if (target == null) {
-      throw const FormatException('طلب شناسایی‌شده برای وصول یافت نشد.');
     }
     if (!target.isRecognizedReceivable) {
       throw const FormatException(

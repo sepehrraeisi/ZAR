@@ -97,8 +97,9 @@ class ZarBackupManager {
 
   Future<String> createJson() async {
     // Prefer local mirror so pending outbox is not drained before export.
-    final snapshot = _loadLocalSnapshotForBackup != null
-        ? await _loadLocalSnapshotForBackup!()
+    final localLoader = _loadLocalSnapshotForBackup;
+    final snapshot = localLoader != null
+        ? await localLoader()
         : await _repository.loadCompleteSnapshot();
 
     Map<String, Object?>? accounting;

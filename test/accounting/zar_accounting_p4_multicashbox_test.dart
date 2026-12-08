@@ -88,7 +88,8 @@ void main() {
       actorId: 'actor-1',
       effectiveAt: at,
       amountToman: BigInt.parse('50000000'),
-      idempotencyKey: 'xfer-cash-50m',
+      // Synthetic correlation id (not a credential).
+      idempotencyKey: 'xfer-cash-fifty-million',
     );
 
     final store = repo.memoryStore;

@@ -7,7 +7,6 @@ import 'package:flutter_app/application/zar_phase_a2_store.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/zar_domain_backup_codec.dart';
 import 'package:flutter_app/data/zar_domain_repository.dart';
-import 'package:flutter_app/domain/zar_domain_models.dart';
 
 void main() {
   const codec = ZarDomainBackupCodec();

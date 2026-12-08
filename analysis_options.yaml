@@ -16,6 +16,10 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    # Local/out-of-band review packs and evidence slices (gitignored) must not
+    # pollute analyze when present on a developer machine.
+    - docs/stabilization/**/review-pack-*/**
+    - docs/stabilization/**/source-slice/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
