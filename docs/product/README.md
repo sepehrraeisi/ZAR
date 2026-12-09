@@ -30,3 +30,7 @@
 ## Iran market & UX research (required before P6 design approval)
 
 - [TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md](TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md): six-industry needs, Iranian market vocabulary, public-source evidence and limitations, interview/workflow validation, and modern glass-inspired design rules. Owner rejected «طلای ملکی» in Simple UI. Read this alongside the master and register. Research hypotheses do not change accepted scope or authorize implementation.
+
+## P6-D1 Figma design review (2026-12-09)
+
+- [P6-D1 — editable 15 hero screens, three concepts](../design/p6/P6-D1-FIGMA-REVIEW-2026-12-09.md): direct frame links, verified render, sample financial fixture, requirement coverage and explicit outstanding six-industry/desktop/usability gates. Design review only; not approval or Flutter implementation.
