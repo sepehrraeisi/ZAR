@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TITAN GOLD — P6 UX Prototype (Design Only)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+:root, [data-theme="emerald"][data-mode="light"] {
+  --bg: #f4f1ea; --bg2: #ebe6dc; --surface: #fffdf8; --ink: #14201a;
+  --muted: #5c6b62; --accent: #c4a574; --accent2: #0f3d2e; --line: #d9d0c0;
+  --ok: #1f6b4a; --warn: #9a6b16; --danger: #8b2e2e; --pending: #7a5a18;
+  --nav: #0f3d2e; --nav-ink: #f7f0e2; --amount: #0f3d2e; --chip: #e7efe9;
+}
+[data-theme="emerald"][data-mode="dark"] {
+  --bg: #0c1713; --bg2: #132019; --surface: #16241d; --ink: #f3ebe0;
+  --muted: #a7b5ac; --accent: #d4b78a; --accent2: #8fd0b0; --line: #24352c;
+  --ok: #7dcea0; --warn: #e0b35a; --danger: #e08a8a; --pending: #e0b35a;
+  --nav: #0a1210; --nav-ink: #f3ebe0; --amount: #f3ebe0; --chip: #1d2e26;
+}
+[data-theme="graphite"][data-mode="light"] {
+  --bg: #f2f2f0; --bg2: #e7e7e3; --surface: #ffffff; --ink: #1b1c1e;
+  --muted: #5f6368; --accent: #b0893c; --accent2: #2c3036; --line: #d5d6d2;
+  --ok: #2f6b4f; --warn: #8a6d1d; --danger: #8a3030; --pending: #8a6d1d;
+  --nav: #1b1c1e; --nav-ink: #f5f2ea; --amount: #1b1c1e; --chip: #ecece8;
+}
+[data-theme="graphite"][data-mode="dark"] {
+  --bg: #121316; --bg2: #1a1b1f; --surface: #1e2025; --ink: #f2eee6;
+  --muted: #a8abb2; --accent: #d2b16a; --accent2: #e8e2d4; --line: #2c2f36;
+  --ok: #7dcea0; --warn: #e0b35a; --danger: #e08a8a; --pending: #e0b35a;
+  --nav: #0d0e10; --nav-ink: #f2eee6; --amount: #f2eee6; --chip: #272a31;
+}
+[data-theme="ivory"][data-mode="light"] {
+  --bg: #faf8f3; --bg2: #f1ece2; --surface: #ffffff; --ink: #222018;
+  --muted: #6b675c; --accent: #a88b4a; --accent2: #3d3a32; --line: #e4dfd3;
+  --ok: #2f6b4f; --warn: #8a6d1d; --danger: #8a3030; --pending: #8a6d1d;
+  --nav: #faf8f3; --nav-ink: #222018; --amount: #222018; --chip: #f0ebe1;
+}
+[data-theme="ivory"][data-mode="dark"] {
+  --bg: #171612; --bg2: #201e18; --surface: #26231c; --ink: #f5f1e8;
+  --muted: #b0aa9a; --accent: #c9ad6e; --accent2: #efe8d8; --line: #353127;
+  --ok: #7dcea0; --warn: #e0b35a; --danger: #e08a8a; --pending: #e0b35a;
+  --nav: #12110e; --nav-ink: #f5f1e8; --amount: #f5f1e8; --chip: #2f2b22;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Vazirmatn", Tahoma, sans-serif; background: #0a0a0a; color: var(--ink); }
+body { display: flex; justify-content: center; padding: 16px; gap: 16px; flex-wrap: wrap; }
+.panel { width: min(420px, 100%); }
+.phone {
+  background: var(--bg); color: var(--ink); border-radius: 28px; overflow: hidden;
+  border: 1px solid #333; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+  min-height: 780px; display: flex; flex-direction: column; position: relative;
+}
+.topbar {
+  padding: 14px 16px 10px; display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.brand { font-weight: 700; letter-spacing: .02em; color: var(--accent2); }
+.brand small { display: block; font-weight: 500; color: var(--muted); font-size: 11px; }
+.content { flex: 1; overflow: auto; padding: 14px 14px 88px; }
+.nav {
+  position: absolute; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(5,1fr);
+  background: var(--nav); color: var(--nav-ink); border-top: 1px solid var(--line);
+}
+.nav button {
+  background: none; border: 0; color: inherit; padding: 10px 4px 12px; font: inherit; font-size: 11px; opacity: .7; cursor: pointer;
+}
+.nav button.active { opacity: 1; color: var(--accent); font-weight: 600; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+h2 { font-size: 15px; margin: 18px 0 8px; font-weight: 600; }
+.sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; line-height: 1.6; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+.btn.primary { background: var(--accent2); color: var(--nav-ink); border-color: transparent; }
+.btn.gold { background: var(--accent); color: #1a1408; border-color: transparent; font-weight: 600; }
+.amount { font-variant-numeric: tabular-nums; font-size: 22px; font-weight: 700; color: var(--amount); letter-spacing: -.01em; }
+.amount.lg { font-size: 28px; }
+.card-ish {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px;
+}
+.list-row {
+  display: flex; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: baseline;
+}
+.list-row:last-child { border-bottom: 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px;
+  padding: 3px 9px; font-size: 11px; color: var(--muted);
+}
+.chip.ok { color: var(--ok); } .chip.pending { color: var(--pending); } .chip.danger { color: var(--danger); }
+.field { margin-bottom: 10px; }
+.field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.field .box {
+  background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; font-size: 16px; font-variant-numeric: tabular-nums;
+}
+.seg { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.seg button { border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 7px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.seg button.on { background: var(--accent2); color: var(--nav-ink); border-color: transparent; }
+.controls {
+  width: min(360px, 100%); background: #161616; color: #eee; border-radius: 16px; padding: 14px; border: 1px solid #2a2a2a;
+  font-size: 13px; height: fit-content;
+}
+.controls h3 { margin: 0 0 10px; font-size: 14px; }
+.controls select, .controls button {
+  width: 100%; margin: 4px 0 10px; padding: 8px; border-radius: 8px; border: 1px solid #333; background: #222; color: #eee; font: inherit;
+}
+.controls .note { color: #999; font-size: 11px; line-height: 1.5; }
+.screen { display: none; animation: in .25s ease; }
+.screen.on { display: block; }
+@keyframes in { from { opacity: 0; transform: translateY(4px);} to { opacity: 1; transform: none; } }
+.banner { background: var(--bg2); border: 1px dashed var(--line); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.table th, .table td { text-align: right; padding: 8px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+.state-box { text-align: center; padding: 40px 16px; color: var(--muted); }
+.state-box strong { display: block; color: var(--ink); margin-bottom: 8px; }
+</style>
+</head>
+<body data-theme="emerald" data-mode="light">
+<aside class="controls">
+  <h3>P6 Design Lab · فقط طراحی</h3>
+  <label>جهت بصری</label>
+  <select id="theme">
+    <option value="emerald">۱) زمردی / شامپاینی</option>
+    <option value="graphite">۲) گرافیت / طلای ظریف</option>
+    <option value="ivory">۳) عاجی / طلای محدود</option>
+  </select>
+  <label>حالت</label>
+  <select id="mode">
+    <option value="light">روشن</option>
+    <option value="dark">تیره</option>
+  </select>
+  <label>پروفایل کسب‌وکار</label>
+  <select id="profile">
+    <option value="mixed">مختلط طلا+ارز</option>
+    <option value="gold">فقط طلا</option>
+    <option value="fx">فقط ارز</option>
+  </select>
+  <label>تجربه</label>
+  <select id="ux">
+    <option value="simple">ساده</option>
+    <option value="pro">حرفه‌ای</option>
+  </select>
+  <label>پرش به صفحه</label>
+  <select id="jump">
+    <option value="home">۱. امروز</option>
+    <option value="cashbox">۲. صندوق</option>
+    <option value="person">۳. جزئیات شخص</option>
+    <option value="buy-gold">۴. خرید طلا</option>
+    <option value="sell-fx">۵. فروش ارز</option>
+    <option value="settle">۶. تسویه / تحویل</option>
+    <option value="capital">۷. سرمایه</option>
+    <option value="reports-simple">۸. گزارش ساده</option>
+    <option value="reports-pro">۹. گزارش حرفه‌ای</option>
+    <option value="settings">۱۰. تنظیمات</option>
+    <option value="people">اشخاص</option>
+    <option value="quick">ثبت سریع</option>
+    <option value="offline">حالت آفلاین</option>
+    <option value="denied">عدم دسترسی</option>
+  </select>
+  <p class="note">داده مصنوعی · هیچ تغییری در دفتر واقعی اعمال نمی‌شود · موازی با موتور حسابداری ساخته نشده است.</p>
+</aside>
+
+<main class="panel">
+  <div class="phone">
+    <div class="topbar">
+      <div class="brand">TITAN GOLD<small id="shopSub">طلافروشی نمونه · تهران</small></div>
+      <div class="chip pending" id="syncChip">موقت ۲</div>
+    </div>
+    <div class="content" id="root"></div>
+    <nav class="nav">
+      <button data-go="home" class="active">امروز</button>
+      <button data-go="cashbox">صندوق</button>
+      <button data-go="people">اشخاص</button>
+      <button data-go="quick">ثبت</button>
+      <button data-go="more">بیشتر</button>
+    </nav>
+  </div>
+</main>
+
+<script>
+const fmt = (n) => new Intl.NumberFormat('fa-IR').format(n);
+const state = { screen: 'home', profile: 'mixed', ux: 'simple' };
+
+const screens = {
+  home() {
+    return `
+      <h1>امروز</h1>
+      <p class="sub">۳ سررسید · صندوق آماده · همگام‌سازی: ۲ رویداد موقت</p>
+      <div class="row">
+        <button class="btn gold" data-go="quick">ثبت سریع</button>
+        <button class="btn" data-go="settle">سررسیدها</button>
+        <button class="btn" data-go="reports-simple">گزارش روز</button>
+      </div>
+      <h2>سررسید فوری</h2>
+      <div class="card-ish">
+        <div class="list-row"><span>آقای رضایی · طلب شناسایی‌شده</span><span class="amount">${fmt(82000000)}</span></div>
+        <div class="chip pending">قطعی نیست تا تأیید سرور</div>
+      </div>
+      <div class="card-ish">
+        <div class="list-row"><span>تحویل طلا ۷۵۰ · ۵۰ گرم</span><span class="amount">${fmt(50)} g</span></div>
+        <div class="chip ok">تعهد اجرایی</div>
+      </div>
+      <h2>فعالیت اخیر</h2>
+      <div class="card-ish">
+        <div class="list-row"><span>فروش دلار · قطعی</span><span class="chip ok">قطعی</span></div>
+        <div class="list-row"><span>انتقال بین صندوق</span><span class="chip">حذف‌شده از جریان نقد</span></div>
+      </div>`;
+  },
+  cashbox() {
+    return `
+      <h1>صندوق اصلی</h1>
+      <p class="sub">لایه‌ها جدا: فیزیکی · پولی · حرکت</p>
+      <div class="seg">
+        <button class="on">صندوق اصلی</button>
+        <button>صندوق فرعی</button>
+        <button>انتقال</button>
+      </div>
+      <div class="card-ish">
+        <div class="muted">موجودی تومان</div>
+        <div class="amount lg">${fmt(1250000000)}</div>
+        <div class="chip ok">قطعی</div>
+      </div>
+      <h2>فیزیکی · مالکانه</h2>
+      <div class="card-ish">
+        <div class="list-row"><span>طلا ۷۵۰</span><span class="amount">${fmt(120)} g</span></div>
+        <div class="list-row"><span>دلار</span><span class="amount">${fmt(4200)}</span></div>
+      </div>
+      <h2>امانت / غیرمالکانه</h2>
+      <div class="card-ish">
+        <div class="list-row"><span>طلا ۷۵۰ امانی</span><span class="amount">${fmt(15)} g</span></div>
+        <div class="chip">خارج از ترازنامه رسمی</div>
+      </div>
+      <div class="row">
+        <button class="btn" data-go="settle">تحویل / دریافت</button>
+        <button class="btn" data-go="capital">واریز سرمایه</button>
+      </div>`;
+  },
+  people() {
+    return `
+      <h1>اشخاص</h1>
+      <div class="field"><label>جستجو</label><div class="box">نام / تلفن</div></div>
+      <div class="card-ish" data-go="person" style="cursor:pointer">
+        <div class="list-row"><strong>آقای رضایی</strong><span class="amount">${fmt(82000000)}</span></div>
+        <div class="row"><span class="chip ok">طلب شناسایی</span><span class="chip">تعهد اجرایی ۱۰g</span></div>
+      </div>
+      <div class="card-ish">
+        <div class="list-row"><strong>صرافی نور</strong><span class="amount">${fmt(-35000000)}</span></div>
+        <div class="chip">بدهی شناسایی</div>
+      </div>`;
+  },
+  person() {
+    return `
+      <button class="btn" data-go="people">← اشخاص</button>
+      <h1 style="margin-top:12px">آقای رضایی</h1>
+      <p class="sub">تفکیک طلب شناسایی‌شده از تعهد قراردادی و امانت</p>
+      <div class="card-ish">
+        <div class="muted">طلب شناسایی‌شده (AR)</div>
+        <div class="amount lg">${fmt(82000000)}</div>
+        <div class="chip ok">قطعی ۱۰۰٪ · بدون ایفای موقت</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">پیش‌دریافت / ودیعه</div>
+        <div class="amount">${fmt(12000000)}</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">تعهد اجرایی (خارج تراز)</div>
+        <div class="amount">۱۰ g طلا ۷۵۰</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">امانت</div>
+        <div class="amount">۰</div>
+      </div>
+      <div class="row">
+        <button class="btn primary" data-go="settle">دریافت / تسویه</button>
+        <button class="btn" data-go="buy-gold">معامله جدید</button>
+      </div>`;
+  },
+  quick() {
+    const gold = state.profile !== 'fx';
+    const fx = state.profile !== 'gold';
+    return `
+      <h1>ثبت سریع</h1>
+      <p class="sub">میانبرها از پروفایل · دفتر را عوض نمی‌کند</p>
+      <div class="seg">
+        ${gold ? '<button class="on" data-go="buy-gold">خرید طلا</button><button data-go="buy-gold">فروش طلا</button>' : ''}
+        ${fx ? '<button data-go="sell-fx">فروش ارز</button><button data-go="sell-fx">خرید ارز</button>' : ''}
+        <button data-go="settle">ودیعه</button>
+        <button data-go="capital">سرمایه</button>
+        <button>هزینه</button>
+      </div>
+      <div class="banner">پیش‌نمایش اثر: «تا تحویل، درآمد ثبت نمی‌شود.»</div>`;
+  },
+  'buy-gold'() {
+    return `
+      <h1>خرید طلا</h1>
+      <div class="field"><label>طرف حساب</label><div class="box">صرافی نور</div></div>
+      <div class="field"><label>عیار / مقدار</label><div class="box">۷۵۰ · ۵۰ گرم</div></div>
+      <div class="field"><label>مبلغ تومان</label><div class="box amount">${fmt(600000000)}</div></div>
+      <div class="field"><label>صندوق تحویل</label><div class="box">صندوق اصلی</div></div>
+      <div class="banner">مرحله ۱: توافق اجرایی · بدون AR/درآمد · مرحله ۲: تحویل → شناسایی</div>
+      <div class="row">
+        <button class="btn gold" data-go="settle">ثبت توافق</button>
+        <button class="btn" data-go="quick">انصراف</button>
+      </div>`;
+  },
+  'sell-fx'() {
+    return `
+      <h1>فروش ارز</h1>
+      <div class="field"><label>ارز</label><div class="box">USD · ۴۰ واحد</div></div>
+      <div class="field"><label>مبلغ تومان</label><div class="box amount">${fmt(28000000)}</div></div>
+      <div class="banner">درآمد روی حساب ۴۴۰۰ (فروش ارز) · نه ۴۱۰۰ طلا</div>
+      <div class="chip pending">تا تحویل: بدون شناسایی درآمد</div>
+      <div class="row" style="margin-top:12px">
+        <button class="btn gold" data-go="settle">ادامه تحویل</button>
+      </div>`;
+  },
+  settle() {
+    return `
+      <h1>تحویل و تسویه</h1>
+      <p class="sub">فیزیکی + شناسایی درآمد/بهای تمام‌شده در یک رویداد</p>
+      <div class="card-ish">
+        <div class="list-row"><span>مقدار تحویل</span><span class="amount">۴۰ USD</span></div>
+        <div class="list-row"><span>COGS</span><span class="amount">${fmt(16800000)}</span></div>
+        <div class="list-row"><span>درآمد</span><span class="amount">${fmt(28000000)}</span></div>
+        <div class="chip ok">بهای تمام‌شده مستند</div>
+      </div>
+      <div class="field"><label>دریافت الآن</label><div class="box">${fmt(10000000)} تومان · باقی طلب</div></div>
+      <button class="btn primary" data-go="reports-simple">ثبت قطعی</button>`;
+  },
+  capital() {
+    return `
+      <h1>سرمایه</h1>
+      <div class="card-ish">
+        <div class="muted">A — سرمایه ثبت‌شده</div>
+        <div class="amount">${fmt(100000000)}</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">B — حقوق دفتری</div>
+        <div class="amount">${fmt(125000000)}</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">C — ارزش روز بازار</div>
+        <div class="amount">ناموجود</div>
+        <div class="chip danger">نرخ ناقص — از حقوق دفتری جایگزین نمی‌شود</div>
+      </div>
+      <div class="card-ish">
+        <div class="muted">D — معادل طلا ۷۵۰</div>
+        <div class="list-row"><span>دفتری</span><span>۱۰٫۴۱۶ g</span></div>
+        <div class="list-row"><span>بازار</span><span>unavailable</span></div>
+      </div>
+      <div class="row">
+        <button class="btn">آورده</button>
+        <button class="btn">برداشت</button>
+        <button class="btn" data-go="settings">نرخ بازار</button>
+      </div>`;
+  },
+  'reports-simple'() {
+    return `
+      <h1>گزارش ساده</h1>
+      <p class="sub">همان اعداد کاننیکال · زبان غیرحسابداری</p>
+      ${qa('الان چقدر پول دارم؟', 1250000000)}
+      ${qa('چقدر طلب دارم؟', 82000000)}
+      ${qa('چقدر بدهکارم؟', 35000000)}
+      ${qa('سرمایه دفتری من چقدر است؟', 125000000)}
+      ${qa('چقدر سود کردم؟', 50000000)}
+      <button class="btn" data-go="reports-pro">رفتن به حرفه‌ای</button>`;
+  },
+  'reports-pro'() {
+    if (state.ux !== 'pro') {
+      return `<div class="state-box"><strong>گزارش حرفه‌ای قفل است</strong>نیاز به مجوز مشاهده حرفه‌ای · عددها همان موتور ساده‌اند</div>
+        <button class="btn" data-go="denied">شبیه‌سازی عدم دسترسی</button>`;
+    }
+    return `
+      <h1>گزارش حرفه‌ای</h1>
+      <p class="sub">نمای کامل P6 · مدل‌ها از P5 آماده‌اند</p>
+      ${pro('دفتر روزنامه','۱٬۲۴ سند')}
+      ${pro('دفتر کل','۴۲ حساب فعال')}
+      ${pro('معین اشخاص','تطبیق AR/AP')}
+      ${pro('تراز شش‌ستونه','متوازن')}
+      ${pro('ترازنامه','حقوق ۱۲۵M')}
+      ${pro('سود و زیان','سود ۵۰M')}
+      ${pro('جریان نقد','افتتاحیه ≠ تأمین مالی')}
+      ${pro('ارزش موجودی','حمل + بازار مدیریتی')}
+      <div class="banner">Specialized FX/jewelry performance: roadmap — آماده نمایش نیست</div>`;
+  },
+  settings() {
+    return `
+      <h1>تنظیمات و پروفایل</h1>
+      <div class="card-ish">
+        <div class="list-row"><span>پروفایل کسب‌وکار</span><span id="profLabel">مختلط</span></div>
+        <div class="list-row"><span>حالت تجربه</span><span>${state.ux==='pro'?'حرفه‌ای':'ساده'}</span></div>
+        <div class="chip">تغییر پروفایل موجودی دفتر را جابه‌جا نمی‌کند</div>
+      </div>
+      <div class="card-ish" data-go="capital" style="cursor:pointer">نرخ بازار (مدیریتی)</div>
+      <div class="card-ish">اعضا و دسترسی</div>
+      <div class="card-ish">پشتیبان / بازیابی</div>
+      <div class="card-ish">کاتالوگ سکه / ارز</div>
+      <div class="card-ish">درباره نسخه</div>`;
+  },
+  more() {
+    return `
+      <h1>بیشتر</h1>
+      <div class="card-ish" data-go="reports-simple" style="cursor:pointer">گزارش‌ها</div>
+      <div class="card-ish" data-go="capital" style="cursor:pointer">سرمایه و نرخ</div>
+      <div class="card-ish" data-go="settings" style="cursor:pointer">تنظیمات و پروفایل</div>
+      <div class="card-ish">پشتیبان</div>
+      <div class="card-ish">اعضا</div>`;
+  },
+  offline() {
+    return `<div class="state-box"><strong>آفلاین</strong>مانده عملیاتی موقت قابل مشاهده است · گزارش قطعی کامل اعلام نمی‌شود
+      <div class="chip pending" style="margin-top:12px">۲ سند در صف همگام‌سازی</div></div>`;
+  },
+  denied() {
+    return `<div class="state-box"><strong>دسترسی مجاز نیست</strong>اطلاعات مالی حساس برای این عضو فعال نیست.</div>
+      <button class="btn" data-go="home">بازگشت</button>`;
+  },
+};
+
+function qa(q,v){return `<div class="card-ish"><div class="muted">${q}</div><div class="amount">${fmt(v)}</div></div>`;}
+function pro(t,s){return `<div class="card-ish"><div class="list-row"><strong>${t}</strong><span class="muted">${s}</span></div></div>`;}
+
+function render() {
+  document.body.dataset.theme = document.getElementById('theme').value;
+  document.body.dataset.mode = document.getElementById('mode').value;
+  state.profile = document.getElementById('profile').value;
+  state.ux = document.getElementById('ux').value;
+  const fn = screens[state.screen] || screens.home;
+  document.getElementById('root').innerHTML = `<div class="screen on">${fn()}</div>`;
+  document.querySelectorAll('.nav button').forEach(b => {
+    b.classList.toggle('active', b.dataset.go === state.screen || (state.screen==='more'&&b.dataset.go==='more'));
+  });
+  const labels = {mixed:'مختلط', gold:'فقط طلا', fx:'فقط ارز'};
+  const el = document.getElementById('profLabel');
+  if (el) el.textContent = labels[state.profile];
+}
+
+document.getElementById('theme').onchange = render;
+document.getElementById('mode').onchange = render;
+document.getElementById('profile').onchange = render;
+document.getElementById('ux').onchange = render;
+document.getElementById('jump').onchange = (e) => { state.screen = e.target.value; render(); };
+document.body.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-go]');
+  if (!t) return;
+  state.screen = t.dataset.go;
+  document.getElementById('jump').value = ['home','cashbox','person','buy-gold','sell-fx','settle','capital','reports-simple','reports-pro','settings','people','quick','offline','denied'].includes(state.screen) ? state.screen : 'home';
+  render();
+});
+render();
+</script>
+</body>
+</html>
