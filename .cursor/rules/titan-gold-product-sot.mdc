@@ -1,0 +1,26 @@
+---
+description: Permanent Titan Gold Product Source of Truth and Requirement ID discipline
+alwaysApply: true
+---
+
+# Titan Gold Product SoT
+
+Before planning or shipping work, read and obey:
+
+- `docs/product/TITAN-GOLD-MASTER-HANDOFF.md`
+- `docs/product/TITAN-GOLD-REQUIREMENTS.csv`
+- `docs/product/README.md`
+- Permanent pointer in `AGENTS.md`
+
+## Hard product discipline
+
+- Cite Requirement ID(s) on every Task and PR.
+- Do not delete deferred requirements or mark them complete without evidence + owner acceptance.
+- Six industries are core: manufactured gold, melted gold, FX, coin, silver, jewelry.
+- Final product scope ≠ current phase scope.
+- Green CI, mockups, buttons, or widget presence ≠ capability done.
+- Status reports must include a Requirement Coverage Matrix.
+- Changing SoT / acceptance / scope needs owner-approved decision record.
+- P6.2 visuals are REJECTED (`UX-01`). Emerald/Champagne is color direction only.
+- No Flutter production UI until design approval (`GATE-06`).
+- Do not remove or weaken existing `AGENTS.md` hard rules / ops constraints.

@@ -1,0 +1,29 @@
+# TITAN GOLD — Product Source of Truth
+
+**Status:** Registered official product reference (owner-proposed, 2026-12-09).  
+**Not:** commercial readiness claim, approved P6.2 visual design, or license to start all phases at once.
+
+## Canonical files
+
+| File | Role |
+| --- | --- |
+| [TITAN-GOLD-MASTER-HANDOFF.md](./TITAN-GOLD-MASTER-HANDOFF.md) | Master product, accounting, design, and delivery handoff |
+| [TITAN-GOLD-REQUIREMENTS.csv](./TITAN-GOLD-REQUIREMENTS.csv) | Stable Requirement ID register (153 IDs) with acceptance criteria and evidence columns |
+
+## Agent / PR contract (GATE-04)
+
+1. Do not forget, delete, or change a registered requirement without owner-approved decision (ADR / Change Request).
+2. Every Task and Pull Request must name the Requirement ID(s) it touches.
+3. For each ID, keep real status, source path, tests, runtime evidence, Commit SHA, and blockers current.
+4. Deferred items stay in the register; never mark incomplete work as done.
+5. Final product scope ≠ single-phase delivery scope.
+6. All six industries (manufactured gold, melted gold, FX, coin, silver, jewelry) are core requirements.
+7. Green CI, a button, a mockup, or a widget test ≠ real capability completion.
+8. Future reports must include a **Requirement Coverage Matrix**.
+9. Changing this SoT, acceptance criteria, or product scope requires owner confirmation.
+
+## Current design gate
+
+- P6.2 visual package: **REJECTED** (`UX-01`).
+- Emerald / Champagne color **direction** only is approved.
+- Active design work: **P6-D1** (`UX-02` …) — three concepts × five hero screens; no Flutter UI until owner approval (`GATE-06`).
