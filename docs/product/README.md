@@ -34,3 +34,7 @@
 ## P6-D1 Figma design review (2026-12-09)
 
 - [P6-D1 — editable 15 hero screens, three concepts](../design/p6/P6-D1-FIGMA-REVIEW-2026-12-09.md): direct frame links, verified render, sample financial fixture, requirement coverage and explicit outstanding six-industry/desktop/usability gates. Design review only; not approval or Flutter implementation.
+
+## P6-D2 — owner-approved appearance direction and industry design
+
+- [Six-industry and appearance review](../design/p6/P6-D2-INDUSTRY-AND-THEMES-2026-12-09.md): 30 specialized mobile screen designs, mixed and profile settings, six appearance previews and appearance settings. Owner approved the three-theme direction with C as default; final design, implementation and six-industry field validation remain open. No Flutter permission.
