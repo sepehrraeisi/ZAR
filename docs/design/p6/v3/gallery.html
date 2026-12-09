@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>تایتان گلد — P6.3 بازنگری جهت خلاقانه</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root{--bg:#0C1713;--panel:#132019;--ink:#F3EBE0;--muted:#A7B5AC;--line:#24352C;--emerald:#0F3D2E;--champagne:#C4A574;--font:"Vazirmatn",Tahoma,sans-serif}
+*{box-sizing:border-box}body{margin:0;font-family:var(--font);background:var(--bg);color:var(--ink)}
+header{padding:28px 24px 8px;max-width:1200px;margin:0 auto}
+h1{margin:0;font-size:24px}p{color:var(--muted);line-height:1.7;max-width:70ch}
+.banner{background:#3a1818;border:1px solid #6a3030;color:#f0cfcf;border-radius:12px;padding:12px 14px;margin:16px 0;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;padding:8px 24px 48px;max-width:1200px;margin:0 auto}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+figure img{display:block;width:100%;height:auto;background:#000}
+figcaption{padding:10px 12px;font-size:12px;color:var(--muted)}
+figcaption strong{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
+h2{max-width:1200px;margin:28px auto 8px;padding:0 24px;font-size:15px;color:var(--champagne)}
+a{color:var(--champagne)}
+.wide{grid-column:1/-1}
+.wide img{max-height:520px;object-fit:contain;width:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1>P6.3 — انتخاب جهت خلاقانه</h1>
+  <p>P6.2 رد شده است. رنگ زمردی/شامپاینی محفوظ است؛ چیدمان و کتابخانهٔ قبلی تأیید نشده. اینجا فقط <strong>پنج صفحهٔ قهرمان</strong> در <strong>سه مفهوم متمایز</strong> برای تصمیم مالک است — نه پیاده‌سازی Flutter.</p>
+  <div class="banner">پایهٔ کیفیت = اپ فعلی تایتان گلد. مفهوم منتخب باید بهبود ملموس نسبت به اپ موجود نشان دهد. مدل صنعت: شش صنعت مستقل + ترکیب چندانتخابی (نه Gold/FX/Mixed).</div>
+</header>
+
+<h2>مقایسهٔ بصری</h2>
+<div class="grid">
+  <figure class="wide">
+    <img src="comparison/board-existing-rejected-proposed.jpg" alt="مقایسه اپ موجود، P6.2 ردشده، مفهوم جدید"/>
+    <figcaption><strong>اپ موجود · P6.2 ردشده · پیشنهاد</strong> برد مقایسه</figcaption>
+  </figure>
+  <figure>
+    <img src="baseline/existing-cash-transfer-in.png" alt="صندوق موجود"/>
+    <figcaption><strong>پایه · صندوق واقعی</strong> Device QA</figcaption>
+  </figure>
+  <figure>
+    <img src="baseline/existing-cash-transfer-form.png" alt="فرم انتقال موجود"/>
+    <figcaption><strong>پایه · شیت انتقال</strong> فرم عملیاتی</figcaption>
+  </figure>
+  <figure>
+    <img src="comparison/rejected-p62-home.jpg" alt="خانه P6.2 ردشده"/>
+    <figcaption><strong>ردشده · P6.2 خانه</strong> الگوی کارت ضعیف</figcaption>
+  </figure>
+</div>
+
+<h2>مفهوم A — نوار دفتر (Ledger Strip)</h2>
+<div class="grid">
+  <figure><img src="concepts/A-ledger-strip/home-mobile.jpg"/><figcaption><strong>خانه موبایل</strong> بیانیهٔ سرمایه</figcaption></figure>
+  <figure><img src="concepts/A-ledger-strip/home-desktop.jpg"/><figcaption><strong>خانه دسکتاپ</strong> نه موبایل کشیده‌شده</figcaption></figure>
+  <figure><img src="concepts/A-ledger-strip/cashbox-mobile.jpg"/><figcaption><strong>صندوق</strong></figcaption></figure>
+  <figure><img src="concepts/A-ledger-strip/person-mobile.jpg"/><figcaption><strong>حساب شخص</strong></figcaption></figure>
+</div>
+
+<h2>مفهوم B — میز فرمان (Command Desk)</h2>
+<div class="grid">
+  <figure><img src="concepts/B-command-desk/home-mobile-dark.jpg"/><figcaption><strong>خانه تیره</strong></figcaption></figure>
+  <figure><img src="concepts/B-command-desk/person-mobile-dark.jpg"/><figcaption><strong>حساب شخص</strong></figcaption></figure>
+  <figure><img src="concepts/B-command-desk/quickadd-mobile-dark.jpg"/><figcaption><strong>ثبت سریع</strong></figcaption></figure>
+  <figure><img src="concepts/B-command-desk/capital-desktop-dark.jpg"/><figcaption><strong>سرمایه دسکتاپ</strong></figcaption></figure>
+</div>
+
+<h2>مفهوم C — آتلیه (Atelier)</h2>
+<div class="grid">
+  <figure><img src="concepts/C-atelier/home-mobile.jpg"/><figcaption><strong>خانه</strong> تکامل اپ فعلی</figcaption></figure>
+  <figure><img src="concepts/C-atelier/quickadd-mobile.jpg"/><figcaption><strong>ثبت سریع / فرم</strong></figcaption></figure>
+  <figure><img src="concepts/C-atelier/capital-mobile.jpg"/><figcaption><strong>سرمایه و عملکرد</strong></figcaption></figure>
+</div>
+
+<header>
+  <p>اسناد: <a href="README.md">README</a> · <a href="EXISTING-BASELINE.md">پایهٔ اپ موجود</a> · <a href="INDUSTRIES.md">شش صنعت</a> · پس از انتخاب مفهوم: پیش‌نمایش تطبیقی هر شش صنعت.</p>
+</header>
+</body>
+</html>

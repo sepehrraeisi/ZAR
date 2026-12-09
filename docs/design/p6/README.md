@@ -5,17 +5,23 @@
 **Status:** Draft design review — **no functional UI implementation**  
 **Constraint:** Persian/RTL · professional gold & FX traders · Simple ≠ second ledger
 
-## Current approved track: P6.2 High-Fidelity (Emerald)
+## Current track: P6.3 Creative Direction Reset
 
-Owner approved **Emerald / Champagne**. The v1 prototype remains only as early IA/color exploration.
+Owner **rejected** P6.2 visuals (amateur vs existing app). Emerald / Champagne color direction remains approved; layouts/logos/components from P6.2 are **not** approved.
 
-### → Open the hi-fi pack: [`v2/README.md`](./v2/README.md)
+### → Open the reset pack: [`v3/README.md`](./v3/README.md) · [`v3/gallery.html`](./v3/gallery.html)
 
 | Deliverable | Link |
 | --- | --- |
-| **P6.2 Hi-Fi prototype** | [`v2/prototype/index.html`](./v2/prototype/index.html) |
-| Tokens / brand / inventory | [`v2/`](./v2/) |
+| **Visual gallery (decide here)** | [`v3/gallery.html`](./v3/gallery.html) |
+| Three concepts × hero screens | [`v3/concepts/`](./v3/concepts/) |
+| Existing app baseline | [`v3/EXISTING-BASELINE.md`](./v3/EXISTING-BASELINE.md) |
+| Six-industry model | [`v3/INDUSTRIES.md`](./v3/INDUSTRIES.md) |
 | Blueprint (prior) | [`../TITANGOLD-P6-UX-BLUEPRINT.md`](../TITANGOLD-P6-UX-BLUEPRINT.md) |
+
+## Archived — P6.2 rejected visuals
+
+Kept for history only: [`v2/`](./v2/) — do not treat as approved final design.
 
 ## Archived exploration (v1 — not final visual)
 
