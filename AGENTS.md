@@ -226,3 +226,6 @@ sync/lifecycle soak Pass
    `TRANSACTIONAL-RESTORE-PLAN.md` + §0 of `HANDOFF.md` (post-handoff log).
 4. Ship via branch → PR → CI → merge. Runbooks: `RELEASE-RUNBOOK.md`,
    `INCIDENT-RUNBOOK.md`, `RESTORE-RUNBOOK.md`.
+## Supplementary product research (P6)
+
+Required reading for design, UX copy and industry workflows: `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Record evidence and unresolved terminology/market hypotheses before design approval; no scope or accounting changes by inference. This supplements the product SoT and does not replace existing security, development or approval gates.

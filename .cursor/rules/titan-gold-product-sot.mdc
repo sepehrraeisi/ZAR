@@ -24,3 +24,6 @@ Before planning or shipping work, read and obey:
 - P6.2 visuals are REJECTED (`UX-01`). Emerald/Champagne is color direction only.
 - No Flutter production UI until design approval (`GATE-06`).
 - Do not remove or weaken existing `AGENTS.md` hard rules / ops constraints.
+## Iranian market UX research
+
+Before P6 design or user-facing terminology work, also read `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Use Iranian trade workflows and validated Persian labels, not internal accounting translations. Keep all six industries, preserve accounting distinctions, and track proposed market needs against existing IDs. No final design approval or Flutter implementation solely from this research note.

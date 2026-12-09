@@ -27,3 +27,6 @@
 - P6.2 visual package: **REJECTED** (`UX-01`).
 - Emerald / Champagne color **direction** only is approved.
 - Active design work: **P6-D1** (`UX-02` …) — three concepts × five hero screens; no Flutter UI until owner approval (`GATE-06`).
+## Iran market & UX research (required before P6 design approval)
+
+- [TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md](TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md): six-industry needs, Iranian market vocabulary, public-source evidence and limitations, interview/workflow validation, and modern glass-inspired design rules. Owner rejected «طلای ملکی» in Simple UI. Read this alongside the master and register. Research hypotheses do not change accepted scope or authorize implementation.
