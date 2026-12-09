@@ -71,13 +71,15 @@ import 'features/home/zar_home_widget_registry.dart';
 import 'features/settlements/operational_pending_screen.dart';
 import 'features/settlements/repository_settlement_action_sheet.dart';
 import 'features/theme/zar_appearance.dart';
+import 'features/theme/zar_appearance_prefs.dart';
+import 'features/theme/zar_appearance_settings_screen.dart';
 import 'main_phase_a2.dart' show PhaseA2HomeScreen, isRecordOverdueAt;
 import 'data/zar_preview_repository.dart';
 import 'domain/zar_id_generator.dart';
 
 /// Phase A.2 live shell with persisted reminder editing and confirmed editor
 /// writes wired into the approved Persian-first UI.
-class RepositoryZarPlusAppV2 extends StatelessWidget {
+class RepositoryZarPlusAppV2 extends StatefulWidget {
   const RepositoryZarPlusAppV2({
     super.key,
     this.repository,
@@ -101,6 +103,45 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
   final ZarAccountingSqlite? accountingDb;
 
   @override
+  State<RepositoryZarPlusAppV2> createState() => _RepositoryZarPlusAppV2State();
+}
+
+class _RepositoryZarPlusAppV2State extends State<RepositoryZarPlusAppV2> {
+  final ZarAppearancePrefs _appearancePrefs = ZarAppearancePrefs();
+  ZarAppearanceSettings _appearance = const ZarAppearanceSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAppearance());
+  }
+
+  Future<void> _loadAppearance() async {
+    final userId = widget.account?.userId?.trim() ?? '';
+    if (userId.isEmpty) return;
+    try {
+      final next = await _appearancePrefs
+          .read(userId)
+          .timeout(const Duration(milliseconds: 250));
+      if (!mounted) return;
+      setState(() => _appearance = next);
+    } catch (_) {
+      // Best-effort; Atelier/system defaults remain.
+    }
+  }
+
+  Future<void> _setAppearance(ZarAppearanceSettings next) async {
+    setState(() => _appearance = next);
+    final userId = widget.account?.userId?.trim() ?? '';
+    if (userId.isEmpty) return;
+    try {
+      await _appearancePrefs.write(userId, next);
+    } catch (_) {
+      // Persistence best-effort under tests without platform channels.
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -114,8 +155,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
       ],
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
-      // P6-I1: follow system by default; family tokens via zarBuildThemeForFamily.
-      themeMode: ThemeMode.system,
+      themeMode: _appearance.themeMode,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: ValueListenableBuilder<String>(
@@ -127,16 +167,18 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
         ),
       ),
       home: _wrapPendingInvites(
-        membership: workspaceMembership,
-        onSwitchWorkspace: onSwitchWorkspace,
+        membership: widget.workspaceMembership,
+        onSwitchWorkspace: widget.onSwitchWorkspace,
         child: _RepositoryPhaseA2ShellV2(
-          repository: repository ?? buildPhaseA2PreviewRepository(),
-          businessId: businessId,
-          account: account,
-          syncStatus: syncStatus,
-          workspaceMembership: workspaceMembership,
-          onSwitchWorkspace: onSwitchWorkspace,
-          accountingDb: accountingDb,
+          repository: widget.repository ?? buildPhaseA2PreviewRepository(),
+          businessId: widget.businessId,
+          account: widget.account,
+          syncStatus: widget.syncStatus,
+          workspaceMembership: widget.workspaceMembership,
+          onSwitchWorkspace: widget.onSwitchWorkspace,
+          accountingDb: widget.accountingDb,
+          appearance: _appearance,
+          onAppearanceChanged: _setAppearance,
         ),
       ),
     );
@@ -144,7 +186,8 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
 
   ThemeData _theme(Brightness brightness) => zarBuildThemeForFamily(
         brightness: brightness,
-        family: ZarVisualFamily.atelier,
+        family: _appearance.family,
+        reduceTransparency: _appearance.reduceTransparency,
       );
 
   /// Invite UI needs Navigator/Directionality from [MaterialApp], so it wraps
@@ -174,6 +217,8 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     this.workspaceMembership,
     this.onSwitchWorkspace,
     this.accountingDb,
+    this.appearance = const ZarAppearanceSettings(),
+    this.onAppearanceChanged,
   });
 
   final ZarDomainRepository repository;
@@ -183,6 +228,8 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
   final ZarWorkspaceMembershipClient? workspaceMembership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
   final ZarAccountingSqlite? accountingDb;
+  final ZarAppearanceSettings appearance;
+  final ValueChanged<ZarAppearanceSettings>? onAppearanceChanged;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -438,11 +485,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       } catch (_) {
         // Keep catalog default; prefs remain best-effort for device runs.
       }
+      ZarHomeLayout? homeLayout;
+      try {
+        homeLayout = await _homeLayoutPrefs
+            .read(
+              userId: _actorId,
+              workspaceId: widget.businessId,
+              activities: _activeActivities(),
+              permissions: _resolveFinancialPermissions(),
+            )
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        homeLayout = null;
+      }
       if (!mounted) return;
       setState(() {
         _ready = true;
         _loadError = null;
         _homeActiveCashboxId = activeTill;
+        _homeLayout = homeLayout;
       });
       unawaited(_syncActiveShopNameFromMembership());
       unawaited(_refreshActorEmails());
@@ -2042,20 +2103,54 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   Future<void> _openBackup() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BackupScreen(
-          manager: _backupManager,
-          onOpenCoinCatalog: _openCoinCatalog,
-          onOpenCashboxCatalog: _openCashboxCatalog,
-          onOpenCurrencyCatalog: _openCurrencyCatalog,
-          onOpenCommercialInventory: _openCommercialInventory,
-          account: widget.account,
-          deviceAttribution: _deviceAttribution,
-          workspaceMembership: widget.workspaceMembership,
-          onSwitchWorkspace: widget.onSwitchWorkspace,
-          onWorkspaceRenamed: (name) {
-            _store.setWorkspaceDisplayName(name);
-            if (mounted) setState(() {});
-          },
+        builder: (settingsContext) => Scaffold(
+          appBar: AppBar(title: const Text('تنظیمات')),
+          body: ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.palette_outlined),
+                title: const Text('ظاهر برنامه'),
+                subtitle: const Text('تم آتلیه / پالس / درخشان · روشن و تیره'),
+                onTap: () {
+                  Navigator.of(settingsContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => ZarAppearanceSettingsScreen(
+                        settings: widget.appearance,
+                        onChanged: (next) {
+                          widget.onAppearanceChanged?.call(next);
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: const Text('پشتیبان، اعضا و حساب'),
+                onTap: () {
+                  Navigator.of(settingsContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => BackupScreen(
+                        manager: _backupManager,
+                        onOpenCoinCatalog: _openCoinCatalog,
+                        onOpenCashboxCatalog: _openCashboxCatalog,
+                        onOpenCurrencyCatalog: _openCurrencyCatalog,
+                        onOpenCommercialInventory: _openCommercialInventory,
+                        account: widget.account,
+                        deviceAttribution: _deviceAttribution,
+                        workspaceMembership: widget.workspaceMembership,
+                        onSwitchWorkspace: widget.onSwitchWorkspace,
+                        onWorkspaceRenamed: (name) {
+                          _store.setWorkspaceDisplayName(name);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2343,39 +2438,48 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
     BigInt? bookEquity;
     BigInt? periodProfit;
+    BigInt? receivables;
+    BigInt? payables;
     var marketAvailable = false;
     BigInt? marketNetWorth;
     String? goldEqBook;
     String? goldEqMarket;
     final accounting = _accountingRepo;
-    if (permissions.canViewSensitiveFinancial &&
-        accounting != null &&
-        accounting.isReady) {
+    if (accounting != null && accounting.isReady) {
       final reports = ZarAccountingReports(accounting.memoryStore);
-      final book = reports.bookEquity();
-      bookEquity = book.bookEquityToman;
-      periodProfit = reports.profitAndLoss().netProfit;
-      final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
-      final market = reports.marketNetWorth(quotes: quotes);
-      marketAvailable = market.status == ZarMarketValuationStatus.complete;
-      marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
-      BigInt? gold750;
-      for (final q in quotes) {
-        if (q.assetIdentity.key.contains('750') || q.fineness == '750') {
-          gold750 = q.unitPriceToman;
-          break;
-        }
+      final sheet = reports.balanceSheet();
+      for (final row in sheet.assets) {
+        if (row.code == '1500') receivables = row.balanceToman;
       }
-      final registered = reports.ownerCapitalStatement();
-      final gold = reports.goldEquivalentCapital(
-        book: book,
-        market: market,
-        registered: registered,
-        quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
-      );
-      goldEqBook = gold.bookEquityGrams;
-      goldEqMarket =
-          gold.marketAvailable ? gold.marketNetWorthGrams : null;
+      for (final row in sheet.liabilities) {
+        if (row.code == '2100') payables = row.balanceToman;
+      }
+      if (permissions.canViewSensitiveFinancial) {
+        final book = reports.bookEquity();
+        bookEquity = book.bookEquityToman;
+        periodProfit = reports.profitAndLoss().netProfit;
+        final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
+        final market = reports.marketNetWorth(quotes: quotes);
+        marketAvailable = market.status == ZarMarketValuationStatus.complete;
+        marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
+        BigInt? gold750;
+        for (final q in quotes) {
+          if (q.assetIdentity.key.contains('750') || q.fineness == '750') {
+            gold750 = q.unitPriceToman;
+            break;
+          }
+        }
+        final registered = reports.ownerCapitalStatement();
+        final gold = reports.goldEquivalentCapital(
+          book: book,
+          market: market,
+          registered: registered,
+          quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
+        );
+        goldEqBook = gold.bookEquityGrams;
+        goldEqMarket =
+            gold.marketAvailable ? gold.marketNetWorthGrams : null;
+      }
     }
     final sync = widget.syncStatus?.value;
     final syncWarning =
@@ -2384,6 +2488,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       layout: layout,
       values: ZarHomeWidgetValues(
         cashToman: cashToman,
+        receivablesToman: receivables,
+        payablesToman: payables,
         pendingDeliveryCount: dashboard.pendingDeliverCount,
         periodProfitToman: periodProfit,
         bookEquityToman: bookEquity,

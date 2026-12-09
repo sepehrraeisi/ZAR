@@ -10,44 +10,51 @@
 
 | Area | Existing path | I1 action |
 | --- | --- | --- |
-| Auth phone/email | `lib/features/auth/login_screen.dart`, `zar_auth_gate.dart`, `zar_auth_service.dart` | Kept phone-first + email secondary; Atelier theme on gate |
-| Secure session | `lib/features/auth/zar_token_store.dart` (`flutter_secure_storage`) | Reused for biometric opt-in flags |
-| Permissions | `lib/domain/industry/zar_security_permissions.dart` | Home widgets filter on sensitive/pro |
-| Simple/Pro prefs | `zar_accounting_mode_prefs.dart`, `ZarUserExperiencePreferences` | Added in-page toggle widget |
-| Theme | `zar_theme.dart` / DESIGN.md | Extended with Atelier/Pulse/Luminous families |
-| Home | `PhaseA2HomeScreen` | Optional `customizableHome` slot; legacy hero preserved when null |
-| Capital/reports | `zar_capital_reports.dart`, reports hub | No engine changes; widgets accept injected canonical values |
+| Auth phone/email | `login_screen.dart`, `zar_auth_gate.dart`, `zar_auth_service.dart` | Kept phone-first + email secondary; Atelier theme on gate |
+| Secure session | `zar_token_store.dart` (`flutter_secure_storage`) | Reused for biometric opt-in flags; cleared on sign-out |
+| Permissions | `zar_security_permissions.dart` | Home widgets filter on sensitive/pro |
+| Simple/Pro prefs | mode prefs + `ZarUserExperiencePreferences` | In-page toggle widget |
+| Theme | `zar_theme.dart` / DESIGN.md | Atelier/Pulse/Luminous + light/dark/system + reduce glass/motion |
+| Home | `PhaseA2HomeScreen` | `customizableHome` wired to canonical projectors |
+| Capital/reports | capital reports + reports hub | No engine changes; widgets inject engine values |
 
 ## Delivered in I1
 
-1. Appearance: `ZarVisualFamily` (atelier default, pulse, luminous), light/dark/system, reduce transparency/motion, glass tokens, settings screen.
-2. Home widget registry + layout prefs + editable dashboard (add/hide/reorder + a11y arrows, save/cancel/reset).
-3. Six-industry adaptive defaults + mixed; sync widget cannot be removed from sanitize.
-4. Biometric / local unlock service + sheet (`local_auth`) with fail-closed outcomes; Android `USE_BIOMETRIC`.
-5. Experience mode toggle + advanced-details switch (UI-only).
+1. Appearance families + prefs persistence + settings entry under تنظیمات.
+2. Home widget registry/layout prefs/dashboard (add/hide/reorder + a11y arrows, save/cancel/reset).
+3. Six-industry adaptive defaults + mixed; sync widget cannot be removed via sanitize.
+4. Canonical cash / AR(1500) / AP(2100) / book equity / market (null when unavailable) / gold-eq on Home.
+5. Biometric / local unlock service + sheet + `ZarLocalUnlockHost` in cloud shell (opt-in + resume prompt); Android `USE_BIOMETRIC`.
+6. Experience mode toggle + advanced-details switch (UI-only).
+
+## Tests run (this update)
+
+- `flutter analyze --no-fatal-infos` on I1 touchpoints: clean (1 pre-existing info).
+- `flutter test test/p6_i1_home_appearance_test.dart test/p6_i1_biometric_unlock_test.dart`: **10 PASS**.
 
 ## Explicitly not done / blockers
 
 | Item | Status |
 | --- | --- |
-| Full shell wiring of editable home + capital projectors on every boot | Partial — slot + widgets ready; production shell still defaults to legacy home until follow-up wiring commit |
-| Device biometric Pass on Galaxy / Windows Hello | **Skipped pending device run** — unit/widget only; do not claim device Pass |
+| Device biometric Pass on Galaxy / Windows Hello | **Skipped — no device run this session**; unit only; do not claim device Pass |
 | Production Melipayamak OTP end-to-end | Unchanged; lab may use email — no fake OTP success |
-| P6-I2 reports/desktop polish / P7 industries | Not started |
+| Full five-check CI wait | Pending after push |
+| Full suite + Android/Windows release artifacts | In progress / report skips honestly if blocked |
+| P6-I2 / P7 | Not started |
 | Logo / final Figma parity | Not accepted |
-| Backup v11 codec change for appearance prefs | Not required yet (prefs outside backup payload) |
+| Backup v11 codec change for appearance prefs | Not required (prefs outside backup payload) |
 
 ## Requirement Coverage Matrix
 
 | ID | Evidence | Result |
 | --- | --- | --- |
 | GATE-06 / UX-01 | Limited I1 authorized; P6.2 still rejected | open / REJECTED |
-| UX-05/06/08/09 | `zar_appearance.dart`, settings screen, theme builds in tests | PARTIAL |
-| PRD-05 | `zar_experience_mode_toggle.dart` + existing mode prefs | PARTIAL |
-| UX-10 / PRD-07/08 | registry/layout/dashboard + tests | PARTIAL |
-| UX-16 / SYS-13/14/16 | login retained; `zar_biometric_unlock.dart` | PARTIAL — device evidence pending |
-| UX-22 / ACC-23 / GATE-05 | no accounting rewrite; market unavailable UI copy | preserved / must keep green CI |
-| SYS-01/07/11/12 | untouched outbox/backup paths | preserved |
-| UX-07/20/21 | responsive foundation via theme/shell RTL only | PARTIAL |
+| UX-05/06/08/09 | `zar_appearance.dart`, settings, theme builds | PARTIAL |
+| PRD-05 | experience toggle + existing mode prefs | PARTIAL |
+| UX-10 / PRD-07/08 | registry/layout/dashboard + shell wiring + tests | PARTIAL |
+| UX-16 / SYS-13/14/16 | login retained; biometric host + invalidate on logout | PARTIAL — device evidence pending |
+| UX-22 / ACC-23 / GATE-05 | no accounting rewrite; market unavailable UI | preserved |
+| SYS-01/07/11/12 | outbox/backup paths untouched | preserved |
+| UX-07/20/21 | RTL shell + theme; desktop polish limited | PARTIAL |
 
-No requirement marked **ACCEPTED** from this commit alone.
+No requirement marked **ACCEPTED** from these commits alone.

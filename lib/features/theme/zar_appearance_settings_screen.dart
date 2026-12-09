@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'zar_appearance.dart';
 
 /// Appearance settings — theme family, brightness, reduced transparency/motion.
-class ZarAppearanceSettingsScreen extends StatelessWidget {
+class ZarAppearanceSettingsScreen extends StatefulWidget {
   const ZarAppearanceSettingsScreen({
     super.key,
     required this.settings,
@@ -12,6 +12,28 @@ class ZarAppearanceSettingsScreen extends StatelessWidget {
 
   final ZarAppearanceSettings settings;
   final ValueChanged<ZarAppearanceSettings> onChanged;
+
+  @override
+  State<ZarAppearanceSettingsScreen> createState() =>
+      _ZarAppearanceSettingsScreenState();
+}
+
+class _ZarAppearanceSettingsScreenState
+    extends State<ZarAppearanceSettingsScreen> {
+  late ZarAppearanceSettings _settings = widget.settings;
+
+  @override
+  void didUpdateWidget(covariant ZarAppearanceSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings != widget.settings) {
+      _settings = widget.settings;
+    }
+  }
+
+  void _apply(ZarAppearanceSettings next) {
+    setState(() => _settings = next);
+    widget.onChanged(next);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,8 +56,9 @@ class ZarAppearanceSettingsScreen extends StatelessWidget {
                     ZarVisualFamily.pulse => 'پالس',
                     ZarVisualFamily.luminous => 'درخشان',
                   }),
-                  selected: settings.family == family,
-                  onSelected: (_) => onChanged(settings.copyWith(family: family)),
+                  selected: _settings.family == family,
+                  onSelected: (_) =>
+                      _apply(_settings.copyWith(family: family)),
                 ),
             ],
           ),
@@ -57,25 +80,25 @@ class ZarAppearanceSettingsScreen extends StatelessWidget {
                 label: Text('سیستم'),
               ),
             ],
-            selected: {settings.brightness},
+            selected: {_settings.brightness},
             onSelectionChanged: (next) {
               if (next.isEmpty) return;
-              onChanged(settings.copyWith(brightness: next.first));
+              _apply(_settings.copyWith(brightness: next.first));
             },
           ),
           const SizedBox(height: 12),
           SwitchListTile.adaptive(
             title: const Text('کاهش شفافیت'),
             subtitle: const Text('شیشه به سطح مات خوانا تبدیل می‌شود.'),
-            value: settings.reduceTransparency,
+            value: _settings.reduceTransparency,
             onChanged: (v) =>
-                onChanged(settings.copyWith(reduceTransparency: v)),
+                _apply(_settings.copyWith(reduceTransparency: v)),
           ),
           SwitchListTile.adaptive(
             title: const Text('کاهش حرکت'),
             subtitle: const Text('انیمیشن‌های غیرضروری کمتر می‌شود.'),
-            value: settings.reduceMotion,
-            onChanged: (v) => onChanged(settings.copyWith(reduceMotion: v)),
+            value: _settings.reduceMotion,
+            onChanged: (v) => _apply(_settings.copyWith(reduceMotion: v)),
           ),
           const SizedBox(height: 12),
           Text(

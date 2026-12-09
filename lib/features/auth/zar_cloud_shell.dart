@@ -15,6 +15,8 @@ import '../../repository_phase_a2_app_v2.dart';
 import '../backup/backup_screen.dart';
 import 'zar_auth_identity.dart';
 import 'zar_auth_service.dart';
+import 'zar_biometric_unlock.dart';
+import 'zar_local_unlock_host.dart';
 import 'zar_token_store.dart';
 import 'zar_workspace_pin_store.dart';
 
@@ -164,40 +166,53 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
             // RepositoryZarPlusAppV2.home). Wrapping outside leaves
             // showDialog/Text without Navigator/Directionality and freezes
             // cold start on devices with a pending invite (moto e13).
-            return RepositoryZarPlusAppV2(
-              businessId: mount.workspaceId,
-              key: ValueKey(
-                'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
-              ),
-              repository: mount.repository,
-              accountingDb: widget.accountingDb,
-              syncStatus: mount.syncStatus,
-              workspaceMembership: membership,
-              onSwitchWorkspace: _remountActiveWorkspace,
-              account: ZarAccountSection(
-                email: accountEmail,
-                serverUrl: widget.client.baseUrl,
-                userId: user.uid,
-                onSignOut: widget.auth.signOut,
-                loadProfile: membership.getProfile,
-                saveProfile: ({required displayName, required phone}) =>
-                    membership.updateProfile(
-                      displayName: displayName,
-                      phone: phone,
-                    ),
-                confirmPassword: (password) async {
-                  final identity = (user.email ?? '').trim().isNotEmpty
-                      ? user.email!.trim()
-                      : accountEmail;
-                  if (identity.isEmpty) {
-                    throw const FormatException('شناسه حساب برای تأیید نیست.');
-                  }
-                  await widget.client.authWithPassword(
-                    'users',
-                    identity: identity,
-                    password: password,
-                  );
-                },
+            return ZarLocalUnlockHost(
+              userId: user.uid,
+              workspaceId: mount.workspaceId,
+              child: RepositoryZarPlusAppV2(
+                businessId: mount.workspaceId,
+                key: ValueKey(
+                  'cloud-shell-${mount.workspaceId}-offline-${mount.startedOffline}',
+                ),
+                repository: mount.repository,
+                accountingDb: widget.accountingDb,
+                syncStatus: mount.syncStatus,
+                workspaceMembership: membership,
+                onSwitchWorkspace: _remountActiveWorkspace,
+                account: ZarAccountSection(
+                  email: accountEmail,
+                  serverUrl: widget.client.baseUrl,
+                  userId: user.uid,
+                  onSignOut: () async {
+                    final unlock = ZarBiometricUnlockService();
+                    await unlock.invalidate(
+                      userId: user.uid,
+                      workspaceId: mount.workspaceId,
+                    );
+                    await widget.auth.signOut();
+                  },
+                  loadProfile: membership.getProfile,
+                  saveProfile: ({required displayName, required phone}) =>
+                      membership.updateProfile(
+                        displayName: displayName,
+                        phone: phone,
+                      ),
+                  confirmPassword: (password) async {
+                    final identity = (user.email ?? '').trim().isNotEmpty
+                        ? user.email!.trim()
+                        : accountEmail;
+                    if (identity.isEmpty) {
+                      throw const FormatException(
+                        'شناسه حساب برای تأیید نیست.',
+                      );
+                    }
+                    await widget.client.authWithPassword(
+                      'users',
+                      identity: identity,
+                      password: password,
+                    );
+                  },
+                ),
               ),
             );
           },
