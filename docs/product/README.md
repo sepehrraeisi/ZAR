@@ -38,3 +38,8 @@
 ## P6-D2 — owner-approved appearance direction and industry design
 
 - [Six-industry and appearance review](../design/p6/P6-D2-INDUSTRY-AND-THEMES-2026-12-09.md): 30 specialized mobile screen designs, mixed and profile settings, six appearance previews and appearance settings. Owner approved the three-theme direction with C as default; final design, implementation and six-industry field validation remain open. No Flutter permission.
+
+## P6-D3 — shared operations, Windows and authentication
+
+- [Daily operations and Windows design status](../design/p6/P6-D3-DAILY-OPERATIONS-AND-WINDOWS-2026-12-09.md): 19 mobile views, exact synthetic scenarios, Windows file and blocked design status.
+- [Authentication and experience modes](TITAN-GOLD-AUTH-AND-EXPERIENCE-MODES.md): owner-required phone-first unified login/signup, email/password alternative, secure offline unlock distinction and in-page Simple/Professional. [HTML design-only preview](../design/p6/auth-preview/index.html). Required for UX-16, SYS-16, PRD-05 and related work; no implementation approval.
