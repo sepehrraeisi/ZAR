@@ -50,6 +50,8 @@ class ZarAccountingLedgerStore {
   final Map<String, ZarJournalEntry> journals = {};
   final Map<String, ZarPhysicalAssetMovement> movements = {};
   final Map<String, ZarTradeObligation> obligations = {};
+  /// Historical obligation reductions (memory + hydrate) for as-of reconstruction.
+  final List<ZarObligationFulfilment> obligationFulfilments = [];
   /// MWA / identity cost layers keyed by layerId.
   final Map<String, ZarCostBasisLayer> costLayers = {};
   final List<ZarAuditEvent> audits = [];
@@ -71,14 +73,42 @@ class ZarAccountingLedgerStore {
   static const syncRejected = 'rejected';
   static const syncConflict = 'conflict';
 
-  /// Rejected/conflict stay on disk for audit but are excluded from definitive totals.
-  bool isDefinitiveEvent(String eventId) {
-    final status = eventSyncStatus[eventId] ?? syncAcknowledged;
-    return status != syncRejected && status != syncConflict;
+  /// Confirmed / definitive financial effects — acknowledged only.
+  /// Missing sync status does **not** silently authorize unverified effects.
+  bool isConfirmedEvent(String eventId) =>
+      eventSyncStatus[eventId] == syncAcknowledged;
+
+  /// Operational offline balances — acknowledged + provisional.
+  /// Rejected, conflict, and missing status stay out.
+  bool isOperationalEvent(String eventId) {
+    final status = eventSyncStatus[eventId];
+    return status == syncAcknowledged || status == syncProvisional;
   }
+
+  /// Report/filter helper for [ZarAccountingEffectScope].
+  bool includesEvent(String eventId, ZarAccountingEffectScope scope) {
+    switch (scope) {
+      case ZarAccountingEffectScope.confirmed:
+        return isConfirmedEvent(eventId);
+      case ZarAccountingEffectScope.operational:
+        return isOperationalEvent(eventId);
+    }
+  }
+
+  /// Backward-compatible alias: definitive == confirmed (provisional excluded).
+  bool isDefinitiveEvent(String eventId) => isConfirmedEvent(eventId);
 
   bool get hasProvisionalEvents =>
       eventSyncStatus.values.any((s) => s == syncProvisional);
+
+  bool get hasUnconfirmedOrDegradedEvents => eventSyncStatus.values.any(
+        (s) =>
+            s == syncProvisional || s == syncRejected || s == syncConflict,
+      );
+
+  /// Events present in the ledger without an explicit sync status.
+  bool get hasMissingSyncStatusEvents =>
+      events.keys.any((id) => !eventSyncStatus.containsKey(id));
 
   ZarCostBasisLayer? costLayerForAsset(String assetIdentityKey) {
     for (final layer in costLayers.values) {
@@ -252,10 +282,13 @@ class ZarAccountingLedgerStore {
     'journals': journals.map((k, v) => MapEntry(k, v.toMap())),
     'movements': movements.map((k, v) => MapEntry(k, v.toMap())),
     'obligations': obligations.map((k, v) => MapEntry(k, v.toMap())),
+    'obligationFulfilments':
+        obligationFulfilments.map((f) => f.toMap()).toList(growable: false),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
     'idempotencyFingerprint': Map<String, String>.from(idempotencyFingerprint),
+    'eventSyncStatus': Map<String, String>.from(eventSyncStatus),
     'memberUserIds': memberUserIds.toList(growable: false),
     'openPeriod': openPeriod == null
         ? null
@@ -283,7 +316,6 @@ class ZarAccountingLedgerStore {
           ),
         ),
       );
-    eventSyncStatus.clear();
     events
       ..clear()
       ..addAll(
@@ -294,9 +326,13 @@ class ZarAccountingLedgerStore {
           ),
         ),
       );
-    for (final id in events.keys) {
-      eventSyncStatus[id] = syncAcknowledged;
-    }
+    eventSyncStatus
+      ..clear()
+      ..addAll(
+        ((snap['eventSyncStatus'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(k as String, v as String),
+        ),
+      );
     journals
       ..clear()
       ..addAll(
@@ -326,6 +362,15 @@ class ZarAccountingLedgerStore {
           (k, v) => MapEntry(
             k as String,
             ZarTradeObligation.fromMap(Map<String, Object?>.from(v as Map)),
+          ),
+        ),
+      );
+    obligationFulfilments
+      ..clear()
+      ..addAll(
+        ((snap['obligationFulfilments'] as List?) ?? const []).map(
+          (f) => ZarObligationFulfilment.fromMap(
+            Map<String, Object?>.from(f as Map),
           ),
         ),
       );
@@ -373,7 +418,14 @@ class ZarAccountingLedgerStore {
   }
 
   /// Signed balance in TOMAN using normal balance convention.
-  BigInt accountBalanceToman(String accountId, {DateTime? asOf}) {
+  ///
+  /// Defaults to [ZarAccountingEffectScope.operational] so offline provisional
+  /// posts still move day-to-day balances; definitive reports pass [confirmed].
+  BigInt accountBalanceToman(
+    String accountId, {
+    DateTime? asOf,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+  }) {
     final account = accounts[accountId];
     if (account == null) return BigInt.zero;
     var debit = BigInt.zero;
@@ -381,7 +433,7 @@ class ZarAccountingLedgerStore {
     for (final j in journals.values) {
       if (j.workspaceId != workspaceId) continue;
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!isDefinitiveEvent(j.eventId)) continue;
+      if (!includesEvent(j.eventId, scope)) continue;
       if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
       for (final line in j.lines) {
         if (line.accountId != accountId) continue;
@@ -399,6 +451,7 @@ class ZarAccountingLedgerStore {
     required ZarAssetIdentity identity,
     ZarOwnershipKind? ownershipFilter,
     DateTime? asOf,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
     var sum = ZarExactDecimal.parse('0');
     for (final m in movements.values) {
@@ -407,6 +460,7 @@ class ZarAccountingLedgerStore {
       if (m.assetIdentity.key != identity.key) continue;
       if (ownershipFilter != null && m.ownership != ownershipFilter) continue;
       if (asOf != null && m.effectiveAt.isAfter(asOf)) continue;
+      if (!includesEvent(m.eventId, scope)) continue;
       sum = sum.add(ZarExactDecimal.parseSigned(m.quantityDelta));
     }
     return sum.toString();

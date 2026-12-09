@@ -396,6 +396,67 @@ function zarAccountingBuildExpense(amount, cashboxId) {
   };
 }
 
+/// Owner cash contribution — increases capital, never revenue.
+function zarAccountingBuildContribution(amount, cashboxId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId) throw new BadRequestError('cashboxId required.');
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'CONT',
+        lines: [
+          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          { accountRole: 'capital', debitToman: '0', creditToman: n },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [],
+  };
+}
+
+/// Owner cash withdrawal — drawings, never operating expense.
+function zarAccountingBuildWithdrawal(amount, cashboxId) {
+  const n = zarAccountingRequirePositiveToman(amount, 'amountToman');
+  if (!cashboxId) throw new BadRequestError('cashboxId required.');
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'DRAW',
+        lines: [
+          { accountRole: 'drawings', debitToman: n, creditToman: '0' },
+          { accountRole: 'cashbox:' + cashboxId, debitToman: '0', creditToman: n, cashboxId: cashboxId },
+        ],
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: 'currency:TOMAN',
+        quantityDelta: '-' + n,
+        ownership: 'owned',
+      },
+    ],
+    obligations: [],
+  };
+}
+
+/// Revenue CoA by asset identity key (parity with Dart _revenueAccountForAsset).
+function zarAccountingRevenueAccountIdForAssetKey(assetKey) {
+  const key = String(assetKey || '').trim();
+  if (key.indexOf('currency:') === 0) return 'acct-4400';
+  if (key.indexOf('silver:') === 0) return 'acct-4200';
+  if (key.indexOf('coin:') === 0) return 'acct-4300';
+  return 'acct-4100';
+}
+
 function zarAccountingBuildTransfer(app, workspaceId, payload) {
   const fromId = payload.fromCashboxId;
   const toId = payload.toCashboxId;
@@ -980,6 +1041,10 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
     }
     case 'expense':
       return zarAccountingBuildExpense(payload.amountToman, payload.cashboxId);
+    case 'contribution':
+      return zarAccountingBuildContribution(payload.amountToman, payload.cashboxId);
+    case 'withdrawal':
+      return zarAccountingBuildWithdrawal(payload.amountToman, payload.cashboxId);
     case 'transfer':
       return zarAccountingBuildTransfer(app, workspaceId, payload);
     case 'deposit':
@@ -1623,6 +1688,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         personId: personId,
       });
       lines.push({
+        accountId: zarAccountingRevenueAccountIdForAssetKey(assetKey),
         accountRole: 'revenue_sales',
         debitToman: '0',
         creditToman: revenue,
@@ -1910,7 +1976,9 @@ function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
   if (
     economicType === 'opening' ||
     economicType === 'openingInventory' ||
-    economicType === 'expense'
+    economicType === 'expense' ||
+    economicType === 'contribution' ||
+    economicType === 'withdrawal'
   ) {
     zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
   }

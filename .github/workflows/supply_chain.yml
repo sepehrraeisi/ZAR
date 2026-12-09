@@ -4,7 +4,9 @@ on:
   push:
     branches: [master]
   pull_request:
-    branches: [master]
+    branches:
+      - master
+      - feature/unified-accounting-foundation
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}

@@ -238,6 +238,52 @@ class ZarCanonicalLiveWriter {
     );
   }
 
+  /// Owner cash contribution → capital credit (never revenue).
+  ZarPostingReceipt postContribution({
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('cont'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.contribution,
+        effectiveAt: effectiveAt,
+        payload: {
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
+  }
+
+  /// Owner cash withdrawal → drawings debit (never operating expense).
+  ZarPostingReceipt postWithdrawal({
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('draw'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.withdrawal,
+        effectiveAt: effectiveAt,
+        payload: {
+          'cashboxId': cashboxId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
+  }
+
   ZarPostingReceipt postTransfer({
     required String fromCashboxId,
     required String toCashboxId,

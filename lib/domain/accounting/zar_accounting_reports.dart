@@ -1,7 +1,18 @@
+import 'reporting/zar_capital_reports.dart';
+import 'reporting/zar_market_rate_quote.dart';
+import 'reporting/zar_report_models.dart';
+import 'reporting/zar_report_period.dart';
+import 'reporting/zar_reporting_engine.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_journal.dart';
+
+export 'reporting/zar_capital_reports.dart';
+export 'reporting/zar_market_rate_quote.dart';
+export 'reporting/zar_report_models.dart';
+export 'reporting/zar_report_period.dart';
+export 'reporting/zar_reporting_engine.dart';
 
 class ZarAccountBalanceRow {
   const ZarAccountBalanceRow({
@@ -49,10 +60,12 @@ class ZarIncomeStatementSlice {
   final String? note;
 }
 
+/// Facade over the P5 [ZarReportingEngine] plus legacy helper slices.
 class ZarAccountingReports {
-  ZarAccountingReports(this.store);
+  ZarAccountingReports(this.store) : engine = ZarReportingEngine(store);
 
   final ZarAccountingLedgerStore store;
+  final ZarReportingEngine engine;
 
   List<ZarJournalEntry> journals() =>
       store.journals.values.toList(growable: false)
@@ -77,9 +90,12 @@ class ZarAccountingReports {
     return rows;
   }
 
-  ZarReportCompleteness get _ledgerCompleteness => store.hasProvisionalEvents
-      ? ZarReportCompleteness.incomplete
-      : ZarReportCompleteness.complete;
+  ZarReportCompleteness get _ledgerCompleteness =>
+      (store.hasProvisionalEvents ||
+              store.hasUnconfirmedOrDegradedEvents ||
+              store.hasMissingSyncStatusEvents)
+          ? ZarReportCompleteness.incomplete
+          : ZarReportCompleteness.complete;
 
   ZarTrialBalanceReport trialBalance({DateTime? asOf}) {
     var debit = BigInt.zero;
@@ -107,7 +123,8 @@ class ZarAccountingReports {
           accountId: a.accountId,
           code: a.code,
           name: a.name,
-          balanceToman: a.normalBalance == ZarNormalBalance.debit ? d - c : c - d,
+          balanceToman:
+              a.normalBalance == ZarNormalBalance.debit ? d - c : c - d,
         ),
       );
     }
@@ -130,63 +147,100 @@ class ZarAccountingReports {
   }
 
   ZarIncomeStatementSlice basicIncomeStatement({DateTime? asOf}) {
-    var revenue = BigInt.zero;
-    var expenses = BigInt.zero;
-    var cogs = BigInt.zero;
-    for (final a in store.accounts.values) {
-      final bal = store.accountBalanceToman(a.accountId, asOf: asOf);
-      if (a.accountType == ZarAccountType.revenue) {
-        revenue += bal;
-      } else if (a.accountType == ZarAccountType.cogs) {
-        cogs += bal;
-      } else if (a.accountType == ZarAccountType.expense) {
-        expenses += bal;
-      }
-    }
-    final hasSales = revenue > BigInt.zero;
-    final hasCogsRole = store.findRole(ZarAccountSystemRole.cogs) != null;
-    final cogsPosted = cogs > BigInt.zero;
-    // Sales without any COGS posting → incomplete (do not invent profit).
-    final complete =
-        (!hasSales || (hasCogsRole && cogsPosted)) && !store.hasProvisionalEvents;
+    final pl = engine.profitAndLoss(asOf: asOf);
     return ZarIncomeStatementSlice(
-      revenue: revenue,
-      expenses: expenses + cogs,
-      netIncome: revenue - expenses - cogs,
-      completeness: complete
-          ? ZarReportCompleteness.complete
-          : ZarReportCompleteness.incomplete,
-      note: complete
-          ? null
-          : store.hasProvisionalEvents
-          ? 'آثار موقت همگام‌نشده از گزارش قطعی جدا شده‌اند.'
-          : 'فروش بدون بهای تمام‌شده معتبر؛ سود ناخالص قطعی نیست.',
+      revenue: pl.netSales,
+      expenses: pl.cogs + pl.operatingExpenses,
+      netIncome: pl.netProfit,
+      completeness: pl.completeness,
+      note: pl.note,
     );
   }
+
+  ZarProfitAndLossReport profitAndLoss({
+    ZarReportPeriod? period,
+    DateTime? asOf,
+  }) =>
+      engine.profitAndLoss(period: period, asOf: asOf);
+
+  ZarBalanceSheetReport balanceSheet({DateTime? asOf}) =>
+      engine.balanceSheet(asOf: asOf);
+
+  ZarTrialBalanceSixColumnReport trialBalanceSixColumn({
+    required ZarReportPeriod period,
+  }) =>
+      engine.trialBalanceSixColumn(period: period);
+
+  ZarGeneralJournalReport generalJournal({ZarReportPeriod? period}) =>
+      engine.generalJournal(period: period);
+
+  ZarGeneralLedgerReport generalLedger({ZarReportPeriod? period}) =>
+      engine.generalLedger(period: period);
+
+  ZarSubsidiaryLedgerReport subsidiaryLedger({DateTime? asOf}) =>
+      engine.subsidiaryLedger(asOf: asOf);
+
+  ZarCashFlowReport cashFlow({required ZarReportPeriod period}) =>
+      engine.cashFlow(period: period);
+
+  ZarInventoryValuationReport inventoryValuation({
+    DateTime? asOf,
+    Map<String, BigInt>? marketUnitPriceByAssetKey,
+  }) =>
+      engine.inventoryValuation(
+        asOf: asOf,
+        marketUnitPriceByAssetKey: marketUnitPriceByAssetKey,
+      );
+
+  ZarCapitalReporting get capital => ZarCapitalReporting(store);
+
+  ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) =>
+      capital.ownerCapitalStatement(asOf: asOf);
+
+  ZarBookEquity bookEquity({DateTime? asOf}) => capital.bookEquity(asOf: asOf);
+
+  ZarMarketNetWorth marketNetWorth({
+    DateTime? asOf,
+    required Iterable<ZarMarketRateQuote> quotes,
+  }) =>
+      capital.marketNetWorth(asOf: asOf, quotes: quotes);
+
+  ZarGoldEquivalentCapital goldEquivalentCapital({
+    required ZarBookEquity book,
+    required ZarMarketNetWorth market,
+    required ZarOwnerCapitalStatement registered,
+    BigInt? referenceRateTomanPerGram,
+    ZarCapitalConversionQuotes? quotes,
+  }) =>
+      capital.goldEquivalent(
+        book: book,
+        market: market,
+        registered: registered,
+        referenceRateTomanPerGram: referenceRateTomanPerGram,
+        quotes: quotes,
+      );
 
   /// Gross trading profit when both revenue and COGS are posted.
   ({BigInt revenue, BigInt cogs, BigInt gross, ZarReportCompleteness completeness})
       grossTradingProfit({DateTime? asOf}) {
-    final rev = store.findRole(ZarAccountSystemRole.revenueSales);
-    final cogsAcct = store.findRole(ZarAccountSystemRole.cogs);
-    final revenue =
-        rev == null ? BigInt.zero : store.accountBalanceToman(rev.accountId, asOf: asOf);
-    final cogs = cogsAcct == null
-        ? BigInt.zero
-        : store.accountBalanceToman(cogsAcct.accountId, asOf: asOf);
-    if (revenue > BigInt.zero && cogs == BigInt.zero) {
-      return (
-        revenue: revenue,
-        cogs: cogs,
-        gross: BigInt.zero,
-        completeness: ZarReportCompleteness.incomplete,
-      );
+    final pl = profitAndLoss(asOf: asOf);
+    if (pl.revenue > BigInt.zero && pl.cogs == BigInt.zero) {
+      final missing =
+          pl.cogsSales.any((s) => s.status == ZarCogsSaleStatus.missing);
+      if (missing || pl.cogsSales.isEmpty) {
+        return (
+          revenue: pl.revenue,
+          cogs: pl.cogs,
+          gross: BigInt.zero,
+          completeness: ZarReportCompleteness.incomplete,
+        );
+      }
     }
     return (
-      revenue: revenue,
-      cogs: cogs,
-      gross: revenue - cogs,
-      completeness: _ledgerCompleteness,
+      revenue: pl.revenue,
+      cogs: pl.cogs,
+      gross: pl.grossProfit,
+      completeness: pl.completeness,
     );
   }
 

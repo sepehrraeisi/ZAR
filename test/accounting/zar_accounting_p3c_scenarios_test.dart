@@ -509,7 +509,15 @@ void main() {
     );
     expect(repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman, BigInt.from(60000000));
     // Managerial margin = 4M — not asserted as statutory FX P&L.
-    expect(repo.requireRole(ZarAccountSystemRole.revenueSales).letBalance(repo), BigInt.from(44000000));
+    // P5: FX delivery credits acct-4400 (فروش ارز), not gold sales role 4100.
+    expect(
+      repo.memoryStore.accountBalanceToman('acct-4400'),
+      BigInt.from(44000000),
+    );
+    expect(
+      repo.requireRole(ZarAccountSystemRole.revenueSales).letBalance(repo),
+      BigInt.zero,
+    );
     expect(repo.requireRole(ZarAccountSystemRole.cogs).letBalance(repo), BigInt.from(40000000));
   });
 

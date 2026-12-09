@@ -599,6 +599,9 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'industry': dump(
         'SELECT * FROM zar_acct_industry_config WHERE workspace_id = ?',
       ),
+      'marketRates': dump(
+        'SELECT * FROM zar_acct_market_rates WHERE workspace_id = ?',
+      ),
     };
     if (includeUserPrefs) {
       out['userPrefs'] = dump(
@@ -644,7 +647,10 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
   }) {
     final version = backup['schemaVersion'];
     final fileWs = backup['workspaceId'] as String?;
-    final versionOk = version == schemaVersion || version == 2 || version == 3;
+    final versionOk = version == schemaVersion ||
+        version == 2 ||
+        version == 3 ||
+        version == 4;
     if (!versionOk ||
         fileWs == null ||
         fileWs.isEmpty ||
@@ -707,6 +713,7 @@ WHERE account_id IN (
       'zar_acct_periods',
       'zar_acct_policies',
       'zar_acct_industry_config',
+      'zar_acct_market_rates',
       if (restoreUserPrefs) 'zar_acct_user_prefs',
     ]) {
       _db.execute('DELETE FROM $table WHERE workspace_id = ?', [
@@ -867,6 +874,18 @@ WHERE account_id IN (
       'payload_json',
       'updated_at',
     ], 'industry');
+    insertRows('zar_acct_market_rates', [
+      'quote_id',
+      'workspace_id',
+      'asset_identity_key',
+      'unit_price_toman',
+      'quoted_at',
+      'source_kind',
+      'fineness',
+      'unit_label',
+      'source_label',
+      'actor_id',
+    ], 'marketRates');
     if (restoreUserPrefs) {
       insertRows('zar_acct_user_prefs', [
         'workspace_id',
@@ -1177,6 +1196,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     store.journals.clear();
     store.movements.clear();
     store.obligations.clear();
+    store.obligationFulfilments.clear();
     store.costLayers.clear();
     store.audits.clear();
     store.idempotencyToEventId.clear();
@@ -1344,6 +1364,24 @@ WHERE obligation_id = ? AND workspace_id = ?
       store.obligations[o.obligationId] = o;
     }
 
+    final fulRows = _db.select(
+      '''SELECT fulfilment_id, obligation_id, workspace_id, event_id, quantity, at
+         FROM zar_acct_obligation_fulfilments WHERE workspace_id = ?''',
+      [ws],
+    );
+    for (final r in fulRows) {
+      store.obligationFulfilments.add(
+        ZarObligationFulfilment(
+          fulfilmentId: r['fulfilment_id'] as String,
+          obligationId: r['obligation_id'] as String,
+          workspaceId: r['workspace_id'] as String,
+          eventId: r['event_id'] as String,
+          quantity: r['quantity'] as String,
+          at: DateTime.parse(r['at'] as String).toUtc(),
+        ),
+      );
+    }
+
     final moveRows = _db.select(
       'SELECT * FROM zar_acct_movements WHERE workspace_id = ?',
       [ws],
@@ -1453,6 +1491,55 @@ WHERE obligation_id = ? AND workspace_id = ?
         DateTime.now().toUtc().toIso8601String(),
       ],
     );
+  }
+
+  void upsertMarketRateQuote(ZarMarketRateQuote quote) {
+    _db.execute(
+      '''INSERT OR REPLACE INTO zar_acct_market_rates(
+        quote_id, workspace_id, asset_identity_key, unit_price_toman,
+        quoted_at, source_kind, fineness, unit_label, source_label, actor_id
+      ) VALUES (?,?,?,?,?,?,?,?,?,?)''',
+      [
+        quote.quoteId,
+        quote.workspaceId,
+        quote.assetIdentity.key,
+        quote.unitPriceToman.toString(),
+        quote.quotedAt.toUtc().toIso8601String(),
+        quote.sourceKind.name,
+        quote.fineness,
+        quote.unitLabel,
+        quote.sourceLabel,
+        quote.actorId,
+      ],
+    );
+  }
+
+  List<ZarMarketRateQuote> listMarketRateQuotes(String workspaceId) {
+    final rows = _db.select(
+      '''SELECT * FROM zar_acct_market_rates
+         WHERE workspace_id = ?
+         ORDER BY quoted_at ASC''',
+      [workspaceId],
+    );
+    return [
+      for (final r in rows)
+        ZarMarketRateQuote(
+          quoteId: r['quote_id']! as String,
+          workspaceId: r['workspace_id']! as String,
+          assetIdentity: ZarAssetIdentity.parse(
+            r['asset_identity_key']! as String,
+          ),
+          unitPriceToman: BigInt.parse(r['unit_price_toman']! as String),
+          quotedAt: DateTime.parse(r['quoted_at']! as String).toUtc(),
+          sourceKind: ZarMarketRateSourceKind.values.byName(
+            r['source_kind']! as String,
+          ),
+          fineness: r['fineness'] as String?,
+          unitLabel: (r['unit_label'] as String?) ?? 'g',
+          sourceLabel: r['source_label'] as String?,
+          actorId: r['actor_id'] as String?,
+        ),
+    ];
   }
 
   Map<String, Object?>? loadIndustryConfig(String workspaceId) {
@@ -2356,6 +2443,15 @@ WHERE obligation_id = ? AND workspace_id = ?
       'audits': auditsBlock,
       'costBasis': costBasis,
       'industry': industryBlock,
+      'marketRates': {
+        'rows': [
+          for (final r in _db.select(
+            'SELECT * FROM zar_acct_market_rates WHERE workspace_id = ?',
+            [workspaceId],
+          ))
+            {for (final k in r.keys) k: r[k]},
+        ],
+      },
     };
   }
 
@@ -2474,5 +2570,17 @@ WHERE obligation_id = ? AND workspace_id = ?
       'method',
       'payload_json',
     ], 'costBasis');
+    insertRows('zar_acct_market_rates', [
+      'quote_id',
+      'workspace_id',
+      'asset_identity_key',
+      'unit_price_toman',
+      'quoted_at',
+      'source_kind',
+      'fineness',
+      'unit_label',
+      'source_label',
+      'actor_id',
+    ], 'marketRates');
   }
 }

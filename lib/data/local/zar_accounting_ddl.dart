@@ -1,7 +1,8 @@
 /// Shared DDL for zar_acct_* tables (Drift schema 12 + sqlite3 lab openers).
 /// Schema 3 adds declarative FOREIGN KEY relationships (PRAGMA foreign_keys=ON).
+/// Schema 4 adds managerial market-rate quotes (no auto journals).
 abstract final class ZarAccountingDdl {
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
 
   static const statements = <String>[
     '''
@@ -185,11 +186,26 @@ CREATE TABLE IF NOT EXISTS zar_acct_user_prefs (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (workspace_id, user_id)
 )''',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_market_rates (
+  quote_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  asset_identity_key TEXT NOT NULL,
+  unit_price_toman TEXT NOT NULL,
+  quoted_at TEXT NOT NULL,
+  source_kind TEXT NOT NULL,
+  fineness TEXT,
+  unit_label TEXT NOT NULL DEFAULT 'g',
+  source_label TEXT,
+  actor_id TEXT
+)''',
     'CREATE INDEX IF NOT EXISTS idx_acct_journals_ws_eff ON zar_acct_journals (workspace_id, effective_at)',
     'CREATE INDEX IF NOT EXISTS idx_acct_lines_account ON zar_acct_journal_lines (workspace_id, account_id)',
     'CREATE INDEX IF NOT EXISTS idx_acct_movements_cashbox ON zar_acct_movements (workspace_id, cashbox_id, asset_identity_key)',
     'CREATE INDEX IF NOT EXISTS idx_acct_events_idem ON zar_acct_events (workspace_id, idempotency_key)',
     'CREATE INDEX IF NOT EXISTS idx_acct_obl_person ON zar_acct_obligations (workspace_id, person_id, direction)',
-    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '3')",
+    'CREATE INDEX IF NOT EXISTS idx_acct_market_rates_ws_asset ON zar_acct_market_rates (workspace_id, asset_identity_key, quoted_at)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '4')",
+    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '4')",
   ];
 }

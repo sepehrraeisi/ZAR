@@ -1,5 +1,6 @@
 import '../zar_domain_models.dart';
 import '../zar_id_generator.dart';
+import 'zar_account.dart';
 import 'zar_accounting_event.dart';
 import 'zar_accounting_feature_flags.dart';
 import 'zar_accounting_ledger_store.dart';
@@ -121,6 +122,10 @@ class ZarPostAccountingEvent {
     final snapshot = store.exportSnapshot();
     try {
       store.events[event.eventId] = event;
+      // In-memory / lab posts are confirmed until a persistence layer marks
+      // them provisional (or rejected/conflict after sync).
+      store.eventSyncStatus[event.eventId] =
+          ZarAccountingLedgerStore.syncAcknowledged;
       store.idempotencyToEventId[command.idempotencyKey] = event.eventId;
       store.idempotencyFingerprint[command.idempotencyKey] = fingerprint;
       for (final j in built.journals) {
@@ -133,6 +138,26 @@ class ZarPostAccountingEvent {
         store.obligations[o.obligationId] = o;
       }
       for (final o in built.obligationsUpdated) {
+        final prior = store.obligations[o.obligationId];
+        if (prior != null) {
+          final before = ZarExactDecimal.parse(prior.remainingQuantity);
+          final after = ZarExactDecimal.parse(o.remainingQuantity);
+          final fulfilled = before.add(
+            ZarExactDecimal.parseSigned('-${after.toString()}'),
+          );
+          if (fulfilled.unscaled > BigInt.zero) {
+            store.obligationFulfilments.add(
+              ZarObligationFulfilment(
+                fulfilmentId: zarNewId('ful'),
+                obligationId: o.obligationId,
+                workspaceId: o.workspaceId,
+                eventId: event.eventId,
+                quantity: fulfilled.toString(),
+                at: event.effectiveAt,
+              ),
+            );
+          }
+        }
         store.obligations[o.obligationId] = o;
       }
       for (final layer in built.costLayersUpserted) {
@@ -141,6 +166,9 @@ class ZarPostAccountingEvent {
       if (debugFailAfterPartialWrite) {
         throw const FormatException('شبیه‌سازی شکست نوشتن اتمی');
       }
+      final cogsValidZero = built.journals.any(
+        (j) => (j.memo ?? '').contains('cogs:validZero'),
+      );
       store.audits.add(
         ZarAuditEvent(
           auditId: zarNewId('aud'),
@@ -149,7 +177,9 @@ class ZarPostAccountingEvent {
           actorId: event.actorId,
           action: 'post',
           at: now,
-          detail: event.economicType.name,
+          detail: cogsValidZero
+              ? '${event.economicType.name};cogs:validZero'
+              : event.economicType.name,
         ),
       );
     } catch (e) {
@@ -232,6 +262,10 @@ class ZarPostAccountingEvent {
     switch (command.economicType) {
       case ZarSettlementEconomicType.opening:
         return _openingCapital(event, command);
+      case ZarSettlementEconomicType.contribution:
+        return _ownerContribution(event, command);
+      case ZarSettlementEconomicType.withdrawal:
+        return _ownerWithdrawal(event, command);
       case ZarSettlementEconomicType.expense:
         return _expense(event, command);
       case ZarSettlementEconomicType.transfer:
@@ -366,6 +400,96 @@ class ZarPostAccountingEvent {
       obligationsCreated: const [],
       obligationsUpdated: const [],
     );
+  }
+
+  /// Owner cash contribution — increases capital, never revenue.
+  _BuiltEffects _ownerContribution(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final capital = store.requireRole(ZarAccountSystemRole.capital);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'CONT-${event.eventId}',
+      lines: [
+        _debit(cash.accountId, amount, cashboxId: cashboxId),
+        _credit(capital.accountId, amount),
+      ],
+      memo: 'آورده مالک',
+    );
+    final movement = ZarPhysicalAssetMovement(
+      movementId: zarNewId('pam'),
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      cashboxId: cashboxId,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      quantityDelta: amount.toString(),
+      ownership: ZarOwnershipKind.owned,
+      effectiveAt: event.effectiveAt,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [movement],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  /// Owner cash withdrawal — drawings, never operating expense.
+  _BuiltEffects _ownerWithdrawal(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final cashboxId = command.payload['cashboxId']! as String;
+    final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final drawings = store.requireRole(ZarAccountSystemRole.drawings);
+    final journal = _journal(
+      event: event,
+      documentNumber: 'DRAW-${event.eventId}',
+      lines: [
+        _debit(drawings.accountId, amount),
+        _credit(cash.accountId, amount, cashboxId: cashboxId),
+      ],
+      memo: 'برداشت مالک',
+    );
+    final movement = ZarPhysicalAssetMovement(
+      movementId: zarNewId('pam'),
+      workspaceId: event.workspaceId,
+      eventId: event.eventId,
+      cashboxId: cashboxId,
+      assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+      quantityDelta: '-$amount',
+      ownership: ZarOwnershipKind.owned,
+      effectiveAt: event.effectiveAt,
+    );
+    return _BuiltEffects(
+      journals: [journal],
+      movements: [movement],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+    );
+  }
+
+  /// Resolve revenue CoA by asset identity (do not lump FX into gold sales).
+  ZarAccount _revenueAccountForAsset(ZarAssetIdentity asset) {
+    final preferredCode = switch (asset.assetType) {
+      ZarAssetType.currency => '4400',
+      ZarAssetType.silver => '4200',
+      ZarAssetType.coin => '4300',
+      ZarAssetType.gold => '4100',
+    };
+    for (final a in store.accounts.values) {
+      if (a.workspaceId == store.workspaceId &&
+          a.code == preferredCode &&
+          a.postingAllowed) {
+        return a;
+      }
+    }
+    return store.requireRole(ZarAccountSystemRole.revenueSales);
   }
 
   _BuiltEffects _expense(
@@ -1408,7 +1532,7 @@ class ZarPostAccountingEvent {
         : ZarAccountSystemRole.inventoryGold;
     final inv = store.requireRole(invRole);
     final cogsAcct = store.requireRole(ZarAccountSystemRole.cogs);
-    final revenueAcct = store.requireRole(ZarAccountSystemRole.revenueSales);
+    final revenueAcct = _revenueAccountForAsset(assetObl.assetIdentity);
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
     final advancesAcct = store.requireRole(ZarAccountSystemRole.customerAdvances);
 
@@ -1578,13 +1702,16 @@ class ZarPostAccountingEvent {
       }
     }
 
+    final saleMemo = cogsAmount == BigInt.zero
+        ? 'تحویل فروش، درآمد و بهای تمام‌شده;cogs:validZero'
+        : 'تحویل فروش، درآمد و بهای تمام‌شده';
     return _BuiltEffects(
       journals: [
         _journal(
           event: event,
           documentNumber: 'DLV-SELL-${event.eventId}',
           lines: lines,
-          memo: 'تحویل فروش، درآمد و بهای تمام‌شده',
+          memo: saleMemo,
         ),
       ],
       movements: [
