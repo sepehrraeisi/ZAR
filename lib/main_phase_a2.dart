@@ -62,7 +62,7 @@ IconData _homeActivityIcon(AppRecord record) {
 }
 
 class PhaseA2HomeScreen extends StatelessWidget {
-  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.onOpenCashbox, this.onOpenCommercialInventory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch});
+  const PhaseA2HomeScreen({super.key, required this.records, required this.personName, required this.onTapRecord, required this.onOpenNotifications, required this.unreadCount, this.shopName, this.onOpenSettings, this.onOpenOverdue, this.onOpenHistory, this.onOpenCashbox, this.onOpenCommercialInventory, this.dashboard, this.recentRecords = const [], this.onOpenPendingReceive, this.onOpenPendingDeliver, this.now, this.cash, this.onOpenCommitments, this.onOpenSearch, this.customizableHome});
 
   final List<AppRecord> records;
   final String Function(String) personName;
@@ -83,6 +83,9 @@ class PhaseA2HomeScreen extends StatelessWidget {
   final ZarCashProjection? cash;
   final VoidCallback? onOpenCommitments;
   final VoidCallback? onOpenSearch;
+
+  /// P6-I1 optional customizable widget home (canonical values supplied by shell).
+  final Widget? customizableHome;
 
   @override
   Widget build(BuildContext context) {
@@ -109,15 +112,20 @@ class PhaseA2HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        if (cash != null)
-          SliverToBoxAdapter(
-            child: _HomeCashHero(
-              cash: cash!,
-              onTap: onOpenCashbox ?? onOpenHistory,
-              onOpenCommercialInventory: onOpenCommercialInventory,
+        if (customizableHome != null)
+          SliverToBoxAdapter(child: customizableHome!)
+        else ...[
+          if (cash != null)
+            SliverToBoxAdapter(
+              child: _HomeCashHero(
+                cash: cash!,
+                onTap: onOpenCashbox ?? onOpenHistory,
+                onOpenCommercialInventory: onOpenCommercialInventory,
+              ),
             ),
-          ),
-        if (dashboard != null) _dashboardSections(context, dashboard!, currentTime),
+          if (dashboard != null)
+            _dashboardSections(context, dashboard!, currentTime),
+        ],
         if (onOpenCommitments != null && today.isNotEmpty)
           SliverToBoxAdapter(child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),

@@ -64,9 +64,13 @@ import 'features/reminders/reminder_plan_editor.dart';
 import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
 import 'features/accounting/zar_accounting_mode_prefs.dart';
+import 'features/home/zar_home_layout_prefs.dart';
+import 'features/home/zar_home_widget_dashboard.dart';
+import 'features/home/zar_home_widget_models.dart';
+import 'features/home/zar_home_widget_registry.dart';
 import 'features/settlements/operational_pending_screen.dart';
 import 'features/settlements/repository_settlement_action_sheet.dart';
-import 'features/theme/zar_theme.dart';
+import 'features/theme/zar_appearance.dart';
 import 'main_phase_a2.dart' show PhaseA2HomeScreen, isRecordOverdueAt;
 import 'data/zar_preview_repository.dart';
 import 'domain/zar_id_generator.dart';
@@ -110,7 +114,8 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
       ],
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
-      themeMode: ThemeMode.light,
+      // P6-I1: follow system by default; family tokens via zarBuildThemeForFamily.
+      themeMode: ThemeMode.system,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: ValueListenableBuilder<String>(
@@ -137,7 +142,10 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     );
   }
 
-  ThemeData _theme(Brightness brightness) => zarBuildTheme(brightness);
+  ThemeData _theme(Brightness brightness) => zarBuildThemeForFamily(
+        brightness: brightness,
+        family: ZarVisualFamily.atelier,
+      );
 
   /// Invite UI needs Navigator/Directionality from [MaterialApp], so it wraps
   /// [home] rather than sitting above this widget.
@@ -227,6 +235,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       // Non-secret industry / UX prefs only (never credentials).
       return <String, Object?>{
         'homeActiveCashboxId': _homeActiveCashboxId,
+        if (_homeLayout != null) 'homeLayoutV1': _homeLayout!.toMap(),
       };
     },
     onAccountingRestored: () {
@@ -251,6 +260,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   /// Home cash hero mirrors the till selected on the cashbox screen (not the
   /// aggregate of every till).
   String _homeActiveCashboxId = zarDefaultCashboxId;
+  final ZarHomeLayoutPrefs _homeLayoutPrefs = ZarHomeLayoutPrefs();
+  ZarHomeLayout? _homeLayout;
   Map<String, String> _actorEmails = const {};
   bool _actorIsOwner = false;
   /// Trusted role from membership list (`owner`/`member`) or null if revoked.
@@ -2295,6 +2306,114 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+  Set<ZarBusinessActivity> _activeActivities() {
+    try {
+      final profile = _industryPrefs.profileFor(
+        workspaceId: widget.businessId,
+        userId: _actorId,
+      );
+      final acts = profile.activities;
+      if (acts.isEmpty) return {ZarBusinessActivity.mixed};
+      return acts;
+    } on Object {
+      return {ZarBusinessActivity.mixed};
+    }
+  }
+
+  Widget? _buildP6CustomizableHome({
+    required ZarOperationalDashboardProjection dashboard,
+    required ZarCashProjection cash,
+    required int overdueCount,
+  }) {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return null;
+    final permissions = _resolveFinancialPermissions();
+    final activities = _activeActivities();
+    final layout = ZarHomeWidgetRegistry.sanitize(
+      _homeLayout,
+      activities: activities,
+      permissions: permissions,
+    );
+    BigInt? cashToman;
+    for (final balance in cash.balances) {
+      if (balance.key == 'currency:TOMAN') {
+        cashToman = BigInt.tryParse(balance.quantity.replaceAll(',', '')) ??
+            BigInt.tryParse(balance.quantity);
+        break;
+      }
+    }
+    BigInt? bookEquity;
+    BigInt? periodProfit;
+    var marketAvailable = false;
+    BigInt? marketNetWorth;
+    String? goldEqBook;
+    String? goldEqMarket;
+    final accounting = _accountingRepo;
+    if (permissions.canViewSensitiveFinancial &&
+        accounting != null &&
+        accounting.isReady) {
+      final reports = ZarAccountingReports(accounting.memoryStore);
+      final book = reports.bookEquity();
+      bookEquity = book.bookEquityToman;
+      periodProfit = reports.profitAndLoss().netProfit;
+      final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
+      final market = reports.marketNetWorth(quotes: quotes);
+      marketAvailable = market.status == ZarMarketValuationStatus.complete;
+      marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
+      BigInt? gold750;
+      for (final q in quotes) {
+        if (q.assetIdentity.key.contains('750') || q.fineness == '750') {
+          gold750 = q.unitPriceToman;
+          break;
+        }
+      }
+      final registered = reports.ownerCapitalStatement();
+      final gold = reports.goldEquivalentCapital(
+        book: book,
+        market: market,
+        registered: registered,
+        quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
+      );
+      goldEqBook = gold.bookEquityGrams;
+      goldEqMarket =
+          gold.marketAvailable ? gold.marketNetWorthGrams : null;
+    }
+    final sync = widget.syncStatus?.value;
+    final syncWarning =
+        sync == ZarCloudSyncStatus.offline || sync == ZarCloudSyncStatus.degraded;
+    return ZarHomeWidgetDashboard(
+      layout: layout,
+      values: ZarHomeWidgetValues(
+        cashToman: cashToman,
+        pendingDeliveryCount: dashboard.pendingDeliverCount,
+        periodProfitToman: periodProfit,
+        bookEquityToman: bookEquity,
+        marketNetWorthToman: marketNetWorth,
+        marketAvailable: marketAvailable,
+        goldEquivalentBookFa: goldEqBook,
+        goldEquivalentMarketFa: goldEqMarket,
+        duesCount: overdueCount,
+        syncLabelFa: syncWarning ? 'نیازمند توجه' : 'عادی',
+        syncWarning: syncWarning,
+      ),
+      permissions: permissions,
+      activities: activities,
+      formatToman: (v) => toPersianNumberText(v.toString()),
+      onSaveLayout: (next) async {
+        setState(() => _homeLayout = next);
+        await _homeLayoutPrefs.write(
+          userId: _actorId,
+          workspaceId: widget.businessId,
+          layout: next,
+        );
+      },
+      onOpenCashbox: () {
+        _cashboxTab.value = 0;
+        setState(() => _index = 1);
+      },
+      onOpenDues: _openOverdue,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadError != null && !_ready) {
@@ -2385,6 +2504,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 allocations: _store.paymentAllocations,
                 cashboxId: _homeActiveCashboxId,
               ),
+        customizableHome: _buildP6CustomizableHome(
+          dashboard: dashboard,
+          cash: ZarAccountingFeatureFlags.foundationEnabled &&
+                  _accountingRepo != null &&
+                  _accountingRepo!.isReady
+              ? const ZarCanonicalCashProjector().project(
+                  store: _accountingRepo!.memoryStore,
+                  cashboxId: _homeActiveCashboxId,
+                )
+              : const ZarCashProjector().project(
+                  entries: _store.cashEntries,
+                  settlements: _store.settlements,
+                  allocations: _store.paymentAllocations,
+                  cashboxId: _homeActiveCashboxId,
+                ),
+          overdueCount: openObligations
+              .where((r) => isRecordOverdueAt(r, DateTime.now()))
+              .length,
+        ),
         onOpenCommitments: () {
           _cashboxTab.value = 2;
           setState(() => _index = 1);

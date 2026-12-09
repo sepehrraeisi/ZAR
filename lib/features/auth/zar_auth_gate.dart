@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import '../../features/theme/zar_theme.dart';
+import '../../features/theme/zar_appearance.dart';
 import 'login_screen.dart';
 import 'zar_auth_service.dart';
 
@@ -46,8 +46,14 @@ class ZarAuthGate extends StatelessWidget {
         // the sign-in experience matches the rest of the app.
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: zarBuildTheme(Brightness.light),
-          darkTheme: zarBuildTheme(Brightness.dark),
+          theme: zarBuildThemeForFamily(
+            brightness: Brightness.light,
+            family: ZarVisualFamily.atelier,
+          ),
+          darkTheme: zarBuildThemeForFamily(
+            brightness: Brightness.dark,
+            family: ZarVisualFamily.atelier,
+          ),
           themeMode: ThemeMode.system,
           locale: const Locale('fa'),
           supportedLocales: const [Locale('fa'), Locale('en')],
