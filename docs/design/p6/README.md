@@ -5,19 +5,28 @@
 **Status:** Draft design review — **no functional UI implementation**  
 **Constraint:** Persian/RTL · professional gold & FX traders · Simple ≠ second ledger
 
-## Visual preview (open these)
+## Current approved track: P6.2 High-Fidelity (Emerald)
+
+Owner approved **Emerald / Champagne**. The v1 prototype remains only as early IA/color exploration.
+
+### → Open the hi-fi pack: [`v2/README.md`](./v2/README.md)
 
 | Deliverable | Link |
 | --- | --- |
-| **Interactive prototype** (10+ screens, 3 themes × light/dark) | [`prototype/index.html`](./prototype/index.html) |
-| Direction 1 — Emerald home | [`mockups/p6-dir1-emerald-home.jpg`](./mockups/p6-dir1-emerald-home.jpg) |
-| Direction 2 — Graphite cashbox | [`mockups/p6-dir2-graphite-cashbox.jpg`](./mockups/p6-dir2-graphite-cashbox.jpg) |
-| Direction 3 — Ivory simple reports | [`mockups/p6-dir3-ivory-reports.jpg`](./mockups/p6-dir3-ivory-reports.jpg) |
+| **P6.2 Hi-Fi prototype** | [`v2/prototype/index.html`](./v2/prototype/index.html) |
+| Tokens / brand / inventory | [`v2/`](./v2/) |
 | Blueprint (prior) | [`../TITANGOLD-P6-UX-BLUEPRINT.md`](../TITANGOLD-P6-UX-BLUEPRINT.md) |
 
-> After push: open the prototype via GitHub  
-> `https://htmlpreview.github.io/?https://github.com/sepehrraeisi/ZAR/blob/feature/p6-ux-redesign/docs/design/p6/prototype/index.html`  
-> or download/`file://` open locally.
+## Archived exploration (v1 — not final visual)
+
+| Deliverable | Link |
+| --- | --- |
+| Early interactive prototype | [`prototype/index.html`](./prototype/index.html) |
+| Direction boards | [`mockups/`](./mockups/) |
+
+> After push: open the **P6.2 hi-fi** prototype via GitHub  
+> `https://htmlpreview.github.io/?https://github.com/sepehrraeisi/ZAR/blob/feature/p6-ux-redesign/docs/design/p6/v2/prototype/index.html`  
+> or download/`file://` open locally. v1 remains archived exploration only.
 
 ## Three visual directions
 
