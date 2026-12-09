@@ -33,7 +33,7 @@
 - `flutter test test/p6_i1_home_appearance_test.dart test/p6_i1_biometric_unlock_test.dart`: **10 PASS**.
 - Full `flutter test`: **669 PASS / 2 SKIP** (HEAD `35d7dff`).
 - Device biometric / Windows Hello Pass: **not run** — do not claim.
-- Device UI screenshots: **not captured this session** — follow-up required.
+- Device UI screenshots: **moto e13** `ZY22HS8MV4`, debug APK versionCode **20142** — see `docs/stabilization/p6-i1-device-shots/` (home, settings hub, appearance Atelier/Pulse/Luminous). Widget dashboard not shown: foundation lab flag off on this install.
 
 ## Explicitly not done / blockers
 
