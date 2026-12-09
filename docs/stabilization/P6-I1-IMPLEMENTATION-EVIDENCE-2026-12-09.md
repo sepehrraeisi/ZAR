@@ -31,6 +31,9 @@
 
 - `flutter analyze --no-fatal-infos` on I1 touchpoints: clean (1 pre-existing info).
 - `flutter test test/p6_i1_home_appearance_test.dart test/p6_i1_biometric_unlock_test.dart`: **10 PASS**.
+- Full `flutter test`: **669 PASS / 2 SKIP** (HEAD `35d7dff`).
+- Device biometric / Windows Hello Pass: **not run** — do not claim.
+- Device UI screenshots: **not captured this session** — follow-up required.
 
 ## Explicitly not done / blockers
 
