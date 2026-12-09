@@ -114,16 +114,20 @@ class ZarCapitalConversionQuotes {
 class ZarGoldEquivalentCapital {
   const ZarGoldEquivalentCapital({
     required this.sourceTomanBook,
-    required this.sourceTomanMarket,
     required this.sourceTomanRegistered,
     required this.quotes,
     required this.completeness,
+    this.sourceTomanMarket,
+    this.marketAvailable = true,
     this.note,
   });
 
   /// Original TOMAN values preserved — never reconstructed from rounded grams.
   final BigInt sourceTomanBook;
-  final BigInt sourceTomanMarket;
+  /// Null when market net worth is unavailable/partial — never substituted
+  /// with book equity.
+  final BigInt? sourceTomanMarket;
+  final bool marketAvailable;
   final BigInt sourceTomanRegistered;
   final ZarCapitalConversionQuotes quotes;
   final ZarReportCompleteness completeness;
@@ -136,10 +140,13 @@ class ZarGoldEquivalentCapital {
   String get bookEquityGrams =>
       display(unit: ZarGoldEquivalentDisplayUnit.g750, toman: sourceTomanBook);
 
-  String get marketNetWorthGrams => display(
-        unit: ZarGoldEquivalentDisplayUnit.g750,
-        toman: sourceTomanMarket,
-      );
+  String get marketNetWorthGrams {
+    if (!marketAvailable || sourceTomanMarket == null) return 'unavailable';
+    return display(
+      unit: ZarGoldEquivalentDisplayUnit.g750,
+      toman: sourceTomanMarket!,
+    );
+  }
 
   String get registeredCapitalGrams => display(
         unit: ZarGoldEquivalentDisplayUnit.g750,
@@ -371,18 +378,19 @@ class ZarCapitalReporting {
         (q.gold999TomanPerGram == null || q.gold999TomanPerGram! <= BigInt.zero) &&
         (q.usdTomanPerUnit == null || q.usdTomanPerUnit! <= BigInt.zero);
 
+    final marketOk = market.status == ZarMarketValuationStatus.complete;
     return ZarGoldEquivalentCapital(
       sourceTomanBook: book.bookEquityToman,
-      sourceTomanMarket: market.status == ZarMarketValuationStatus.complete
-          ? market.marketNetWorthToman
-          : book.bookEquityToman,
+      sourceTomanMarket: marketOk ? market.marketNetWorthToman : null,
+      marketAvailable: marketOk,
       sourceTomanRegistered: registered.closingRegisteredCapitalToman,
       quotes: q,
-      completeness: missingRate ||
-              market.completeness != ZarReportCompleteness.complete
+      completeness: missingRate || !marketOk
           ? ZarReportCompleteness.incomplete
           : ZarReportCompleteness.complete,
-      note: missingRate ? 'نرخ مرجع تبدیل موجود نیست.' : null,
+      note: !marketOk
+          ? 'ارزش روز بازار در دسترس نیست — معادل طلای بازار از حقوق دفتری ساخته نمی‌شود.'
+          : (missingRate ? 'نرخ مرجع تبدیل موجود نیست.' : null),
     );
   }
 }

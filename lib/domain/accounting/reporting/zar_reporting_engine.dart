@@ -370,19 +370,19 @@ class ZarReportingEngine {
       }
     }
 
-    // Custody physical qty (owned filter inverse).
+    // Custody physical qty — same confirmed/provisional/rejected scope as ledger.
     final custodyKeys = <String>{};
     for (final m in store.movements.values) {
-      if (m.ownership == ZarOwnershipKind.consignment) {
-        custodyKeys.add(m.assetIdentity.key);
-      }
+      if (m.ownership != ZarOwnershipKind.consignment) continue;
+      if (!store.includesEvent(m.eventId, scope)) continue;
+      custodyKeys.add(m.assetIdentity.key);
     }
     for (final key in custodyKeys) {
-      // Aggregate remaining custody via movements — informational off-sheet.
       var qty = ZarExactDecimal.parse('0');
       for (final m in store.movements.values) {
         if (m.assetIdentity.key != key) continue;
         if (m.ownership != ZarOwnershipKind.consignment) continue;
+        if (!store.includesEvent(m.eventId, scope)) continue;
         if (asOf != null && m.effectiveAt.isAfter(asOf)) continue;
         qty = qty.add(ZarExactDecimal.parseSigned(m.quantityDelta));
       }
@@ -421,16 +421,15 @@ class ZarReportingEngine {
     );
   }
 
-  /// Reconstruct remaining obligation quantity as-of from fulfilment history.
+  /// Reconstruct remaining obligation for [scope] from fulfilment history.
+  ///
+  /// Present-day [ZarTradeObligation.remainingQuantity] already reflects every
+  /// fulfilment (including provisional). Confirmed reports must ignore
+  /// provisional/rejected/conflict fulfilments even when [asOf] is null.
   String _obligationRemainingAsOf(
     ZarTradeObligation o, {
     DateTime? asOf,
   }) {
-    if (asOf == null) return o.remainingQuantity;
-    if (o.closedAt != null && !o.closedAt!.isAfter(asOf)) {
-      return '0';
-    }
-
     final hasFulfilmentHistory = store.obligationFulfilments.any(
       (f) => f.obligationId == o.obligationId,
     );
@@ -438,7 +437,7 @@ class ZarReportingEngine {
       var rem = ZarExactDecimal.parse(o.originalQuantity);
       for (final f in store.obligationFulfilments) {
         if (f.obligationId != o.obligationId) continue;
-        if (f.at.isAfter(asOf)) continue;
+        if (asOf != null && f.at.isAfter(asOf)) continue;
         if (!store.includesEvent(f.eventId, scope)) continue;
         rem = rem.add(ZarExactDecimal.parseSigned('-${f.quantity}'));
       }
@@ -446,6 +445,11 @@ class ZarReportingEngine {
         rem = ZarExactDecimal.parse('0');
       }
       return rem.toString();
+    }
+
+    if (asOf == null) return o.remainingQuantity;
+    if (o.closedAt != null && !o.closedAt!.isAfter(asOf)) {
+      return '0';
     }
 
     // Prefer TOMAN control reconstruction from person journal lines when
@@ -1016,9 +1020,20 @@ class ZarReportingEngine {
           carryingAvailable = false;
           incomplete = true;
         }
+      } else if (asOf != null) {
+        // Historical: only GL as-of; never substitute present-day layer cost.
+        final hist = _inventoryCarryingAsOf(key, asOf: asOf);
+        if (hist == null) {
+          carryingAvailable = false;
+          incomplete = true;
+        } else {
+          carrying = hist;
+          if (owned.unscaled != BigInt.zero) {
+            wac = layer.unitCostToman;
+          }
+        }
       } else {
-        carrying = _inventoryCarryingAsOf(key, asOf: asOf) ??
-            layer.carryingCostToman;
+        carrying = layer.carryingCostToman;
         if (owned.unscaled != BigInt.zero) {
           wac = layer.unitCostToman;
         }

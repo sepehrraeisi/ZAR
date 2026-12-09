@@ -850,6 +850,236 @@ void main() {
       expect(reports.cashFlow(period: period).completeness, isNotNull);
     });
   });
+
+  group('A1. confirmed AR ignores provisional fulfilments', () {
+    test('confirmed AR 100M with pending collection 40M; operational 60M', () {
+      final repo = boot();
+      final store = repo.memoryStore;
+      final ar = store.requireRole(ZarAccountSystemRole.arControl).accountId;
+      final rev = store.requireRole(ZarAccountSystemRole.revenueSales).accountId;
+      final cashAcct =
+          store.requireRole(ZarAccountSystemRole.cashbox(cash)).accountId;
+
+      injectJournal(
+        store,
+        eventId: 'ar-open',
+        type: ZarSettlementEconomicType.delivery,
+        at: day,
+        memo: 'ar seed;cogs:validZero',
+        lines: [
+          ZarJournalLine(
+            lineId: 'ar1',
+            accountId: ar,
+            debitToman: BigInt.from(100000000),
+            creditToman: BigInt.zero,
+            personId: 'cust-ar',
+          ),
+          ZarJournalLine(
+            lineId: 'ar2',
+            accountId: rev,
+            debitToman: BigInt.zero,
+            creditToman: BigInt.from(100000000),
+          ),
+        ],
+      );
+      store.audits.add(
+        ZarAuditEvent(
+          auditId: 'aud-ar',
+          workspaceId: ws,
+          eventId: 'ar-open',
+          actorId: actor,
+          action: 'post',
+          at: day,
+          detail: 'delivery;cogs:validZero',
+        ),
+      );
+      final obl = ZarTradeObligation(
+        obligationId: 'tob-ar-100',
+        workspaceId: ws,
+        eventId: 'ar-open',
+        personId: 'cust-ar',
+        direction: ZarObligationDirection.receive,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        originalQuantity: '100000000',
+        remainingQuantity: '60000000',
+        openedAt: day,
+        economicKind: ZarObligationEconomicKind.recognizedReceivable,
+      );
+      store.obligations[obl.obligationId] = obl;
+      store.obligationFulfilments.add(
+        ZarObligationFulfilment(
+          fulfilmentId: 'ful-prov-40',
+          obligationId: obl.obligationId,
+          workspaceId: ws,
+          eventId: 'col-prov',
+          quantity: '40000000',
+          at: day.add(const Duration(hours: 1)),
+        ),
+      );
+      injectJournal(
+        store,
+        eventId: 'col-prov',
+        type: ZarSettlementEconomicType.collection,
+        at: day.add(const Duration(hours: 1)),
+        sync: ZarAccountingLedgerStore.syncProvisional,
+        lines: [
+          ZarJournalLine(
+            lineId: 'c1',
+            accountId: cashAcct,
+            debitToman: BigInt.from(40000000),
+            creditToman: BigInt.zero,
+            cashboxId: cash,
+          ),
+          ZarJournalLine(
+            lineId: 'c2',
+            accountId: ar,
+            debitToman: BigInt.zero,
+            creditToman: BigInt.from(40000000),
+            personId: 'cust-ar',
+          ),
+        ],
+      );
+
+      final confirmed = ZarReportingEngine(store);
+      final operational = ZarReportingEngine(
+        store,
+        scope: ZarAccountingEffectScope.operational,
+      );
+      expect(
+        store.accountBalanceToman(
+          ar,
+          scope: ZarAccountingEffectScope.confirmed,
+        ),
+        BigInt.from(100000000),
+      );
+      expect(
+        store.accountBalanceToman(
+          ar,
+          scope: ZarAccountingEffectScope.operational,
+        ),
+        BigInt.from(60000000),
+      );
+      final confSub = confirmed.subsidiaryLedger();
+      final opsSub = operational.subsidiaryLedger();
+      expect(
+        confSub.lines.singleWhere((l) => l.obligationId == obl.obligationId).quantity,
+        '100000000',
+      );
+      expect(
+        opsSub.lines.singleWhere((l) => l.obligationId == obl.obligationId).quantity,
+        '60000000',
+      );
+    });
+  });
+
+  group('A2. off-sheet custody respects effect scope', () {
+    test('provisional custody movement excluded from confirmed off-sheet', () {
+      final repo = boot();
+      final store = repo.memoryStore;
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      store.events['mov-ack'] = ZarAccountingEvent(
+        eventId: 'mov-ack',
+        workspaceId: ws,
+        idempotencyKey: 'mov-ack',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day,
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-ack',
+      );
+      store.eventSyncStatus['mov-ack'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      store.events['mov-prov'] = ZarAccountingEvent(
+        eventId: 'mov-prov',
+        workspaceId: ws,
+        idempotencyKey: 'mov-prov',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-prov',
+      );
+      store.eventSyncStatus['mov-prov'] =
+          ZarAccountingLedgerStore.syncProvisional;
+      store.movements['m1'] = ZarPhysicalAssetMovement(
+        movementId: 'm1',
+        workspaceId: ws,
+        eventId: 'mov-ack',
+        cashboxId: cash,
+        assetIdentity: gold,
+        quantityDelta: '10',
+        ownership: ZarOwnershipKind.consignment,
+        effectiveAt: day,
+      );
+      store.movements['m2'] = ZarPhysicalAssetMovement(
+        movementId: 'm2',
+        workspaceId: ws,
+        eventId: 'mov-prov',
+        cashboxId: cash,
+        assetIdentity: gold,
+        quantityDelta: '5',
+        ownership: ZarOwnershipKind.consignment,
+        effectiveAt: day.add(const Duration(hours: 1)),
+      );
+
+      final conf = ZarReportingEngine(store).balanceSheet();
+      final ops = ZarReportingEngine(
+        store,
+        scope: ZarAccountingEffectScope.operational,
+      ).balanceSheet();
+      final confCustody = conf.offSheet
+          .where((i) => i.kind == 'custodyPhysical' && i.assetKey == gold.key);
+      final opsCustody = ops.offSheet
+          .where((i) => i.kind == 'custodyPhysical' && i.assetKey == gold.key);
+      expect(confCustody.single.quantity, '10');
+      expect(opsCustody.single.quantity, '15');
+    });
+  });
+
+  group('A3. market/gold-eq unavailable not replaced by book', () {
+    test('partial market leaves gold-equivalent market unavailable', () {
+      final repo = boot();
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(100000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'a3-open',
+      );
+      w.repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: ws,
+          idempotencyKey: 'a3-cash',
+          actorId: actor,
+          economicType: ZarSettlementEconomicType.opening,
+          effectiveAt: day,
+          payload: {'amountToman': '50000000', 'cashboxId': cash},
+        ),
+      );
+      final capital = ZarCapitalReporting(repo.memoryStore);
+      final book = capital.bookEquity(asOf: day);
+      final market = capital.marketNetWorth(asOf: day, quotes: const []);
+      expect(market.status, isNot(ZarMarketValuationStatus.complete));
+      expect(market.marketNetWorthToman, BigInt.zero);
+      final eq = capital.goldEquivalent(
+        book: book,
+        market: market,
+        registered: capital.ownerCapitalStatement(asOf: day),
+        quotes: ZarCapitalConversionQuotes(
+          gold750TomanPerGram: BigInt.from(12000000),
+        ),
+      );
+      expect(eq.marketAvailable, isFalse);
+      expect(eq.sourceTomanMarket, isNull);
+      expect(eq.marketNetWorthGrams, 'unavailable');
+      expect(eq.sourceTomanBook, book.bookEquityToman);
+      expect(eq.bookEquityGrams, isNot('unavailable'));
+    });
+  });
 }
 
 void wSeedMinimal(ZarPersistentAccountingRepository repo) {
