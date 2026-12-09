@@ -43,3 +43,7 @@
 
 - [Daily operations and Windows design status](../design/p6/P6-D3-DAILY-OPERATIONS-AND-WINDOWS-2026-12-09.md): 19 mobile views, exact synthetic scenarios, Windows file and blocked design status.
 - [Authentication and experience modes](TITAN-GOLD-AUTH-AND-EXPERIENCE-MODES.md): owner-required phone-first unified login/signup, email/password alternative, secure offline unlock distinction and in-page Simple/Professional. [HTML design-only preview](../design/p6/auth-preview/index.html). Required for UX-16, SYS-16, PRD-05 and related work; no implementation approval.
+
+## P6 implementation entry — owner decision (2026-12-09)
+
+- [Biometric unlock, customizable dashboard and limited I1 implementation gate](TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md): owner requests start after Figma quota, biometric quick unlock and in-app widget customization. Only limited dev vertical slice I1 may start under the recorded gate; no final design acceptance, merge, production or P7 authorization. Registry IDs remain unchanged; read this before implementation.

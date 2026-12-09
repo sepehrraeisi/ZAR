@@ -27,3 +27,7 @@ Before planning or shipping work, read and obey:
 ## Iranian market UX research
 
 Before P6 design or user-facing terminology work, also read `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Use Iranian trade workflows and validated Persian labels, not internal accounting translations. Keep all six industries, preserve accounting distinctions, and track proposed market needs against existing IDs. No final design approval or Flutter implementation solely from this research note.
+
+## Later owner decision — limited I1 exception to the historical design gate
+
+Read `docs/product/TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md` and the auth/modes supplement before UI work. The owner requested starting implementation after the Figma quota. This later decision narrowly permits dev-only P6-I1 on a separate stacked branch; it supersedes the earlier blanket no-Flutter-before-all-design rule ONLY for that slice. No final design acceptance, P7 work, merge, production, financial-engine rewrite or destructive worktree action. Keep all original requirement IDs and GATE-06 open for owner review.

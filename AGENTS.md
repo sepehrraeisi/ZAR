@@ -229,3 +229,7 @@ sync/lifecycle soak Pass
 ## Supplementary product research (P6)
 
 Required reading for design, UX copy and industry workflows: `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Record evidence and unresolved terminology/market hypotheses before design approval; no scope or accounting changes by inference. This supplements the product SoT and does not replace existing security, development or approval gates.
+
+## P6 limited implementation gate (owner decision 2026-12-09)
+
+Read `docs/product/TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md` and the auth/modes supplement before UI work. The owner requested starting implementation after the Figma quota. This later decision narrowly permits dev-only P6-I1 on a separate stacked branch; it supersedes the earlier blanket no-Flutter-before-all-design rule ONLY for that slice. No final design acceptance, P7 work, merge, production, financial-engine rewrite or destructive worktree action. Keep all original requirement IDs and GATE-06 open for owner review.
