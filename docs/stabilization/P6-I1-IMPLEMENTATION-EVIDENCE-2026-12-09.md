@@ -11,6 +11,9 @@
 | Correction redesign | `cbe360a0029c9fddca4ee2296c62121e883a68d4` |
 | Industry walk + auth copy test | `f9241a3201909792c39c615d4d4051d7f16d6e99` |
 | HEAD (README index) | `b980d60847026689014d60c10d0f6875386eaab0` |
+| Evidence finalize | `3bb2e1bc68c170e21dee5885aad5f0007c0bafaf` |
+| Engineering-First docs cherry-pick | `fbaf48e3f484760c5848d516711176cf32272baf` |
+| CI stacked-base fix + E0 docs follow | see PR #189 latest HEAD / `E0-CI-CORRECTION-EVIDENCE-2026-12-10.md` |
 | Lab package | `com.zarplus.app.p6lab` |
 | Lab define | `--dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true` |
 | Device APK | debug arm64 `--build-number=20146` → versionCode **20146** |
@@ -92,7 +95,7 @@ Lab picker does **not** claim undeveloped industries are production-ready.
 | `flutter analyze --no-fatal-infos` (I1 paths) | infos only (no errors) |
 | Android lab APK 20146 | Pass |
 | Windows debug build | Pass |
-| GitHub CI | Draft PR #189 commented; at observation time GitGuardian **pass**; remaining required checks may still be queued — verify on PR checks tab |
+| GitHub CI | After `fe5e61b` stacked-base trigger fix: **five checks PASS** on that HEAD (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) — see `E0-CI-CORRECTION-EVIDENCE-2026-12-10.md` |
 
 ## Requirement Coverage Matrix
 
