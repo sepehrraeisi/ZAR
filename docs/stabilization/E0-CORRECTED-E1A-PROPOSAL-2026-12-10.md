@@ -15,14 +15,17 @@ Supporting inventory only: touchpoints in `repository_phase_a2_app_v2.dart`, `za
 
 ## Deliverables (when approved)
 
+Aligned with [Architect FALLBACK](478286f4-8d06-4dc3-99a7-5e5cef98675a) gap list (contracts only).
+
 1. **Write-path inventory** — every Quick Add / deal / settlement / cash / expense / capital entry classified: `canonical-bridge` | `legacy-only` | `dual`.  
-2. **Read-path inventory** — Home/Cashbox/Person/report KPI sources classified the same way.  
+2. **Read-path inventory** — Home/Cashbox/Person/report KPI sources classified the same way (explicit dual projector switches in `repository_phase_a2_app_v2.dart`).  
 3. **Typed commands / read models (skeleton)** — e.g. `PostQuickAdd`, `ProjectPersonBalance`, `ProjectCashbox`, `GetFinancialSummary` with errors/permissions; **implementations may still delegate** to existing writers/projectors.  
 4. **Authority rules documented** — while `foundationEnabled=false`, legacy remains live authority; canonical path lab-only; UI must not invent nets/account-code folds as source of truth (UX-22).  
-5. **Independent fixtures (minimal)** — at least one buy collection and one balance read with **precomputed expected** amounts (from AC text / existing p3c–p5 numbers), asserted via application ports not widget internals.  
+5. **Independent fixtures (minimal)** — at least one buy collection and one balance read with **precomputed expected** amounts (see TDD FALLBACK ACC/TX scenarios), asserted via application ports not widget internals.  
 6. **Dart↔PB parity note** — list which commands have shared fixtures today (`accounting_parity_fixtures.json` / PB accounting tests) vs gaps (no new engine).  
 7. **Migration risks** — no schema cutover in E1-A; document that SYS-15 cutover remains out of scope.  
-8. **Policy exclusions** — ACC-20/21, FX-04 untouched; ACC-19 period lock not E1-A (belongs E1 core).
+8. **Policy exclusions** — ACC-20/21, FX-04 untouched; ACC-19 period lock not E1-A (belongs E1 core).  
+9. **DTO ownership note only** — record domain→application inversions (`ZarCanonicalCustomerBalance`, `ZarCanonicalCashProjector`); full invert is E1-B, not required to close E1-A.
 
 ## Explicit exclusions
 
