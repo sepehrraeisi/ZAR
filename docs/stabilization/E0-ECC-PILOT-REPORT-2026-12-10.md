@@ -59,9 +59,14 @@ Native `Task` enum observed in this session: `generalPurpose`, `explore`, `curso
 
 | Role | Mode | Notes |
 | --- | --- | --- |
-| Planner | FALLBACK `Task` generalPurpose | Agent id `627bd393-b16a-4a20-95f6-fe1bc74095ae` — read-only E0→E1 checklist |
-| Security Reviewer | FALLBACK `Task` | Agent id `5d2fbc6e-40bc-40ec-971f-a31ed965f7a7` — CI trigger change risk |
+| Planner | FALLBACK | [Planner fallback](627bd393-b16a-4a20-95f6-fe1bc74095ae) — E0→E1 checklist (stabilize I1, 153 audit, contracts, settlement, reports); no acceptance |
+| Security Reviewer | FALLBACK | [Security fallback](5d2fbc6e-40bc-40ec-971f-a31ed965f7a7) — CI branch expand does **not** weaken jobs; residual stacked-PR delta/base-protection risks |
 | Architect / TDD / Code / DB / E2E / Doc | Definitions staged in pilot worktree | Same FALLBACK method; not all re-invoked to avoid WIP contention |
+
+### Fallback outcomes (retained)
+
+- Planner: gate E0 before scoped E1; independent Expected for money/reports; no fabricated P&L.
+- Security: more trigger coverage ≠ softer checks; still watch bidi-vs-base-only, push-without-PR, and required-check gaps on intermediate bases.
 
 ## Rollback
 

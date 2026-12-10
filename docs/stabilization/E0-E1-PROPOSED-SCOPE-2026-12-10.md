@@ -8,6 +8,13 @@
 
 Stabilize **canonical application contracts** and **financial posting/reporting correctness** so later industry (E2) and UX (E4/D) work bind to one ledger.
 
+### Proposed internal slices (from architecture deep-dive; still unapproved)
+
+- **E1-A** use-case contracts · **E1-B** DTO ownership invert · **E1-C** single reader path  
+- **E1-D** report façade · **E1-E** Dart↔PB parity harness · **E1-F** exact margin math  
+
+See `E0-ARCHITECTURE-DEEP-DIVE-2026-12-10.md`.
+
 ## In-scope Requirement IDs (proposed)
 
 Primary: `ACC-01`…`ACC-24` (as applicable), `TX-01`…`TX-12`, `TX-14`…`TX-17`, `TX-19`…`TX-20`, `RPT-01`…`RPT-14`, `CAP-01`…`CAP-06`, `GATE-05` (evidence toward, not auto-close), related `SYS-17` hydrate/upgrade documentation.

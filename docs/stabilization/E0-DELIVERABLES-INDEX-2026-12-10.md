@@ -9,7 +9,9 @@
 | 1 | CI correction + results | `E0-CI-CORRECTION-EVIDENCE-2026-12-10.md` |
 | 2 | ECC pilot report | `E0-ECC-PILOT-REPORT-2026-12-10.md` |
 | 3 | E0 engineering audit | `E0-ENGINEERING-AUDIT-2026-12-10.md` |
+| 3b | Architecture deep-dive | `E0-ARCHITECTURE-DEEP-DIVE-2026-12-10.md` |
 | 4 | 153-ID coverage matrix | `E0-ENGINEERING-COVERAGE-MATRIX-2026-12-10.md` + `.csv` |
+| 4b | Coverage refinement note | `E0-COVERAGE-REFINEMENT-NOTE-2026-12-10.md` |
 | 5 | Prioritized backlog | `E0-PRIORITIZED-BACKLOG-2026-12-10.md` |
 | 6 | Dependency/architecture (in audit §2) | `E0-ENGINEERING-AUDIT-2026-12-10.md` |
 | 7 | Proposed E1 scope | `E0-E1-PROPOSED-SCOPE-2026-12-10.md` |

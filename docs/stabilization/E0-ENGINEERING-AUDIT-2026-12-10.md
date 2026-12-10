@@ -12,6 +12,8 @@
 Companion artifacts:
 
 - `E0-ENGINEERING-COVERAGE-MATRIX-2026-12-10.md` + `.csv` (all 153 rows)
+- `E0-COVERAGE-REFINEMENT-NOTE-2026-12-10.md` (second-pass path map)
+- `E0-ARCHITECTURE-DEEP-DIVE-2026-12-10.md` (path:line layering evidence)
 - `E0-UNRESOLVED-BLOCKERS-2026-12-10.md`
 - `E0-PRIORITIZED-BACKLOG-2026-12-10.md`
 - `E0-E1-PROPOSED-SCOPE-2026-12-10.md`
@@ -45,9 +47,12 @@ Companion artifacts:
 
 1. **God-shell wiring:** `repository_phase_a2_app_v2.dart` mixes feature flags, live writer construction, UI routing, and profit projection (`periodProfit = reports.profitAndLoss().netProfit`) — application contract not isolated.
 2. **Editor arithmetic in UI:** `confirmed_quick_add_sheet.dart`, `payment_allocation_sheet.dart`, `cashbox_screen.dart` parse/sum `wholeTomans` / `ZarExactDecimal` in widget state — risk of parallel pricing vs engine.
-3. **Dual-path operations:** Legacy deal/settlement/cash domain codecs coexist with canonical accounting events; parity not proven for all TX-* IDs.
+3. **Dual-path operations:** Legacy deal/settlement/cash domain codecs coexist with canonical accounting events; parity not proven for all TX-* IDs. Defaults keep `foundationEnabled=false` / legacy writers active.
 4. **Readiness registry optimism:** `zar_feature_registry.dart` marks some report kinds `ready` while GATE-05 / industry engines remain open — checklist theater risk.
-5. **Lab contamination:** Non-suffix package hydrate failure proves isolation discipline is mandatory (`SYS-17`).
+5. **Lab contamination:** Non-suffix package hydrate failure proves isolation discipline is mandatory.
+6. **Domain→application inversion + UI netting/account-code folds:** see `E0-ARCHITECTURE-DEEP-DIVE-2026-12-10.md`.
+7. **Client↔PB posting duplication** without continuous shared-fixture lockstep.
+8. **Float margin %** in `zar_reporting_engine.dart` (`toDouble()` on money-derived ratio).
 
 ### Dependency concerns
 
@@ -81,12 +86,14 @@ Package skew: **E1≈52**, E2≈34, E3≈25, D≈17, E4≈15 — confirms engine
 
 | Risk | IDs (examples) | Why |
 | --- | --- | --- |
-| Period lock absent | ACC-11 | Posts into closed periods possible until implemented |
-| COGS / valuation / FX policy | ACC-06, ACC-23, FX-* | Accountant DECISION open |
+| Period lock dual / incomplete replay | ACC-19 (refined) | Ops vs accounting periods; not a full binding gate |
+| COGS/WAC lab-only | ACC-15/16 | Engine tests ≠ live prod writer |
+| Valuation / FX / recognition policy | ACC-20/21, FX-04 | Accountant DECISION / package R |
 | Confirmed vs provisional | ACC-14, MLT/GLD conditional | P&L contamination |
-| Bank/POS/check as cash | TX-13 | Premature cash recognition |
+| Bank/POS/check | TX-17/18 (refined MISSING/DESIGN) | Must not recognize as cash early |
 | Report/ledger parity | RPT-*, GATE-05 | Official reports safeguards |
-| Incomplete journal hydrate | ACC-02, SYS-17 | Fail-closed OK; upgrade story incomplete |
+| Incomplete journal hydrate | ACC-02 + sqlite hydrate | Fail-closed OK; upgrade story incomplete |
+| Dart↔PB engine drift | ACC-01 + `zar_accounting.js` | Need shared fixtures (E1-E) |
 
 ---
 
