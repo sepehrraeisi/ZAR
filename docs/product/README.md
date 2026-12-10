@@ -26,7 +26,7 @@
 
 - P6.2 visual package: **REJECTED** (`UX-01`).
 - Emerald / Champagne color **direction** only is approved.
-- Active design work: **P6-D1** (`UX-02` …) — three concepts × five hero screens; no Flutter UI until owner approval (`GATE-06`).
+- Historical design work: **P6-D1** (`UX-02` …) — three concepts × five hero screens; no Flutter UI until owner approval (`GATE-06`).
 ## Iran market & UX research (required before P6 design approval)
 
 - [TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md](TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md): six-industry needs, Iranian market vocabulary, public-source evidence and limitations, interview/workflow validation, and modern glass-inspired design rules. Owner rejected «طلای ملکی» in Simple UI. Read this alongside the master and register. Research hypotheses do not change accepted scope or authorize implementation.
@@ -47,3 +47,8 @@
 ## P6 implementation entry — owner decision (2026-12-09)
 
 - [Biometric unlock, customizable dashboard and limited I1 implementation gate](TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md): owner requests start after Figma quota, biometric quick unlock and in-app widget customization. Only limited dev vertical slice I1 may start under the recorded gate; no final design acceptance, merge, production or P7 authorization. Registry IDs remain unchanged; read this before implementation.
+
+## Current priority — Engineering-first decision (2026-12-10)
+
+- [Engineering-first ADR](TITAN-GOLD-ENGINEERING-FIRST-ADR.md): **current owner-approved delivery sequence**; stabilize P6-I1, audit E0, then approved engineering packages, before owner-reviewed page-by-page visual redesign. Supersedes older phase order only; all requirements and acceptance gates remain. No automatic authorization for P7, release, or merge.
+- [ECC / Cursor Local workflow](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md): mandatory engineering process and reviewed project-local pilot; no installed/active ECC claim, no Cursor Cloud or paid/external service authorization. Read both before every new task.
