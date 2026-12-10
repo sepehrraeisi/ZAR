@@ -67,3 +67,15 @@ Unchanged: job permissions, pinned Action SHAs, PocketBase download checksum, Fl
 | GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com |
 
 **Verdict:** Stacked-base CI trigger defect corrected; checks exercised on exact HEAD without weakening jobs.
+
+### Re-verification on docs publish HEAD `63286c4f9e825b36435cdb19ca51521c6b2e7682`
+
+| Check | Conclusion | Details |
+| --- | --- | --- |
+| pocketbase-authorization | SUCCESS | https://github.com/sepehrraeisi/ZAR/actions/runs/48589192021/job/149304031903 |
+| flutter-checks | SUCCESS | https://github.com/sepehrraeisi/ZAR/actions/runs/48589192021/job/149304031439 |
+| secrets-scan | SUCCESS | https://github.com/sepehrraeisi/ZAR/actions/runs/48589191950/job/149304031952 |
+| dependency-sbom | SUCCESS | https://github.com/sepehrraeisi/ZAR/actions/runs/48589191950/job/149304031327 |
+| GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com |
+
+**Current Draft PR #189 HEAD:** `63286c4f9e825b36435cdb19ca51521c6b2e7682` — five checks PASS.

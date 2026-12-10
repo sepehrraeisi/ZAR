@@ -24,4 +24,5 @@
 | Cherry-pick onto impl branch | `fbaf48e3f484760c5848d516711176cf32272baf` |
 | Prior I1 evidence HEAD | `3bb2e1bc68c170e21dee5885aad5f0007c0bafaf` |
 | CI fix (five checks PASS) | `fe5e61b319d2a8bb24b56edcd4d828de0fbebc07` |
+| E0 docs publish (five checks PASS) / current HEAD | `63286c4f9e825b36435cdb19ca51521c6b2e7682` |
 | ECC upstream pin | `4adeee6732a12d1540f49a4d50a38ce8c97f9a53` |
