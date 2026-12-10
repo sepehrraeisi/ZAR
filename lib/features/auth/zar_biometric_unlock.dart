@@ -12,26 +12,80 @@ enum ZarLocalUnlockOutcome {
   lockedOut,
 }
 
+/// Minimal key-value store for unlock opt-in / lease (production uses secure storage).
+abstract class ZarUnlockKeyValueStore {
+  Future<void> write(String key, String value);
+  Future<String?> read(String key);
+  Future<void> delete(String key);
+}
+
+class ZarSecureUnlockStore implements ZarUnlockKeyValueStore {
+  ZarSecureUnlockStore([FlutterSecureStorage? storage])
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(encryptedSharedPreferences: true),
+            );
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
+/// In-memory store for unit / widget tests (no platform channels).
+class InMemoryZarUnlockStore implements ZarUnlockKeyValueStore {
+  final Map<String, String> _data = {};
+
+  @override
+  Future<void> write(String key, String value) async {
+    _data[key] = value;
+  }
+
+  @override
+  Future<String?> read(String key) async => _data[key];
+
+  @override
+  Future<void> delete(String key) async {
+    _data.remove(key);
+  }
+}
+
 /// Secure opt-in local unlock after a prior successful cloud/session auth.
 ///
 /// Uses OS authentication (Android biometrics / Windows Hello where supported).
 /// A boolean from [LocalAuthentication] is **not** a network credential and
 /// does not replace owner re-auth for restore / membership / security ops.
+///
+/// Lease policy (workspace-bound):
+/// - Written only after successful OS auth.
+/// - Encodes workspace id + absolute UTC expiry.
+/// - Invalid when missing, malformed, workspace mismatch, or past expiry.
+/// - Cleared on logout / opt-out / explicit revoke.
 class ZarBiometricUnlockService {
   ZarBiometricUnlockService({
     LocalAuthentication? auth,
-    FlutterSecureStorage? secureStorage,
+    ZarUnlockKeyValueStore? store,
+    this.leaseTtl = const Duration(minutes: 15),
+    DateTime Function()? clock,
   })  : _auth = auth ?? LocalAuthentication(),
-        _storage = secureStorage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(encryptedSharedPreferences: true),
-            );
+        _store = store ?? ZarSecureUnlockStore(),
+        _clock = clock ?? DateTime.now;
 
   final LocalAuthentication _auth;
-  final FlutterSecureStorage _storage;
+  final ZarUnlockKeyValueStore _store;
+  final Duration leaseTtl;
+  final DateTime Function() _clock;
 
   static const _optInPrefix = 'zar_local_unlock_opt_in_v1_';
   static const _leasePrefix = 'zar_local_unlock_lease_v1_';
+  static const _leasePayloadVersion = 'v2';
 
   String _optInKey(String userId, String workspaceId) =>
       '$_optInPrefix${userId.trim()}_${workspaceId.trim()}';
@@ -43,7 +97,7 @@ class ZarBiometricUnlockService {
     required String userId,
     required String workspaceId,
   }) async {
-    final raw = await _storage.read(key: _optInKey(userId, workspaceId));
+    final raw = await _store.read(_optInKey(userId, workspaceId));
     return raw == '1';
   }
 
@@ -54,10 +108,10 @@ class ZarBiometricUnlockService {
   }) async {
     final key = _optInKey(userId, workspaceId);
     if (enabled) {
-      await _storage.write(key: key, value: '1');
+      await _store.write(key, '1');
     } else {
-      await _storage.delete(key: key);
-      await _storage.delete(key: _leaseKey(userId, workspaceId));
+      await _store.delete(key);
+      await _store.delete(_leaseKey(userId, workspaceId));
     }
   }
 
@@ -123,22 +177,42 @@ class ZarBiometricUnlockService {
     }
   }
 
-  /// Marks a short-lived local lease after successful OS auth (UI helper only).
+  /// Marks a workspace-bound lease after successful OS auth.
   Future<void> markLease({
     required String userId,
     required String workspaceId,
   }) async {
-    await _storage.write(
-      key: _leaseKey(userId, workspaceId),
-      value: DateTime.now().toUtc().toIso8601String(),
+    final ws = workspaceId.trim();
+    final expiry = _clock().toUtc().add(leaseTtl);
+    await _store.write(
+      _leaseKey(userId, workspaceId),
+      '$_leasePayloadVersion|$ws|${expiry.toIso8601String()}',
     );
+  }
+
+  /// True only when lease payload is present, bound to [workspaceId], and unexpired.
+  Future<bool> hasValidLease({
+    required String userId,
+    required String workspaceId,
+  }) async {
+    final raw = await _store.read(_leaseKey(userId, workspaceId));
+    if (raw == null || raw.isEmpty) return false;
+    final parts = raw.split('|');
+    if (parts.length != 3 || parts[0] != _leasePayloadVersion) {
+      // Legacy ISO-only timestamps are not a complete policy — treat as invalid.
+      return false;
+    }
+    if (parts[1].trim() != workspaceId.trim()) return false;
+    final expiry = DateTime.tryParse(parts[2]);
+    if (expiry == null) return false;
+    return !_clock().toUtc().isAfter(expiry.toUtc());
   }
 
   Future<void> clearLease({
     required String userId,
     required String workspaceId,
   }) async {
-    await _storage.delete(key: _leaseKey(userId, workspaceId));
+    await _store.delete(_leaseKey(userId, workspaceId));
   }
 
   /// Logout / revoke must clear opt-in lease material for this binding.

@@ -112,9 +112,23 @@ class PhaseA2HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        if (customizableHome != null)
-          SliverToBoxAdapter(child: customizableHome!)
-        else ...[
+        if (customizableHome != null) ...[
+          SliverToBoxAdapter(child: customizableHome!),
+          if (onOpenCommitments != null && today.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: _HomeCommitmentsStrip(
+                  count: today.length,
+                  summary: today
+                      .map((r) => r.operationDisplayLabel)
+                      .take(3)
+                      .join(' · '),
+                  onTap: onOpenCommitments!,
+                ),
+              ),
+            ),
+        ] else ...[
           if (cash != null)
             SliverToBoxAdapter(
               child: _HomeCashHero(
@@ -125,20 +139,50 @@ class PhaseA2HomeScreen extends StatelessWidget {
             ),
           if (dashboard != null)
             _dashboardSections(context, dashboard!, currentTime),
-        ],
-        if (onOpenCommitments != null && today.isNotEmpty)
-          SliverToBoxAdapter(child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-            child: _HomeCommitmentsStrip(
-              count: today.length,
-              summary: today.map((r) => r.operationDisplayLabel).take(3).join(' · '),
-              onTap: onOpenCommitments!,
+          if (onOpenCommitments != null && today.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: _HomeCommitmentsStrip(
+                  count: today.length,
+                  summary: today
+                      .map((r) => r.operationDisplayLabel)
+                      .take(3)
+                      .join(' · '),
+                  onTap: onOpenCommitments!,
+                ),
+              ),
             ),
-          )),
-        if (overdue.isNotEmpty) _section(context, 'عقب‌افتاده', overdue, overdue: true, maxItems: 3, onViewAll: onOpenOverdue ?? onOpenNotifications, now: currentTime),
-        if (recentRecords.isNotEmpty) _recentSection(context, currentTime),
-        if (today.isNotEmpty) _section(context, 'امروز', today, maxItems: 3, onViewAll: onOpenNotifications, now: currentTime),
-        if (tomorrow.isNotEmpty) _section(context, 'فردا', tomorrow, maxItems: 3, onViewAll: onOpenNotifications, now: currentTime),
+          if (overdue.isNotEmpty)
+            _section(
+              context,
+              'عقب‌افتاده',
+              overdue,
+              overdue: true,
+              maxItems: 3,
+              onViewAll: onOpenOverdue ?? onOpenNotifications,
+              now: currentTime,
+            ),
+          if (recentRecords.isNotEmpty) _recentSection(context, currentTime),
+          if (today.isNotEmpty)
+            _section(
+              context,
+              'امروز',
+              today,
+              maxItems: 3,
+              onViewAll: onOpenNotifications,
+              now: currentTime,
+            ),
+          if (tomorrow.isNotEmpty)
+            _section(
+              context,
+              'فردا',
+              tomorrow,
+              maxItems: 3,
+              onViewAll: onOpenNotifications,
+              now: currentTime,
+            ),
+        ],
         // Clear the startFloat quick-add FAB + nav bar so the last cards stay tappable.
         const SliverToBoxAdapter(child: SizedBox(height: 96)),
       ],

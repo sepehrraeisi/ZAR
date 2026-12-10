@@ -6,15 +6,36 @@ import 'zar_home_widget_models.dart';
 class ZarHomeWidgetRegistry {
   ZarHomeWidgetRegistry._();
 
-  static const _allActivities = {
+  static const _shared = {
     ZarBusinessActivity.currencyFx,
     ZarBusinessActivity.meltedGold,
     ZarBusinessActivity.manufacturedGold,
     ZarBusinessActivity.jewelry,
     ZarBusinessActivity.silver,
     ZarBusinessActivity.coinsBars,
-    ZarBusinessActivity.mixed,
   };
+
+  /// Expand profile activities for matching: `mixed` alone ⇒ all six industries.
+  static Set<ZarBusinessActivity> resolveProfileActivities(
+    Set<ZarBusinessActivity> activities,
+  ) {
+    if (activities.isEmpty) return {..._shared};
+    if (activities.contains(ZarBusinessActivity.mixed) &&
+        activities
+            .where((a) => a != ZarBusinessActivity.mixed && a != ZarBusinessActivity.custom)
+            .isEmpty) {
+      return {..._shared};
+    }
+    final out = <ZarBusinessActivity>{};
+    for (final a in activities) {
+      if (a == ZarBusinessActivity.mixed) {
+        out.addAll(_shared);
+      } else if (a != ZarBusinessActivity.custom) {
+        out.add(a);
+      }
+    }
+    return out.isEmpty ? {..._shared} : out;
+  }
 
   static const catalog = <ZarHomeWidgetDefinition>[
     ZarHomeWidgetDefinition(
@@ -22,7 +43,7 @@ class ZarHomeWidgetRegistry {
       titleFa: 'وضعیت همگام‌سازی',
       defaultRank: 0,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.cashBalance,
@@ -30,7 +51,7 @@ class ZarHomeWidgetRegistry {
       unitHintFa: 'تومان',
       defaultRank: 10,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
       supportedSizes: [ZarHomeWidgetSize.single, ZarHomeWidgetSize.doubleWide],
     ),
     ZarHomeWidgetDefinition(
@@ -39,7 +60,7 @@ class ZarHomeWidgetRegistry {
       unitHintFa: 'تومان',
       defaultRank: 20,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.payables,
@@ -47,86 +68,132 @@ class ZarHomeWidgetRegistry {
       unitHintFa: 'تومان',
       defaultRank: 30,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.pendingDeliveries,
       titleFa: 'تحویل معلق',
       defaultRank: 40,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.custody,
       titleFa: 'امانت',
       defaultRank: 50,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.meltedGoldInventory,
+      titleFa: 'موجودی آب‌شده',
+      unitHintFa: 'گرم',
+      defaultRank: 55,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.meltedGold},
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.manufacturedGoldInventory,
+      titleFa: 'موجودی مصنوعات',
+      unitHintFa: 'گرم / قطعه',
+      defaultRank: 56,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.manufacturedGold},
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.fxInventory,
+      titleFa: 'موجودی ارز',
+      defaultRank: 57,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.currencyFx},
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.coinInventory,
+      titleFa: 'موجودی سکه',
+      unitHintFa: 'عدد',
+      defaultRank: 58,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.coinsBars},
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.silverInventory,
+      titleFa: 'موجودی نقره',
+      unitHintFa: 'گرم',
+      defaultRank: 59,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.silver},
+    ),
+    ZarHomeWidgetDefinition(
+      id: ZarHomeWidgetId.jewelryCatalog,
+      titleFa: 'کاتالوگ جواهر',
+      unitHintFa: 'قطعه',
+      defaultRank: 60,
+      requiresSensitive: false,
+      relevantActivities: {ZarBusinessActivity.jewelry},
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.periodProfit,
       titleFa: 'سود خالص دوره',
       unitHintFa: 'تومان',
-      defaultRank: 60,
+      defaultRank: 70,
       requiresSensitive: true,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.bookEquity,
       titleFa: 'حقوق دفتری',
       unitHintFa: 'تومان',
-      defaultRank: 70,
+      defaultRank: 80,
       requiresSensitive: true,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
       supportedSizes: [ZarHomeWidgetSize.single, ZarHomeWidgetSize.doubleWide],
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.marketNetWorth,
       titleFa: 'ارزش روز بازار',
       unitHintFa: 'تومان',
-      defaultRank: 80,
+      defaultRank: 90,
       requiresSensitive: true,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.goldEquivalent,
       titleFa: 'معادل طلا',
-      defaultRank: 90,
+      defaultRank: 100,
       requiresSensitive: true,
       relevantActivities: {
         ZarBusinessActivity.meltedGold,
         ZarBusinessActivity.manufacturedGold,
-        ZarBusinessActivity.mixed,
       },
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.marketRates,
       titleFa: 'نرخ بازار',
-      defaultRank: 100,
+      defaultRank: 110,
       requiresSensitive: true,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.duesReminders,
       titleFa: 'سررسیدها',
-      defaultRank: 110,
+      defaultRank: 120,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.recentActivity,
       titleFa: 'فعالیت اخیر',
-      defaultRank: 120,
+      defaultRank: 130,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
       supportedSizes: [ZarHomeWidgetSize.doubleWide],
     ),
     ZarHomeWidgetDefinition(
       id: ZarHomeWidgetId.quickShortcuts,
       titleFa: 'میانبرهای روزانه',
-      defaultRank: 130,
+      defaultRank: 140,
       requiresSensitive: false,
-      relevantActivities: _allActivities,
+      relevantActivities: _shared,
     ),
   ];
 
@@ -138,6 +205,9 @@ class ZarHomeWidgetRegistry {
   }
 
   /// Whether a widget may render for this profile + permission set.
+  ///
+  /// Listing `mixed` on a widget definition is ignored — relevance is only
+  /// against concrete industries after [resolveProfileActivities].
   static bool isAllowed({
     required ZarHomeWidgetDefinition def,
     required Set<ZarBusinessActivity> activities,
@@ -149,17 +219,45 @@ class ZarHomeWidgetRegistry {
     if (def.requiresProfessional && !permissions.canViewProfessionalReports) {
       return false;
     }
-    if (activities.isEmpty) return true;
-    if (activities.contains(ZarBusinessActivity.mixed)) return true;
-    return def.relevantActivities.any(activities.contains) ||
-        def.relevantActivities.contains(ZarBusinessActivity.mixed);
+    final profile = resolveProfileActivities(activities);
+    final widgetIndustries = def.relevantActivities
+        .where((a) => a != ZarBusinessActivity.mixed && a != ZarBusinessActivity.custom)
+        .toSet();
+    if (widgetIndustries.isEmpty) return true;
+    return widgetIndustries.any(profile.contains);
   }
 
-  /// Adaptive defaults — does not remove access to historical holdings elsewhere.
+  /// Industry-adaptive defaults — distinct primary inventory widgets per trade.
   static ZarHomeLayout defaultLayoutFor({
     required Set<ZarBusinessActivity> activities,
     required ZarUserPermissionSnapshot permissions,
   }) {
+    final profile = resolveProfileActivities(activities);
+    final preferredVisible = <ZarHomeWidgetId>{
+      ZarHomeWidgetId.syncStatus,
+      ZarHomeWidgetId.cashBalance,
+      ZarHomeWidgetId.receivables,
+      ZarHomeWidgetId.payables,
+      ZarHomeWidgetId.duesReminders,
+      ZarHomeWidgetId.quickShortcuts,
+      if (profile.contains(ZarBusinessActivity.meltedGold))
+        ZarHomeWidgetId.meltedGoldInventory,
+      if (profile.contains(ZarBusinessActivity.manufacturedGold))
+        ZarHomeWidgetId.manufacturedGoldInventory,
+      if (profile.contains(ZarBusinessActivity.currencyFx))
+        ZarHomeWidgetId.fxInventory,
+      if (profile.contains(ZarBusinessActivity.coinsBars))
+        ZarHomeWidgetId.coinInventory,
+      if (profile.contains(ZarBusinessActivity.silver))
+        ZarHomeWidgetId.silverInventory,
+      if (profile.contains(ZarBusinessActivity.jewelry))
+        ZarHomeWidgetId.jewelryCatalog,
+      if (permissions.canViewSensitiveFinancial) ...{
+        ZarHomeWidgetId.bookEquity,
+        ZarHomeWidgetId.periodProfit,
+      },
+    };
+
     final ranked = catalog
         .where(
           (def) => isAllowed(
@@ -171,17 +269,16 @@ class ZarHomeWidgetRegistry {
         .toList(growable: false)
       ..sort((a, b) => a.defaultRank.compareTo(b.defaultRank));
 
-    // Keep home usable: sync + cash + AR/AP + dues + shortcuts always prefer
-    // front ranks when allowed.
     final widgets = <ZarHomeWidgetInstance>[];
     for (var i = 0; i < ranked.length; i++) {
+      final id = ranked[i].id;
       widgets.add(
         ZarHomeWidgetInstance(
-          id: ranked[i].id,
+          id: id,
           order: i * 10,
-          visible: i < 8 ||
-              ranked[i].id == ZarHomeWidgetId.syncStatus ||
-              ranked[i].id == ZarHomeWidgetId.quickShortcuts,
+          visible: preferredVisible.contains(id) ||
+              id == ZarHomeWidgetId.syncStatus ||
+              id == ZarHomeWidgetId.quickShortcuts,
         ),
       );
     }
@@ -217,7 +314,6 @@ class ZarHomeWidgetRegistry {
       byId.putIfAbsent(instance.id, () => instance);
     }
 
-    // Ensure sync status cannot be eliminated from the catalog set.
     final syncDef = definition(ZarHomeWidgetId.syncStatus)!;
     if (isAllowed(
           def: syncDef,

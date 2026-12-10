@@ -16,6 +16,17 @@ enum ZarHomeWidgetId {
   duesReminders,
   quickShortcuts,
   syncStatus,
+  /// Melted / manufactured gold weight inventory (canonical qty when available).
+  meltedGoldInventory,
+  manufacturedGoldInventory,
+  /// FX multi-currency balances summary.
+  fxInventory,
+  /// Coin quantity by identity.
+  coinInventory,
+  /// Silver weight inventory.
+  silverInventory,
+  /// Jewelry piece catalog count / status.
+  jewelryCatalog,
 }
 
 /// Supported tile sizes for v1 (one/two column flow — not freeform canvas).

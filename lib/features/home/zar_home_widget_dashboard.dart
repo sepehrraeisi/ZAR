@@ -24,6 +24,12 @@ class ZarHomeWidgetValues {
     this.duesCount = 0,
     this.syncLabelFa = 'عادی',
     this.syncWarning = false,
+    this.meltedGoldInventoryFa,
+    this.manufacturedGoldInventoryFa,
+    this.fxInventoryFa,
+    this.coinInventoryFa,
+    this.silverInventoryFa,
+    this.jewelryCatalogFa,
   });
 
   final BigInt? cashToman;
@@ -40,6 +46,12 @@ class ZarHomeWidgetValues {
   final int duesCount;
   final String syncLabelFa;
   final bool syncWarning;
+  final String? meltedGoldInventoryFa;
+  final String? manufacturedGoldInventoryFa;
+  final String? fxInventoryFa;
+  final String? coinInventoryFa;
+  final String? silverInventoryFa;
+  final String? jewelryCatalogFa;
 }
 
 typedef ZarHomeAmountFormatter = String Function(BigInt value);
@@ -155,8 +167,6 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
   }
 
   void _toggleVisible(ZarHomeWidgetId id) {
-    // Sync warnings must remain reachable — hide only the card chrome, keep
-    // in layout as visible when it is syncStatus.
     if (id == ZarHomeWidgetId.syncStatus) return;
     setState(() {
       _draft = _draft.copyWith(
@@ -240,27 +250,46 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _editing ? 'ویرایش چیدمان خانه' : 'خانه',
-                  style: theme.textTheme.titleMedium,
+          child: ZarGlassPanel(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _editing ? 'ویرایش چیدمان' : 'میز کار',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        _editing
+                            ? 'جابه‌جایی، نمایش و افزودن ویجت'
+                            : 'داشبورد شخصی‌سازی‌شده',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (!_editing)
-                TextButton.icon(
-                  key: const ValueKey('home-edit-layout'),
-                  onPressed: _enterEdit,
-                  icon: const Icon(Icons.dashboard_customize_outlined),
-                  label: const Text('چیدمان صفحه'),
-                )
-              else ...[
-                TextButton(onPressed: _resetDefaults, child: const Text('پیش‌فرض')),
-                TextButton(onPressed: _cancel, child: const Text('لغو')),
-                FilledButton(onPressed: _save, child: const Text('ذخیره')),
+                if (!_editing)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('home-edit-layout'),
+                    onPressed: _enterEdit,
+                    icon: const Icon(Icons.dashboard_customize_outlined),
+                    label: const Text('چیدمان'),
+                  )
+                else ...[
+                  TextButton(
+                    onPressed: _resetDefaults,
+                    child: const Text('پیش‌فرض'),
+                  ),
+                  TextButton(onPressed: _cancel, child: const Text('لغو')),
+                  FilledButton(onPressed: _save, child: const Text('ذخیره')),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         if (_editing)
@@ -301,6 +330,7 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: FilledButton.tonalIcon(
+              key: const ValueKey('home-quick-add'),
               onPressed: widget.onOpenQuickAdd,
               icon: const Icon(Icons.add),
               label: const Text('ثبت سریع'),
@@ -349,6 +379,43 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
           title: 'امانت',
           value: v.custodySummaryFa ?? '۰',
         );
+      case ZarHomeWidgetId.meltedGoldInventory:
+        return _MetricCard(
+          key: const ValueKey('home-widget-melted-gold'),
+          title: 'موجودی آب‌شده',
+          value: v.meltedGoldInventoryFa ?? '—',
+          subtitle: 'گرم / عیار',
+        );
+      case ZarHomeWidgetId.manufacturedGoldInventory:
+        return _MetricCard(
+          key: const ValueKey('home-widget-manufactured-gold'),
+          title: 'موجودی مصنوعات',
+          value: v.manufacturedGoldInventoryFa ?? '—',
+        );
+      case ZarHomeWidgetId.fxInventory:
+        return _MetricCard(
+          key: const ValueKey('home-widget-fx'),
+          title: 'موجودی ارز',
+          value: v.fxInventoryFa ?? '—',
+        );
+      case ZarHomeWidgetId.coinInventory:
+        return _MetricCard(
+          key: const ValueKey('home-widget-coin'),
+          title: 'موجودی سکه',
+          value: v.coinInventoryFa ?? '—',
+        );
+      case ZarHomeWidgetId.silverInventory:
+        return _MetricCard(
+          key: const ValueKey('home-widget-silver'),
+          title: 'موجودی نقره',
+          value: v.silverInventoryFa ?? '—',
+        );
+      case ZarHomeWidgetId.jewelryCatalog:
+        return _MetricCard(
+          key: const ValueKey('home-widget-jewelry'),
+          title: 'کاتالوگ جواهر',
+          value: v.jewelryCatalogFa ?? '—',
+        );
       case ZarHomeWidgetId.periodProfit:
         return _MetricCard(
           title: 'سود خالص دوره',
@@ -367,9 +434,7 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
           value: !v.marketAvailable || v.marketNetWorthToman == null
               ? 'ناموجود'
               : fmt(v.marketNetWorthToman!),
-          subtitle: !v.marketAvailable
-              ? 'جایگزین دفتری نشده است'
-              : null,
+          subtitle: !v.marketAvailable ? 'جایگزین دفتری نشده است' : null,
           sensitive: true,
         );
       case ZarHomeWidgetId.goldEquivalent:
@@ -488,57 +553,72 @@ class _MetricCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final glass = context.zarGlass;
     return Material(
-      color: theme.colorScheme.surface,
-      borderRadius: BorderRadius.circular(16),
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
+        borderRadius: BorderRadius.circular(18),
+        child: Ink(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                glass.fill,
+                theme.colorScheme.surface.withValues(alpha: 0.92),
+              ],
+            ),
             border: Border.all(
               color: warning
                   ? theme.colorScheme.error.withValues(alpha: 0.45)
-                  : theme.colorScheme.outlineVariant,
+                  : glass.stroke,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(title, style: theme.textTheme.labelMedium),
-                  ),
-                  if (sensitive)
-                    Icon(
-                      Icons.lock_outline,
-                      size: 14,
-                      color: theme.colorScheme.onSurfaceVariant,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          letterSpacing: 0.2,
+                        ),
+                      ),
                     ),
-                  if (warning)
-                    Icon(
-                      Icons.warning_amber_rounded,
-                      size: 16,
-                      color: theme.colorScheme.error,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                    if (sensitive)
+                      Icon(
+                        Icons.lock_outline,
+                        size: 14,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    if (warning)
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: theme.colorScheme.error,
+                      ),
+                  ],
                 ),
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(subtitle!, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 8),
+                Text(
+                  value,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(subtitle!, style: theme.textTheme.bodySmall),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

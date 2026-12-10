@@ -77,6 +77,71 @@ void main() {
       }
     });
 
+    test('industry-specific inventory widgets differ by activity', () {
+      final melted = ZarHomeWidgetRegistry.defaultLayoutFor(
+        activities: {ZarBusinessActivity.meltedGold},
+        permissions: owner,
+      );
+      final fx = ZarHomeWidgetRegistry.defaultLayoutFor(
+        activities: {ZarBusinessActivity.currencyFx},
+        permissions: owner,
+      );
+      final coins = ZarHomeWidgetRegistry.defaultLayoutFor(
+        activities: {ZarBusinessActivity.coinsBars},
+        permissions: owner,
+      );
+      expect(
+        melted.widgets.any(
+          (w) => w.id == ZarHomeWidgetId.meltedGoldInventory && w.visible,
+        ),
+        isTrue,
+      );
+      expect(
+        melted.widgets.any((w) => w.id == ZarHomeWidgetId.fxInventory),
+        isFalse,
+      );
+      expect(
+        fx.widgets.any((w) => w.id == ZarHomeWidgetId.fxInventory && w.visible),
+        isTrue,
+      );
+      expect(
+        fx.widgets.any((w) => w.id == ZarHomeWidgetId.meltedGoldInventory),
+        isFalse,
+      );
+      expect(
+        coins.widgets
+            .any((w) => w.id == ZarHomeWidgetId.coinInventory && w.visible),
+        isTrue,
+      );
+      expect(
+        coins.widgets.any((w) => w.id == ZarHomeWidgetId.jewelryCatalog),
+        isFalse,
+      );
+    });
+
+    test('mixed-on-definition does not allow industry-only widget everywhere',
+        () {
+      final meltedDef = ZarHomeWidgetRegistry.definition(
+        ZarHomeWidgetId.meltedGoldInventory,
+      )!;
+      expect(
+        ZarHomeWidgetRegistry.isAllowed(
+          def: meltedDef,
+          activities: {ZarBusinessActivity.currencyFx},
+          permissions: owner,
+        ),
+        isFalse,
+      );
+      expect(
+        ZarHomeWidgetRegistry.isAllowed(
+          def: meltedDef,
+          activities: {ZarBusinessActivity.meltedGold},
+          permissions: owner,
+        ),
+        isTrue,
+      );
+    });
+
     test('sensitive widgets hidden when permission denied', () {
       final layout = ZarHomeWidgetRegistry.defaultLayoutFor(
         activities: {ZarBusinessActivity.mixed},
@@ -99,6 +164,10 @@ void main() {
           ZarHomeWidgetInstance(id: ZarHomeWidgetId.cashBalance, order: 1),
           ZarHomeWidgetInstance(id: ZarHomeWidgetId.cashBalance, order: 2),
           ZarHomeWidgetInstance(id: ZarHomeWidgetId.periodProfit, order: 3),
+          ZarHomeWidgetInstance(
+            id: ZarHomeWidgetId.meltedGoldInventory,
+            order: 4,
+          ),
         ],
       );
       final clean = ZarHomeWidgetRegistry.sanitize(
@@ -112,6 +181,10 @@ void main() {
       );
       expect(
         clean.widgets.any((w) => w.id == ZarHomeWidgetId.periodProfit),
+        isFalse,
+      );
+      expect(
+        clean.widgets.any((w) => w.id == ZarHomeWidgetId.meltedGoldInventory),
         isFalse,
       );
       expect(

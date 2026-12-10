@@ -1,63 +1,111 @@
-# P6-I1 Implementation Evidence — 2026-12-09
+# P6-I1 Implementation Evidence — stabilization gate
 
-**Branch:** `feature/p6-ui-implementation`  
-**Base design HEAD:** `15362a29c519314a737d5b995c355ce67e75e152`  
-**Draft base:** `feature/p6-ux-redesign` (PR #188)  
-**Spec:** `docs/product/TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md`  
-**Status:** Limited I1 lab implementation — **not** final visual acceptance; GATE-06 remains open.
+**Status:** P6-I1 remains **OPEN / NOT ACCEPTED**.  
+**Branch:** `feature/p6-ui-implementation` · Draft PR **#189**  
+**No production · no merge · no force-push · no accounting rewrite · no P6-I2/P7.**
 
-## Audit baseline (reuse, not rewrite)
+## SHA / build
 
-| Area | Existing path | I1 action |
-| --- | --- | --- |
-| Auth phone/email | `login_screen.dart`, `zar_auth_gate.dart`, `zar_auth_service.dart` | Kept phone-first + email secondary; Atelier theme on gate |
-| Secure session | `zar_token_store.dart` (`flutter_secure_storage`) | Reused for biometric opt-in flags; cleared on sign-out |
-| Permissions | `zar_security_permissions.dart` | Home widgets filter on sensitive/pro |
-| Simple/Pro prefs | mode prefs + `ZarUserExperiencePreferences` | In-page toggle widget |
-| Theme | `zar_theme.dart` / DESIGN.md | Atelier/Pulse/Luminous + light/dark/system + reduce glass/motion |
-| Home | `PhaseA2HomeScreen` | `customizableHome` wired to canonical projectors |
-| Capital/reports | capital reports + reports hub | No engine changes; widgets inject engine values |
-
-## Delivered in I1
-
-1. Appearance families + prefs persistence + settings entry under تنظیمات.
-2. Home widget registry/layout prefs/dashboard (add/hide/reorder + a11y arrows, save/cancel/reset).
-3. Six-industry adaptive defaults + mixed; sync widget cannot be removed via sanitize.
-4. Canonical cash / AR(1500) / AP(2100) / book equity / market (null when unavailable) / gold-eq on Home.
-5. Biometric / local unlock service + sheet + `ZarLocalUnlockHost` in cloud shell (opt-in + resume prompt); Android `USE_BIOMETRIC`.
-6. Experience mode toggle + advanced-details switch (UI-only).
-
-## Tests run (this update)
-
-- `flutter analyze --no-fatal-infos` on I1 touchpoints: clean (1 pre-existing info).
-- `flutter test test/p6_i1_home_appearance_test.dart test/p6_i1_biometric_unlock_test.dart`: **10 PASS**.
-- Full `flutter test`: **669 PASS / 2 SKIP** (HEAD `35d7dff`).
-- Device biometric / Windows Hello Pass: **not run** — do not claim.
-- Device UI screenshots: **moto e13** `ZY22HS8MV4`, debug APK versionCode **20142** — see `docs/stabilization/p6-i1-device-shots/` (home, settings hub, appearance Atelier/Pulse/Luminous). Widget dashboard not shown: foundation lab flag off on this install.
-
-## Explicitly not done / blockers
-
-| Item | Status |
+| Item | Value |
 | --- | --- |
-| Device biometric Pass on Galaxy / Windows Hello | **Skipped — no device run this session**; unit only; do not claim device Pass |
-| Production Melipayamak OTP end-to-end | Unchanged; lab may use email — no fake OTP success |
-| Full five-check CI wait | Pending after push |
-| Full suite + Android/Windows release artifacts | In progress / report skips honestly if blocked |
-| P6-I2 / P7 | Not started |
-| Logo / final Figma parity | Not accepted |
-| Backup v11 codec change for appearance prefs | Not required (prefs outside backup payload) |
+| Parent HEAD before this commit | `3eeaa1069ca94b2020f3f934941254c836dffa46` |
+| This commit SHA | *(filled after commit)* |
+| Lab package | `com.zarplus.app.p6lab` (debug `applicationIdSuffix`) |
+| Lab define | `--dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true` |
+| Lab build (local-first Home) | `flutter build apk --debug --target-platform android-arm64 --dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true --build-number=20145+` |
+| Cloud lab define (auth path) | also `--dart-define=ZAR_SERVER_URL=…` when testing unlock — **not** production |
+
+## Implemented (code)
+
+| Area | State |
+| --- | --- |
+| Industry predicate (`mixed` on def ≠ allow-all) | implemented + unit tests |
+| Industry-specific Home defaults / inventory widgets | implemented |
+| Lab industry profile picker (six + mixed) | implemented (foundation lab only) |
+| Atelier login / Home / nav glass / Simple·Pro | implemented |
+| Biometric lease v2 + host inside MaterialApp + online→signOut | implemented + widget/unit tests |
+| Device visual redesign (p6lab) | tested on moto e13 — see shots |
+
+## Visual evidence (synthetic / empty shop — no customer PII)
+
+Directory: `docs/stabilization/p6-i1-device-shots/`
+
+| File | Meaning |
+| --- | --- |
+| `lab-compare-home-old-vs-new.png` | **Old vs new Home side-by-side** |
+| `lab-03-login.png` | New login |
+| `lab-05-isolated-home.png` | New Home + Simple/Pro + nav |
+| `lab-06-edit-mode.png` | Dashboard editor |
+| `lab-07` / `lab-08` / `lab-09` | Hide-move / add / after save |
+| `lab-17-home-after-restart.png` | Saved layout after restart |
+| `lab-12`…`lab-15` | Three themes + light |
+| `lab-10-professional.png` | Professional on same screen |
+| `lab-industry-*.png` | Six + mixed device walk *(added this gate)* |
+
+Legacy `01-*.png`…`05-*.png` are **non-acceptance** (lab flag off).
+
+## Six-industry device walk
+
+Lab path: Settings → **پروفایل صنف (آزمایشی)** → each of six + mixed → Home defaults reset.
+
+| Profile | Expected distinct primary widget | Device shot |
+| --- | --- | --- |
+| manufacturedGold | موجودی مصنوعات | `lab-industry-manufactured.png` |
+| meltedGold | موجودی آب‌شده | `lab-industry-melted.png` |
+| currencyFx | موجودی ارز | `lab-industry-fx.png` |
+| coinsBars | موجودی سکه | `lab-industry-coin.png` |
+| silver | موجودی نقره | `lab-industry-silver.png` |
+| jewelry | کاتالوگ جواهر | `lab-industry-jewelry.png` |
+| mixed | multiple industry inventories | `lab-industry-mixed.png` |
+
+**Claim rule:** completion requires device shots above, not unit tests alone. Unit tests only support registry expectations.
+
+## Biometric / cloud workspace blocker
+
+| Check | Result |
+| --- | --- |
+| Hardware | moto e13 reports `android.hardware.biometrics.face` — **not** proof of successful auth |
+| Cloud mount on prior lab APK | Fail: `The requested resource wasn't found` after session restore |
+| Isolated PocketBase lab auth + unlock chain | **Incomplete this gate** — no authenticated PB lab session exercised end-to-end on device |
+| Lease expiry / logout / offline / sensitive re-auth on device | **Not exercised** — unit/widget coverage only |
+
+Root cause hypothesis for workspace 404: stale pin / missing workspace record for restored user against `app.titangold.ir` (or wrong server), not a biometric OS failure. **Do not bypass auth.** Remaining work: spin disposable PB lab, create user+workspace, sign in on `.p6lab` with that URL, then opt-in → cold start → unlock / cancel / online fallback / lease expiry.
+
+## Hydration failure (`com.zarplus.app` non-suffix)
+
+| Item | Detail |
+| --- | --- |
+| Error | `FormatException: hydrate: journal without lines: jrn-…` |
+| Code | `lib/data/local/zar_accounting_sqlite_io.dart` — fail-closed when a journal row has zero lines |
+| Trigger context | Non-suffix package temporarily installed with foundation lab APK against existing local SQLite |
+| Data handling | **No** destructive reset / delete / fabricated migration / silent skip performed |
+| Upgrade impact | Intact journals hydrate normally; **orphan journal header without lines fails loud** (intentional integrity). Lab writes interrupted or mixed schemas can create this; production upgrades remain safe if journals are complete |
+| QA isolation | Further device QA **only** on `com.zarplus.app.p6lab` |
+
+## Regression
+
+| Suite | Result |
+| --- | --- |
+| `flutter analyze --no-fatal-infos` (I1 paths) | report after run |
+| `p6_i1_*` tests | report after run |
+| Full `flutter test` | report PASS/FAIL/SKIP |
+| Android lab APK | report |
+| Windows build | report |
+| GitHub CI five checks | report |
+
+Accounting fixtures / financial engine: **not rewritten**; Home values still from canonical projectors when foundation ready.
 
 ## Requirement Coverage Matrix
 
-| ID | Evidence | Result |
-| --- | --- | --- |
-| GATE-06 / UX-01 | Limited I1 authorized; P6.2 still rejected | open / REJECTED |
-| UX-05/06/08/09 | `zar_appearance.dart`, settings, theme builds | PARTIAL |
-| PRD-05 | experience toggle + existing mode prefs | PARTIAL |
-| UX-10 / PRD-07/08 | registry/layout/dashboard + shell wiring + tests | PARTIAL |
-| UX-16 / SYS-13/14/16 | login retained; biometric host + invalidate on logout | PARTIAL — device evidence pending |
-| UX-22 / ACC-23 / GATE-05 | no accounting rewrite; market unavailable UI | preserved |
-| SYS-01/07/11/12 | outbox/backup paths untouched | preserved |
-| UX-07/20/21 | RTL shell + theme; desktop polish limited | PARTIAL |
+| ID | Implemented | Device tested | Skipped / incomplete | Result |
+| --- | --- | --- | --- | --- |
+| GATE-06 / UX-01 | limited I1 only | visuals lab | final acceptance | **OPEN / REJECTED visuals** |
+| UX-05/06/08/09 | themes + light/dark | lab-12…16 | — | PARTIAL |
+| PRD-05 | Simple/Pro Home | lab-05/10 | — | PARTIAL |
+| UX-10 / PRD-07/08 | editor + persistence | lab-06…09,17 | — | PARTIAL |
+| Six industries UX | registry + lab picker | walk shots TBD/filled | product readiness of undeveloped trades | PARTIAL |
+| UX-16 / SYS-13/14/16 | lease/host/login code | login shot | **biometric device chain** | PARTIAL / BLOCKED |
+| UX-22 / ACC-23 / GATE-05 | no rewrite | — | — | preserved |
+| SYS-01/07/11/12 | untouched | — | — | preserved |
 
-No requirement marked **ACCEPTED** from these commits alone.
+**No ID marked ACCEPTED. P6-I1 NOT ACCEPTED.**
