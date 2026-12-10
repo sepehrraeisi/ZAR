@@ -15,6 +15,7 @@ import '../../repository_phase_a2_app_v2.dart';
 import '../backup/backup_screen.dart';
 import 'zar_auth_identity.dart';
 import 'zar_auth_service.dart';
+import 'zar_biometric_unlock.dart';
 import 'zar_token_store.dart';
 import 'zar_workspace_pin_store.dart';
 
@@ -160,10 +161,9 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
             final accountEmail = zarIsSyntheticPhoneEmail(user.email)
                 ? ''
                 : (user.email ?? '');
-            // Invite host must sit *inside* MaterialApp (see
-            // RepositoryZarPlusAppV2.home). Wrapping outside leaves
-            // showDialog/Text without Navigator/Directionality and freezes
-            // cold start on devices with a pending invite (moto e13).
+            // Invite + local-unlock hosts must sit *inside* MaterialApp
+            // (see RepositoryZarPlusAppV2.home). Wrapping outside leaves
+            // showModalBottomSheet without Navigator and breaks unlock UI.
             return RepositoryZarPlusAppV2(
               businessId: mount.workspaceId,
               key: ValueKey(
@@ -174,11 +174,19 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
               syncStatus: mount.syncStatus,
               workspaceMembership: membership,
               onSwitchWorkspace: _remountActiveWorkspace,
+              enableLocalUnlock: true,
               account: ZarAccountSection(
                 email: accountEmail,
                 serverUrl: widget.client.baseUrl,
                 userId: user.uid,
-                onSignOut: widget.auth.signOut,
+                onSignOut: () async {
+                  final unlock = ZarBiometricUnlockService();
+                  await unlock.invalidate(
+                    userId: user.uid,
+                    workspaceId: mount.workspaceId,
+                  );
+                  await widget.auth.signOut();
+                },
                 loadProfile: membership.getProfile,
                 saveProfile: ({required displayName, required phone}) =>
                     membership.updateProfile(
@@ -190,7 +198,9 @@ class _ZarCloudShellState extends State<ZarCloudShell> {
                       ? user.email!.trim()
                       : accountEmail;
                   if (identity.isEmpty) {
-                    throw const FormatException('شناسه حساب برای تأیید نیست.');
+                    throw const FormatException(
+                      'شناسه حساب برای تأیید نیست.',
+                    );
                   }
                   await widget.client.authWithPassword(
                     'users',

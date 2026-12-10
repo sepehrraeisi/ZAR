@@ -55,6 +55,10 @@ android {
     }
 
     buildTypes {
+        // Isolated lab package — does not overwrite com.zarplus.app production install.
+        getByName("debug") {
+            applicationIdSuffix = ".p6lab"
+        }
         release {
             // Release artifacts must never fall back to Flutter's debug key.
             if (releaseSigningReady) {

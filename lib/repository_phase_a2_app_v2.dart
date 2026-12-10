@@ -39,6 +39,7 @@ import 'application/customer_operational_balance_projector.dart';
 import 'features/settlements/payment_allocation_sheet.dart';
 import 'features/editors/confirmed_editors.dart';
 import 'features/auth/zar_device_attribution_store.dart';
+import 'features/auth/zar_local_unlock_host.dart';
 import 'features/auth/zar_pending_invites_host.dart';
 import 'features/backup/backup_screen.dart';
 import 'features/theme/zar_brand.dart';
@@ -47,6 +48,7 @@ import 'features/currencies/currency_catalog_screen.dart';
 import 'features/editors/confirmed_quick_add_sheet.dart';
 import 'features/history/operational_history_screen.dart';
 import 'features/industry/zar_industry_prefs_store.dart';
+import 'features/industry/zar_lab_industry_profile.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
@@ -64,16 +66,23 @@ import 'features/reminders/reminder_plan_editor.dart';
 import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
 import 'features/accounting/zar_accounting_mode_prefs.dart';
+import 'features/experience/zar_experience_mode_toggle.dart';
+import 'features/home/zar_home_layout_prefs.dart';
+import 'features/home/zar_home_widget_dashboard.dart';
+import 'features/home/zar_home_widget_models.dart';
+import 'features/home/zar_home_widget_registry.dart';
 import 'features/settlements/operational_pending_screen.dart';
 import 'features/settlements/repository_settlement_action_sheet.dart';
-import 'features/theme/zar_theme.dart';
+import 'features/theme/zar_appearance.dart';
+import 'features/theme/zar_appearance_prefs.dart';
+import 'features/theme/zar_appearance_settings_screen.dart';
 import 'main_phase_a2.dart' show PhaseA2HomeScreen, isRecordOverdueAt;
 import 'data/zar_preview_repository.dart';
 import 'domain/zar_id_generator.dart';
 
 /// Phase A.2 live shell with persisted reminder editing and confirmed editor
 /// writes wired into the approved Persian-first UI.
-class RepositoryZarPlusAppV2 extends StatelessWidget {
+class RepositoryZarPlusAppV2 extends StatefulWidget {
   const RepositoryZarPlusAppV2({
     super.key,
     this.repository,
@@ -83,6 +92,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
     this.workspaceMembership,
     this.onSwitchWorkspace,
     this.accountingDb,
+    this.enableLocalUnlock = false,
   });
 
   final ZarDomainRepository? repository;
@@ -95,6 +105,48 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
   /// Shared persistent accounting DB (same SQLite file as ops). Required for
   /// foundation-enabled production shell; null only for preview/widget tests.
   final ZarAccountingSqlite? accountingDb;
+
+  /// When true (cloud shell), local unlock host wraps [home] inside MaterialApp.
+  final bool enableLocalUnlock;
+
+  @override
+  State<RepositoryZarPlusAppV2> createState() => _RepositoryZarPlusAppV2State();
+}
+
+class _RepositoryZarPlusAppV2State extends State<RepositoryZarPlusAppV2> {
+  final ZarAppearancePrefs _appearancePrefs = ZarAppearancePrefs();
+  ZarAppearanceSettings _appearance = const ZarAppearanceSettings();
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAppearance());
+  }
+
+  Future<void> _loadAppearance() async {
+    final userId = widget.account?.userId?.trim() ?? '';
+    if (userId.isEmpty) return;
+    try {
+      final next = await _appearancePrefs
+          .read(userId)
+          .timeout(const Duration(milliseconds: 250));
+      if (!mounted) return;
+      setState(() => _appearance = next);
+    } catch (_) {
+      // Best-effort; Atelier/system defaults remain.
+    }
+  }
+
+  Future<void> _setAppearance(ZarAppearanceSettings next) async {
+    setState(() => _appearance = next);
+    final userId = widget.account?.userId?.trim() ?? '';
+    if (userId.isEmpty) return;
+    try {
+      await _appearancePrefs.write(userId, next);
+    } catch (_) {
+      // Persistence best-effort under tests without platform channels.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +162,7 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
       ],
       theme: _theme(Brightness.light),
       darkTheme: _theme(Brightness.dark),
-      themeMode: ThemeMode.light,
+      themeMode: _appearance.themeMode,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: ValueListenableBuilder<String>(
@@ -121,23 +173,48 @@ class RepositoryZarPlusAppV2 extends StatelessWidget {
           ),
         ),
       ),
-      home: _wrapPendingInvites(
-        membership: workspaceMembership,
-        onSwitchWorkspace: onSwitchWorkspace,
-        child: _RepositoryPhaseA2ShellV2(
-          repository: repository ?? buildPhaseA2PreviewRepository(),
-          businessId: businessId,
-          account: account,
-          syncStatus: syncStatus,
-          workspaceMembership: workspaceMembership,
-          onSwitchWorkspace: onSwitchWorkspace,
-          accountingDb: accountingDb,
+      home: _wrapLocalUnlock(
+        child: _wrapPendingInvites(
+          membership: widget.workspaceMembership,
+          onSwitchWorkspace: widget.onSwitchWorkspace,
+          child: _RepositoryPhaseA2ShellV2(
+            repository: widget.repository ?? buildPhaseA2PreviewRepository(),
+            businessId: widget.businessId,
+            account: widget.account,
+            syncStatus: widget.syncStatus,
+            workspaceMembership: widget.workspaceMembership,
+            onSwitchWorkspace: widget.onSwitchWorkspace,
+            accountingDb: widget.accountingDb,
+            appearance: _appearance,
+            onAppearanceChanged: _setAppearance,
+          ),
         ),
       ),
     );
   }
 
-  ThemeData _theme(Brightness brightness) => zarBuildTheme(brightness);
+  /// Local unlock needs Navigator/Theme from this [MaterialApp].
+  Widget _wrapLocalUnlock({required Widget child}) {
+    if (!widget.enableLocalUnlock) return child;
+    final userId = widget.account?.userId?.trim() ?? '';
+    final workspaceId = widget.businessId.trim();
+    if (userId.isEmpty || workspaceId.isEmpty) return child;
+    return ZarLocalUnlockHost(
+      userId: userId,
+      workspaceId: workspaceId,
+      onRequestOnlineLogin: () async {
+        final signOut = widget.account?.onSignOut;
+        if (signOut != null) await signOut();
+      },
+      child: child,
+    );
+  }
+
+  ThemeData _theme(Brightness brightness) => zarBuildThemeForFamily(
+        brightness: brightness,
+        family: _appearance.family,
+        reduceTransparency: _appearance.reduceTransparency,
+      );
 
   /// Invite UI needs Navigator/Directionality from [MaterialApp], so it wraps
   /// [home] rather than sitting above this widget.
@@ -166,6 +243,8 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
     this.workspaceMembership,
     this.onSwitchWorkspace,
     this.accountingDb,
+    this.appearance = const ZarAppearanceSettings(),
+    this.onAppearanceChanged,
   });
 
   final ZarDomainRepository repository;
@@ -175,6 +254,8 @@ class _RepositoryPhaseA2ShellV2 extends StatefulWidget {
   final ZarWorkspaceMembershipClient? workspaceMembership;
   final Future<void> Function(String workspaceId)? onSwitchWorkspace;
   final ZarAccountingSqlite? accountingDb;
+  final ZarAppearanceSettings appearance;
+  final ValueChanged<ZarAppearanceSettings>? onAppearanceChanged;
 
   @override
   State<_RepositoryPhaseA2ShellV2> createState() =>
@@ -227,6 +308,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       // Non-secret industry / UX prefs only (never credentials).
       return <String, Object?>{
         'homeActiveCashboxId': _homeActiveCashboxId,
+        if (_homeLayout != null) 'homeLayoutV1': _homeLayout!.toMap(),
       };
     },
     onAccountingRestored: () {
@@ -244,6 +326,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ZarDeviceAttributionStore();
   final ZarActiveCashboxPrefs _activeCashboxPrefs = ZarActiveCashboxPrefs();
   final ZarIndustryPrefsStore _industryPrefs = ZarIndustryPrefsStore();
+  final ZarLabIndustryProfilePrefs _labIndustryPrefs =
+      ZarLabIndustryProfilePrefs();
+  ZarBusinessActivity _labIndustryActivity = ZarBusinessActivity.mixed;
   ZarAccountingSqlite? _accountingDb;
   ZarPersistentAccountingRepository? _accountingRepo;
   ZarCanonicalLiveWriter? _liveWriter;
@@ -251,6 +336,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   /// Home cash hero mirrors the till selected on the cashbox screen (not the
   /// aggregate of every till).
   String _homeActiveCashboxId = zarDefaultCashboxId;
+  final ZarHomeLayoutPrefs _homeLayoutPrefs = ZarHomeLayoutPrefs();
+  ZarHomeLayout? _homeLayout;
+  ZarAccountingUiMode _uiMode = ZarAccountingUiMode.simple;
   Map<String, String> _actorEmails = const {};
   bool _actorIsOwner = false;
   /// Trusted role from membership list (`owner`/`member`) or null if revoked.
@@ -427,11 +515,46 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       } catch (_) {
         // Keep catalog default; prefs remain best-effort for device runs.
       }
+      ZarHomeLayout? homeLayout;
+      try {
+        homeLayout = await _homeLayoutPrefs
+            .read(
+              userId: _actorId,
+              workspaceId: widget.businessId,
+              activities: _activeActivities(),
+              permissions: _resolveFinancialPermissions(),
+            )
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        homeLayout = null;
+      }
+      var uiMode = ZarAccountingUiMode.simple;
+      try {
+        uiMode = await ZarAccountingModePrefs()
+            .read(_actorId)
+            .timeout(const Duration(milliseconds: 250));
+      } catch (_) {
+        uiMode = ZarAccountingUiMode.simple;
+      }
+      var labIndustry = ZarBusinessActivity.mixed;
+      if (ZarAccountingFeatureFlags.foundationEnabled) {
+        try {
+          labIndustry = await _labIndustryPrefs
+                  .read(widget.businessId)
+                  .timeout(const Duration(milliseconds: 250)) ??
+              ZarBusinessActivity.mixed;
+        } catch (_) {
+          labIndustry = ZarBusinessActivity.mixed;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _ready = true;
         _loadError = null;
         _homeActiveCashboxId = activeTill;
+        _homeLayout = homeLayout;
+        _uiMode = uiMode;
+        _labIndustryActivity = labIndustry;
       });
       unawaited(_syncActiveShopNameFromMembership());
       unawaited(_refreshActorEmails());
@@ -2031,20 +2154,76 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   Future<void> _openBackup() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => BackupScreen(
-          manager: _backupManager,
-          onOpenCoinCatalog: _openCoinCatalog,
-          onOpenCashboxCatalog: _openCashboxCatalog,
-          onOpenCurrencyCatalog: _openCurrencyCatalog,
-          onOpenCommercialInventory: _openCommercialInventory,
-          account: widget.account,
-          deviceAttribution: _deviceAttribution,
-          workspaceMembership: widget.workspaceMembership,
-          onSwitchWorkspace: widget.onSwitchWorkspace,
-          onWorkspaceRenamed: (name) {
-            _store.setWorkspaceDisplayName(name);
-            if (mounted) setState(() {});
-          },
+        builder: (settingsContext) => Scaffold(
+          appBar: AppBar(title: const Text('تنظیمات')),
+          body: ListView(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.palette_outlined),
+                title: const Text('ظاهر برنامه'),
+                subtitle: const Text('تم آتلیه / پالس / درخشان · روشن و تیره'),
+                onTap: () {
+                  Navigator.of(settingsContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => ZarAppearanceSettingsScreen(
+                        settings: widget.appearance,
+                        onChanged: (next) {
+                          widget.onAppearanceChanged?.call(next);
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+              if (ZarAccountingFeatureFlags.foundationEnabled)
+                ListTile(
+                  leading: const Icon(Icons.storefront_outlined),
+                  title: const Text('پروفایل صنف (آزمایشی)'),
+                  subtitle: Text(
+                    zarLabIndustryTitleFa(_labIndustryActivity),
+                  ),
+                  onTap: () {
+                    Navigator.of(settingsContext).push(
+                      MaterialPageRoute(
+                        builder: (_) => ZarLabIndustryProfileScreen(
+                          workspaceId: widget.businessId,
+                          selected: _labIndustryActivity,
+                          onSelected: (next) {
+                            unawaited(_setLabIndustry(next));
+                            Navigator.of(settingsContext).pop();
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.cloud_outlined),
+                title: const Text('پشتیبان، اعضا و حساب'),
+                onTap: () {
+                  Navigator.of(settingsContext).push(
+                    MaterialPageRoute(
+                      builder: (_) => BackupScreen(
+                        manager: _backupManager,
+                        onOpenCoinCatalog: _openCoinCatalog,
+                        onOpenCashboxCatalog: _openCashboxCatalog,
+                        onOpenCurrencyCatalog: _openCurrencyCatalog,
+                        onOpenCommercialInventory: _openCommercialInventory,
+                        account: widget.account,
+                        deviceAttribution: _deviceAttribution,
+                        workspaceMembership: widget.workspaceMembership,
+                        onSwitchWorkspace: widget.onSwitchWorkspace,
+                        onWorkspaceRenamed: (name) {
+                          _store.setWorkspaceDisplayName(name);
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2295,6 +2474,214 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+  Set<ZarBusinessActivity> _activeActivities() {
+    // Lab Home walkthrough: foundation builds may override profile for widget
+    // defaults without mutating accounting readiness / permissions.
+    if (ZarAccountingFeatureFlags.foundationEnabled) {
+      return {_labIndustryActivity};
+    }
+    try {
+      final profile = _industryPrefs.profileFor(
+        workspaceId: widget.businessId,
+        userId: _actorId,
+      );
+      final acts = profile.activities;
+      if (acts.isEmpty) return {ZarBusinessActivity.mixed};
+      return acts;
+    } on Object {
+      return {ZarBusinessActivity.mixed};
+    }
+  }
+
+  Future<void> _setLabIndustry(ZarBusinessActivity next) async {
+    setState(() {
+      _labIndustryActivity = next;
+      // Reset layout to industry defaults so device walk shows meaningful diffs.
+      _homeLayout = ZarHomeWidgetRegistry.defaultLayoutFor(
+        activities: {next},
+        permissions: _resolveFinancialPermissions(),
+      );
+    });
+    try {
+      await _labIndustryPrefs.write(widget.businessId, next);
+      final layout = _homeLayout;
+      if (layout != null) {
+        await _homeLayoutPrefs.write(
+          userId: _actorId,
+          workspaceId: widget.businessId,
+          layout: layout,
+        );
+      }
+    } catch (_) {}
+  }
+
+  Widget? _buildP6CustomizableHome({
+    required ZarOperationalDashboardProjection dashboard,
+    required ZarCashProjection cash,
+    required int overdueCount,
+  }) {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return null;
+    final permissions = _resolveFinancialPermissions();
+    final activities = _activeActivities();
+    final layout = ZarHomeWidgetRegistry.sanitize(
+      _homeLayout,
+      activities: activities,
+      permissions: permissions,
+    );
+    BigInt? cashToman;
+    for (final balance in cash.balances) {
+      if (balance.key == 'currency:TOMAN') {
+        cashToman = BigInt.tryParse(balance.quantity.replaceAll(',', '')) ??
+            BigInt.tryParse(balance.quantity);
+        break;
+      }
+    }
+    BigInt? bookEquity;
+    BigInt? periodProfit;
+    BigInt? receivables;
+    BigInt? payables;
+    var marketAvailable = false;
+    BigInt? marketNetWorth;
+    String? goldEqBook;
+    String? goldEqMarket;
+    final accounting = _accountingRepo;
+    if (accounting != null && accounting.isReady) {
+      final reports = ZarAccountingReports(accounting.memoryStore);
+      final sheet = reports.balanceSheet();
+      for (final row in sheet.assets) {
+        if (row.code == '1500') receivables = row.balanceToman;
+      }
+      for (final row in sheet.liabilities) {
+        if (row.code == '2100') payables = row.balanceToman;
+      }
+      if (permissions.canViewSensitiveFinancial) {
+        final book = reports.bookEquity();
+        bookEquity = book.bookEquityToman;
+        periodProfit = reports.profitAndLoss().netProfit;
+        final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
+        final market = reports.marketNetWorth(quotes: quotes);
+        marketAvailable = market.status == ZarMarketValuationStatus.complete;
+        marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
+        BigInt? gold750;
+        for (final q in quotes) {
+          if (q.assetIdentity.key.contains('750') || q.fineness == '750') {
+            gold750 = q.unitPriceToman;
+            break;
+          }
+        }
+        final registered = reports.ownerCapitalStatement();
+        final gold = reports.goldEquivalentCapital(
+          book: book,
+          market: market,
+          registered: registered,
+          quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
+        );
+        goldEqBook = gold.bookEquityGrams;
+        goldEqMarket =
+            gold.marketAvailable ? gold.marketNetWorthGrams : null;
+      }
+    }
+    final sync = widget.syncStatus?.value;
+    final syncWarning =
+        sync == ZarCloudSyncStatus.offline || sync == ZarCloudSyncStatus.degraded;
+    final inventory = const ZarOperationalInventoryProjector().project(
+      deals: _store.deals,
+      settlements: _store.settlements,
+      allocations: _store.paymentAllocations,
+    );
+    String summarizeGold() {
+      if (inventory.goldInventory.isEmpty) return '—';
+      return inventory.goldInventory
+          .take(2)
+          .map((g) => '${g.grams}g ${g.fineness ?? ''}'.trim())
+          .join(' · ');
+    }
+
+    String summarizeCoins() {
+      if (inventory.coinInventory.isEmpty) return '—';
+      return inventory.coinInventory
+          .take(2)
+          .map((c) => '${c.quantity} ${c.displayName}')
+          .join(' · ');
+    }
+
+    String summarizeFx() {
+      final fx = inventory.currencyInventory;
+      if (fx.isEmpty) return '—';
+      return fx
+          .take(2)
+          .map((c) => '${c.code} ${c.decimalAmount}')
+          .join(' · ');
+    }
+
+    String summarizeSilver() {
+      if (inventory.silverInventory.isEmpty) return '—';
+      return inventory.silverInventory
+          .take(2)
+          .map((s) => '${s.grams}g ${s.fineness ?? ''}'.trim())
+          .join(' · ');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: ZarExperienceModeToggle(
+            mode: _uiMode,
+            onChanged: (next) async {
+              setState(() => _uiMode = next);
+              try {
+                await ZarAccountingModePrefs().write(_actorId, next);
+              } catch (_) {}
+            },
+          ),
+        ),
+        ZarHomeWidgetDashboard(
+          layout: layout,
+          values: ZarHomeWidgetValues(
+            cashToman: cashToman,
+            receivablesToman: receivables,
+            payablesToman: payables,
+            pendingDeliveryCount: dashboard.pendingDeliverCount,
+            periodProfitToman: periodProfit,
+            bookEquityToman: bookEquity,
+            marketNetWorthToman: marketNetWorth,
+            marketAvailable: marketAvailable,
+            goldEquivalentBookFa: goldEqBook,
+            goldEquivalentMarketFa: goldEqMarket,
+            duesCount: overdueCount,
+            syncLabelFa: syncWarning ? 'نیازمند توجه' : 'عادی',
+            syncWarning: syncWarning,
+            meltedGoldInventoryFa: summarizeGold(),
+            manufacturedGoldInventoryFa: summarizeGold(),
+            fxInventoryFa: summarizeFx(),
+            coinInventoryFa: summarizeCoins(),
+            silverInventoryFa: summarizeSilver(),
+            jewelryCatalogFa: '—',
+          ),
+          permissions: permissions,
+          activities: activities,
+          formatToman: (v) => toPersianNumberText(v.toString()),
+          onSaveLayout: (next) async {
+            setState(() => _homeLayout = next);
+            await _homeLayoutPrefs.write(
+              userId: _actorId,
+              workspaceId: widget.businessId,
+              layout: next,
+            );
+          },
+          onOpenCashbox: () {
+            _cashboxTab.value = 0;
+            setState(() => _index = 1);
+          },
+          onOpenDues: _openOverdue,
+          onOpenQuickAdd: () => unawaited(_openQuickAdd()),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loadError != null && !_ready) {
@@ -2385,6 +2772,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 allocations: _store.paymentAllocations,
                 cashboxId: _homeActiveCashboxId,
               ),
+        customizableHome: _buildP6CustomizableHome(
+          dashboard: dashboard,
+          cash: ZarAccountingFeatureFlags.foundationEnabled &&
+                  _accountingRepo != null &&
+                  _accountingRepo!.isReady
+              ? const ZarCanonicalCashProjector().project(
+                  store: _accountingRepo!.memoryStore,
+                  cashboxId: _homeActiveCashboxId,
+                )
+              : const ZarCashProjector().project(
+                  entries: _store.cashEntries,
+                  settlements: _store.settlements,
+                  allocations: _store.paymentAllocations,
+                  cashboxId: _homeActiveCashboxId,
+                ),
+          overdueCount: openObligations
+              .where((r) => isRecordOverdueAt(r, DateTime.now()))
+              .length,
+        ),
         onOpenCommitments: () {
           _cashboxTab.value = 2;
           setState(() => _index = 1);
@@ -2522,37 +2928,45 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               : null,
           floatingActionButtonLocation:
               FloatingActionButtonLocation.startFloat,
-          bottomNavigationBar: NavigationBar(
-            height: 80,
-            selectedIndex: _index.clamp(0, 4),
-            onDestinationSelected: (value) =>
-                setState(() => _index = value),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home),
-                label: 'خانه',
+          bottomNavigationBar: Material(
+            color: Colors.transparent,
+            elevation: 0,
+            child: ZarGlassPanel(
+              borderRadius: 0,
+              padding: EdgeInsets.zero,
+              child: NavigationBar(
+                height: 80,
+                selectedIndex: _index.clamp(0, 4),
+                onDestinationSelected: (value) =>
+                    setState(() => _index = value),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: 'خانه',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.account_balance_wallet_outlined),
+                    selectedIcon: Icon(Icons.account_balance_wallet),
+                    label: 'صندوق',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.calendar_month_outlined),
+                    selectedIcon: Icon(Icons.calendar_month),
+                    label: 'تقویم',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.group_outlined),
+                    selectedIcon: Icon(Icons.group),
+                    label: 'اشخاص',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.history),
+                    label: 'تاریخچه',
+                  ),
+                ],
               ),
-              NavigationDestination(
-                icon: Icon(Icons.account_balance_wallet_outlined),
-                selectedIcon: Icon(Icons.account_balance_wallet),
-                label: 'صندوق',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_month_outlined),
-                selectedIcon: Icon(Icons.calendar_month),
-                label: 'تقویم',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.group_outlined),
-                selectedIcon: Icon(Icons.group),
-                label: 'اشخاص',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.history),
-                label: 'تاریخچه',
-              ),
-            ],
+            ),
           ),
         ),
         if (_writing)

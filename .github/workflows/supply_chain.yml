@@ -4,9 +4,14 @@ on:
   push:
     branches: [master]
   pull_request:
+    # Base branches for stacked Draft PRs (GitHub matches the PR *base*, not head).
+    # Keep gitleaks / bidi scan / SBOM jobs unchanged — only expand trigger coverage.
     branches:
       - master
       - feature/unified-accounting-foundation
+      - feature/p5-financial-reporting
+      - feature/p6-ux-redesign
+      - feature/p6-ui-implementation
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}

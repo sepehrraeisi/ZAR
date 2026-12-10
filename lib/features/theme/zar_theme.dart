@@ -265,5 +265,8 @@ ThemeData zarBuildTheme(Brightness brightness) {
       side: BorderSide.none,
       labelStyle: textTheme.labelMedium,
     ),
+    extensions: <ThemeExtension<dynamic>>[
+      isDark ? ZarSemanticColors.dark : ZarSemanticColors.light,
+    ],
   );
 }
