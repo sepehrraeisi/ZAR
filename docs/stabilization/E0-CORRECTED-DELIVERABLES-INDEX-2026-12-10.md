@@ -1,4 +1,4 @@
-# E0 CORRECTED deliverables index
+﻿# E0 CORRECTED deliverables index
 
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/189  
 **E0:** CORRECTED · **NOT ACCEPTED** · subject to independent review  
@@ -17,4 +17,7 @@
 
 ## SHA
 
-Update after publish commit; PR description must match HEAD.
+| Ref | SHA |
+| --- | --- |
+| Corrected E0 publish | `d89ea28eeab1700b7deaf6ce2d2bfef190117358` |
+| Prior rejected E0 HEAD | `b851c78bbd5b92e91459d8b974b447046f57d8e5` |
