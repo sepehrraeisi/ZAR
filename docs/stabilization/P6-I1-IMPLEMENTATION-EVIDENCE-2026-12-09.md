@@ -8,8 +8,9 @@
 
 | Item | Value |
 | --- | --- |
-| Published correction commit | `cbe360a0029c9fddca4ee2296c62121e883a68d4` |
-| Follow-up (industry shots + auth gate test + evidence) | *(this commit after push)* |
+| Correction redesign | `cbe360a0029c9fddca4ee2296c62121e883a68d4` |
+| Industry walk + auth copy test | `f9241a3201909792c39c615d4d4051d7f16d6e99` |
+| HEAD (README index) | `b980d60847026689014d60c10d0f6875386eaab0` |
 | Lab package | `com.zarplus.app.p6lab` |
 | Lab define | `--dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true` |
 | Device APK | debug arm64 `--build-number=20146` → versionCode **20146** |
@@ -86,13 +87,12 @@ Lab picker does **not** claim undeveloped industries are production-ready.
 
 | Suite | Result |
 | --- | --- |
-| Full `flutter test` (pre auth-copy fix) | **678 PASS / 2 SKIP / 1 FAIL** (`zar_auth_gate_test` lab copy) |
-| After fixing expect to `ورود با ایمیل و رمز` | auth gate **7 PASS**; full suite re-run requested with follow-up commit |
-| Skips explained | (1) `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE` unset — PB snapshot acceptance skipped by design. (2) second skip in same suite family / env-gated — report exact name from re-run log |
-| `flutter analyze --no-fatal-infos` (I1 paths) | infos only |
+| Full `flutter test` (after auth copy fix) | **679 PASS / 2 SKIP / 0 FAIL** |
+| Skips explained | Both gated by unset `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE` (PB sync acceptance needs real snapshot JSON — by design, not a product failure) |
+| `flutter analyze --no-fatal-infos` (I1 paths) | infos only (no errors) |
 | Android lab APK 20146 | Pass |
 | Windows debug build | Pass |
-| GitHub CI five checks | push done; `gh` TLS timeout on PR API — CI status to verify in browser / retry |
+| GitHub CI | Draft PR #189 commented; at observation time GitGuardian **pass**; remaining required checks may still be queued — verify on PR checks tab |
 
 ## Requirement Coverage Matrix
 
