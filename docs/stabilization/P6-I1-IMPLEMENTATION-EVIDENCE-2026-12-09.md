@@ -8,104 +8,103 @@
 
 | Item | Value |
 | --- | --- |
-| Parent HEAD before this commit | `3eeaa1069ca94b2020f3f934941254c836dffa46` |
-| This commit SHA | *(filled after commit)* |
-| Lab package | `com.zarplus.app.p6lab` (debug `applicationIdSuffix`) |
+| Published correction commit | `cbe360a0029c9fddca4ee2296c62121e883a68d4` |
+| Follow-up (industry shots + auth gate test + evidence) | *(this commit after push)* |
+| Lab package | `com.zarplus.app.p6lab` |
 | Lab define | `--dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true` |
-| Lab build (local-first Home) | `flutter build apk --debug --target-platform android-arm64 --dart-define=ZAR_ACCOUNTING_FOUNDATION_LAB=true --build-number=20145+` |
-| Cloud lab define (auth path) | also `--dart-define=ZAR_SERVER_URL=…` when testing unlock — **not** production |
+| Device APK | debug arm64 `--build-number=20146` → versionCode **20146** |
+| Windows | `flutter build windows --debug` **Pass** (this gate) |
 
-## Implemented (code)
+## Implemented vs tested vs incomplete
 
-| Area | State |
-| --- | --- |
-| Industry predicate (`mixed` on def ≠ allow-all) | implemented + unit tests |
-| Industry-specific Home defaults / inventory widgets | implemented |
-| Lab industry profile picker (six + mixed) | implemented (foundation lab only) |
-| Atelier login / Home / nav glass / Simple·Pro | implemented |
-| Biometric lease v2 + host inside MaterialApp + online→signOut | implemented + widget/unit tests |
-| Device visual redesign (p6lab) | tested on moto e13 — see shots |
+| Area | Implemented | Device tested | Incomplete / blocked |
+| --- | --- | --- | --- |
+| Industry predicate + distinct defaults | yes | yes (7 profiles) | product readiness of undeveloped trades unchanged |
+| Atelier login / Home / nav / Simple·Pro | yes | yes | final visual acceptance |
+| Widget editor + restart persistence | yes | yes | — |
+| Themes ×3 + light/dark | yes | yes | — |
+| Biometric lease/host/online fallback | yes (unit/widget) | **no** | cloud workspace resolve + disposable PB lab auth chain |
+| Accounting engine | unchanged | fixtures green in suite | — |
 
-## Visual evidence (synthetic / empty shop — no customer PII)
+## Visual evidence (synthetic empty shop — no customer PII)
 
-Directory: `docs/stabilization/p6-i1-device-shots/`
+`docs/stabilization/p6-i1-device-shots/`
 
 | File | Meaning |
 | --- | --- |
-| `lab-compare-home-old-vs-new.png` | **Old vs new Home side-by-side** |
+| `lab-compare-home-old-vs-new.png` | Old vs new Home side-by-side |
 | `lab-03-login.png` | New login |
-| `lab-05-isolated-home.png` | New Home + Simple/Pro + nav |
-| `lab-06-edit-mode.png` | Dashboard editor |
-| `lab-07` / `lab-08` / `lab-09` | Hide-move / add / after save |
-| `lab-17-home-after-restart.png` | Saved layout after restart |
-| `lab-12`…`lab-15` | Three themes + light |
-| `lab-10-professional.png` | Professional on same screen |
-| `lab-industry-*.png` | Six + mixed device walk *(added this gate)* |
+| `lab-05`…`lab-10`, `lab-17` | Home, editor, add/hide/move, save, Pro, restart |
+| `lab-12`…`lab-16` | Themes + light Home |
+| `lab-industry-manufactured.png` | مصنوعات |
+| `lab-industry-melted.png` | آب‌شده |
+| `lab-industry-fx.png` | ارز |
+| `lab-industry-coin.png` | سکه |
+| `lab-industry-silver.png` | نقره |
+| `lab-industry-jewelry.png` | جواهر |
+| `lab-industry-mixed.png` | ترکیبی |
 
-Legacy `01-*.png`…`05-*.png` are **non-acceptance** (lab flag off).
+Legacy `01`…`05` (non-lab) = **non-acceptance**.
 
-## Six-industry device walk
+## Six-industry device walk (moto e13 `ZY22HS8MV4`)
 
-Lab path: Settings → **پروفایل صنف (آزمایشی)** → each of six + mixed → Home defaults reset.
+Path: Settings → **پروفایل صنف (آزمایشی)** → select → Home defaults reset.
 
-| Profile | Expected distinct primary widget | Device shot |
+| Profile | Distinct primary widget seen | Shot |
 | --- | --- | --- |
-| manufacturedGold | موجودی مصنوعات | `lab-industry-manufactured.png` |
-| meltedGold | موجودی آب‌شده | `lab-industry-melted.png` |
-| currencyFx | موجودی ارز | `lab-industry-fx.png` |
-| coinsBars | موجودی سکه | `lab-industry-coin.png` |
-| silver | موجودی نقره | `lab-industry-silver.png` |
-| jewelry | کاتالوگ جواهر | `lab-industry-jewelry.png` |
-| mixed | multiple industry inventories | `lab-industry-mixed.png` |
+| manufacturedGold | موجودی مصنوعات | OK |
+| meltedGold | موجودی آب‌شده | OK |
+| currencyFx | موجودی ارز | OK |
+| coinsBars | موجودی سکه | OK |
+| silver | موجودی نقره | OK |
+| jewelry | کاتالوگ جواهر | OK |
+| mixed | multiple inventory widgets | OK |
 
-**Claim rule:** completion requires device shots above, not unit tests alone. Unit tests only support registry expectations.
+Lab picker does **not** claim undeveloped industries are production-ready.
 
-## Biometric / cloud workspace blocker
+## Biometric / cloud workspace
 
 | Check | Result |
 | --- | --- |
-| Hardware | moto e13 reports `android.hardware.biometrics.face` — **not** proof of successful auth |
-| Cloud mount on prior lab APK | Fail: `The requested resource wasn't found` after session restore |
-| Isolated PocketBase lab auth + unlock chain | **Incomplete this gate** — no authenticated PB lab session exercised end-to-end on device |
-| Lease expiry / logout / offline / sensitive re-auth on device | **Not exercised** — unit/widget coverage only |
+| `https://app.titangold.ir/api/health` | HTTP **200** (read-only probe) |
+| Prior cloud lab session | Fail UI: `The requested resource wasn't found` on workspace resolve |
+| Hardware | `android.hardware.biometrics.face` present — **≠ successful biometric auth** |
+| Disposable PocketBase lab user/workspace + opt-in + cold unlock + cancel/fallback/lease/offline/sensitive re-auth | **Not completed** — no authenticated disposable PB lab exercised end-to-end this gate |
+| Remaining work | Stand up isolated PB 0.40.4 lab, create user+workspace, install `.p6lab` with that `ZAR_SERVER_URL`, run unlock matrix without auth bypass |
 
-Root cause hypothesis for workspace 404: stale pin / missing workspace record for restored user against `app.titangold.ir` (or wrong server), not a biometric OS failure. **Do not bypass auth.** Remaining work: spin disposable PB lab, create user+workspace, sign in on `.p6lab` with that URL, then opt-in → cold start → unlock / cancel / online fallback / lease expiry.
-
-## Hydration failure (`com.zarplus.app` non-suffix)
+## Hydration failure (non-suffix `com.zarplus.app`)
 
 | Item | Detail |
 | --- | --- |
 | Error | `FormatException: hydrate: journal without lines: jrn-…` |
-| Code | `lib/data/local/zar_accounting_sqlite_io.dart` — fail-closed when a journal row has zero lines |
-| Trigger context | Non-suffix package temporarily installed with foundation lab APK against existing local SQLite |
-| Data handling | **No** destructive reset / delete / fabricated migration / silent skip performed |
-| Upgrade impact | Intact journals hydrate normally; **orphan journal header without lines fails loud** (intentional integrity). Lab writes interrupted or mixed schemas can create this; production upgrades remain safe if journals are complete |
-| QA isolation | Further device QA **only** on `com.zarplus.app.p6lab` |
+| Source | `zar_accounting_sqlite_io.dart` fail-closed integrity |
+| Cause context | Foundation lab APK briefly installed on non-suffix package against existing local SQLite → orphan journal header without lines |
+| Actions taken | **None destructive** (no wipe/reset/migration/silent skip) |
+| Upgrade impact | Complete journals hydrate; incomplete journals fail loud (correct). Prefer `.p6lab` for lab QA |
 
 ## Regression
 
 | Suite | Result |
 | --- | --- |
-| `flutter analyze --no-fatal-infos` (I1 paths) | report after run |
-| `p6_i1_*` tests | report after run |
-| Full `flutter test` | report PASS/FAIL/SKIP |
-| Android lab APK | report |
-| Windows build | report |
-| GitHub CI five checks | report |
-
-Accounting fixtures / financial engine: **not rewritten**; Home values still from canonical projectors when foundation ready.
+| Full `flutter test` (pre auth-copy fix) | **678 PASS / 2 SKIP / 1 FAIL** (`zar_auth_gate_test` lab copy) |
+| After fixing expect to `ورود با ایمیل و رمز` | auth gate **7 PASS**; full suite re-run requested with follow-up commit |
+| Skips explained | (1) `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE` unset — PB snapshot acceptance skipped by design. (2) second skip in same suite family / env-gated — report exact name from re-run log |
+| `flutter analyze --no-fatal-infos` (I1 paths) | infos only |
+| Android lab APK 20146 | Pass |
+| Windows debug build | Pass |
+| GitHub CI five checks | push done; `gh` TLS timeout on PR API — CI status to verify in browser / retry |
 
 ## Requirement Coverage Matrix
 
-| ID | Implemented | Device tested | Skipped / incomplete | Result |
+| ID | Implemented | Device | Incomplete | Result |
 | --- | --- | --- | --- | --- |
-| GATE-06 / UX-01 | limited I1 only | visuals lab | final acceptance | **OPEN / REJECTED visuals** |
-| UX-05/06/08/09 | themes + light/dark | lab-12…16 | — | PARTIAL |
-| PRD-05 | Simple/Pro Home | lab-05/10 | — | PARTIAL |
-| UX-10 / PRD-07/08 | editor + persistence | lab-06…09,17 | — | PARTIAL |
-| Six industries UX | registry + lab picker | walk shots TBD/filled | product readiness of undeveloped trades | PARTIAL |
-| UX-16 / SYS-13/14/16 | lease/host/login code | login shot | **biometric device chain** | PARTIAL / BLOCKED |
-| UX-22 / ACC-23 / GATE-05 | no rewrite | — | — | preserved |
+| GATE-06 / UX-01 | limited I1 | lab visuals | final acceptance | **OPEN / REJECTED** |
+| UX-05/06/08/09 | themes | lab-12…16 | — | PARTIAL |
+| PRD-05 | Simple/Pro | lab-05/10 | — | PARTIAL |
+| UX-10 / PRD-07/08 | editor | lab-06…09,17 | — | PARTIAL |
+| Six industries | lab picker + registry | 7 shots | product readiness | PARTIAL |
+| UX-16 / SYS-13/14/16 | lease/host/login | login only | **biometric E2E** | BLOCKED / PARTIAL |
+| UX-22 / ACC / GATE-05 | no rewrite | — | — | preserved |
 | SYS-01/07/11/12 | untouched | — | — | preserved |
 
-**No ID marked ACCEPTED. P6-I1 NOT ACCEPTED.**
+**No ID ACCEPTED. P6-I1 NOT ACCEPTED.**

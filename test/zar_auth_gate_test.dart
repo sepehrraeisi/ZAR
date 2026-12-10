@@ -158,7 +158,7 @@ void main() {
     await tester.pumpWidget(_app(auth, enablePhoneOtp: false));
     await tester.pump();
 
-    expect(find.text('ورود با ایمیل'), findsOneWidget);
+    expect(find.text('ورود با ایمیل و رمز'), findsOneWidget);
     expect(find.text('ارسال کد ورود'), findsNothing);
     expect(find.text('ورود با ایمیل و رمز عبور'), findsNothing);
 
