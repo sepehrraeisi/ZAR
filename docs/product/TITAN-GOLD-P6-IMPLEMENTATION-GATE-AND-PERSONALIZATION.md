@@ -55,3 +55,8 @@ I1:
 | UX-07/20/21 / GATE-03/06 | Android و Windows build و در صورت دسترسی actual app، UI inspection و مقایسه قدیم، desktop/tablet coverage محدود I1، blockers/skips صریح، review مالک قبل از I2. |
 
 Full analyze/regression، CI هر پنج check، آزمون مسیر واقعی UI و PB lab بدون داده/production، بدون ZIP/APK در Git. PR report شامل Requirement Coverage Matrix و باقی‌مانده. هیچ وضعیت ACCEPTED تنها با commit یا CI سبز نشود. ثبت این سند، نه اجرای I1 و نه پذیرش نهایی است.
+
+
+## Later owner decision — engineering-first sequencing (2026-12-10)
+
+See [Engineering-first ADR](TITAN-GOLD-ENGINEERING-FIRST-ADR.md) and [ECC workflow](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md). P6-I1 remains OPEN / NOT ACCEPTED. Preserve and stabilize current work and evidence; then E0 audit and separately approved engineering packages. I2/I3 visual redesign is deferred to owner-reviewed page-by-page phase D, not cancelled. Keep biometric, widget behavior, three themes, mode/profile, financial invariants and all acceptance criteria. No automatic P7 implementation authorization or release.
