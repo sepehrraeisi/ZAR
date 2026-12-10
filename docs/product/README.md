@@ -1,0 +1,54 @@
+# TITAN GOLD — Product Source of Truth
+
+**Status:** Registered official product reference (owner-proposed, 2026-12-09).  
+**Not:** commercial readiness claim, approved P6.2 visual design, or license to start all phases at once.
+
+## Canonical files
+
+| File | Role |
+| --- | --- |
+| [TITAN-GOLD-MASTER-HANDOFF.md](./TITAN-GOLD-MASTER-HANDOFF.md) | Master product, accounting, design, and delivery handoff |
+| [TITAN-GOLD-REQUIREMENTS.csv](./TITAN-GOLD-REQUIREMENTS.csv) | Stable Requirement ID register (153 IDs) with acceptance criteria and evidence columns |
+
+## Agent / PR contract (GATE-04)
+
+1. Do not forget, delete, or change a registered requirement without owner-approved decision (ADR / Change Request).
+2. Every Task and Pull Request must name the Requirement ID(s) it touches.
+3. For each ID, keep real status, source path, tests, runtime evidence, Commit SHA, and blockers current.
+4. Deferred items stay in the register; never mark incomplete work as done.
+5. Final product scope ≠ single-phase delivery scope.
+6. All six industries (manufactured gold, melted gold, FX, coin, silver, jewelry) are core requirements.
+7. Green CI, a button, a mockup, or a widget test ≠ real capability completion.
+8. Future reports must include a **Requirement Coverage Matrix**.
+9. Changing this SoT, acceptance criteria, or product scope requires owner confirmation.
+
+## Current design gate
+
+- P6.2 visual package: **REJECTED** (`UX-01`).
+- Emerald / Champagne color **direction** only is approved.
+- Historical design work: **P6-D1** (`UX-02` …) — three concepts × five hero screens; no Flutter UI until owner approval (`GATE-06`).
+## Iran market & UX research (required before P6 design approval)
+
+- [TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md](TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md): six-industry needs, Iranian market vocabulary, public-source evidence and limitations, interview/workflow validation, and modern glass-inspired design rules. Owner rejected «طلای ملکی» in Simple UI. Read this alongside the master and register. Research hypotheses do not change accepted scope or authorize implementation.
+
+## P6-D1 Figma design review (2026-12-09)
+
+- [P6-D1 — editable 15 hero screens, three concepts](../design/p6/P6-D1-FIGMA-REVIEW-2026-12-09.md): direct frame links, verified render, sample financial fixture, requirement coverage and explicit outstanding six-industry/desktop/usability gates. Design review only; not approval or Flutter implementation.
+
+## P6-D2 — owner-approved appearance direction and industry design
+
+- [Six-industry and appearance review](../design/p6/P6-D2-INDUSTRY-AND-THEMES-2026-12-09.md): 30 specialized mobile screen designs, mixed and profile settings, six appearance previews and appearance settings. Owner approved the three-theme direction with C as default; final design, implementation and six-industry field validation remain open. No Flutter permission.
+
+## P6-D3 — shared operations, Windows and authentication
+
+- [Daily operations and Windows design status](../design/p6/P6-D3-DAILY-OPERATIONS-AND-WINDOWS-2026-12-09.md): 19 mobile views, exact synthetic scenarios, Windows file and blocked design status.
+- [Authentication and experience modes](TITAN-GOLD-AUTH-AND-EXPERIENCE-MODES.md): owner-required phone-first unified login/signup, email/password alternative, secure offline unlock distinction and in-page Simple/Professional. [HTML design-only preview](../design/p6/auth-preview/index.html). Required for UX-16, SYS-16, PRD-05 and related work; no implementation approval.
+
+## P6 implementation entry — owner decision (2026-12-09)
+
+- [Biometric unlock, customizable dashboard and limited I1 implementation gate](TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md): owner requests start after Figma quota, biometric quick unlock and in-app widget customization. Only limited dev vertical slice I1 may start under the recorded gate; no final design acceptance, merge, production or P7 authorization. Registry IDs remain unchanged; read this before implementation.
+
+## Current priority — Engineering-first decision (2026-12-10)
+
+- [Engineering-first ADR](TITAN-GOLD-ENGINEERING-FIRST-ADR.md): **current owner-approved delivery sequence**; stabilize P6-I1, audit E0, then approved engineering packages, before owner-reviewed page-by-page visual redesign. Supersedes older phase order only; all requirements and acceptance gates remain. No automatic authorization for P7, release, or merge.
+- [ECC / Cursor Local workflow](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md): mandatory engineering process and reviewed project-local pilot; no installed/active ECC claim, no Cursor Cloud or paid/external service authorization. Read both before every new task.

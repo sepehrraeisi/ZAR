@@ -2,12 +2,36 @@
 
 > این سند نقطه‌ی شروع هر ایجنت هوش مصنوعی در این ریپوست. عمق کامل: `docs/stabilization/PROGRAMMER-HANDOFF.md` (فارسی). قبل از هر تغییر سخت‌گیرانه، بخش "Hard rules" را بخوان.
 
-ZAR+ is an **operational gold & currency shop app** for Iranian shopkeepers:
+## Permanent Product Source of Truth (do not skip)
+
+Official product baseline (registered 2026-12-09; owner-controlled):
+
+- `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` — master product / accounting / design / delivery handoff
+- `docs/product/TITAN-GOLD-REQUIREMENTS.csv` — stable Requirement ID register (**153** IDs)
+- Index: `docs/product/README.md`
+
+**Enforcement for every agent session:**
+
+1. Never forget, delete, or change a registered requirement without owner-approved ADR/Change Request.
+2. Every Task and Pull Request must name the exact Requirement ID(s) in scope.
+3. Track real status, source paths, tests, runtime evidence, Commit SHA, and blockers per ID.
+4. Deferred items stay in the register; never declare incomplete work complete.
+5. Final product scope ≠ single-phase delivery scope.
+6. Six industries are core: manufactured gold, melted gold, FX, coin, silver, jewelry.
+7. Green CI / a button / a mockup / a widget test ≠ real capability completion.
+8. Every future status report must include a **Requirement Coverage Matrix**.
+9. Changing SoT, acceptance criteria, or product scope requires owner confirmation.
+10. P6.2 visual design is **REJECTED**; Emerald/Champagne is color direction only; no Flutter UI before design approval (`GATE-06`, `UX-01`).
+
+These rules **add** to (do not replace) the Hard rules and ops constraints below.
+
+ZAR+ / **Titan Gold** is an **operational gold & currency shop app** for Iranian shopkeepers:
 Flutter (Android, Persian/RTL, Material 3) + a self-hosted PocketBase backend.
 It tracks customers, buy/sell deals (gold/USD/AED/coins), pending settlements
-with reminders, and a physical cashbox. It is deliberately **NOT a general
-accounting/GL system** — no ledger/tax/P&L features until the owner + a
-specialist accountant sign off.
+with reminders, and a physical cashbox. Full six-industry product scope and
+canonical accounting rules live in the Product SoT above — phase delivery may
+lag final scope. Ledger/tax/P&L and policy-sensitive features still require
+owner + specialist accountant sign-off where the register marks `DECISION`.
 
 Owner & product decisions live with **sepehrraeisi** (GitHub) — this repo is
 public. Everything below assumes you are an AI agent working on this repo.
@@ -68,6 +92,7 @@ server/
   tools/             zar_backup source, zar_health_check.sh, off-site pull
   tests/             python suites run against a real PocketBase binary
 test/                349 Flutter tests (widget + domain)
+docs/product/        TITAN GOLD permanent Product SoT + requirements register
 docs/stabilization/  the deep docs (handoff, roadmap, runbooks, evidence)
 DESIGN.md            the design system — read it before ANY UI change
 .github/workflows/   phase_a2_ci.yml + supply_chain.yml (Actions are SHA-pinned)
@@ -201,3 +226,14 @@ sync/lifecycle soak Pass
    `TRANSACTIONAL-RESTORE-PLAN.md` + §0 of `HANDOFF.md` (post-handoff log).
 4. Ship via branch → PR → CI → merge. Runbooks: `RELEASE-RUNBOOK.md`,
    `INCIDENT-RUNBOOK.md`, `RESTORE-RUNBOOK.md`.
+## Supplementary product research (P6)
+
+Required reading for design, UX copy and industry workflows: `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Record evidence and unresolved terminology/market hypotheses before design approval; no scope or accounting changes by inference. This supplements the product SoT and does not replace existing security, development or approval gates.
+
+## P6 limited implementation gate (owner decision 2026-12-09)
+
+Read `docs/product/TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md` and the auth/modes supplement before UI work. The owner requested starting implementation after the Figma quota. This later decision narrowly permits dev-only P6-I1 on a separate stacked branch; it supersedes the earlier blanket no-Flutter-before-all-design rule ONLY for that slice. No final design acceptance, P7 work, merge, production, financial-engine rewrite or destructive worktree action. Keep all original requirement IDs and GATE-06 open for owner review.
+
+## Current owner decision — engineering first + ECC (2026-12-10; read before every new task)
+
+Read `docs/product/TITAN-GOLD-ENGINEERING-FIRST-ADR.md` and `docs/product/TITAN-GOLD-ECC-CURSOR-WORKFLOW.md` in addition to the complete SoT. These are the current sequencing and engineering-workflow authority. Stabilize and preserve the current P6-I1 checkpoint (OPEN / NOT ACCEPTED), then E0 source-to-ID audit; only specifically approved engineering packages after E0. Defer visual I2/I3 to professional page-by-page redesign after engineering acceptance. The old UI can be used as a functional harness; a recolor or checklist is not acceptance. Do not start P7 implementation merely from this decision. Preserve all IDs, GATE-06 and all security/release rules. Cursor Local only at present. Evaluate ECC in a separate reviewed project-local pilot; do not assume installed/active, do not overwrite existing rules, do not activate unreviewed hooks/MCP/remote services. For every task: read sources → plan → independent expected tests → bounded implementation → fresh-context review → real verification → durable evidence/coverage. ECC supplements, never supersedes, Titan's SoT. If native roles unavailable, document honest fallback. No parallel writes to the same worktree. No production, PR merge, force, destructive cleanup.

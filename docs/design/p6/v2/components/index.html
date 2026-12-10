@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>تایتان گلد — کتابخانهٔ اجزا · Emerald</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root, [data-mode="light"] {
+  --bg:#F4F1EA; --bg2:#EBE6DC; --surf:#FFFDF8; --surf2:#FFFFFF;
+  --ink:#14201A; --muted:#5C6B62; --line:#D9D0C0;
+  --emerald:#0F3D2E; --emerald2:#1A5C45; --champagne:#C4A574; --champagne2:#A8894E;
+  --ok:#1F6B4A; --warn:#9A6B16; --danger:#8B2E2E; --info:#2F5B7A;
+  --primaryInk:#F7F0E2; --shadow:0 4px 16px rgba(15,61,46,.08);
+  --radius:14px; --font:"Vazirmatn",Tahoma,sans-serif;
+}
+[data-mode="dark"] {
+  --bg:#0C1713; --bg2:#132019; --surf:#16241D; --surf2:#1C2E25;
+  --ink:#F3EBE0; --muted:#A7B5AC; --line:#24352C;
+  --emerald:#8FD0B0; --emerald2:#5BA888; --champagne:#D4B78A; --champagne2:#C4A574;
+  --ok:#7DCEA0; --warn:#E0B35A; --danger:#E08A8A; --info:#8BB8D8;
+  --primaryInk:#0C1713; --shadow:0 12px 40px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);background:var(--bg);color:var(--ink);line-height:1.55}
+.shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+@media(max-width:900px){.shell{grid-template-columns:1fr}}
+.side{background:var(--emerald);color:var(--primaryInk);padding:20px 14px;position:sticky;top:0;height:100vh;overflow:auto}
+@media(max-width:900px){.side{position:relative;height:auto}}
+.side .mark{font-weight:700;font-size:16px;margin-bottom:4px}
+.side small{opacity:.75;display:block;margin-bottom:18px;font-size:11px}
+.side a{display:block;color:inherit;text-decoration:none;padding:8px 10px;border-radius:10px;font-size:13px;opacity:.8;margin-bottom:2px}
+.side a:hover,.side a.on{background:rgba(196,165,116,.18);opacity:1;color:var(--champagne)}
+.main{padding:28px 24px 64px;max-width:980px}
+header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:8px}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}
+.lead{color:var(--muted);font-size:13px;margin:6px 0 24px;max-width:56ch}
+h2{font-size:13px;margin:36px 0 12px;color:var(--muted);font-weight:600;text-transform:none;letter-spacing:.02em;border-bottom:1px solid var(--line);padding-bottom:8px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:12px;box-shadow:var(--shadow)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.btn{border:1px solid var(--line);background:var(--surf2);border-radius:12px;padding:10px 14px;font:inherit;cursor:pointer;color:var(--ink);font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--emerald);color:var(--primaryInk);border-color:transparent}
+.btn.gold{background:var(--champagne);color:#1A1408;border-color:transparent;font-weight:600}
+.btn.ghost{background:transparent}
+.btn.danger{background:transparent;color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%, var(--line))}
+.btn.sm{padding:6px 10px;font-size:12px;border-radius:10px}
+.btn.lg{padding:14px 18px;font-size:15px;width:100%}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 10px;font-size:12px;border:1px solid var(--line);color:var(--muted);background:var(--bg2)}
+.chip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 35%, var(--line))}
+.chip.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 35%, var(--line))}
+.chip.danger{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 35%, var(--line))}
+.chip.info{color:var(--info)}
+.icon{width:16px;height:16px;display:inline-grid;place-items:center;border-radius:50%;font-size:10px;border:1px solid currentColor}
+.swatch{width:100%;aspect-ratio:1;border-radius:14px;border:1px solid var(--line)}
+.swatch-label{font-size:11px;color:var(--muted);margin-top:6px}
+.input,.textarea{border:1px solid var(--line);background:var(--bg2);border-radius:12px;padding:12px;width:100%;font:inherit;color:var(--ink);font-variant-numeric:tabular-nums}
+.textarea{min-height:72px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.amt{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.amt.md{font-size:20px}.amt.sm{font-size:15px}
+.meta{font-size:11px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+td,th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.sheet{background:var(--surf2);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:12px 16px 20px;box-shadow:var(--shadow);max-width:390px}
+.sheet .grab{width:36px;height:4px;border-radius:99px;background:var(--line);margin:4px auto 14px}
+.dialog{background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:360px;box-shadow:var(--shadow)}
+.toast{display:inline-flex;gap:8px;align-items:center;background:var(--surf2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;box-shadow:var(--shadow)}
+.banner{background:var(--bg2);border:1px dashed var(--line);border-radius:12px;padding:10px 12px;font-size:12px;color:var(--muted);line-height:1.55}
+.nav-demo{display:grid;grid-template-columns:repeat(5,1fr);background:var(--emerald);color:var(--primaryInk);border-radius:14px;overflow:hidden;max-width:390px}
+.nav-demo button{background:0;border:0;color:inherit;padding:12px 2px;font:inherit;font-size:10px;opacity:.65}
+.nav-demo button.on{opacity:1;color:var(--champagne);font-weight:600}
+.rail{background:var(--emerald);color:var(--primaryInk);border-radius:14px;padding:14px;width:200px}
+.rail button{display:block;width:100%;text-align:right;background:0;border:0;color:inherit;padding:10px;border-radius:10px;font:inherit;font-size:13px;opacity:.75;margin-bottom:2px}
+.rail button.on{background:rgba(196,165,116,.18);color:var(--champagne);opacity:1}
+.chart{height:120px;display:flex;align-items:flex-end;gap:8px;padding:8px 0}
+.bar{flex:1;background:linear-gradient(180deg,var(--champagne),var(--emerald));border-radius:8px 8px 4px 4px;opacity:.85}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);padding:7px 12px;font:inherit;font-size:12px;cursor:pointer}
+.seg button.on{background:var(--emerald);color:var(--primaryInk);border-color:transparent}
+.skeleton{height:14px;border-radius:8px;background:linear-gradient(90deg,var(--bg2),var(--surf),var(--bg2));background-size:200% 100%;animation:sk 1.2s infinite;margin-bottom:8px}
+@keyframes sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+.type-row{display:grid;grid-template-columns:120px 1fr;gap:12px;align-items:baseline;margin-bottom:10px}
+.type-row .sample{border-bottom:1px solid var(--line);padding-bottom:8px}
+.ico-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px}
+.ico{aspect-ratio:1;border:1px solid var(--line);border-radius:14px;display:grid;place-items:center;background:var(--surf);font-size:20px}
+.ico span{font-size:10px;color:var(--muted);margin-top:4px}
+</style>
+</head>
+<body data-mode="light">
+<div class="shell">
+  <aside class="side">
+    <div class="mark">تایتان گلد</div>
+    <small>Emerald Component Library · P6.2</small>
+    <a href="#tokens">توکن‌ها</a>
+    <a href="#type">تایپوگرافی</a>
+    <a href="#icons">آیکون‌ها</a>
+    <a href="#buttons">دکمه‌ها</a>
+    <a href="#inputs">ورودی‌ها</a>
+    <a href="#status">وضعیت مالی</a>
+    <a href="#cards">کارت‌ها</a>
+    <a href="#tables">جداول</a>
+    <a href="#charts">نمودار</a>
+    <a href="#overlay">دیالوگ / شیت</a>
+    <a href="#nav">ناوبری</a>
+    <a href="#notify">اعلان‌ها</a>
+    <a href="#states">حالت‌های سیستم</a>
+    <a href="../prototype/index.html">پروتوتایپ تعاملی ←</a>
+  </aside>
+  <main class="main">
+    <header>
+      <div>
+        <h1>کتابخانهٔ اجزا</h1>
+        <p class="lead">سیستم زمردی قابل‌استفاده مجدد برای موبایل، تبلت و دسکتاپ. وضعیت مالی همیشه با آیکون + برچسب — نه فقط رنگ.</p>
+      </div>
+      <button class="btn" id="tog">روشن / تیره</button>
+    </header>
+
+    <h2 id="tokens">پالت برند و معنایی</h2>
+    <div class="grid">
+      <div><div class="swatch" style="background:#0F3D2E"></div><div class="swatch-label">Primary Emerald</div></div>
+      <div><div class="swatch" style="background:#C4A574"></div><div class="swatch-label">Champagne Gold</div></div>
+      <div><div class="swatch" style="background:#F4F1EA"></div><div class="swatch-label">Ivory</div></div>
+      <div><div class="swatch" style="background:#0C1713"></div><div class="swatch-label">Dark Emerald</div></div>
+      <div><div class="swatch" style="background:#1F6B4A"></div><div class="swatch-label">Success / Profit</div></div>
+      <div><div class="swatch" style="background:#9A6B16"></div><div class="swatch-label">Warning / Provisional</div></div>
+      <div><div class="swatch" style="background:#8B2E2E"></div><div class="swatch-label">Danger / Loss</div></div>
+      <div><div class="swatch" style="background:#6B675C"></div><div class="swatch-label">Unavailable</div></div>
+    </div>
+
+    <h2 id="type">تایپوگرافی فارسی و اعداد مالی</h2>
+    <div class="card">
+      <div class="type-row"><span class="meta">Display 32</span><div class="sample" style="font-size:32px;font-weight:700">تایتان گلد</div></div>
+      <div class="type-row"><span class="meta">Title 22</span><div class="sample" style="font-size:22px;font-weight:700">حقوق دفتری امروز</div></div>
+      <div class="type-row"><span class="meta">Body 15</span><div class="sample" style="font-size:15px">طلب شناسایی‌شده از ایفای موقت اثر نمی‌پذیرد.</div></div>
+      <div class="type-row"><span class="meta">Caption 12</span><div class="sample" style="font-size:12px;color:var(--muted)">منبع نرخ: دستی · ۱۴۰۴/۰۹/۱۸</div></div>
+      <div class="type-row"><span class="meta">Amount LG</span><div class="sample amt">۲٬۰۴۰٬۰۰۰٬۰۰۰</div></div>
+      <div class="type-row"><span class="meta">Amount MD</span><div class="sample amt md">۸۲٬۰۰۰٬۰۰۰</div></div>
+      <p class="meta" style="margin-top:12px">اعداد: <code>fa-IR</code> tabular · Vazirmatn 400–700 · بدون اعشار شناور در UI مالی</p>
+    </div>
+
+    <h2 id="icons">سیستم آیکون (۲۴px)</h2>
+    <div class="ico-grid">
+      <div class="ico">⌂<span>خانه</span></div>
+      <div class="ico">▣<span>صندوق</span></div>
+      <div class="ico">☺<span>اشخاص</span></div>
+      <div class="ico">＋<span>ثبت</span></div>
+      <div class="ico">☰<span>بیشتر</span></div>
+      <div class="ico">✓<span>قطعی</span></div>
+      <div class="ico">⏱<span>موقت</span></div>
+      <div class="ico">◌<span>ناموجود</span></div>
+      <div class="ico">↗<span>سود</span></div>
+      <div class="ico">↘<span>زیان</span></div>
+      <div class="ico">⇄<span>انتقال</span></div>
+      <div class="ico">⚠<span>هشدار</span></div>
+    </div>
+    <p class="meta" style="margin-top:8px">Stroke ~1.75–2px · بدون کلیپ‌آرت شمش/الماس</p>
+
+    <h2 id="buttons">دکمه‌ها</h2>
+    <div class="card row">
+      <button class="btn primary">اصلی</button>
+      <button class="btn gold">عمل طلایی</button>
+      <button class="btn">ثانویه</button>
+      <button class="btn ghost">شفاف</button>
+      <button class="btn danger">حذف / خطر</button>
+      <button class="btn sm">کوچک</button>
+      <button class="btn" disabled>غیرفعال</button>
+    </div>
+    <div class="card" style="max-width:360px"><button class="btn gold lg">تأیید ثبت</button></div>
+
+    <h2 id="inputs">ورودی‌ها</h2>
+    <div class="card" style="max-width:420px">
+      <div class="field"><label>طرف حساب</label><div class="input">آقای رضایی</div></div>
+      <div class="field"><label>مبلغ تومان</label><div class="input" style="font-weight:700">۴۰٬۰۰۰٬۰۰۰</div></div>
+      <div class="field"><label>یادداشت</label><div class="textarea">تحویل جزئی · باقی طلب شناسایی</div></div>
+      <div class="seg"><button class="on">قطعی</button><button>موقت</button></div>
+    </div>
+
+    <h2 id="status">نشان‌های وضعیت مالی</h2>
+    <div class="card row">
+      <span class="chip ok"><span class="icon">✓</span> قطعی</span>
+      <span class="chip warn"><span class="icon">⏱</span> موقت</span>
+      <span class="chip"><span class="icon">◌</span> ناموجود</span>
+      <span class="chip ok"><span class="icon">↗</span> سود</span>
+      <span class="chip danger"><span class="icon">↘</span> زیان</span>
+      <span class="chip info"><span class="icon">i</span> اطلاعاتی</span>
+      <span class="chip danger"><span class="icon">!</span> خطا</span>
+    </div>
+    <div class="banner">قانون: رنگ به‌تنهایی کافی نیست — همیشه آیکون + برچسب فارسی.</div>
+
+    <h2 id="cards">کارت‌ها و KPI</h2>
+    <div class="row" style="align-items:stretch">
+      <div class="card" style="flex:1;min-width:160px"><div class="meta">حقوق دفتری</div><div class="amt md">۲٬۰۴۰٬۰۰۰٬۰۰۰</div></div>
+      <div class="card" style="flex:1;min-width:160px"><div class="meta">ارزش روز بازار</div><div class="amt md">ناموجود</div><div class="chip" style="margin-top:8px"><span class="icon">◌</span> جایگزین دفتری نشد</div></div>
+      <div class="card" style="flex:1;min-width:160px"><div class="meta">سود معاملاتی</div><div class="amt md" style="color:var(--ok)">۵۰٬۰۰۰٬۰۰۰</div><div class="chip ok" style="margin-top:8px"><span class="icon">↗</span> سود</div></div>
+    </div>
+
+    <h2 id="tables">جداول دسکتاپ</h2>
+    <div class="card" style="overflow:auto">
+      <table>
+        <thead><tr><th>حساب</th><th>اول دوره بد</th><th>اول دوره بس</th><th>گردش بد</th><th>گردش بس</th><th>پایان بد</th><th>پایان بس</th></tr></thead>
+        <tbody>
+          <tr><td>۱۱۰۰ صندوق</td><td>۱٬۰۰۰٬۰۰۰٬۰۰۰</td><td>۰</td><td>۳۰۰٬۰۰۰٬۰۰۰</td><td>۵۰٬۰۰۰٬۰۰۰</td><td>۱٬۲۵۰٬۰۰۰٬۰۰۰</td><td>۰</td></tr>
+          <tr><td>۱۵۰۰ دریافتنی</td><td>۴۰٬۰۰۰٬۰۰۰</td><td>۰</td><td>۵۲٬۰۰۰٬۰۰۰</td><td>۱۰٬۰۰۰٬۰۰۰</td><td>۸۲٬۰۰۰٬۰۰۰</td><td>۰</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="charts">نمودار sparklike</h2>
+    <div class="card">
+      <div class="meta" style="margin-bottom:8px">گردش هفتگی صندوق (مصنوعی)</div>
+      <div class="chart">
+        <div class="bar" style="height:40%"></div><div class="bar" style="height:65%"></div>
+        <div class="bar" style="height:35%"></div><div class="bar" style="height:80%"></div>
+        <div class="bar" style="height:55%"></div><div class="bar" style="height:70%"></div>
+        <div class="bar" style="height:48%"></div>
+      </div>
+    </div>
+
+    <h2 id="overlay">دیالوگ و Bottom sheet</h2>
+    <div class="row" style="align-items:flex-start">
+      <div class="dialog">
+        <strong>تأیید انتقال داخلی</strong>
+        <p class="meta" style="margin:8px 0 14px">۵۰ میلیون از صندوق اصلی به فرعی · اثر سود بنگاه صفر</p>
+        <div class="row"><button class="btn gold">تأیید</button><button class="btn">انصراف</button></div>
+      </div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <strong>انتخاب صندوق</strong>
+        <div class="card" style="margin-top:12px;box-shadow:none">صندوق اصلی · ۱٬۲۵۰٬۰۰۰٬۰۰۰</div>
+        <div class="card" style="box-shadow:none">صندوق فرعی · ۱۸۰٬۰۰۰٬۰۰۰</div>
+      </div>
+    </div>
+
+    <h2 id="nav">ناوبری</h2>
+    <div class="row" style="align-items:flex-start;gap:16px">
+      <div>
+        <div class="meta" style="margin-bottom:8px">موبایل · ۵ تب</div>
+        <nav class="nav-demo">
+          <button class="on">امروز</button><button>صندوق</button><button>اشخاص</button><button>ثبت</button><button>بیشتر</button>
+        </nav>
+      </div>
+      <div>
+        <div class="meta" style="margin-bottom:8px">دسکتاپ · ریل</div>
+        <div class="rail">
+          <button class="on">امروز</button><button>صندوق‌ها</button><button>اشخاص</button>
+          <button>تاریخچه</button><button>سررسید</button><button>ثبت سریع</button>
+          <button>گزارش‌ها</button><button>سرمایه</button><button>تنظیمات</button>
+        </div>
+      </div>
+    </div>
+
+    <h2 id="notify">اعلان‌ها و Toast</h2>
+    <div class="row">
+      <div class="toast"><span class="chip danger"><span class="icon">!</span></span> تعارض همگام‌سازی col-42</div>
+      <div class="toast"><span class="chip ok"><span class="icon">✓</span></span> سند قطعی ثبت شد</div>
+      <div class="toast"><span class="chip warn"><span class="icon">⏱</span></span> ۲ سند در صف آفلاین</div>
+    </div>
+
+    <h2 id="states">حالت‌های سیستم</h2>
+    <div class="card"><div class="meta">بارگذاری</div><div class="skeleton"></div><div class="skeleton" style="width:70%"></div><div class="skeleton" style="width:40%"></div></div>
+    <div class="card"><strong>آفلاین</strong><p class="meta">مانده عملیاتی موقت قابل مشاهده · گزارش قطعی کامل اعلام نمی‌شود</p></div>
+    <div class="card"><strong>عدم دسترسی مالی</strong><p class="meta">حالت نمایش حرفه‌ای جایگزین مجوز نیست</p></div>
+    <div class="card"><strong>خالی</strong><p class="meta">هنوز سندی نیست</p><button class="btn gold sm" style="margin-top:8px">ثبت سریع</button></div>
+
+    <p class="meta" style="margin-top:40px">مرجع توکن: <a href="../tokens.json">tokens.json</a> · پروتوتایپ: <a href="../prototype/index.html">prototype/index.html</a></p>
+  </main>
+</div>
+<script>
+document.getElementById('tog').onclick=()=>{
+  document.body.dataset.mode = document.body.dataset.mode==='light'?'dark':'light';
+};
+</script>
+</body>
+</html>

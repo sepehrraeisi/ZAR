@@ -1,0 +1,37 @@
+---
+description: Permanent Titan Gold Product Source of Truth and Requirement ID discipline
+alwaysApply: true
+---
+
+# Titan Gold Product SoT
+
+Before planning or shipping work, read and obey:
+
+- `docs/product/TITAN-GOLD-MASTER-HANDOFF.md`
+- `docs/product/TITAN-GOLD-REQUIREMENTS.csv`
+- `docs/product/README.md`
+- Permanent pointer in `AGENTS.md`
+
+## Hard product discipline
+
+- Cite Requirement ID(s) on every Task and PR.
+- Do not delete deferred requirements or mark them complete without evidence + owner acceptance.
+- Six industries are core: manufactured gold, melted gold, FX, coin, silver, jewelry.
+- Final product scope ≠ current phase scope.
+- Green CI, mockups, buttons, or widget presence ≠ capability done.
+- Status reports must include a Requirement Coverage Matrix.
+- Changing SoT / acceptance / scope needs owner-approved decision record.
+- P6.2 visuals are REJECTED (`UX-01`). Emerald/Champagne is color direction only.
+- No Flutter production UI until design approval (`GATE-06`).
+- Do not remove or weaken existing `AGENTS.md` hard rules / ops constraints.
+## Iranian market UX research
+
+Before P6 design or user-facing terminology work, also read `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Use Iranian trade workflows and validated Persian labels, not internal accounting translations. Keep all six industries, preserve accounting distinctions, and track proposed market needs against existing IDs. No final design approval or Flutter implementation solely from this research note.
+
+## Later owner decision — limited I1 exception to the historical design gate
+
+Read `docs/product/TITAN-GOLD-P6-IMPLEMENTATION-GATE-AND-PERSONALIZATION.md` and the auth/modes supplement before UI work. The owner requested starting implementation after the Figma quota. This later decision narrowly permits dev-only P6-I1 on a separate stacked branch; it supersedes the earlier blanket no-Flutter-before-all-design rule ONLY for that slice. No final design acceptance, P7 work, merge, production, financial-engine rewrite or destructive worktree action. Keep all original requirement IDs and GATE-06 open for owner review.
+
+## Current owner decision — engineering-first + ECC (2026-12-10)
+
+MANDATORY before every new task: read `docs/product/TITAN-GOLD-ENGINEERING-FIRST-ADR.md` and `docs/product/TITAN-GOLD-ECC-CURSOR-WORKFLOW.md` alongside the full existing SoT. Latest ADR governs delivery sequence, not deletion of requirements. Preserve/stabilize P6-I1 (OPEN / NOT ACCEPTED), then E0 audit; only separately approved engineering packages after E0. Defer visual I2/I3 to later owner-reviewed page-by-page design; no automatic P7 authorization. Keep all functional and visual requirements, GATE-06 open, no release. ECC: review official pinned source, project-local minimal pilot, verify actual supported roles, no unreviewed hooks, MCP, cloud or global install. Every task must follow read → plan → independent expected tests → implement → fresh review → verify → document. State if ECC is not installed or fallback used; no invented agent activity. No weakening Titan rules, no multiple writers in the same worktree. No new UI claim from titles, cards, palette, widget tests or green CI.
