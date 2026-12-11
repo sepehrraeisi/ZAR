@@ -10,9 +10,11 @@
 
 | Severity | Finding | Resolution |
 |----------|---------|------------|
-| MAJOR | `ZarFinancialCommands` only consumed by tests; Quick Add called bridge directly | **Fixed:** shell Quick Add → `ZarFinancialCommands.postQuickAdd`; `_financialCommands` wired beside live writer |
-| MAJOR-ish | People/Cashbox unavailable → empty UI without «ناموجود» | Home already shows ناموجود; Cashbox gets unavailable banner; people use empty projected buckets (no legacy leak) |
-| MINOR | Evidence write-path overstated | Evidence table updated to match actual call paths |
+| MAJOR | `ZarFinancialCommands` test-only; Quick Add → bridge | **Fixed:** `cmds.postQuickAdd`; p3c source-wiring test updated |
+| MAJOR | People/Cashbox empty looked settled | **Fixed:** Cashbox ناموجود copy; People `financialUnavailable` banner + not counted settled |
+| MAJOR | Person detail / Quick Add / statement `_store.balanceFor` | **Fixed:** `_personBalanceFor` via queries |
+| MINOR | Reports hub bypasses `ZarFinancialQueries` | **Deferred** (roles used; full port envelope later) |
+| MINOR | Evidence write-path overstated | Corrected in evidence + this fold-in |
 
 ### Confirmed correct
 
@@ -25,15 +27,16 @@ Authority matrix; fixtures A–D; projector scope filters; reports hub AR/AP via
 | Severity | Finding | Resolution |
 |----------|---------|------------|
 | Blocker (prod defaults) | None | — |
-| Major | Person detail / Quick Add / statement still used `_store.balanceFor` under foundation | **Fixed:** `_personBalanceFor` via `ZarFinancialQueries` for people list, person detail, Quick Add sheet, statement share |
+| Major | Person detail / Quick Add / statement `_store.balanceFor` under foundation | **Fixed:** `_personBalanceFor` on list, detail, Quick Add, statement |
+| Major | Thin application write gates on trade/collection | **Documented:** domain `assertFinancialPoster` + owner grant; ACC-11 surface only for manual JE |
 | Confirmed | Production defaults unchanged; dual-write illegal; rejected/conflict excluded via `includesEvent` | Retained |
 
-### Residual (deferred, not E1-A blockers for Draft)
+### Residual (deferred — E1-A remains NOT ACCEPTED)
 
 - Manufactured vs melted gold distinct identity (E2).
 - Full manual JE product beyond ACC-11 gate surface.
-- Broader Dart↔PB parity.
-- Person detail empty-vs-ناموجود copy polish.
+- Broader Dart↔PB parity; reports hub full query envelope.
+- CI: p3c source-wiring assertion updated after write-path indirection ([CI investigator](88bab856-6fd7-40d6-8b32-8cdb25948fa4)).
 
 ## Explicit statements
 

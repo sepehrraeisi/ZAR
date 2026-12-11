@@ -25,6 +25,7 @@ class OperationalPeopleScreen extends StatefulWidget {
     this.onImportContacts,
     this.onExportPeopleList,
     this.onQuickAction,
+    this.financialUnavailable = false,
   });
 
   final List<AppPerson> people;
@@ -38,6 +39,9 @@ class OperationalPeopleScreen extends StatefulWidget {
   final VoidCallback? onImportContacts;
   final VoidCallback? onExportPeopleList;
   final void Function(AppPerson person, PeopleQuickAction action)? onQuickAction;
+
+  /// Foundation on but canonical balances unavailable — not «تسویه‌شده».
+  final bool financialUnavailable;
 
   @override
   State<OperationalPeopleScreen> createState() =>
@@ -92,6 +96,7 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
       b.payableAssetBuckets.any((bucket) => !bucket.isToman && _bucketLive(bucket));
 
   _PersonNetKind _netKind(AppPerson person) {
+    if (widget.financialUnavailable) return _PersonNetKind.asset;
     final b = _balanceOf(person);
     if (b == null) return _PersonNetKind.settled;
     final hasRecv = _hasReceivable(b);
@@ -109,6 +114,7 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
   }
 
   bool _matchesFilter(AppPerson person) {
+    if (widget.financialUnavailable && _filter == 'settled') return false;
     final b = _balanceOf(person);
     return switch (_filter) {
       // طلب/بدهی include every live receivable/payable bucket, not only TOMAN net.
@@ -171,7 +177,9 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('اشخاص'),
+        title: Text(
+          widget.financialUnavailable ? 'اشخاص (ناموجود)' : 'اشخاص',
+        ),
         actions: [
           PopupMenuButton<String>(
             key: const ValueKey('people-more-button'),
@@ -240,6 +248,16 @@ class _OperationalPeopleScreenState extends State<OperationalPeopleScreen> {
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       body: Column(
         children: [
+          if (widget.financialUnavailable)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'منبع مالی Accounting Core در دسترس نیست؛ مانده‌ها جایگزین legacy نشده‌اند.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Row(

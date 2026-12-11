@@ -20,8 +20,10 @@ void main() {
     final src = File(
       'lib/repository_phase_a2_app_v2.dart',
     ).readAsStringSync();
-    expect(src.contains('ZarQuickAddCanonicalBridge'), isTrue);
-    expect(src.contains('postFromQuickAddDraft'), isTrue);
+    // E1-A: shell calls ZarFinancialCommands.postQuickAdd → bridge → writer.
+    expect(src.contains('ZarFinancialCommands'), isTrue);
+    expect(src.contains('postQuickAdd'), isTrue);
+    expect(src.contains('_financialCommands'), isTrue);
     expect(src.contains('_ensureAccountingCoreReady'), isTrue);
     expect(
       src.contains('foundationEnabled'),

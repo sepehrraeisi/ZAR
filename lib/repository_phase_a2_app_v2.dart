@@ -2929,6 +2929,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ),
       OperationalPeopleScreen(
         balanceFor: _personBalanceFor,
+        financialUnavailable: ZarFinancialAuthority.fromFlags(
+              canonicalReady:
+                  _accountingRepo != null && _accountingRepo!.isReady,
+            ) ==
+            ZarFinancialAuthorityKind.unavailable,
         people: _store.activePeople,
         records: records,
         archivedCount: _store.archivedPeople.length,
