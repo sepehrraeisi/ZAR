@@ -3,16 +3,14 @@ import '../zar_domain_models.dart';
 import '../zar_payment_allocation.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
+import 'zar_obligation_scope.dart';
 import 'zar_trade_obligation.dart';
 
 /// Maps open canonical obligations into the existing customer balance UI shape.
 ///
-/// Simple Mode remaining contractual payment per trade:
-///   (recognized AP + unrecognized executory money) − supplier advances
-/// Advances already paid are never presented as an extra amount still payable.
-///
-/// Professional Mode still sees advance / AP / AR buckets distinctly; asset
-/// delivery legs (gold/USD) remain independent of monetary settlement.
+/// Remaining quantities are reconstructed via [ZarObligationScope] so confirmed
+/// reads ignore provisional/rejected/conflict fulfilments even when present-day
+/// [ZarTradeObligation.remainingQuantity] already nets them.
 class ZarCanonicalCustomerBalance {
   const ZarCanonicalCustomerBalance();
 
@@ -20,29 +18,45 @@ class ZarCanonicalCustomerBalance {
     required ZarAccountingLedgerStore store,
     required String personId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+    DateTime? asOf,
   }) {
     final receivable = <ZarCustomerBalanceAssetBucket>[];
     final payable = <ZarCustomerBalanceAssetBucket>[];
     final tomanObligations = <ZarCustomerTomanObligation>[];
 
     final byTrade = <String, _TradeMoneyLegs>{};
-    final assetLegs = <ZarTradeObligation>[];
+    final assetLegs = <({ZarTradeObligation o, String rem})>[];
+    var completeness = ZarReportCompleteness.complete;
+    String? completenessNote;
 
     for (final o in store.obligations.values) {
-      if (o.personId != personId || !o.isOpen) continue;
+      if (o.personId != personId) continue;
       if (!store.includesEvent(o.eventId, scope)) continue;
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: o,
+        scope: scope,
+        asOf: asOf,
+      );
+      if (scoped.isUnsafe) {
+        completeness = ZarReportCompleteness.incomplete;
+        completenessNote = scoped.noteFa ?? completenessNote;
+      }
+      if (!scoped.isOpenForScope) continue;
+
       final tradeKey = o.linkedTradeId ?? o.obligationId;
       if (o.assetIdentity.key == 'currency:TOMAN') {
-        byTrade.putIfAbsent(tradeKey, _TradeMoneyLegs.new).add(o);
+        byTrade
+            .putIfAbsent(tradeKey, _TradeMoneyLegs.new)
+            .add(o, rem: scoped.remainingUnscaled);
         continue;
       }
-      assetLegs.add(o);
+      assetLegs.add((o: o, rem: scoped.remainingQuantity));
     }
 
     for (final entry in byTrade.entries) {
       final legs = entry.value;
 
-      // Professional advance / deposit gross buckets.
       if (legs.supplierAdvance > BigInt.zero) {
         receivable.add(
           ZarCustomerBalanceAssetBucket(
@@ -80,7 +94,6 @@ class ZarCanonicalCustomerBalance {
         );
       }
 
-      // Professional recognized AP/AR (already net of applied advances at recognition).
       if (legs.recognizedAp > BigInt.zero) {
         payable.add(
           ZarCustomerBalanceAssetBucket(
@@ -106,27 +119,19 @@ class ZarCanonicalCustomerBalance {
         );
       }
 
-      // Simple Mode: one remaining contractual payment/receipt figure.
-      // Unrecognized executory only — AP/AR already bucketed above — after advances.
       final uncoveredExecPay = legs.executoryDeliver > legs.supplierAdvance
           ? legs.executoryDeliver - legs.supplierAdvance
           : BigInt.zero;
-      // When advances exceed executory, surplus sits in advance bucket only.
-      final simpleRemainingPay = uncoveredExecPay;
-      // If advances were applied against AP at recognition, supplierAdvance may
-      // be lower; remaining contractual payment overall:
       final remainingPay = legs.remainingContractualPayment;
       if (remainingPay == BigInt.zero && legs.executoryDeliver > BigInt.zero) {
-        // Full advance against undelivered trade: financial settlement complete.
-        // Do not emit executory as still payable.
-      } else if (simpleRemainingPay > BigInt.zero &&
+        // Full advance against undelivered trade.
+      } else if (uncoveredExecPay > BigInt.zero &&
           legs.recognizedAp == BigInt.zero) {
-        // Pure executory (partial advance): show net remaining only once.
         payable.add(
           ZarCustomerBalanceAssetBucket(
             direction: ZarSettlementDirection.deliver,
             assetType: ZarAssetType.currency,
-            amount: simpleRemainingPay.toString(),
+            amount: uncoveredExecPay.toString(),
             currencyCode: 'TOMAN',
             displayName: 'مانده پرداخت قراردادی',
             sourceCount: 1,
@@ -134,7 +139,6 @@ class ZarCanonicalCustomerBalance {
         );
       } else if (legs.recognizedAp > BigInt.zero &&
           uncoveredExecPay > BigInt.zero) {
-        // Partial delivery: AP already shown; add only uncovered executory.
         payable.add(
           ZarCustomerBalanceAssetBucket(
             direction: ZarSettlementDirection.deliver,
@@ -152,7 +156,7 @@ class ZarCanonicalCustomerBalance {
           : BigInt.zero;
       final remainingRecv = legs.remainingContractualReceipt;
       if (remainingRecv == BigInt.zero && legs.executoryReceive > BigInt.zero) {
-        // Full customer advance: no additional receivable.
+        // Full customer advance.
       } else if (uncoveredExecRecv > BigInt.zero &&
           legs.recognizedAr == BigInt.zero) {
         receivable.add(
@@ -203,9 +207,9 @@ class ZarCanonicalCustomerBalance {
       }
     }
 
-    for (final o in assetLegs) {
-      final bucket = _bucketFromObligation(o);
-      if (o.direction == ZarObligationDirection.receive) {
+    for (final leg in assetLegs) {
+      final bucket = _bucketFromObligation(leg.o, remaining: leg.rem);
+      if (leg.o.direction == ZarObligationDirection.receive) {
         receivable.add(bucket);
       } else {
         payable.add(bucket);
@@ -217,10 +221,15 @@ class ZarCanonicalCustomerBalance {
       receivableAssetBuckets: receivable,
       payableAssetBuckets: payable,
       projectedAssetBuckets: true,
+      completeness: completeness,
+      completenessNoteFa: completenessNote,
     );
   }
 
-  ZarCustomerBalanceAssetBucket _bucketFromObligation(ZarTradeObligation o) {
+  ZarCustomerBalanceAssetBucket _bucketFromObligation(
+    ZarTradeObligation o, {
+    required String remaining,
+  }) {
     final key = o.assetIdentity.key;
     if (key.startsWith('currency:')) {
       return ZarCustomerBalanceAssetBucket(
@@ -228,7 +237,7 @@ class ZarCanonicalCustomerBalance {
             ? ZarSettlementDirection.receive
             : ZarSettlementDirection.deliver,
         assetType: ZarAssetType.currency,
-        amount: o.remainingQuantity,
+        amount: remaining,
         currencyCode: key.substring('currency:'.length),
         sourceCount: 1,
       );
@@ -239,7 +248,7 @@ class ZarCanonicalCustomerBalance {
             ? ZarSettlementDirection.receive
             : ZarSettlementDirection.deliver,
         assetType: ZarAssetType.gold,
-        amount: o.remainingQuantity,
+        amount: remaining,
         goldFineness: key.substring('gold:'.length),
         sourceCount: 1,
       );
@@ -250,7 +259,7 @@ class ZarCanonicalCustomerBalance {
             ? ZarSettlementDirection.receive
             : ZarSettlementDirection.deliver,
         assetType: ZarAssetType.silver,
-        amount: o.remainingQuantity,
+        amount: remaining,
         silverFineness: key.substring('silver:'.length),
         sourceCount: 1,
       );
@@ -260,7 +269,7 @@ class ZarCanonicalCustomerBalance {
           ? ZarSettlementDirection.receive
           : ZarSettlementDirection.deliver,
       assetType: ZarAssetType.currency,
-      amount: o.remainingQuantity,
+      amount: remaining,
       currencyCode: key,
       sourceCount: 1,
     );
@@ -277,8 +286,7 @@ class _TradeMoneyLegs {
   BigInt customerDeposit = BigInt.zero;
   BigInt contractConsiderationHint = BigInt.zero;
 
-  void add(ZarTradeObligation o) {
-    final rem = BigInt.parse(o.remainingQuantity);
+  void add(ZarTradeObligation o, {required BigInt rem}) {
     final total = o.totalConsiderationToman != null
         ? BigInt.parse(o.totalConsiderationToman!)
         : BigInt.parse(o.originalQuantity);
@@ -303,7 +311,6 @@ class _TradeMoneyLegs {
           executoryReceive += rem;
         }
       case ZarObligationEconomicKind.custody:
-        // Physical custody obligations are asset legs, not TOMAN settlement.
         break;
     }
   }

@@ -34,7 +34,7 @@ class OperationalPeopleScreen extends StatefulWidget {
   final VoidCallback onAddPerson;
   final ValueChanged<AppPerson> onOpenPerson;
   final VoidCallback onOpenArchive;
-  final ZarCustomerOperationalBalance Function(String)? balanceFor;
+  final ZarCustomerOperationalBalance? Function(String)? balanceFor;
   final bool isLoading;
   final VoidCallback? onImportContacts;
   final VoidCallback? onExportPeopleList;

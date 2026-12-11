@@ -95,6 +95,9 @@ class ZarPurchasePosition {
     required this.totalRemainingPaymentToman,
     required this.periodProfitToman,
     required this.assetIdentityKey,
+    this.carryingCostIsCurrentLayer = true,
+    this.completeness = ZarReportCompleteness.complete,
+    this.noteFa,
   });
 
   final String inventoryQuantity;
@@ -104,6 +107,11 @@ class ZarPurchasePosition {
   final BigInt totalRemainingPaymentToman;
   final BigInt periodProfitToman;
   final String assetIdentityKey;
+
+  /// Current WAC layers are not confirmed/historical cost evidence.
+  final bool carryingCostIsCurrentLayer;
+  final ZarReportCompleteness completeness;
+  final String? noteFa;
 }
 
 /// Confirmed vs operational receivable balances for one person (fixture B).

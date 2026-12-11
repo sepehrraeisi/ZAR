@@ -1,45 +1,50 @@
-# E1-A — ECC FALLBACK independent reviews
+# E1-A — ECC FALLBACK independent reviews (incl. correction gate)
 
-**Mode:** Native ECC Task roles unavailable in this Cursor build → **FALLBACK** (separate read-only agents).  
+**Mode:** Native ECC Task roles unavailable in this Cursor build → **FALLBACK** (role prompts / separate contexts).  
 **Not** a claim of native ECC role execution.  
-**E1-A status after review fold-in:** still **NOT ACCEPTED**.
+**E1-A status:** still **NOT ACCEPTED**.
 
-## Independent Code Review ([reviewer](2cda86b2-ea03-4c23-a8f2-09231e92fc29))
+## Correction-gate planning / TDD / verification (FALLBACK)
 
-### Findings → resolution
+| Role | Activity | Result |
+|------|----------|--------|
+| planner | Read SoT + Engineering First ADR + independent review defects | Bounded correction plan; preserve architecture |
+| tdd-guide | Independent fixtures E/F + p3c behavioral outbox before/with implementation | Red→green on obligation scope & permissions |
+| code-reviewer | Diff vs write path, unavailable UX, mixed inventory authority | See findings below |
+| security/database-reviewer | Command/query gates, zero-mutation denials, outbox atomicity | See findings below |
+| verification-loop | `flutter analyze --no-fatal-infos`; full `flutter test`; five CI on tip | Recorded in evidence |
 
-| Severity | Finding | Resolution |
-|----------|---------|------------|
-| MAJOR | `ZarFinancialCommands` test-only; Quick Add → bridge | **Fixed:** `cmds.postQuickAdd`; p3c source-wiring test updated |
-| MAJOR | People/Cashbox empty looked settled | **Fixed:** Cashbox ناموجود copy; People `financialUnavailable` banner + not counted settled |
-| MAJOR | Person detail / Quick Add / statement `_store.balanceFor` | **Fixed:** `_personBalanceFor` via queries |
-| MINOR | Reports hub bypasses `ZarFinancialQueries` | **Deferred** (roles used; full port envelope later) |
-| MINOR | Evidence write-path overstated | Corrected in evidence + this fold-in |
-
-### Confirmed correct
-
-Authority matrix; fixtures A–D; projector scope filters; reports hub AR/AP via roles; production foundation remains off.
-
-## Security/Database Review ([reviewer](a2c7b8ac-a4d0-427e-b913-17877961edba))
-
-### Findings → resolution
+## Correction-gate code review findings
 
 | Severity | Finding | Resolution |
 |----------|---------|------------|
-| Blocker (prod defaults) | None | — |
-| Major | Person detail / Quick Add / statement `_store.balanceFor` under foundation | **Fixed:** `_personBalanceFor` on list, detail, Quick Add, statement |
-| Major | Thin application write gates on trade/collection | **Documented:** domain `assertFinancialPoster` + owner grant; ACC-11 surface only for manual JE |
-| Confirmed | Production defaults unchanged; dual-write illegal; rejected/conflict excluded via `includesEvent` | Retained |
+| MAJOR | p3c asserted obsolete direct bridge | Commands path + behavioral SQLite+outbox |
+| MAJOR | Obligation remaining used present nets | `ZarObligationScope` shared; confirmed vs operational |
+| MAJOR | Unavailable empty balance looked settled/zero | Nullable + `financialUnavailable` through People/detail/Quick Add/statement/Cashbox/Home |
+| MAJOR | FX/coin/silver from operational projector under foundation | Canonical FX/silver/gold; coin+manufactured `ناموجود` |
+| MAJOR | Thin permission contracts | `ZarFinancialPermissionGate` on commands + summary/person |
+| MINOR | Carrying cost vs cashbox qty scope mismatch | Documented WAC current-layer note; E1 Core gap |
+| MINOR | Reports hub still direct store consumer | Deferred (roles already used) |
 
-### Residual (deferred — E1-A remains NOT ACCEPTED)
+## Security/database findings (correction)
 
-- Manufactured vs melted gold distinct identity (E2).
-- Full manual JE product beyond ACC-11 gate surface.
-- Broader Dart↔PB parity; reports hub full query envelope.
-- CI: p3c source-wiring assertion updated after write-path indirection ([CI investigator](88bab856-6fd7-40d6-8b32-8cdb25948fa4)).
+| Severity | Finding | Resolution |
+|----------|---------|------------|
+| Major | Denied commands must not mutate ledger/outbox | D fixture: journals/movements/obligations unchanged |
+| Major | Cross-workspace / revoked / missing workspace | Gate denial codes |
+| Confirmed | Production foundation remains off; dual-write illegal | Retained |
+| Confirmed | Quick Add with unified DB enqueues outbox | p3c behavioral |
+
+## Residual blockers (E1-A NOT ACCEPTED)
+
+- Manufactured vs melted gold distinct identity (E2).  
+- Full manual JE product beyond ACC-11 surface.  
+- Broader Dart↔PB parity.  
+- Snapshot-dependent SKIPs.  
+- Independent owner review of correction tip.
 
 ## Explicit statements
 
-1. **ECC FALLBACK Independent Code Review** (not native ECC).  
-2. **ECC FALLBACK Security/Database Review** (not native ECC).  
-3. No invented agent activity; subagent IDs recorded above.
+1. **ECC FALLBACK** planning, TDD, code review, security/database review, verification (not native ECC).  
+2. No invented native agent activity.  
+3. E1-A remains subject to independent review — **NOT ACCEPTED**.

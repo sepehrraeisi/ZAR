@@ -23,3 +23,4 @@ export 'zar_physical_movement.dart';
 export 'zar_post_accounting_event.dart';
 export 'zar_posting_receipt.dart';
 export 'zar_trade_obligation.dart';
+export 'zar_obligation_scope.dart';

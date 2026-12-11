@@ -1391,6 +1391,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.onShareStatement,
     this.onShareBalanceBucket,
     this.onQuickEntry,
+    this.financialUnavailable = false,
     this.clock,
   });
 
@@ -1406,6 +1407,7 @@ class PersonDetailScreen extends StatelessWidget {
   final VoidCallback? onShareStatement;
   final ValueChanged<ZarCustomerBalanceAssetBucket>? onShareBalanceBucket;
   final VoidCallback? onQuickEntry;
+  final bool financialUnavailable;
   final DateTime Function()? clock;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
@@ -1431,7 +1433,21 @@ class PersonDetailScreen extends StatelessWidget {
         children: [
           _personProfileHeader(context),
           const SizedBox(height: 12),
-          if (balance != null) ...[
+          if (financialUnavailable) ...[
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(
+                  'منبع مالی ناموجود است؛ مانده و خروجی مالی نمایش داده نمی‌شود.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ] else if (balance != null) ...[
             CustomerBalanceCard(
               balance: balance!,
               onShareBucket: onShareBalanceBucket,
@@ -1445,7 +1461,12 @@ class PersonDetailScreen extends StatelessWidget {
             context,
             title: 'تعهدات باز',
             children: [
-              if (balance == null) ...[
+              if (financialUnavailable) ...[
+                Text(
+                  'وضعیت مالی شخص در دسترس نیست.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ] else if (balance == null) ...[
                 _positionSide(context, 'باید از او بگیرم', position.receive),
                 const SizedBox(height: 12),
                 _positionSide(context, 'باید به او بدهم', position.deliver),

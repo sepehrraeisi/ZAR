@@ -489,24 +489,37 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     _bindAccountingSnapshotHydrate();
   }
 
-  /// Authority-aware person balance for all people surfaces (E1-A).
-  ZarCustomerOperationalBalance _personBalanceFor(String personId) {
-    final read = const ZarFinancialQueries().projectPersonBalance(
-      foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
-      accountingRepo: _accountingRepo,
-      personId: personId,
-      legacyBalanceFor: _store.balanceFor,
-    );
-    if (read.isUnavailable) {
-      return ZarCustomerOperationalBalance(
-        const [],
-        receivableAssetBuckets: const [],
-        payableAssetBuckets: const [],
-        projectedAssetBuckets: true,
+  bool get _financialAuthorityUnavailable =>
+      ZarFinancialAuthority.fromFlags(
+        canonicalReady: _accountingRepo != null && _accountingRepo!.isReady,
+      ) ==
+      ZarFinancialAuthorityKind.unavailable;
+
+  /// Authority-aware person balance read — never substitutes empty/zero for
+  /// unavailable (that looks settled).
+  ZarPersonBalanceRead _personBalanceRead(String personId) =>
+      const ZarFinancialQueries().projectPersonBalance(
+        foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
+        accountingRepo: _accountingRepo,
+        personId: personId,
+        legacyBalanceFor: _store.balanceFor,
+        permissions: _resolveFinancialPermissions(),
+        workspaceId: widget.businessId,
+        actorId: _actorId,
       );
-    }
-    return read.value!;
+
+  /// Legacy-compatible balance accessor for screens that still take a balance
+  /// object. Callers must also check [_financialAuthorityUnavailable].
+  ZarCustomerOperationalBalance? _personBalanceOrNull(String personId) {
+    final read = _personBalanceRead(personId);
+    if (read.isUnavailable) return null;
+    return read.value;
   }
+
+  /// Returns balance only when authority can supply one. Never invents empty
+  /// buckets for unavailable — callers must treat null + unavailable flag.
+  ZarCustomerOperationalBalance? _personBalanceFor(String personId) =>
+      _personBalanceOrNull(personId);
 
   void _bindAccountingSnapshotHydrate() {
     final repo = widget.repository;
@@ -1217,7 +1230,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             : DateTime(g.year, g.month, g.day, t.hour, t.minute).toUtc();
         final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
         final dealAtMicros = effectiveAt.microsecondsSinceEpoch;
-        final summary = cmds.postQuickAdd(
+        if (_financialAuthorityUnavailable) {
+          throw const FormatException(
+            'منبع مالی Accounting Core در دسترس نیست؛ Quick Add متوقف شد.',
+          );
+        }
+        final posted = cmds.postQuickAdd(
+          permissions: _resolveFinancialPermissions(),
+          workspaceId: widget.businessId,
           opsDocumentId: record.id,
           operation: draft.operation,
           assetLabel: draft.asset,
@@ -1317,6 +1337,12 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             );
           },
         );
+        if (!posted.allowed || posted.value == null) {
+          throw FormatException(
+            posted.denialFa ?? 'ثبت Quick Add مجاز نیست.',
+          );
+        }
+        final summary = posted.value!;
         if (mounted && summary.persianLines.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(summary.persianLines.join(' · '))),
@@ -2054,30 +2080,58 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     animation: _store,
     builder: (context, _) {
       final currentPerson = _store.personById(person.id) ?? person;
+      final personBal = _personBalanceFor(person.id);
+      final balUnavailable =
+          personBal == null && _financialAuthorityUnavailable;
       return PersonDetailScreen(
         person: currentPerson,
         records: records,
         position: _store.customerPositionFor(person.id),
-        balance: _personBalanceFor(person.id),
+        balance: balUnavailable ? null : personBal,
+        financialUnavailable: balUnavailable,
         ledger: _store.ledgerFor(person.id),
-        onShareStatement: () => unawaited(
-          showPersonStatementShareOptions(
-            context,
-            person: currentPerson,
-            balance: _personBalanceFor(person.id),
-            records: records,
-            ledger: _store.ledgerFor(person.id),
-          ),
-        ),
-        onShareBalanceBucket: (bucket) => unawaited(
-          showBalanceBucketShareOptions(
-            context,
-            person: currentPerson,
-            bucket: bucket,
-          ),
-        ),
-        onQuickEntry: () =>
-            unawaited(_openQuickAdd(initialPersonId: currentPerson.id)),
+        onShareStatement: balUnavailable
+            ? () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'منبع مالی ناموجود است؛ خروجی صورتحساب مسدود شد.',
+                    ),
+                  ),
+                );
+              }
+            : () => unawaited(
+                  showPersonStatementShareOptions(
+                    context,
+                    person: currentPerson,
+                    balance: personBal ??
+                        ZarCustomerOperationalBalance(const []),
+                    records: records,
+                    ledger: _store.ledgerFor(person.id),
+                  ),
+                ),
+        onShareBalanceBucket: balUnavailable
+            ? null
+            : (bucket) => unawaited(
+                  showBalanceBucketShareOptions(
+                    context,
+                    person: currentPerson,
+                    bucket: bucket,
+                  ),
+                ),
+        onQuickEntry: balUnavailable
+            ? () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'منبع مالی ناموجود است؛ Quick Add مسدود شد.',
+                    ),
+                  ),
+                );
+              }
+            : () => unawaited(
+                  _openQuickAdd(initialPersonId: currentPerson.id),
+                ),
         personName: _store.personName,
         onTapRecord: _openRecord,
         onEditPerson: (target) async {
@@ -2575,6 +2629,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
       accountingRepo: _accountingRepo,
       permissions: permissions,
+      workspaceId: widget.businessId,
+      actorId: _actorId,
       cashboxId: _homeActiveCashboxId,
       legacyEntries: _store.cashEntries,
       legacySettlements: _store.settlements,
@@ -2603,37 +2659,35 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       coinFa = 'ناموجود';
       silverFa = 'ناموجود';
     } else if (summaryRead.authority == ZarFinancialAuthorityKind.canonical) {
-      final goldRead =
-          const ZarFinancialQueries().projectCanonicalGoldInventorySummary(
-        foundationEnabled: true,
-        accountingRepo: _accountingRepo,
-        cashboxId: _homeActiveCashboxId,
-      );
-      meltedGoldFa = goldRead.value ?? '—';
-      manufacturedGoldFa = '—'; // distinct manufactured identity deferred (E2)
-      final inventory = const ZarOperationalInventoryProjector().project(
-        deals: _store.deals,
-        settlements: _store.settlements,
-        allocations: _store.paymentAllocations,
-      );
-      fxFa = inventory.currencyInventory.isEmpty
-          ? '—'
-          : inventory.currencyInventory
-              .take(2)
-              .map((c) => '${c.code} ${c.decimalAmount}')
-              .join(' · ');
-      coinFa = inventory.coinInventory.isEmpty
-          ? '—'
-          : inventory.coinInventory
-              .take(2)
-              .map((c) => '${c.quantity} ${c.displayName}')
-              .join(' · ');
-      silverFa = inventory.silverInventory.isEmpty
-          ? '—'
-          : inventory.silverInventory
-              .take(2)
-              .map((s) => '${s.grams}g ${s.fineness ?? ''}'.trim())
-              .join(' · ');
+      final q = const ZarFinancialQueries();
+      meltedGoldFa = q
+              .projectCanonicalGoldInventorySummary(
+                foundationEnabled: true,
+                accountingRepo: _accountingRepo,
+                cashboxId: _homeActiveCashboxId,
+              )
+              .value ??
+          '—';
+      // Manufactured gold lacks distinct asset identity until E2.
+      manufacturedGoldFa = 'ناموجود';
+      fxFa = q
+              .projectCanonicalFxInventorySummary(
+                foundationEnabled: true,
+                accountingRepo: _accountingRepo,
+                cashboxId: _homeActiveCashboxId,
+              )
+              .value ??
+          '—';
+      silverFa = q
+              .projectCanonicalSilverInventorySummary(
+                foundationEnabled: true,
+                accountingRepo: _accountingRepo,
+                cashboxId: _homeActiveCashboxId,
+              )
+              .value ??
+          '—';
+      // Coin identity not supported by canonical cash projector — not operational.
+      coinFa = 'ناموجود';
     } else {
       final inventory = const ZarOperationalInventoryProjector().project(
         deals: _store.deals,
@@ -2929,11 +2983,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ),
       OperationalPeopleScreen(
         balanceFor: _personBalanceFor,
-        financialUnavailable: ZarFinancialAuthority.fromFlags(
-              canonicalReady:
-                  _accountingRepo != null && _accountingRepo!.isReady,
-            ) ==
-            ZarFinancialAuthorityKind.unavailable,
+        financialUnavailable: _financialAuthorityUnavailable,
         people: _store.activePeople,
         records: records,
         archivedCount: _store.archivedPeople.length,

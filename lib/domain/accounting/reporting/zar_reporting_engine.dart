@@ -4,6 +4,7 @@ import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
 import '../zar_journal.dart';
+import '../zar_obligation_scope.dart';
 import '../zar_trade_obligation.dart';
 import 'zar_report_models.dart';
 import 'zar_report_period.dart';
@@ -423,38 +424,23 @@ class ZarReportingEngine {
 
   /// Reconstruct remaining obligation for [scope] from fulfilment history.
   ///
-  /// Present-day [ZarTradeObligation.remainingQuantity] already reflects every
-  /// fulfilment (including provisional). Confirmed reports must ignore
-  /// provisional/rejected/conflict fulfilments even when [asOf] is null.
+  /// Delegates to shared [ZarObligationScope] (also used by customer balance).
   String _obligationRemainingAsOf(
     ZarTradeObligation o, {
     DateTime? asOf,
   }) {
-    final hasFulfilmentHistory = store.obligationFulfilments.any(
-      (f) => f.obligationId == o.obligationId,
+    final scoped = ZarObligationScope.remaining(
+      store: store,
+      obligation: o,
+      scope: scope,
+      asOf: asOf,
     );
-    if (hasFulfilmentHistory) {
-      var rem = ZarExactDecimal.parse(o.originalQuantity);
-      for (final f in store.obligationFulfilments) {
-        if (f.obligationId != o.obligationId) continue;
-        if (asOf != null && f.at.isAfter(asOf)) continue;
-        if (!store.includesEvent(f.eventId, scope)) continue;
-        rem = rem.add(ZarExactDecimal.parseSigned('-${f.quantity}'));
-      }
-      if (rem.unscaled < BigInt.zero) {
-        rem = ZarExactDecimal.parse('0');
-      }
-      return rem.toString();
-    }
-
-    if (asOf == null) return o.remainingQuantity;
-    if (o.closedAt != null && !o.closedAt!.isAfter(asOf)) {
-      return '0';
-    }
-
     // Prefer TOMAN control reconstruction from person journal lines when
-    // remainingQuantity reflects present-day state after later settlements.
-    if (o.assetIdentity.key == 'currency:TOMAN' &&
+    // remainingQuantity reflects present-day state after later settlements and
+    // as-of reconstruction without fulfilment history needs account lines.
+    if (asOf != null &&
+        scoped.completeness == ZarReportCompleteness.incomplete &&
+        o.assetIdentity.key == 'currency:TOMAN' &&
         (o.isRecognizedReceivable ||
             o.isRecognizedPayable ||
             o.economicKind == ZarObligationEconomicKind.customerDeposit ||
@@ -464,23 +450,11 @@ class ZarReportingEngine {
         personId: o.personId,
         economicKind: o.economicKind,
         asOf: asOf,
-        fallback: o.remainingQuantity,
+        fallback: scoped.remainingQuantity,
         obligation: o,
       );
     }
-    // Closed after cutoff with no fulfilment rows: original still open as-of.
-    if (ZarExactDecimal.parse(o.remainingQuantity).unscaled == BigInt.zero &&
-        o.closedAt != null &&
-        o.closedAt!.isAfter(asOf)) {
-      return o.originalQuantity;
-    }
-    // Partial present-day remaining without history cannot be trusted as historical.
-    if (ZarExactDecimal.parse(o.remainingQuantity).unscaled !=
-            ZarExactDecimal.parse(o.originalQuantity).unscaled &&
-        (o.closedAt == null || o.closedAt!.isAfter(asOf))) {
-      return o.originalQuantity;
-    }
-    return o.remainingQuantity;
+    return scoped.remainingQuantity;
   }
 
   String _personControlRemainingAsOf({
