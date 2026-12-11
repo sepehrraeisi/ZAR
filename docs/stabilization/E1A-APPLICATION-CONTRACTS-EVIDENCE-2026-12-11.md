@@ -2,8 +2,10 @@
 
 **Status:** IMPLEMENTED on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
+**E1-A HEAD:** `4f545cb76bc0ad5d57e11730e9f1ed2598e3392d`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11 (permission surface).  
-**ECC:** FALLBACK role contexts (native ECC Task enum unavailable in this Cursor build).
+**ECC:** FALLBACK role contexts (native ECC Task enum unavailable in this Cursor build).  
+**Review fold-in:** `docs/stabilization/E1A-ECC-FALLBACK-REVIEW-2026-12-11.md`
 
 ## 1. Write-path inventory (actual call paths)
 
