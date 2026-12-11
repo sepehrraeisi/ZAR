@@ -12,6 +12,8 @@ void main() {
   test('Home overlay shows recognized AP + uncovered executory TOMAN', () {
     final store = ZarAccountingLedgerStore(workspaceId: 'ws');
     final opened = DateTime.utc(2026, 12, 6);
+    // E1-A: customer balance is scope-filtered; missing sync status is excluded.
+    store.eventSyncStatus['e1'] = ZarAccountingLedgerStore.syncAcknowledged;
     void put(ZarTradeObligation o) => store.obligations[o.obligationId] = o;
     put(
       ZarTradeObligation(

@@ -25,7 +25,7 @@ class CashboxScreen extends StatefulWidget {
     this.onOpenDailyReportForDate, this.onOpenFinancialReports,
     this.initialTab, this.tabNotifier,
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
-    this.canonicalCashProjection});
+    this.canonicalCashProjection, this.financialUnavailable = false});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -42,6 +42,9 @@ class CashboxScreen extends StatefulWidget {
   /// When Accounting Core is live, supply physical balances from canonical
   /// movements (same projector as Home). Legacy cash entries are not used.
   final ZarCashProjection Function(String cashboxId)? canonicalCashProjection;
+
+  /// Foundation on but canonical repo unavailable — never fall back to legacy.
+  final bool financialUnavailable;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -57,6 +60,9 @@ class _CashboxScreenState extends State<CashboxScreen>
   ZarPhaseA2Store get store => widget.store;
   List<ZarCashbox> get _activeTills => zarActiveCashboxes(store.cashboxes);
   ZarCashProjection get projection {
+    if (widget.financialUnavailable) {
+      return const ZarCashProjection([], []);
+    }
     final canonical = widget.canonicalCashProjection;
     if (canonical != null) return canonical(_activeCashboxId);
     return const ZarCashProjector().project(
@@ -171,13 +177,18 @@ class _CashboxScreenState extends State<CashboxScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'صندوق',
+                widget.financialUnavailable ? 'صندوق (ناموجود)' : 'صندوق',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               Text(
-                _activeCashboxLabel,
+                widget.financialUnavailable
+                    ? 'منبع مالی Accounting Core در دسترس نیست'
+                    : _activeCashboxLabel,
                 style: Theme.of(context).textTheme.labelMedium?.copyWith(
                       fontFamily: 'Vazirmatn',
+                      color: widget.financialUnavailable
+                          ? Theme.of(context).colorScheme.error
+                          : null,
                     ),
               ),
             ],

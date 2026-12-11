@@ -7,6 +7,8 @@ import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import '../backup/backup_file_service.dart';
 
+// E1-A: AR/AP cards resolve via system roles (not hardcoded 1500/2100).
+
 /// Functional P5 reports hub — Simple cards and Professional summary from one
 /// canonical [ZarAccountingReports] source. Mode is display-only.
 ///
@@ -49,6 +51,12 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
       ZarAccountingFeatureFlags.professionalUiSurfacesEnabled;
 
   String _fmt(BigInt v) => toPersianNumberText(v.toString());
+
+  BigInt _roleBalance(String systemRole) {
+    final acct = widget.store.findRole(systemRole);
+    if (acct == null) return BigInt.zero;
+    return widget.store.accountBalanceToman(acct.accountId);
+  }
 
   Future<void> _shareCsv(String name, String csv) async {
     if (!_mayViewSensitive) {
@@ -185,13 +193,13 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
             _card(
               context,
               'چقدر طلب دارم؟',
-              _fmt(
-                bs.assets
-                    .where((r) => r.code == '1500')
-                    .fold(BigInt.zero, (a, b) => a + b.balanceToman),
-              ),
+              _fmt(_roleBalance(ZarAccountSystemRole.arControl)),
             ),
-            _card(context, 'چقدر بدهکارم؟', _fmt(bs.totalLiabilities)),
+            _card(
+              context,
+              'چقدر بدهکارم؟',
+              _fmt(_roleBalance(ZarAccountSystemRole.apControl)),
+            ),
             _card(
               context,
               'سرمایه دفتری من چقدر است؟',

@@ -52,3 +52,5 @@
 
 - [Engineering-first ADR](TITAN-GOLD-ENGINEERING-FIRST-ADR.md): **current owner-approved delivery sequence**; stabilize P6-I1, audit E0, then approved engineering packages, before owner-reviewed page-by-page visual redesign. Supersedes older phase order only; all requirements and acceptance gates remain. No automatic authorization for P7, release, or merge.
 - [ECC / Cursor Local workflow](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md): mandatory engineering process and reviewed project-local pilot; no installed/active ECC claim, no Cursor Cloud or paid/external service authorization. Read both before every new task.
+- E0 corrected planning baseline: `docs/stabilization/E0-CORRECTED-*` (NOT capability completion).
+- E1-A application contracts (authorized slice, **NOT ACCEPTED**): `docs/stabilization/E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md` on branch `feature/e1a-application-contracts`. No production foundation enable; GATE-06 open.

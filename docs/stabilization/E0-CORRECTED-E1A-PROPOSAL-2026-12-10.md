@@ -1,6 +1,7 @@
 # E1-A proposal — application contracts & canonical financial authority
 
-**Status:** PROPOSAL ONLY — **do not implement** until owner/reviewer approve after corrected E0 review.  
+**Status:** AUTHORIZED & IMPLEMENTED on `feature/e1a-application-contracts` (2026-12-11) — **NOT ACCEPTED** pending independent review.  
+Evidence: `docs/stabilization/E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md`.  
 **Size:** smallest independently testable engineering package.  
 **Does not:** enable `foundationEnabled` in production, remove legacy path, rewrite engine, start E2/D.
 

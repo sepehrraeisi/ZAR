@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import 'app_core.dart';
+import 'application/accounting/zar_application_accounting.dart';
 import 'application/persisted_reminder_coordinator.dart';
 import 'application/canonical_home_obligations_projector.dart';
 import 'application/operational_dashboard_projector.dart';
@@ -333,6 +334,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   ZarPersistentAccountingRepository? _accountingRepo;
   ZarCanonicalLiveWriter? _liveWriter;
   ZarQuickAddCanonicalBridge? _quickAddBridge;
+  ZarFinancialCommands? _financialCommands;
   /// Home cash hero mirrors the till selected on the cashbox screen (not the
   /// aggregate of every till).
   String _homeActiveCashboxId = zarDefaultCashboxId;
@@ -434,6 +436,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     if (!ZarAccountingFeatureFlags.foundationEnabled) {
       _quickAddBridge = null;
       _liveWriter = null;
+      _financialCommands = null;
       return;
     }
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
@@ -443,6 +446,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       _accountingRepo = null;
       _liveWriter = null;
       _quickAddBridge = null;
+      _financialCommands = null;
     }
     if (_accountingRepo != null && _accountingRepo!.isReady) {
       if (_mayAuthorizeFinancialPosting) {
@@ -451,6 +455,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       }
       _liveWriter ??= ZarCanonicalLiveWriter(_accountingRepo!);
       _quickAddBridge ??= ZarQuickAddCanonicalBridge(_liveWriter!);
+      _financialCommands ??= ZarFinancialCommands(
+        writer: _liveWriter!,
+        quickAdd: _quickAddBridge!,
+      );
       _bindAccountingSnapshotHydrate();
       return;
     }
@@ -474,7 +482,30 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
     _liveWriter = ZarCanonicalLiveWriter(_accountingRepo!);
     _quickAddBridge = ZarQuickAddCanonicalBridge(_liveWriter!);
+    _financialCommands = ZarFinancialCommands(
+      writer: _liveWriter!,
+      quickAdd: _quickAddBridge!,
+    );
     _bindAccountingSnapshotHydrate();
+  }
+
+  /// Authority-aware person balance for all people surfaces (E1-A).
+  ZarCustomerOperationalBalance _personBalanceFor(String personId) {
+    final read = const ZarFinancialQueries().projectPersonBalance(
+      foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
+      accountingRepo: _accountingRepo,
+      personId: personId,
+      legacyBalanceFor: _store.balanceFor,
+    );
+    if (read.isUnavailable) {
+      return ZarCustomerOperationalBalance(
+        const [],
+        receivableAssetBuckets: const [],
+        payableAssetBuckets: const [],
+        projectedAssetBuckets: true,
+      );
+    }
+    return read.value!;
   }
 
   void _bindAccountingSnapshotHydrate() {
@@ -1150,8 +1181,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       // the financial writer rejects the economic command.
       if (ZarAccountingFeatureFlags.foundationEnabled) {
         _ensureAccountingCoreReady();
-        final bridge = _quickAddBridge;
-        if (bridge == null) {
+        final cmds = _financialCommands;
+        if (cmds == null) {
           throw const FormatException(
             'Accounting Core برای Quick Add آماده نیست.',
           );
@@ -1186,7 +1217,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             : DateTime(g.year, g.month, g.day, t.hour, t.minute).toUtc();
         final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
         final dealAtMicros = effectiveAt.microsecondsSinceEpoch;
-        final summary = bridge.postFromQuickAddDraft(
+        final summary = cmds.postQuickAdd(
           opsDocumentId: record.id,
           operation: draft.operation,
           assetLabel: draft.asset,
@@ -1585,7 +1616,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         currencies: _store.currencyTypes,
         cashboxes: _store.cashboxes,
         preferredCashboxId: preferredCashboxId,
-        balanceFor: _store.balanceFor,
+        balanceFor: _personBalanceFor,
         deals: _store.deals,
         initialOperation: initialOperation,
         initialAsset: resolvedAsset,
@@ -2027,13 +2058,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         person: currentPerson,
         records: records,
         position: _store.customerPositionFor(person.id),
-        balance: _store.balanceFor(person.id),
+        balance: _personBalanceFor(person.id),
         ledger: _store.ledgerFor(person.id),
         onShareStatement: () => unawaited(
           showPersonStatementShareOptions(
             context,
             person: currentPerson,
-            balance: _store.balanceFor(person.id),
+            balance: _personBalanceFor(person.id),
             records: records,
             ledger: _store.ledgerFor(person.id),
           ),
@@ -2443,8 +2474,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final accounting = _accountingRepo;
     if (accounting == null || !accounting.isReady) {
       if (!mounted) return;
+      final foundationOn = ZarAccountingFeatureFlags.foundationEnabled;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('دفتر حسابداری هنوز آماده نیست.')),
+        SnackBar(
+          content: Text(
+            foundationOn
+                ? ZarFinancialAuthority.reasonFa(
+                    ZarFinancialAuthorityKind.unavailable,
+                  )
+                : 'دفتر حسابداری هنوز آماده نیست.',
+          ),
+        ),
       );
       return;
     }
@@ -2528,98 +2568,103 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       activities: activities,
       permissions: permissions,
     );
-    BigInt? cashToman;
-    for (final balance in cash.balances) {
-      if (balance.key == 'currency:TOMAN') {
-        cashToman = BigInt.tryParse(balance.quantity.replaceAll(',', '')) ??
-            BigInt.tryParse(balance.quantity);
-        break;
-      }
-    }
-    BigInt? bookEquity;
-    BigInt? periodProfit;
-    BigInt? receivables;
-    BigInt? payables;
-    var marketAvailable = false;
-    BigInt? marketNetWorth;
-    String? goldEqBook;
-    String? goldEqMarket;
-    final accounting = _accountingRepo;
-    if (accounting != null && accounting.isReady) {
-      final reports = ZarAccountingReports(accounting.memoryStore);
-      final sheet = reports.balanceSheet();
-      for (final row in sheet.assets) {
-        if (row.code == '1500') receivables = row.balanceToman;
-      }
-      for (final row in sheet.liabilities) {
-        if (row.code == '2100') payables = row.balanceToman;
-      }
-      if (permissions.canViewSensitiveFinancial) {
-        final book = reports.bookEquity();
-        bookEquity = book.bookEquityToman;
-        periodProfit = reports.profitAndLoss().netProfit;
-        final quotes = accounting.db.listMarketRateQuotes(widget.businessId);
-        final market = reports.marketNetWorth(quotes: quotes);
-        marketAvailable = market.status == ZarMarketValuationStatus.complete;
-        marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
-        BigInt? gold750;
-        for (final q in quotes) {
-          if (q.assetIdentity.key.contains('750') || q.fineness == '750') {
-            gold750 = q.unitPriceToman;
-            break;
-          }
-        }
-        final registered = reports.ownerCapitalStatement();
-        final gold = reports.goldEquivalentCapital(
-          book: book,
-          market: market,
-          registered: registered,
-          quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
-        );
-        goldEqBook = gold.bookEquityGrams;
-        goldEqMarket =
-            gold.marketAvailable ? gold.marketNetWorthGrams : null;
-      }
-    }
+    final quotes = _accountingRepo?.isReady == true
+        ? _accountingRepo!.db.listMarketRateQuotes(widget.businessId)
+        : const <ZarMarketRateQuote>[];
+    final summaryRead = const ZarFinancialQueries().getFinancialSummary(
+      foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
+      accountingRepo: _accountingRepo,
+      permissions: permissions,
+      cashboxId: _homeActiveCashboxId,
+      legacyEntries: _store.cashEntries,
+      legacySettlements: _store.settlements,
+      legacyAllocations: _store.paymentAllocations,
+      marketQuotes: quotes,
+    );
+    final financialUnavailable = summaryRead.isUnavailable;
+    final summary = summaryRead.value;
     final sync = widget.syncStatus?.value;
     final syncWarning =
         sync == ZarCloudSyncStatus.offline || sync == ZarCloudSyncStatus.degraded;
-    final inventory = const ZarOperationalInventoryProjector().project(
-      deals: _store.deals,
-      settlements: _store.settlements,
-      allocations: _store.paymentAllocations,
-    );
-    String summarizeGold() {
-      if (inventory.goldInventory.isEmpty) return '—';
-      return inventory.goldInventory
-          .take(2)
-          .map((g) => '${g.grams}g ${g.fineness ?? ''}'.trim())
-          .join(' · ');
-    }
 
-    String summarizeCoins() {
-      if (inventory.coinInventory.isEmpty) return '—';
-      return inventory.coinInventory
-          .take(2)
-          .map((c) => '${c.quantity} ${c.displayName}')
-          .join(' · ');
-    }
-
-    String summarizeFx() {
-      final fx = inventory.currencyInventory;
-      if (fx.isEmpty) return '—';
-      return fx
-          .take(2)
-          .map((c) => '${c.code} ${c.decimalAmount}')
-          .join(' · ');
-    }
-
-    String summarizeSilver() {
-      if (inventory.silverInventory.isEmpty) return '—';
-      return inventory.silverInventory
-          .take(2)
-          .map((s) => '${s.grams}g ${s.fineness ?? ''}'.trim())
-          .join(' · ');
+    // Inventory widgets: under foundation, financial gold comes from canonical
+    // movements (exact identity). Manufactured vs melted split remains deferred
+    // (no distinct asset identity yet) — do not reuse one operational summary
+    // as both financial industry claims.
+    String meltedGoldFa;
+    String manufacturedGoldFa;
+    String fxFa;
+    String coinFa;
+    String silverFa;
+    if (financialUnavailable) {
+      meltedGoldFa = 'ناموجود';
+      manufacturedGoldFa = 'ناموجود';
+      fxFa = 'ناموجود';
+      coinFa = 'ناموجود';
+      silverFa = 'ناموجود';
+    } else if (summaryRead.authority == ZarFinancialAuthorityKind.canonical) {
+      final goldRead =
+          const ZarFinancialQueries().projectCanonicalGoldInventorySummary(
+        foundationEnabled: true,
+        accountingRepo: _accountingRepo,
+        cashboxId: _homeActiveCashboxId,
+      );
+      meltedGoldFa = goldRead.value ?? '—';
+      manufacturedGoldFa = '—'; // distinct manufactured identity deferred (E2)
+      final inventory = const ZarOperationalInventoryProjector().project(
+        deals: _store.deals,
+        settlements: _store.settlements,
+        allocations: _store.paymentAllocations,
+      );
+      fxFa = inventory.currencyInventory.isEmpty
+          ? '—'
+          : inventory.currencyInventory
+              .take(2)
+              .map((c) => '${c.code} ${c.decimalAmount}')
+              .join(' · ');
+      coinFa = inventory.coinInventory.isEmpty
+          ? '—'
+          : inventory.coinInventory
+              .take(2)
+              .map((c) => '${c.quantity} ${c.displayName}')
+              .join(' · ');
+      silverFa = inventory.silverInventory.isEmpty
+          ? '—'
+          : inventory.silverInventory
+              .take(2)
+              .map((s) => '${s.grams}g ${s.fineness ?? ''}'.trim())
+              .join(' · ');
+    } else {
+      final inventory = const ZarOperationalInventoryProjector().project(
+        deals: _store.deals,
+        settlements: _store.settlements,
+        allocations: _store.paymentAllocations,
+      );
+      meltedGoldFa = inventory.goldInventory.isEmpty
+          ? '—'
+          : inventory.goldInventory
+              .take(2)
+              .map((g) => '${g.grams}g ${g.fineness ?? ''}'.trim())
+              .join(' · ');
+      manufacturedGoldFa = meltedGoldFa;
+      fxFa = inventory.currencyInventory.isEmpty
+          ? '—'
+          : inventory.currencyInventory
+              .take(2)
+              .map((c) => '${c.code} ${c.decimalAmount}')
+              .join(' · ');
+      coinFa = inventory.coinInventory.isEmpty
+          ? '—'
+          : inventory.coinInventory
+              .take(2)
+              .map((c) => '${c.quantity} ${c.displayName}')
+              .join(' · ');
+      silverFa = inventory.silverInventory.isEmpty
+          ? '—'
+          : inventory.silverInventory
+              .take(2)
+              .map((s) => '${s.grams}g ${s.fineness ?? ''}'.trim())
+              .join(' · ');
     }
 
     return Column(
@@ -2637,28 +2682,50 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             },
           ),
         ),
+        if (financialUnavailable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              summaryRead.reasonFa ??
+                  ZarFinancialAuthority.reasonFa(
+                    ZarFinancialAuthorityKind.unavailable,
+                  ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+            ),
+          ),
         ZarHomeWidgetDashboard(
           layout: layout,
           values: ZarHomeWidgetValues(
-            cashToman: cashToman,
-            receivablesToman: receivables,
-            payablesToman: payables,
+            cashToman: financialUnavailable ? null : summary?.cashToman,
+            receivablesToman:
+                financialUnavailable ? null : summary?.receivablesToman,
+            payablesToman:
+                financialUnavailable ? null : summary?.payablesToman,
             pendingDeliveryCount: dashboard.pendingDeliverCount,
-            periodProfitToman: periodProfit,
-            bookEquityToman: bookEquity,
-            marketNetWorthToman: marketNetWorth,
-            marketAvailable: marketAvailable,
-            goldEquivalentBookFa: goldEqBook,
-            goldEquivalentMarketFa: goldEqMarket,
+            periodProfitToman:
+                financialUnavailable ? null : summary?.periodProfitToman,
+            bookEquityToman:
+                financialUnavailable ? null : summary?.bookEquityToman,
+            marketNetWorthToman:
+                financialUnavailable ? null : summary?.marketNetWorthToman,
+            marketAvailable:
+                financialUnavailable ? false : (summary?.marketAvailable ?? false),
+            goldEquivalentBookFa:
+                financialUnavailable ? null : summary?.goldEquivalentBookFa,
+            goldEquivalentMarketFa:
+                financialUnavailable ? null : summary?.goldEquivalentMarketFa,
             duesCount: overdueCount,
             syncLabelFa: syncWarning ? 'نیازمند توجه' : 'عادی',
             syncWarning: syncWarning,
-            meltedGoldInventoryFa: summarizeGold(),
-            manufacturedGoldInventoryFa: summarizeGold(),
-            fxInventoryFa: summarizeFx(),
-            coinInventoryFa: summarizeCoins(),
-            silverInventoryFa: summarizeSilver(),
+            meltedGoldInventoryFa: meltedGoldFa,
+            manufacturedGoldInventoryFa: manufacturedGoldFa,
+            fxInventoryFa: fxFa,
+            coinInventoryFa: coinFa,
+            silverInventoryFa: silverFa,
             jewelryCatalogFa: '—',
+            financialUnavailable: financialUnavailable,
           ),
           permissions: permissions,
           activities: activities,
@@ -2759,34 +2826,36 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             _openPending(ZarSettlementDirection.receive),
         onOpenPendingDeliver: () =>
             _openPending(ZarSettlementDirection.deliver),
-        cash: ZarAccountingFeatureFlags.foundationEnabled &&
-                _accountingRepo != null &&
-                _accountingRepo!.isReady
-            ? const ZarCanonicalCashProjector().project(
-                store: _accountingRepo!.memoryStore,
-                cashboxId: _homeActiveCashboxId,
-              )
-            : const ZarCashProjector().project(
-                entries: _store.cashEntries,
-                settlements: _store.settlements,
-                allocations: _store.paymentAllocations,
-                cashboxId: _homeActiveCashboxId,
-              ),
+        cash: () {
+          final read = const ZarFinancialQueries().projectCashbox(
+            foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
+            accountingRepo: _accountingRepo,
+            cashboxId: _homeActiveCashboxId,
+            legacyEntries: _store.cashEntries,
+            legacySettlements: _store.settlements,
+            legacyAllocations: _store.paymentAllocations,
+          );
+          if (read.isUnavailable) {
+            return const ZarCashProjection([], []);
+          }
+          return read.value!;
+        }(),
         customizableHome: _buildP6CustomizableHome(
           dashboard: dashboard,
-          cash: ZarAccountingFeatureFlags.foundationEnabled &&
-                  _accountingRepo != null &&
-                  _accountingRepo!.isReady
-              ? const ZarCanonicalCashProjector().project(
-                  store: _accountingRepo!.memoryStore,
-                  cashboxId: _homeActiveCashboxId,
-                )
-              : const ZarCashProjector().project(
-                  entries: _store.cashEntries,
-                  settlements: _store.settlements,
-                  allocations: _store.paymentAllocations,
-                  cashboxId: _homeActiveCashboxId,
-                ),
+          cash: () {
+            final read = const ZarFinancialQueries().projectCashbox(
+              foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
+              accountingRepo: _accountingRepo,
+              cashboxId: _homeActiveCashboxId,
+              legacyEntries: _store.cashEntries,
+              legacySettlements: _store.settlements,
+              legacyAllocations: _store.paymentAllocations,
+            );
+            if (read.isUnavailable) {
+              return const ZarCashProjection([], []);
+            }
+            return read.value!;
+          }(),
           overdueCount: openObligations
               .where((r) => isRecordOverdueAt(r, DateTime.now()))
               .length,
@@ -2816,15 +2885,35 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         onOpenFinancialReports: _openFinancialReports,
         tabNotifier: _cashboxTab,
         onReload: _refreshFromServer,
-        canonicalCashProjection:
-            ZarAccountingFeatureFlags.foundationEnabled &&
-                    _accountingRepo != null &&
-                    _accountingRepo!.isReady
-                ? (cashboxId) => const ZarCanonicalCashProjector().project(
-                      store: _accountingRepo!.memoryStore,
-                      cashboxId: cashboxId,
-                    )
-                : null,
+        canonicalCashProjection: () {
+          final authority = ZarFinancialAuthority.fromFlags(
+            canonicalReady:
+                _accountingRepo != null && _accountingRepo!.isReady,
+          );
+          switch (authority) {
+            case ZarFinancialAuthorityKind.canonical:
+              return (String cashboxId) {
+                final read = const ZarFinancialQueries().projectCashbox(
+                  foundationEnabled: true,
+                  accountingRepo: _accountingRepo,
+                  cashboxId: cashboxId,
+                  legacyEntries: const [],
+                  legacySettlements: const [],
+                  legacyAllocations: const [],
+                );
+                return read.value ?? const ZarCashProjection([], []);
+              };
+            case ZarFinancialAuthorityKind.unavailable:
+              return (String cashboxId) => const ZarCashProjection([], []);
+            case ZarFinancialAuthorityKind.legacy:
+              return null;
+          }
+        }(),
+        financialUnavailable: ZarFinancialAuthority.fromFlags(
+              canonicalReady:
+                  _accountingRepo != null && _accountingRepo!.isReady,
+            ) ==
+            ZarFinancialAuthorityKind.unavailable,
         onChanged: () {
           if (mounted) setState(() {});
           unawaited(_persistedReminders.reconcileAll(records));
@@ -2839,17 +2928,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             unawaited(_openQuickAdd(initialDate: _calendarSelectedDate)),
       ),
       OperationalPeopleScreen(
-        balanceFor: (personId) {
-          if (ZarAccountingFeatureFlags.foundationEnabled &&
-              _accountingRepo != null &&
-              _accountingRepo!.isReady) {
-            return const ZarCanonicalCustomerBalance().project(
-              store: _accountingRepo!.memoryStore,
-              personId: personId,
-            );
-          }
-          return _store.balanceFor(personId);
-        },
+        balanceFor: _personBalanceFor,
         people: _store.activePeople,
         records: records,
         archivedCount: _store.archivedPeople.length,

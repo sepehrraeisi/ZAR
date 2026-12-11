@@ -10,12 +10,15 @@
 | 2 | `E0-CORRECTED-AUDIT-2026-12-10.md` |
 | 3 | `E0-CORRECTED-BACKLOG-2026-12-10.md` |
 | 4 | `E0-CORRECTED-BLOCKERS-2026-12-10.md` |
-| 5 | `E0-CORRECTED-E1A-PROPOSAL-2026-12-10.md` |
+| 5 | `E0-CORRECTED-E1A-PROPOSAL-2026-12-10.md` (authorized; impl evidence below) |
 | 6 | `E0-CORRECTED-ECC-EXECUTION-2026-12-10.md` |
 | 7 | `E0-CORRECTED-REVIEW-FINDINGS-2026-12-10.md` |
 | 8 | `E0-CORRECTED-TDD-SCENARIOS-ACC-TX-2026-12-10.md` |
 | 9 | Builder: `tools/e0_corrected_matrix_builder.py` |
-| — | CI: five checks SUCCESS on `4079b7e` (docs HEAD); re-verify after follow-up commit |
+| 10 | `E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md` (NOT ACCEPTED) |
+| 11 | `E1A-DART-PB-PARITY-GAPS-2026-12-11.md` |
+| 12 | `E1A-ECC-FALLBACK-REVIEW-2026-12-11.md` |
+| — | CI: five checks SUCCESS on `0766542` (review fold-in); E1-A Draft PR re-verify on new HEAD |
 
 ## SHA
 

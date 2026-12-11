@@ -214,6 +214,59 @@ void main() {
         expect(repo.memoryStore.obligations[o2]!.remainingQuantity, '150');
         expect(repo.memoryStore.obligations[o1]!.remainingQuantity, '100');
       }
+      // E1-A slice: assert lineRoles when fixture provides them (not debit=credit alone).
+      if (expected.containsKey('lineRoles')) {
+        final want = (expected['lineRoles'] as List).cast<String>();
+        final got = <String>[];
+        for (final j in receipt.journals) {
+          for (final line in j.lines) {
+            final acct = repo.memoryStore.accounts[line.accountId];
+            if (acct?.systemRole != null) got.add(acct!.systemRole!);
+          }
+        }
+        expect(got, want, reason: '$id lineRoles');
+      }
+      if (expected.containsKey('obligationQty')) {
+        expect(
+          receipt.obligationsCreated.single.remainingQuantity,
+          expected['obligationQty'],
+          reason: id,
+        );
+      }
+      if (expected.containsKey('obligationDirection')) {
+        expect(
+          receipt.obligationsCreated.single.direction.name,
+          expected['obligationDirection'],
+          reason: id,
+        );
+      }
+      if (expected.containsKey('cashboxA')) {
+        final qty = repo.memoryStore.cashboxQuantity(
+          cashboxId: 'cashbox-a',
+          identity: ZarAssetIdentity.currency('TOMAN'),
+        );
+        expect(qty, expected['cashboxA'], reason: id);
+      }
+      if (expected.containsKey('capital')) {
+        final cap = repo.memoryStore
+            .requireRole(ZarAccountSystemRole.capital)
+            .accountId;
+        expect(
+          repo.memoryStore.accountBalanceToman(cap).toString(),
+          expected['capital'],
+          reason: id,
+        );
+      }
+      if (expected.containsKey('receivable')) {
+        final ar = repo.memoryStore
+            .requireRole(ZarAccountSystemRole.arControl)
+            .accountId;
+        expect(
+          repo.memoryStore.accountBalanceToman(ar).toString(),
+          expected['receivable'],
+          reason: id,
+        );
+      }
       results[id] = 'PASS';
     }
 

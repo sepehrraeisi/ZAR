@@ -19,6 +19,7 @@ class ZarCanonicalCustomerBalance {
   ZarCustomerOperationalBalance project({
     required ZarAccountingLedgerStore store,
     required String personId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
     final receivable = <ZarCustomerBalanceAssetBucket>[];
     final payable = <ZarCustomerBalanceAssetBucket>[];
@@ -29,6 +30,7 @@ class ZarCanonicalCustomerBalance {
 
     for (final o in store.obligations.values) {
       if (o.personId != personId || !o.isOpen) continue;
+      if (!store.includesEvent(o.eventId, scope)) continue;
       final tradeKey = o.linkedTradeId ?? o.obligationId;
       if (o.assetIdentity.key == 'currency:TOMAN') {
         byTrade.putIfAbsent(tradeKey, _TradeMoneyLegs.new).add(o);
