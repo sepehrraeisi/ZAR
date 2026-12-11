@@ -4,7 +4,9 @@
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
 **Prior Draft tip (CI fail):** `909e6596aa89ae4fbd94859c34430545ae652e6c` (p3c wiring).  
 **Prior tip after wiring fix:** `ae2a77f231323d53f16f06acd142468784e75bc5`.  
-**E1-A correction HEAD:** `742aa65c4c774e66057d189501b06ea62b2c6fb6`  
+**E1-A correction implementation:** `742aa65c4c774e66057d189501b06ea62b2c6fb6`  
+**Draft PR tip (CI):** `a1a8416f7c53ab010ed6d52120879725f80300cf`  
+**CI (exact tip):** five checks SUCCESS — `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, `GitGuardian Security Checks`.  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11 (permission surface).  
 **ECC:** FALLBACK role contexts (native ECC Task enum unavailable in this Cursor build).  
