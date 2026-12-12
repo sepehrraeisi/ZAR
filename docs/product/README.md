@@ -54,4 +54,4 @@
 - [ECC / Cursor Local workflow](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md): mandatory engineering process and reviewed project-local pilot; no installed/active ECC claim, no Cursor Cloud or paid/external service authorization. Read both before every new task.
 - E0 corrected planning baseline: `docs/stabilization/E0-CORRECTED-*` (NOT capability completion).
 - E1-A application contracts: **ACCEPTED — DEV SCOPE ONLY** at SHA `d70521ffd8595e15a9889ae0c00908a96cb4b994` (`docs/stabilization/E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md`, Draft PR #190). Not product/accounting/production acceptance; requirement IDs stay PARTIAL. No production foundation enable; GATE-06 open.
-- E1-B layer boundaries (**NOT ACCEPTED**): `feature/e1b-layer-boundaries` — `docs/stabilization/E1B-LAYER-BOUNDARIES-EVIDENCE-2026-12-12.md`.
+- E1-B layer boundaries: **ACCEPTED — DEV SCOPE ONLY** at `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1` (`docs/stabilization/E1B-LAYER-BOUNDARIES-EVIDENCE-2026-12-12.md`, Draft PR #191). Next: E1-C1 integrity — `docs/stabilization/E1-CORE-ROADMAP-2026-12-12.md`.

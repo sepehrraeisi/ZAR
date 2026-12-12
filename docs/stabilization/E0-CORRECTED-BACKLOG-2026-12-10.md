@@ -19,13 +19,19 @@ Application contracts + canonical financial **authority** without enabling found
 - Touchpoint IDs PRD-03, ACC-22, TX-19, UX-22, ACC-11 remain **PARTIAL** in the register — not product ACCEPTED.  
 - Do **not** reopen E1-A for unrelated work.
 
-## P1 — E1-B (layer boundaries — NOT ACCEPTED)
+## P1 — E1-B (CLOSED — ACCEPTED DEV SCOPE ONLY)
 
-Invert domain→application DTO ownership (`ZarCanonicalCustomerBalance`, `ZarCanonicalCashProjector`); enforceable Presentation → Application → Domain → Persistence. Branch: `feature/e1b-layer-boundaries`. No second engine; no foundation prod flip.
+Invert domain→application DTO ownership. Accepted tip: `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1` (Draft PR #191). Do not reopen for unrelated work.
 
-## P1 — E1 core (after E1-B / owner package approval)
+## P1 — E1 Core packages (see `E1-CORE-ROADMAP-2026-12-12.md`)
 
-ACC-01..10, ACC-12..19, ACC-23..24, TX-01..13, TX-19, RPT-*, CAP-*, GATE-05 — lab→contracted paths with independent fixtures; **do not** flip `foundationEnabled` in production without explicit owner decision.
+- **E1-C1** event/obligation/settlement/scope integrity (ACC-01/02/06/07/08/22/23/24 gaps) — in progress, NOT ACCEPTED.  
+- **E1-C2** exact arithmetic / WAC / COGS — not started.  
+- **E1-C3** reversals / period lock / manual JE — not started.  
+- **E1-C4** reports / capital / valuation — not started.  
+- **E1-C5** Dart↔PB parity & accounting acceptance — not started.  
+
+**Do not** flip `foundationEnabled` in production without explicit owner decision.
 
 ## P2 — E3 infra (interleave if blocking)
 

@@ -1,20 +1,18 @@
-# E1-B — ECC FALLBACK reviews
+# E1-B — ECC FALLBACK reviews (closure)
 
 **Mode:** Native ECC Task roles unavailable → **FALLBACK**.  
-**E1-B status:** **NOT ACCEPTED**.
+**E1-B status:** **ACCEPTED — DEV SCOPE ONLY** at `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1`.
 
 | Role | Finding | Resolution |
 |------|---------|------------|
-| planner | Invert DTO ownership only; stack on E1-A | Branch `feature/e1b-layer-boundaries` |
-| architect | Domain↛application for customer/cash projections | Models moved to domain; queries keep authority |
-| tdd-guide | Boundary + exact-value + deny-null fixtures first | `zar_e1b_layer_boundaries_test.dart` |
-| code-reviewer | Real consumers required; no rename-only | Queries/adapters/legacy re-exports wired |
-| security/database | No auth widening; denied still null | Queries unchanged deny path |
-| verification | analyze + full test + five CI | Evidence |
+| planner / architect | DTO ownership invert only | Domain models + query adapters |
+| tdd-guide | Boundary + exact-value fixtures | PASS at tip |
+| code-reviewer | Real consumers; no rename-only | Queries/adapters wired |
+| security/database | Denied still null | Unchanged deny path |
+| verification | 704/2 + five CI | Recorded |
 
 ## Explicit statements
 
 1. ECC **FALLBACK** only.  
-2. No invented native ECC activity.  
-3. E1-B **NOT ACCEPTED**.  
-4. E1-A remains ACCEPTED DEV-SCOPE ONLY at `d70521f`; not reopened.
+2. E1-B **ACCEPTED — DEV SCOPE ONLY** — not product/accounting/production acceptance.  
+3. Do not reopen E1-B for unrelated requirements; next is E1-C1.

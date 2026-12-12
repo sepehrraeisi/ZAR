@@ -1,66 +1,49 @@
 # E1-B — Layer boundaries (evidence)
 
-**Status:** IMPLEMENTED on `feature/e1b-layer-boundaries` — **NOT ACCEPTED** pending independent review.  
-**Base:** E1-A closure tip `3346f81e217f16dc31d63c99cc3548268f2c086c` (accepted impl `d70521f`).  
-**Implementation tip:** `a366b6865411641061f728c96b2d5c50490a189a`  
-**Final HEAD:** `6fc3238333f747e2dd477355f35a9ce22c842fed` (CI allowlist + evidence)  
+**Status:** **ACCEPTED — DEV SCOPE ONLY** (independent review 2026-12-12).  
+**Not:** full accounting acceptance, production authorization, or release approval.  
+**Accepted implementation / HEAD:** `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1`  
+**Branch:** `feature/e1b-layer-boundaries`  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/191 → `feature/e1a-application-contracts`  
-**CI (exact tip `6fc3238`):** five checks SUCCESS; GitHub Actions **704 PASS / 2 SKIP**.  
-**Requirement touchpoints (remain PARTIAL):** PRD-03, ACC-22, UX-22 (architecture honesty).  
-**ECC:** FALLBACK — `docs/stabilization/E1B-ECC-FALLBACK-REVIEW-2026-12-12.md`
+**CI on accepted tip:** five checks SUCCESS; GitHub Actions **704 PASS / 2 SKIP**.  
+**Requirement touchpoints (remain PARTIAL):** PRD-03, ACC-22, UX-22.  
+**ECC:** FALLBACK — `docs/stabilization/E1B-ECC-FALLBACK-REVIEW-2026-12-12.md`  
+**Prior gate:** E1-A ACCEPTED DEV-SCOPE ONLY @ `d70521ffd8595e15a9889ae0c00908a96cb4b994`.
 
-## 0. Objective
+## 0. Independent acceptance (bounded)
 
-Enforce Presentation → Application → Domain → Persistence:
+Reviewer verdict: canonical person/cash dependency inversions removed; domain DTO ownership established; application adapters wired to actual queries; existing domain calculations preserved. Acceptance is **development scope only**.
 
-- Invert domain→application DTO ownership for person balance and cash projections.
-- Keep a single accounting engine; no second reader/writer.
-- Authority decisions stay in application (`ZarFinancialQueries` / commands).
+Do **not** reopen E1-B for unrelated work. Next package: **E1-C1** (`feature/e1-core-c1-integrity`).
 
-## 1. Dependency analysis (before → after)
+## 1. Honest limitations (retained)
 
-| Symbol | Before | After |
-|--------|--------|-------|
-| `ZarCanonicalCustomerBalance` | imported `application/customer_operational_balance_projector.dart` | imports `zar_person_balance_models.dart` (domain) |
-| `ZarCanonicalCashProjector` | imported `application/zar_cash_projector.dart` | imports `zar_cash_projection_models.dart` (domain) |
-| Result DTOs | lived under application | `lib/domain/accounting/zar_person_balance_models.dart`, `zar_cash_projection_models.dart` |
-| Legacy projectors | owned DTOs | re-export domain models; remain application adapters over ops docs |
-| `ZarFinancialQueries` | returned domain projectors directly | passes through `ZarFinancialPresentationAdapters` after authority resolve |
+| Limitation | Status |
+|------------|--------|
+| Presentation adapters currently identity-map domain models | Retained / honest |
+| E1-B scope test used equal confirmed/operational balances; differing-scope covered by E1-A fixtures | Retained |
+| Full application/domain/persistence isolation not yet complete | Open |
+| Two snapshot-dependent SKIPs | Open |
+| Full shell Quick Add E2E; Dart↔PB parity; WAC/reporting; biometric/hydration | Open (prior gates) |
+| Product requirement IDs ACCEPTED | **No** — IDs stay PARTIAL |
 
-## 2. Real consumers
+## 2. Delivered architecture
 
-| Path | Consumer |
-|------|----------|
-| Domain projectors | `ZarFinancialQueries.projectPersonBalance` / `projectCashbox`; commands completeness gate; E1-A/E1-B tests |
-| Adapters | `ZarFinancialPresentationAdapters` used by queries |
-| Application re-exports | existing presentation/tests importing `customer_operational_balance_projector.dart` / `zar_cash_projector.dart` |
-| Shell | still uses `ZarFinancialQueries` for authority (unchanged architecture) |
+| Item | Path |
+|------|------|
+| Person balance models | `lib/domain/accounting/zar_person_balance_models.dart` |
+| Cash projection models | `lib/domain/accounting/zar_cash_projection_models.dart` |
+| Canonical projectors (no application import) | `zar_canonical_customer_balance.dart`, `zar_canonical_cash_projector.dart` |
+| Adapters | `lib/application/accounting/zar_financial_presentation_adapters.dart` |
+| Authority consumers | `ZarFinancialQueries` |
+| Boundary tests | `test/accounting/zar_e1b_layer_boundaries_test.dart` |
 
-## 3. Fixtures (Expected → Actual)
+## 3. Verification at acceptance tip
 
-| ID | Expected | Actual |
-|----|----------|--------|
-| B1 | No `lib/domain/**` → application / Flutter imports | PASS |
-| B2 | Domain person payable 1B after buy; adapter identity; denied → null | PASS |
-| B3 | Canonical customer/cash sources have no `application/` import | PASS |
-| E1-A | Prior fixtures preserved | PASS |
+| Check | Expected | Actual |
+|-------|----------|--------|
+| analyze | 0 errors | PASS |
+| flutter test | green + 2 SKIP | **704 PASS / 2 SKIP** |
+| five CI | SUCCESS | SUCCESS on `7b33d05` |
 
-Source: `test/accounting/zar_e1b_layer_boundaries_test.dart`
-
-## 4. Local verification
-
-| Check | Result |
-|-------|--------|
-| analyze | 0 errors (infos only) |
-| full `flutter test` | **704 PASS / 2 SKIP** |
-| production `foundationEnabled` | false |
-
-## 5. Retained limitations
-
-E1-A retained limitations unchanged (snapshot SKIPs, shell E2E, Dart↔PB parity, WAC/reporting, biometric/hydration). E1-B does not claim product ID ACCEPTED.
-
-## 6. E1 Core backlog (unchanged)
-
-See `E0-CORRECTED-BACKLOG-2026-12-10.md`. No E2, no foundation prod, no merge.
-
-E1-B remains **NOT ACCEPTED**.
+E1-B closed for reopen of this slice. GATE-06 open. P6-I1 OPEN / NOT ACCEPTED. No production / merge authorization.
