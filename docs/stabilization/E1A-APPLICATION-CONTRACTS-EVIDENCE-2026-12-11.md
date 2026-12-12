@@ -3,7 +3,8 @@
 **Status:** BOUNDED CLOSURE corrections on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
 **Prior correction tip:** `1df731fe5d39e6d71fee80b70a222ec67ede9815` (five CI SUCCESS; 691 PASS / 2 SKIP).  
-**E1-A closure tip:** *(filled after commit)*  
+**E1-A closure tip:** `e9638bd9c4d15ef3d149efe952c491c5da2eaba4`  
+**CI (exact tip):** five checks SUCCESS — `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, `GitGuardian Security Checks`.  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11.  
 **ECC:** FALLBACK (native ECC Task enum unavailable).  
