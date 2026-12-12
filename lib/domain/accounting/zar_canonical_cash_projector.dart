@@ -1,10 +1,10 @@
-import '../../application/zar_cash_projector.dart';
 import '../zar_domain_models.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_cash_projection_models.dart';
 
-/// Builds the existing [ZarCashProjection] UI shape from canonical movements.
+/// Builds domain [ZarCashProjection] from canonical movements.
 ///
 /// Physical cashbox balances include all ownership kinds. Owned vs custody
 /// breakdown is available via [projectBreakdown] so UI can show one till with

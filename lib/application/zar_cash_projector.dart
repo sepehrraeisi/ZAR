@@ -1,39 +1,10 @@
+import '../domain/accounting/zar_cash_projection_models.dart';
 import '../domain/zar_cashbox.dart';
 import '../domain/zar_cash_entry.dart';
 import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
 
-class ZarCashLine {
-  const ZarCashLine({required this.id, required this.asset, required this.quantity,
-    required this.direction, required this.at, required this.label, required this.cashboxId,
-    this.personId, this.entry, this.settlement, this.running = '0'});
-  final String id;
-  final ZarAssetAmount asset;
-  final String quantity;
-  final ZarSettlementDirection direction;
-  final DateTime at;
-  final String label;
-  final String cashboxId;
-  final String? personId;
-  final ZarCashEntry? entry;
-  final ZarSettlement? settlement;
-  final String running;
-  String get key => cashQuantities(asset).keys.single;
-}
-
-class ZarCashBalance {
-  ZarCashBalance(this.asset);
-  final ZarAssetAmount asset;
-  String quantity = '0';
-  final List<ZarCashLine> lines = [];
-  String get key => cashQuantities(asset).keys.single;
-}
-
-class ZarCashProjection {
-  const ZarCashProjection(this.balances, this.lines);
-  final List<ZarCashBalance> balances;
-  final List<ZarCashLine> lines;
-}
+export '../domain/accounting/zar_cash_projection_models.dart';
 
 String cashEntryLabel(ZarCashEntryKind kind) => switch (kind) {
   ZarCashEntryKind.opening => 'موجودی آغازین',

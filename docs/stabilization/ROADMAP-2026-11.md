@@ -98,9 +98,10 @@ ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 
 ## بسته‌های مهندسی (Engineering-first ADR — 2026-12)
 
-- [x] **E1-A** application contracts — **ACCEPTED DEV SCOPE ONLY** @ `d70521ffd8595e15a9889ae0c00908a96cb4b994` (PR #190). نه پذیرش حسابداری کامل / نه foundation prod / نه merge.
-- [ ] **E1-B** layer boundaries (`feature/e1b-layer-boundaries`) — NOT ACCEPTED تا بازبینی مستقل.
-- [ ] E1 Core / E2 / … طبق `E0-CORRECTED-BACKLOG-2026-12-10.md`
+- [x] **E1-A** application contracts — **ACCEPTED DEV SCOPE ONLY** @ `d70521ffd8595e15a9889ae0c00908a96cb4b994` (PR #190).
+- [x] **E1-B** layer boundaries — **ACCEPTED DEV SCOPE ONLY** @ `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1` (PR #191).
+- [ ] **E1-C1** integrity (`feature/e1-core-c1-integrity`) — NOT ACCEPTED؛ نقشه C1–C5: `E1-CORE-ROADMAP-2026-12-12.md`.
+- [ ] E1-C2..C5 / E2 / … طبق backlog.
 
 ## قواعد ثابت
 
