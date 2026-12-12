@@ -2,6 +2,8 @@
 
 **Status:** **NOT ACCEPTED** — pending independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
+**Tip SHA (CI):** `e07a8f227914f1ec890c3e923bb1dafdc59c0ae8`  
+**Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
 **Base:** `feature/e1-core-c1-integrity` @ `dfbdf1562c5459f6cb9ed5ba008968c944d29541`  
 **Prior accepted:** E1-C1 @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0`; E1-B @ `7b33d05…`; E1-A @ `d70521f…`  
 **Primary IDs (remain PARTIAL):** ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17  
@@ -41,7 +43,7 @@ Preserve existing ExactDecimal / WAC / proportional consideration / COGS domain 
 |-------|----------|--------|
 | analyze | 0 errors | **PASS** (info-only pre-existing) |
 | flutter test | green + 2 SKIP | **719 PASS / 2 SKIP** |
-| five CI | SUCCESS | recorded after push |
+| five CI on `e07a8f2` | SUCCESS | **SUCCESS** |
 
 ## 4. Limitations
 
