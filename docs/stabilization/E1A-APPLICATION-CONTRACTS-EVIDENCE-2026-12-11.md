@@ -4,7 +4,8 @@
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
 **Prior closure tip:** `56d00f8e83ea0484afd199df78df220173acbfaa` (five CI SUCCESS; 696 PASS / 2 SKIP).  
 **E1-A integrity tip:** `996510d98e88ee8d8156f308a3d65bea003319f8`  
-**CI (exact tip):** pending five SUCCESS after push of this tip.  
+**Branch tip (docs + CI):** `609a233937f9fc995f3396a91fa39b8b331bc87c`  
+**CI (exact tip `609a233`):** five checks SUCCESS — `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, `GitGuardian Security Checks` (GitHub Actions: **700 PASS / 2 SKIP**).  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11.  
 **ECC:** FALLBACK (native ECC Task enum unavailable).  
@@ -84,7 +85,8 @@ See `docs/stabilization/E1A-DART-PB-PARITY-GAPS-2026-12-11.md`. Not expanded in 
 ## 7. Exact final SHA
 
 **Integrity implementation:** `996510d98e88ee8d8156f308a3d65bea003319f8`  
-Local: analyze clean (infos only); **700 PASS / 2 SKIP**.  
-Five CI SUCCESS recorded in follow-up docs tip when green.
+**Verified CI tip:** `609a233937f9fc995f3396a91fa39b8b331bc87c`  
+Expected: analyze clean; 700 PASS / 2 SKIP; five CI SUCCESS.  
+Actual: analyze clean (infos only); local + GitHub Actions **700 PASS / 2 SKIP**; five CI SUCCESS on `609a233`.
 
 E1-A remains **NOT ACCEPTED**. GATE-06 open. P6-I1 OPEN / NOT ACCEPTED.
