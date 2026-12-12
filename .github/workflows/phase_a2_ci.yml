@@ -12,6 +12,7 @@ on:
       - feature/p5-financial-reporting
       - feature/p6-ux-redesign
       - feature/p6-ui-implementation
+      - feature/e1a-application-contracts
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}
