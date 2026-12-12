@@ -3,7 +3,8 @@
 **Status:** RESIDUAL INTEGRITY corrections on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
 **Prior integrity tip:** `f0c3395bba58dec045173bd0847a796a635cd507` (five CI SUCCESS; 700 PASS / 2 SKIP; J1–J4 PASS).  
-**Residual tip:** *(recorded at commit)*  
+**Residual tip:** `c912c593fff56f6a66229e400f0ddc5c9ee113be`  
+**CI:** pending five SUCCESS on this tip (local **701 PASS / 2 SKIP**). 
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11.  
 **ECC:** FALLBACK (native ECC Task enum unavailable).  
@@ -80,6 +81,8 @@ See `docs/stabilization/E1A-DART-PB-PARITY-GAPS-2026-12-11.md`.
 
 ## 7. Exact final SHA
 
-Recorded after commit / five CI SUCCESS.
+**Residual implementation:** `c912c593fff56f6a66229e400f0ddc5c9ee113be`  
+Expected: analyze clean; 701 PASS / 2 SKIP; five CI SUCCESS.  
+Actual (local): analyze clean (infos only); **701 PASS / 2 SKIP**. CI recorded when green on tip.
 
 E1-A remains **NOT ACCEPTED**. GATE-06 open. P6-I1 OPEN / NOT ACCEPTED.
