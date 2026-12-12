@@ -1,4 +1,3 @@
-import '../../application/customer_operational_balance_projector.dart';
 import '../../application/zar_cash_projector.dart';
 import '../../data/local/zar_persistent_accounting_repository.dart';
 import '../../domain/accounting/zar_accounting.dart';
@@ -8,13 +7,15 @@ import '../../domain/zar_payment_allocation.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import 'zar_financial_authority.dart';
 import 'zar_financial_permission_gate.dart';
+import 'zar_financial_presentation_adapters.dart';
 import 'zar_financial_read_models.dart';
 
-/// Application read ports for financial projections (E1-A).
+/// Application read ports for financial projections (E1-A / E1-B).
 ///
-/// Delegates to existing domain projectors / ledger — does not invent a
-/// second accounting engine. Presentation must consume these results rather
-/// than choosing legacy vs canonical itself.
+/// Applies financial **authority** here (not in presentation). Delegates
+/// calculations to domain projectors / ledger — does not invent a second
+/// accounting engine. Canonical results pass through
+/// [ZarFinancialPresentationAdapters] so presentation never owns arithmetic.
 class ZarFinancialQueries {
   const ZarFinancialQueries();
 
@@ -68,13 +69,14 @@ class ZarFinancialQueries {
       case ZarFinancialAuthorityKind.unavailable:
         return ZarFinancialReadResult.unavailable(scope: scope);
       case ZarFinancialAuthorityKind.canonical:
+        final domain = ZarCanonicalCashProjector().project(
+          store: accountingRepo!.memoryStore,
+          cashboxId: cashboxId,
+          ownershipFilter: ownershipFilter,
+          scope: scope,
+        );
         return ZarFinancialReadResult.canonical(
-          ZarCanonicalCashProjector().project(
-            store: accountingRepo!.memoryStore,
-            cashboxId: cashboxId,
-            ownershipFilter: ownershipFilter,
-            scope: scope,
-          ),
+          ZarFinancialPresentationAdapters.cashProjection(domain),
           scope: scope,
         );
     }
@@ -110,12 +112,13 @@ class ZarFinancialQueries {
       case ZarFinancialAuthorityKind.unavailable:
         return ZarFinancialReadResult.unavailable(scope: scope);
       case ZarFinancialAuthorityKind.canonical:
+        final domain = ZarCanonicalCustomerBalance().project(
+          store: accountingRepo!.memoryStore,
+          personId: personId,
+          scope: scope,
+        );
         return ZarFinancialReadResult.canonical(
-          ZarCanonicalCustomerBalance().project(
-            store: accountingRepo!.memoryStore,
-            personId: personId,
-            scope: scope,
-          ),
+          ZarFinancialPresentationAdapters.personBalance(domain),
           scope: scope,
         );
     }
