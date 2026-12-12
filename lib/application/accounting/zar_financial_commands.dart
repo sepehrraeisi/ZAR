@@ -47,18 +47,21 @@ class ZarFinancialCommands {
   static ZarFinancialCommandResult<void> assertWorkspaceAccess({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
-    String? actorId,
+    required String actorId,
+    String? repositoryWorkspaceId,
   }) =>
       ZarFinancialPermissionGate.requireAccess(
         permissions: permissions,
         workspaceId: workspaceId,
         actorId: actorId,
+        repositoryWorkspaceId: repositoryWorkspaceId,
       );
 
   static ZarFinancialCommandResult<void> assertManualJournalAllowed({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
-    String? actorId,
+    required String actorId,
+    String? repositoryWorkspaceId,
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
   }) =>
@@ -66,7 +69,26 @@ class ZarFinancialCommands {
         permissions: permissions,
         workspaceId: workspaceId,
         actorId: actorId,
+        repositoryWorkspaceId: repositoryWorkspaceId,
         requireManualJournal: true,
+        uiMode: uiMode,
+        profile: profile,
+      );
+
+  ZarFinancialCommandResult<void> _gateWrite({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    bool requireManualJournal = false,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) =>
+      ZarFinancialPermissionGate.requireAccess(
+        permissions: permissions,
+        workspaceId: workspaceId,
+        actorId: actorId,
+        repositoryWorkspaceId: writer.repo.workspaceId,
+        requireManualJournal: requireManualJournal,
         uiMode: uiMode,
         profile: profile,
       );
@@ -81,10 +103,11 @@ class ZarFinancialCommands {
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
   }) {
-    final gate = assertManualJournalAllowed(
+    final gate = _gateWrite(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
+      requireManualJournal: true,
       uiMode: uiMode,
       profile: profile,
     );
@@ -139,7 +162,7 @@ class ZarFinancialCommands {
     required String tradeId,
     String? idempotencyKey,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
+    final gate = _gateWrite(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
@@ -177,7 +200,7 @@ class ZarFinancialCommands {
     required String tradeId,
     String? idempotencyKey,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
+    final gate = _gateWrite(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
@@ -215,11 +238,7 @@ class ZarFinancialCommands {
     String? settleCashboxId,
     String? idempotencyKey,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
-      permissions: permissions,
-      workspaceId: workspaceId,
-      actorId: actorId,
-    );
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -251,11 +270,7 @@ class ZarFinancialCommands {
     String? obligationId,
     String? idempotencyKey,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
-      permissions: permissions,
-      workspaceId: workspaceId,
-      actorId: actorId,
-    );
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -286,11 +301,7 @@ class ZarFinancialCommands {
     String? obligationId,
     String? idempotencyKey,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
-      permissions: permissions,
-      workspaceId: workspaceId,
-      actorId: actorId,
-    );
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -328,11 +339,7 @@ class ZarFinancialCommands {
     BigInt? settledToman,
     void Function()? opsWriter,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
-      permissions: permissions,
-      workspaceId: workspaceId,
-      actorId: actorId,
-    );
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,

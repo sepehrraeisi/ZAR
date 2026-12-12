@@ -9,8 +9,14 @@ import 'package:flutter_app/domain/accounting/zar_accounting.dart';
 import 'package:flutter_app/domain/industry/zar_security_permissions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Proves the real application callback contract:
-/// shell Quick Add → ZarFinancialCommands → canonical writer → SQLite (+ outbox).
+/// Proves the application callback contract used by the shell:
+/// ZarFinancialCommands.postQuickAdd → bridge → writer → SQLite (+ outbox).
+///
+/// Limitation (documented, not claimed as full shell E2E): pumping the entire
+/// `repository_phase_a2_app_v2` shell + ConfirmedQuickAddSheet with Persian
+/// formatters/catalog bootstrap is brittle under widget tests. Coverage here is
+/// (1) source wiring of the real shell path and (2) the exact command boundary
+/// the shell invokes, including SQLite balances and outbox enqueue.
 void main() {
   setUp(() => ZarAccountingFeatureFlags.enableLiveIntegrationLab());
   tearDown(() => ZarAccountingFeatureFlags.resetToSafeDefaults());
@@ -32,6 +38,12 @@ void main() {
     // Must not reintroduce the obsolete direct-bridge-only assertion target
     // as the sole shell path; commands are the application boundary.
     expect(src.contains('cmds.postQuickAdd'), isTrue);
+    expect(src.contains('opsWriter:'), isTrue);
+    expect(
+      src.contains('_financialPresentationBlocked') ||
+          src.contains('_financialAuthorityUnavailable'),
+      isTrue,
+    );
   });
 
   testWidgets(

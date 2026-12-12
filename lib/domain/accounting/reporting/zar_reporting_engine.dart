@@ -349,11 +349,14 @@ class ZarReportingEngine {
     equity.sort((a, b) => a.code.compareTo(b.code));
 
     final offSheet = <ZarOffSheetItem>[];
+    var obligationIncomplete = false;
     for (final o in store.obligations.values) {
       if (o.workspaceId != store.workspaceId) continue;
       if (!store.includesEvent(o.eventId, scope)) continue;
       if (asOf != null && o.openedAt.isAfter(asOf)) continue;
-      final rem = _obligationRemainingAsOf(o, asOf: asOf);
+      final scopedRem = _scopedObligationRemainingAsOf(o, asOf: asOf);
+      if (scopedRem.isUnsafe) obligationIncomplete = true;
+      final rem = scopedRem.remainingQuantity;
       if (ZarExactDecimal.parse(rem).unscaled == BigInt.zero) continue;
       if (o.economicKind == ZarObligationEconomicKind.executoryTrade ||
           o.economicKind == ZarObligationEconomicKind.custody) {
@@ -403,7 +406,8 @@ class ZarReportingEngine {
     final balanced = diff == BigInt.zero;
     final complete = balanced &&
         pl.completeness == ZarReportCompleteness.complete &&
-        _ledgerCompleteness == ZarReportCompleteness.complete;
+        _ledgerCompleteness == ZarReportCompleteness.complete &&
+        !obligationIncomplete;
     return ZarBalanceSheetReport(
       assets: assets,
       liabilities: liabilities,
@@ -418,14 +422,16 @@ class ZarReportingEngine {
           : ZarReportCompleteness.incomplete,
       note: !balanced
           ? 'اختلاف ترازنامه — گزارش کامل اعلام نمی‌شود.'
-          : pl.note,
+          : (obligationIncomplete
+              ? 'بازسازی تعهدات off-sheet ناقص است.'
+              : pl.note),
     );
   }
 
   /// Reconstruct remaining obligation for [scope] from fulfilment history.
   ///
-  /// Delegates to shared [ZarObligationScope] (also used by customer balance).
-  String _obligationRemainingAsOf(
+  /// Propagates [ZarScopedObligationQuantity.completeness] to consumers.
+  ZarScopedObligationQuantity _scopedObligationRemainingAsOf(
     ZarTradeObligation o, {
     DateTime? asOf,
   }) {
@@ -446,15 +452,25 @@ class ZarReportingEngine {
             o.economicKind == ZarObligationEconomicKind.customerDeposit ||
             o.economicKind == ZarObligationEconomicKind.customerAdvance ||
             o.economicKind == ZarObligationEconomicKind.supplierPrepayment)) {
-      return _personControlRemainingAsOf(
+      final control = _personControlRemainingAsOf(
         personId: o.personId,
         economicKind: o.economicKind,
         asOf: asOf,
         fallback: scoped.remainingQuantity,
         obligation: o,
       );
+      // Control path recovers a quantity but does not claim complete unless
+      // it differs from the unsafe fallback (evidence of journal coverage).
+      if (control != scoped.remainingQuantity) {
+        return ZarScopedObligationQuantity(
+          remainingQuantity: control,
+          completeness: ZarReportCompleteness.complete,
+          noteFa: null,
+        );
+      }
+      return scoped;
     }
-    return scoped.remainingQuantity;
+    return scoped;
   }
 
   String _personControlRemainingAsOf({
@@ -692,11 +708,14 @@ class ZarReportingEngine {
     final lines = <ZarSubsidiaryLedgerLine>[];
     var subAr = BigInt.zero;
     var subAp = BigInt.zero;
+    var obligationIncomplete = false;
     for (final o in store.obligations.values) {
       if (o.workspaceId != store.workspaceId) continue;
       if (!store.includesEvent(o.eventId, scope)) continue;
       if (asOf != null && o.openedAt.isAfter(asOf)) continue;
-      final rem = _obligationRemainingAsOf(o, asOf: asOf);
+      final scopedRem = _scopedObligationRemainingAsOf(o, asOf: asOf);
+      if (scopedRem.isUnsafe) obligationIncomplete = true;
+      final rem = scopedRem.remainingQuantity;
       if (ZarExactDecimal.parse(rem).unscaled == BigInt.zero) continue;
       if (o.economicKind != ZarObligationEconomicKind.recognizedReceivable &&
           o.economicKind != ZarObligationEconomicKind.recognizedPayable &&
@@ -731,6 +750,9 @@ class ZarReportingEngine {
     final arBal = ar == null ? BigInt.zero : _signedBalance(ar, asOf: asOf);
     final apBal = ap == null ? BigInt.zero : _signedBalance(ap, asOf: asOf);
     final reconciled = arBal == subAr && apBal == subAp;
+    final base = reconciled
+        ? _ledgerCompleteness
+        : ZarReportCompleteness.incomplete;
     return ZarSubsidiaryLedgerReport(
       lines: lines,
       arControlToman: arBal,
@@ -738,9 +760,9 @@ class ZarReportingEngine {
       subsidiaryArToman: subAr,
       subsidiaryApToman: subAp,
       reconciled: reconciled,
-      completeness: reconciled
-          ? _ledgerCompleteness
-          : ZarReportCompleteness.incomplete,
+      completeness: obligationIncomplete
+          ? ZarReportCompleteness.incomplete
+          : base,
     );
   }
 

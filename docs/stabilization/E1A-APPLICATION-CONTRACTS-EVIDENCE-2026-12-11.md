@@ -1,130 +1,86 @@
 # E1-A — Application contracts & financial authority (evidence)
 
-**Status:** CORRECTION GATE implemented on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
+**Status:** BOUNDED CLOSURE corrections on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
-**Prior Draft tip (CI fail):** `909e6596aa89ae4fbd94859c34430545ae652e6c` (p3c wiring).  
-**Prior tip after wiring fix:** `ae2a77f231323d53f16f06acd142468784e75bc5`.  
-**E1-A correction implementation:** `742aa65c4c774e66057d189501b06ea62b2c6fb6`  
-**Draft PR tip (CI):** `a1a8416f7c53ab010ed6d52120879725f80300cf`  
-**CI (exact tip):** five checks SUCCESS — `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, `GitGuardian Security Checks`.  
+**Prior correction tip:** `1df731fe5d39e6d71fee80b70a222ec67ede9815` (five CI SUCCESS; 691 PASS / 2 SKIP).  
+**E1-A closure tip:** *(filled after commit)*  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
-**Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11 (permission surface).  
-**ECC:** FALLBACK role contexts (native ECC Task enum unavailable in this Cursor build).  
+**Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11.  
+**ECC:** FALLBACK (native ECC Task enum unavailable).  
 **Reviews:** `docs/stabilization/E1A-ECC-FALLBACK-REVIEW-2026-12-11.md`
 
-## 0. Correction gate (independent review of Draft #190)
+## 0. Bounded closure (independent review of tip `1df731f`)
 
-| Defect | Fix | Source / test |
-|--------|-----|---------------|
-| p3c CI: obsolete `postFromQuickAddDraft` shell assert | Shell → `ZarFinancialCommands.postQuickAdd`; source assert + behavioral SQLite+outbox | `zar_accounting_p3c_ui_bridge_test.dart` |
-| Obligation scope used present `remaining` / `isOpen` | Shared `ZarObligationScope` (original − in-scope fulfilments); confirmed vs operational | `zar_obligation_scope.dart`; E fixtures |
-| Unavailable → empty buckets look zero | Nullable balance + `financialUnavailable` through People / Person detail / Quick Add / statement / Cashbox / Home | shell + screens |
-| Mixed FX/coin/silver under operational inventory | Canonical FX/silver/gold summaries; coin + manufactured → `ناموجود` | Home foundation path |
-| Thin permission gates | `ZarFinancialPermissionGate` on all commands + summary/person queries | commands/queries + D/F tests |
-| AR/AP missing roles → silent zero | `null` + incomplete completeness | F fixture |
-| Purchase position / carrying honesty | Current WAC layer flag + note; scoped obligations | A + queries |
+| # | Defect | Fix |
+|---|--------|-----|
+| 1 | Obligation asOf / workspace / exact decimal / unsafe→complete | `ZarObligationScope`; completeness to BS off-sheet + subsidiary |
+| 2 | Weak role/actor/repo workspace binding; optional query perms | `ZarFinancialPermissionGate` + required perms on queries/commands |
+| 3 | `balUnavailable` required null∧authority; empty export fallback | Person detail uses `projectPersonBalance` denial; no empty balance export |
+| 4 | Gold quote nonempty unit / future dates | `ZarMarketQuoteSelection` (gram only; ≤ asOf; no mithqal) |
+| 5 | Incomplete profit → `BigInt.zero` | `periodProfitToman` nullable; confirmed-scope P&L |
+| 6 | p3c synthetic only | Documented shell E2E limitation; source + command/SQLite/outbox retained |
 
-**Preserved:** application architecture; accounting engine; A–D + P5 acceptance; snapshot SKIPs; production `foundationEnabled=false`.  
-**Excluded:** E1 Core expansion, E2, visual redesign, foundation prod activation, legacy deletion, merge, force-push, production deploy.
+**Preserved:** P1–P5 fixtures; application architecture; production `foundationEnabled=false`.  
+**Excluded:** E1 Core, E2, UI redesign, foundation prod, legacy delete, merge, force-push, deploy.
 
-## 1. Write-path inventory (actual call paths)
+## 1. Write / read authority (unchanged rules)
 
-| Path | Symbol / entry | Classification |
-|------|----------------|----------------|
-| Quick Add (foundation) | Shell `_financialCommands.postQuickAdd` → bridge → `ZarCanonicalLiveWriter` (+ outbox when unified DB) | `canonical-bridge` |
-| Purchase / sale / delivery / collection / payment | `ZarFinancialCommands.*` gated | `canonical-bridge` |
-| Manual JE reversal | `postManualJournalReversal` + gate | gated surface (ACC-11) |
-| Legacy writers | when `foundationEnabled=false` | `legacy-only` (production default) |
+1. `!foundationEnabled` → **legacy**.  
+2. `foundationEnabled && ready` → **canonical**.  
+3. `foundationEnabled && !ready` → **unavailable**.  
+4. Permission deny → **unavailable** (no financial disclosure).  
+5. Supported roles: `owner` / `member` only; actor required; repo workspace must match.
 
-## 2. Read-path inventory
+## 2. Fixtures (Expected → Actual)
 
-| Consumer | Authority rule |
-|----------|----------------|
-| Home KPIs | `getFinancialSummary` (roles, permission-gated workspace) |
-| Home inventory | Canonical gold/FX/silver; coin+manufactured `ناموجود` under foundation |
-| Cashbox | `projectCashbox` + `financialUnavailable` |
-| People / Person detail | `projectPersonBalance`; null ≠ zero; share/Quick Add blocked when unavailable |
-| Reports hub | Opens only when ready + sensitive permission; AR/AP via roles |
+| ID | Test | Expected | Actual |
+|----|------|----------|--------|
+| A–F | prior e1a groups | prior independent amounts | PASS |
+| G1 | obligation opened after asOf | rem 0 | PASS |
+| G2 | `10` vs `10.0` not mutated | complete | PASS |
+| G3 | workspace mismatch | incomplete | PASS |
+| H | invalid role / missing actor / repo mismatch | denial; zero writes; null reads | PASS |
+| I | mithqal / future / gram quote | reject / reject / select 3000 | PASS |
+| p3c source | shell `postQuickAdd` + `opsWriter` | contains | PASS |
+| p3c behavioral | commands → SQLite + outbox | PASS | PASS |
 
-## 3. Shared obligation reconstruction
+**p3c shell E2E limitation:** full `repository_phase_a2_app_v2` + ConfirmedQuickAddSheet widget pump remains brittle (Persian formatters / catalog). Coverage = source wiring of real shell path + exact command boundary with SQLite/outbox — not claimed as full shell UI E2E.
 
-`ZarObligationScope.remaining` is the single algorithm for:
-
-- `ZarCanonicalCustomerBalance`
-- `ZarReportingEngine._obligationRemainingAsOf`
-- `ZarFinancialQueries.projectPurchasePosition`
-
-Rules:
-
-1. Opening event must be in-scope.  
-2. With fulfilment history: `original − Σ in-scope fulfilments` (`includesEvent`). Rejected/conflict/missing sync excluded.  
-3. Without history + mutated remaining: **incomplete**; confirmed uses original (no silent provisional nets); operational uses live remaining but still incomplete.  
-4. Full provisional settlement: confirmed remains open; operational may close.
-
-## 4. Authority rules
-
-1. `!foundationEnabled` → **legacy** (production).  
-2. `foundationEnabled && canonicalReady` → **canonical**.  
-3. `foundationEnabled && !canonicalReady` → **unavailable** (no silent legacy).  
-4. Permission gate: missing workspace / invalid role / cross-workspace / revoked / actor mismatch → deny (zero mutations).  
-5. Simple/Professional / industry profile never elevate privileges.  
-6. Missing AR/AP system roles → `null` balances + incomplete (not zero).
-
-## 5. Independent fixtures (Expected → Actual)
-
-| ID | Test name (abbrev.) | Expected | Actual |
-|----|---------------------|----------|--------|
-| A | partial purchase via contracts | inv 40, carry 400M, AP 100M, exec 600M, remain 700M, profit 0 | PASS |
-| B | confirmed AR 100M + provisional 40M; rejected ignored | conf 100 / ops 60 | PASS |
-| C | foundation on, repo null | unavailable, value null | PASS |
-| D | member/cross-workspace / mode no elevate; denied writes zero change | denials; journals/movements/obligations unchanged | PASS |
-| E1 | fulfilment history AR/AP/gold scopes | conf original; ops net provisional only | PASS |
-| E2 | full provisional settlement | confirmed open 100; ops 0 | PASS |
-| E3 | missing fulfilment history | incomplete / unsafe | PASS |
-| F | missing AR/AP roles; summary permission deny | null / unavailable | PASS |
-| p3c source | shell wires `ZarFinancialCommands` / `postQuickAdd` | contains | PASS |
-| p3c behavioral | commands → SQLite revenue/COGS/qty + outbox↑ | PASS | PASS |
-| defaults | production → legacy | legacy | PASS |
-
-Source: `test/accounting/zar_e1a_application_contracts_test.dart`, `test/accounting/zar_accounting_p3c_ui_bridge_test.dart`  
-P5 preserved: `test/accounting/zar_accounting_p5_acceptance_scenario_test.dart`.
+Source: `test/accounting/zar_e1a_application_contracts_test.dart`, `test/accounting/zar_accounting_p3c_ui_bridge_test.dart`
 
 ### Local verification
 
 | Check | Result |
 |-------|--------|
-| `flutter analyze --no-fatal-infos` | 0 errors (infos only) |
-| `flutter test` | **691 PASS / 2 SKIP** (snapshot SKIPs preserved) |
-| Production flag defaults | `foundationEnabled=false` unchanged |
+| `flutter analyze --no-fatal-infos` | 0 errors |
+| `flutter test` | **696 PASS / 2 SKIP** |
+| Production defaults | `foundationEnabled=false` |
 
-## 6. Dart ↔ PocketBase parity (unchanged open gaps)
+## 3. Snapshot SKIPs (preserved)
 
-See `docs/stabilization/E1A-DART-PB-PARITY-GAPS-2026-12-11.md`. Snapshot-dependent SKIPs preserved.
+Two snapshot-dependent SKIPs remain unresolved (unchanged policy).
 
-## 7. E1 Core limitations (not fabricated in E1-A)
+## 4. Dart ↔ PocketBase parity gaps (unchanged)
 
-- Cost layers are workspace-wide WAC, not cashbox-partitioned confirmed historical cost.  
-- Manufactured gold distinct identity → E2.  
-- Coin canonical identity projection → unsupported (`ناموجود` under foundation).  
-- Full manual JE product beyond ACC-11 gate surface.  
-- Reports hub not fully wrapped in `ZarFinancialQueries` envelope.
+See `docs/stabilization/E1A-DART-PB-PARITY-GAPS-2026-12-11.md`. Not expanded in this closure.
 
-## 8. Requirement coverage (slice)
+## 5. E1 Core backlog (not this slice)
+
+- Manufactured-gold distinct identity; coin canonical projection.  
+- Max-age market quote freshness policy (DECISION).  
+- Cashbox-partitioned cost layers.  
+- Full manual JE product; reports hub full query envelope.  
+- Full Dart↔PB line/movement parity.  
+- Production foundation activation.
+
+## 6. Requirement coverage
 
 | ID | Evidence | Status |
 |----|----------|--------|
-| PRD-03 | Authority + unavailable path | IN_PROGRESS (E1-A) |
-| ACC-22 | Scopes + fulfilment reconstruction | IN_PROGRESS |
-| TX-19 | Gated purchase/sale/collection/payment/Quick Add | IN_PROGRESS |
-| UX-22 | No silent legacy; ناموجود / blocked exports | IN_PROGRESS |
-| ACC-11 | Permission gate + denial zero-mutation | IN_PROGRESS (surface only) |
+| PRD-03 | Authority + unavailable/denied presentation | IN_PROGRESS |
+| ACC-22 | Scoped obligation + completeness propagation | IN_PROGRESS |
+| TX-19 | Gated Quick Add / trade commands + outbox evidence | IN_PROGRESS |
+| UX-22 | No silent zero/legacy; blocked exports | IN_PROGRESS |
+| ACC-11 | Permission gate + denial zero-mutation | IN_PROGRESS (surface) |
 
 E1-A remains **NOT ACCEPTED**. GATE-06 open. P6-I1 OPEN / NOT ACCEPTED.
-
-## 9. Deferred
-
-- Full E1 Core; E2; manufactured-gold identity.  
-- Broader Dart↔PB parity.  
-- Snapshot SKIP resolution.  
-- Production foundation activation.  
-- Merge / release.

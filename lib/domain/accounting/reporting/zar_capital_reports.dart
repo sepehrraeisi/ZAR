@@ -1,6 +1,7 @@
 import '../../zar_domain_models.dart';
 import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
+import 'zar_market_quote_selection.dart';
 import 'zar_market_rate_quote.dart';
 import 'zar_reporting_engine.dart';
 
@@ -270,13 +271,22 @@ class ZarCapitalReporting {
     final book = bookEquity(asOf: asOf);
     final reportDate = asOf ?? DateTime.now().toUtc();
 
-    // Latest quote at-or-before report date per asset (TOMAN never requires one).
+    // Latest eligible quote at-or-before report date per asset.
+    // Gold requires canonical gram units (no mithqal-as-grams).
     final byAsset = <String, ZarMarketRateQuote>{};
     for (final q in quotes) {
-      if (q.quotedAt.isAfter(reportDate)) continue;
-      final prev = byAsset[q.assetIdentity.key];
+      final key = q.assetIdentity.key;
+      if (!ZarMarketQuoteSelection.isEligibleForValuation(
+        quote: q,
+        assetKey: key,
+        asOf: reportDate,
+        workspaceId: store.workspaceId,
+      )) {
+        continue;
+      }
+      final prev = byAsset[key];
       if (prev == null || q.quotedAt.isAfter(prev.quotedAt)) {
-        byAsset[q.assetIdentity.key] = q;
+        byAsset[key] = q;
       }
     }
     final prices = {

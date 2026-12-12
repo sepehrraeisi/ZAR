@@ -18,10 +18,29 @@ import 'zar_financial_read_models.dart';
 class ZarFinancialQueries {
   const ZarFinancialQueries();
 
+  String? _denyReason({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarPersistentAccountingRepository? accountingRepo,
+  }) {
+    final gate = ZarFinancialPermissionGate.requireAccess(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      repositoryWorkspaceId: accountingRepo?.workspaceId,
+    );
+    if (!gate.allowed) return gate.denialFa;
+    return null;
+  }
+
   /// Cashbox balances under explicit authority rules.
   ZarCashboxRead projectCashbox({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     required String? cashboxId,
     required Iterable<ZarCashEntry> legacyEntries,
     required Iterable<ZarSettlement> legacySettlements,
@@ -29,6 +48,7 @@ class ZarFinancialQueries {
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
     ZarOwnershipKind? ownershipFilter,
   }) {
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -62,32 +82,20 @@ class ZarFinancialQueries {
 
   /// Person balance under explicit authority rules.
   ///
-  /// Unavailable returns [ZarFinancialReadResult.unavailable] with null value —
-  /// never an empty balance that can be mistaken for settled/zero.
+  /// Unavailable/denied returns [ZarFinancialReadResult.unavailable] with null
+  /// value — never an empty balance that can be mistaken for settled/zero.
   ZarPersonBalanceRead projectPersonBalance({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
     required String personId,
     required ZarCustomerOperationalBalance Function(String personId)
         legacyBalanceFor,
-    ZarUserPermissionSnapshot? permissions,
-    String? workspaceId,
-    String? actorId,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
-    if (permissions != null && workspaceId != null) {
-      final gate = ZarFinancialPermissionGate.requireAccess(
-        permissions: permissions,
-        workspaceId: workspaceId,
-        actorId: actorId,
-      );
-      if (!gate.allowed) {
-        return ZarFinancialReadResult.unavailable(
-          reasonFa: gate.denialFa,
-          scope: scope,
-        );
-      }
-    }
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -124,20 +132,11 @@ class ZarFinancialQueries {
     required Iterable<ZarSettlement> legacySettlements,
     required Iterable<ZarPaymentAllocation> legacyAllocations,
     List<ZarMarketRateQuote> marketQuotes = const [],
-    String? actorId,
+    required String actorId,
+    DateTime? valuationAsOf,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
-    final gate = ZarFinancialPermissionGate.requireAccess(
-      permissions: permissions,
-      workspaceId: workspaceId,
-      actorId: actorId,
-    );
-    if (!gate.allowed) {
-      return ZarFinancialReadResult.unavailable(
-        reasonFa: gate.denialFa,
-        scope: scope,
-      );
-    }
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -226,10 +225,23 @@ class ZarFinancialQueries {
           if (pl.completeness != ZarReportCompleteness.complete) {
             completeness = ZarReportCompleteness.incomplete;
           }
-          final market = reports.marketNetWorth(quotes: marketQuotes);
+          final asOf = valuationAsOf ?? DateTime.now().toUtc();
+          final market = reports.marketNetWorth(
+            asOf: valuationAsOf,
+            quotes: marketQuotes,
+          );
           marketAvailable = market.status == ZarMarketValuationStatus.complete;
           marketNetWorth = marketAvailable ? market.marketNetWorthToman : null;
-          final gold750 = _validGold750Quote(marketQuotes);
+          final goldSel = ZarMarketQuoteSelection.selectGold750PerGram(
+            quotes: marketQuotes,
+            asOf: asOf,
+            workspaceId: workspaceId,
+          );
+          final gold750 = goldSel.unitPriceToman;
+          if (!goldSel.isSelected) {
+            completeness = ZarReportCompleteness.incomplete;
+            noteFa ??= goldSel.noteFa;
+          }
           final registered = reports.ownerCapitalStatement();
           final gold = reports.goldEquivalentCapital(
             book: book,
@@ -237,9 +249,10 @@ class ZarFinancialQueries {
             registered: registered,
             quotes: ZarCapitalConversionQuotes(gold750TomanPerGram: gold750),
           );
-          goldEqBook = gold.bookEquityGrams;
-          goldEqMarket =
-              gold.marketAvailable ? gold.marketNetWorthGrams : null;
+          goldEqBook = gold750 == null ? null : gold.bookEquityGrams;
+          goldEqMarket = gold750 != null && gold.marketAvailable
+              ? gold.marketNetWorthGrams
+              : null;
         }
 
         return ZarFinancialReadResult.canonical(
@@ -261,27 +274,16 @@ class ZarFinancialQueries {
     }
   }
 
-  /// Quote must match exact identity, fineness, unit, source and timestamp.
-  static BigInt? _validGold750Quote(Iterable<ZarMarketRateQuote> quotes) {
-    ZarMarketRateQuote? best;
-    for (final q in quotes) {
-      if (q.assetIdentity.key != 'gold:750') continue;
-      if (q.fineness != null && q.fineness != '750') continue;
-      if (q.unitLabel.trim().isEmpty) continue;
-      if (q.unitPriceToman <= BigInt.zero) continue;
-      if (best == null || q.quotedAt.isAfter(best.quotedAt)) {
-        best = q;
-      }
-    }
-    return best?.unitPriceToman;
-  }
-
   /// Confirmed vs operational AR control balances (fixture B).
   ZarFinancialReadResult<ZarReceivableScopeBalances> projectReceivableScopes({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
     required String personId,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
   }) {
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -335,9 +337,13 @@ class ZarFinancialQueries {
     required String personId,
     required String tradeId,
     required ZarAssetIdentity asset,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     String? cashboxId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -360,8 +366,7 @@ class ZarFinancialQueries {
       scope: scope,
     );
     // Current cost layers — not confirmed/historical evidence.
-    // Layers are workspace-wide (not cashbox-partitioned). E1 Core must not
-    // present them as confirmed historical cost for an arbitrary till.
+    // Layers are workspace-wide (not cashbox-partitioned).
     var carrying = BigInt.zero;
     for (final layer in store.costLayers.values) {
       if (layer.assetIdentityKey != asset.key) continue;
@@ -402,14 +407,25 @@ class ZarFinancialQueries {
       }
     }
 
-    final reports = ZarAccountingReports(store, scope: scope);
-    final pl = reports.profitAndLoss();
-    final profit = pl.completeness == ZarReportCompleteness.complete
-        ? pl.netProfit
-        : BigInt.zero;
-    if (pl.completeness != ZarReportCompleteness.complete) {
+    // Definitive period profit only from confirmed-scope P&L. Operational
+    // ledger completeness is always incomplete by design when provisional
+    // packs exist — never substitute BigInt.zero for that case.
+    final plConfirmed = ZarAccountingReports(
+      store,
+      scope: ZarAccountingEffectScope.confirmed,
+    ).profitAndLoss();
+    final BigInt? profit =
+        plConfirmed.completeness == ZarReportCompleteness.complete
+            ? plConfirmed.netProfit
+            : null;
+    if (plConfirmed.completeness != ZarReportCompleteness.complete) {
       completeness = ZarReportCompleteness.incomplete;
-      noteFa ??= pl.note;
+      noteFa ??=
+          plConfirmed.note ?? 'سود دوره ناقص است و صفر اعلام نمی‌شود.';
+    }
+    if (scope == ZarAccountingEffectScope.operational &&
+        store.hasProvisionalEvents) {
+      completeness = ZarReportCompleteness.incomplete;
     }
 
     return ZarFinancialReadResult.canonical(
@@ -422,6 +438,7 @@ class ZarFinancialQueries {
         periodProfitToman: profit,
         assetIdentityKey: asset.key,
         carryingCostIsCurrentLayer: true,
+        carryingCostIsWorkspaceWide: true,
         completeness: completeness,
         noteFa: noteFa,
       ),
@@ -433,6 +450,9 @@ class ZarFinancialQueries {
   ZarFinancialReadResult<String> projectCanonicalFxInventorySummary({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     String? cashboxId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
     int take = 2,
@@ -440,6 +460,9 @@ class ZarFinancialQueries {
     return _canonicalOwnedAssetSummary(
       foundationEnabled: foundationEnabled,
       accountingRepo: accountingRepo,
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
       cashboxId: cashboxId,
       scope: scope,
       take: take,
@@ -458,6 +481,9 @@ class ZarFinancialQueries {
   ZarFinancialReadResult<String> projectCanonicalSilverInventorySummary({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     String? cashboxId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
     int take = 2,
@@ -465,6 +491,9 @@ class ZarFinancialQueries {
     return _canonicalOwnedAssetSummary(
       foundationEnabled: foundationEnabled,
       accountingRepo: accountingRepo,
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
       cashboxId: cashboxId,
       scope: scope,
       take: take,
@@ -481,12 +510,16 @@ class ZarFinancialQueries {
   ZarFinancialReadResult<String> _canonicalOwnedAssetSummary({
     required bool foundationEnabled,
     required ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     required String? cashboxId,
     required ZarAccountingEffectScope scope,
     required int take,
     required ZarAssetType type,
     required String? Function(ZarCanonicalCashBreakdownRow r) format,
   }) {
+    final denyFa = _denyReason(permissions: permissions, workspaceId: workspaceId, actorId: actorId, accountingRepo: accountingRepo); if (denyFa != null) { return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope); }
     final ready = accountingRepo != null && accountingRepo.isReady;
     final authority = ZarFinancialAuthority.resolve(
       foundationEnabled: foundationEnabled,
@@ -527,45 +560,29 @@ class ZarFinancialQueries {
   ZarFinancialReadResult<String> projectCanonicalGoldInventorySummary({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
     String? cashboxId,
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
     int take = 2,
   }) {
-    final ready = accountingRepo != null && accountingRepo.isReady;
-    final authority = ZarFinancialAuthority.resolve(
+    return _canonicalOwnedAssetSummary(
       foundationEnabled: foundationEnabled,
-      canonicalReady: ready,
+      accountingRepo: accountingRepo,
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      cashboxId: cashboxId,
+      scope: scope,
+      take: take,
+      type: ZarAssetType.gold,
+      format: (r) {
+        final fineness = r.assetIdentity.key.startsWith('gold:')
+            ? r.assetIdentity.key.substring('gold:'.length)
+            : r.assetIdentity.key;
+        return '${r.ownedQuantity}g $fineness'.trim();
+      },
     );
-    switch (authority) {
-      case ZarFinancialAuthorityKind.unavailable:
-        return ZarFinancialReadResult.unavailable(scope: scope);
-      case ZarFinancialAuthorityKind.legacy:
-        return ZarFinancialReadResult.unavailable(
-          reasonFa: 'خلاصه موجودی طلای مالی فقط از Accounting Core.',
-          scope: scope,
-        );
-      case ZarFinancialAuthorityKind.canonical:
-        final breakdown = ZarCanonicalCashProjector().projectBreakdown(
-          store: accountingRepo!.memoryStore,
-          cashboxId: cashboxId,
-          scope: scope,
-        );
-        final goldRows = breakdown.rows
-            .where((r) => r.assetIdentity.assetType == ZarAssetType.gold)
-            .where(
-              (r) => ZarExactDecimal.parseSigned(r.ownedQuantity).unscaled !=
-                  BigInt.zero,
-            )
-            .take(take)
-            .map((r) {
-              final fineness = r.assetIdentity.key.startsWith('gold:')
-                  ? r.assetIdentity.key.substring('gold:'.length)
-                  : r.assetIdentity.key;
-              return '${r.ownedQuantity}g $fineness'.trim();
-            })
-            .toList();
-        final summary = goldRows.isEmpty ? '—' : goldRows.join(' · ');
-        return ZarFinancialReadResult.canonical(summary, scope: scope);
-    }
   }
 }

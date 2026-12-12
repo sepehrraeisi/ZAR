@@ -96,6 +96,7 @@ class ZarPurchasePosition {
     required this.periodProfitToman,
     required this.assetIdentityKey,
     this.carryingCostIsCurrentLayer = true,
+    this.carryingCostIsWorkspaceWide = true,
     this.completeness = ZarReportCompleteness.complete,
     this.noteFa,
   });
@@ -105,11 +106,16 @@ class ZarPurchasePosition {
   final BigInt recognizedPayableToman;
   final BigInt unexecutedContractualToman;
   final BigInt totalRemainingPaymentToman;
-  final BigInt periodProfitToman;
+
+  /// Null when P&L is incomplete — never substitute zero for unavailable profit.
+  final BigInt? periodProfitToman;
   final String assetIdentityKey;
 
   /// Current WAC layers are not confirmed/historical cost evidence.
   final bool carryingCostIsCurrentLayer;
+
+  /// Carrying cost is workspace-wide; inventory qty may be cashbox-scoped.
+  final bool carryingCostIsWorkspaceWide;
   final ZarReportCompleteness completeness;
   final String? noteFa;
 }

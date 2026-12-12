@@ -93,6 +93,9 @@ void main() {
           tradeId: 't-buy-100',
           asset: gold,
           cashboxId: cash,
+          permissions: perms,
+          workspaceId: ws,
+          actorId: actor,
         );
         expect(pos.authority, ZarFinancialAuthorityKind.canonical);
         expect(pos.hasValue, isTrue);
@@ -220,6 +223,9 @@ void main() {
           foundationEnabled: true,
           accountingRepo: repo,
           personId: 'cust-b',
+          permissions: ownerPerms(),
+          workspaceId: ws,
+          actorId: actor,
         );
         expect(scopes.authority, ZarFinancialAuthorityKind.canonical);
         expect(scopes.value!.confirmedToman, BigInt.from(100000000));
@@ -237,6 +243,9 @@ void main() {
       final cashRead = queries.projectCashbox(
         foundationEnabled: true,
         accountingRepo: null,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
         cashboxId: 'main',
         legacyEntries: const [],
         legacySettlements: const [],
@@ -254,6 +263,7 @@ void main() {
           workspaceId: ws,
         ),
         workspaceId: ws,
+        actorId: actor,
         cashboxId: 'main',
         legacyEntries: const [],
         legacySettlements: const [],
@@ -269,6 +279,9 @@ void main() {
         personId: 'x',
         tradeId: 't',
         asset: ZarAssetIdentity.gold(fineness: '750'),
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
       );
       expect(pos.isUnavailable, isTrue);
       expect(pos.value, isNull);
@@ -294,6 +307,7 @@ void main() {
         final denied = ZarFinancialCommands.assertManualJournalAllowed(
           permissions: member,
           workspaceId: ws,
+          actorId: 'u-mem',
           uiMode: ZarAccountingUiMode.professional,
           profile: ZarBusinessProfile.meltedGoldSimple(workspaceId: ws),
         );
@@ -310,6 +324,7 @@ void main() {
         final crossGate = ZarFinancialCommands.assertWorkspaceAccess(
           permissions: cross,
           workspaceId: ws,
+          actorId: 'u-x',
         );
         expect(crossGate.allowed, isFalse);
         expect(crossGate.denialCode, 'cross_workspace');
@@ -323,6 +338,7 @@ void main() {
           ZarFinancialCommands.assertManualJournalAllowed(
             permissions: owner,
             workspaceId: ws,
+            actorId: actor,
             uiMode: ZarAccountingUiMode.simple,
           ).allowed,
           isTrue,
@@ -816,6 +832,7 @@ void main() {
         accountingRepo: repo,
         permissions: ZarUserPermissionSnapshot.denied('x'),
         workspaceId: ws,
+        actorId: 'x',
         cashboxId: cash,
         legacyEntries: const [],
         legacySettlements: const [],
@@ -823,6 +840,249 @@ void main() {
       );
       expect(summary.isUnavailable, isTrue);
       expect(summary.value, isNull);
+    });
+  });
+
+  group('G. obligation asOf / exact decimal / incomplete history', () {
+    test('obligation opened after asOf is excluded', () {
+      final repo = boot();
+      final store = repo.memoryStore;
+      store.events['late'] = ZarAccountingEvent(
+        eventId: 'late',
+        workspaceId: ws,
+        idempotencyKey: 'late',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day.add(const Duration(days: 2)),
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-late',
+      );
+      store.eventSyncStatus['late'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      final obl = ZarTradeObligation(
+        obligationId: 'tob-late',
+        workspaceId: ws,
+        eventId: 'late',
+        personId: 'p-late',
+        direction: ZarObligationDirection.receive,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        originalQuantity: '10.00',
+        remainingQuantity: '10.00',
+        openedAt: day.add(const Duration(days: 2)),
+        economicKind: ZarObligationEconomicKind.recognizedReceivable,
+      );
+      store.obligations[obl.obligationId] = obl;
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: obl,
+        scope: ZarAccountingEffectScope.confirmed,
+        asOf: day,
+      );
+      expect(scoped.remainingQuantity, '0');
+      expect(scoped.completeness, ZarReportCompleteness.complete);
+    });
+
+    test('exact decimal 10 vs 10.0 is not treated as mutated', () {
+      final repo = boot();
+      final store = repo.memoryStore;
+      store.events['eq'] = ZarAccountingEvent(
+        eventId: 'eq',
+        workspaceId: ws,
+        idempotencyKey: 'eq',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day,
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-eq',
+      );
+      store.eventSyncStatus['eq'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      final obl = ZarTradeObligation(
+        obligationId: 'tob-eq',
+        workspaceId: ws,
+        eventId: 'eq',
+        personId: 'p-eq',
+        direction: ZarObligationDirection.receive,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        originalQuantity: '10',
+        remainingQuantity: '10.0',
+        openedAt: day,
+        economicKind: ZarObligationEconomicKind.recognizedReceivable,
+      );
+      store.obligations[obl.obligationId] = obl;
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: obl,
+        scope: ZarAccountingEffectScope.confirmed,
+      );
+      expect(scoped.completeness, ZarReportCompleteness.complete);
+      expect(ZarObligationScope.quantitiesEqual('10', '10.0'), isTrue);
+    });
+
+    test('workspace mismatch on obligation → incomplete', () {
+      final repo = boot();
+      final store = repo.memoryStore;
+      store.events['xws'] = ZarAccountingEvent(
+        eventId: 'xws',
+        workspaceId: ws,
+        idempotencyKey: 'xws',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day,
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-xws',
+      );
+      store.eventSyncStatus['xws'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      final obl = ZarTradeObligation(
+        obligationId: 'tob-xws',
+        workspaceId: 'other-ws',
+        eventId: 'xws',
+        personId: 'p',
+        direction: ZarObligationDirection.receive,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        originalQuantity: '1',
+        remainingQuantity: '1',
+        openedAt: day,
+        economicKind: ZarObligationEconomicKind.recognizedReceivable,
+      );
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: obl,
+        scope: ZarAccountingEffectScope.operational,
+      );
+      expect(scoped.isUnsafe, isTrue);
+    });
+  });
+
+  group('H. permission binding closure', () {
+    test('invalid role / missing actor / repo workspace mismatch denied', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final beforeJ = repo.memoryStore.journals.length;
+
+      final badRole = ZarUserPermissionSnapshot(
+        userId: actor,
+        workspaceId: ws,
+        role: 'admin',
+        canPostManualJournal: true,
+        canManageMembers: true,
+        canViewSensitiveFinancial: true,
+        canViewProfessionalReports: true,
+      );
+      expect(
+        ZarFinancialPermissionGate.requireAccess(
+          permissions: badRole,
+          workspaceId: ws,
+          actorId: actor,
+        ).denialCode,
+        'invalid_role',
+      );
+
+      expect(
+        ZarFinancialPermissionGate.requireAccess(
+          permissions: ownerPerms(),
+          workspaceId: ws,
+          actorId: '',
+        ).denialCode,
+        'missing_actor',
+      );
+
+      expect(
+        ZarFinancialPermissionGate.requireAccess(
+          permissions: ownerPerms(),
+          workspaceId: ws,
+          actorId: actor,
+          repositoryWorkspaceId: 'other-ws',
+        ).denialCode,
+        'repo_workspace_mismatch',
+      );
+
+      final deniedPay = cmds.postPayment(
+        permissions: badRole,
+        workspaceId: ws,
+        personId: 'p',
+        cashboxId: cash,
+        amountToman: BigInt.one,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'bad-role-pay',
+      );
+      expect(deniedPay.allowed, isFalse);
+      expect(repo.memoryStore.journals.length, beforeJ);
+
+      final deniedRead = const ZarFinancialQueries().projectCashbox(
+        foundationEnabled: true,
+        accountingRepo: repo,
+        permissions: badRole,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+        legacyEntries: const [],
+        legacySettlements: const [],
+        legacyAllocations: const [],
+      );
+      expect(deniedRead.isUnavailable, isTrue);
+      expect(deniedRead.value, isNull);
+    });
+  });
+
+  group('I. gold quote selection', () {
+    test('mithqal and future-dated quotes rejected; gram accepted', () {
+      final asOf = day;
+      final mithqal = ZarMarketRateQuote(
+        quoteId: 'q-m',
+        workspaceId: ws,
+        assetIdentity: ZarAssetIdentity.gold(fineness: '750'),
+        unitPriceToman: BigInt.from(1000),
+        quotedAt: asOf.subtract(const Duration(hours: 1)),
+        sourceKind: ZarMarketRateSourceKind.manual,
+        fineness: '750',
+        unitLabel: 'mithqal',
+      );
+      final future = ZarMarketRateQuote(
+        quoteId: 'q-f',
+        workspaceId: ws,
+        assetIdentity: ZarAssetIdentity.gold(fineness: '750'),
+        unitPriceToman: BigInt.from(2000),
+        quotedAt: asOf.add(const Duration(days: 1)),
+        sourceKind: ZarMarketRateSourceKind.manual,
+        fineness: '750',
+        unitLabel: 'g',
+      );
+      final good = ZarMarketRateQuote(
+        quoteId: 'q-g',
+        workspaceId: ws,
+        assetIdentity: ZarAssetIdentity.gold(fineness: '750'),
+        unitPriceToman: BigInt.from(3000),
+        quotedAt: asOf.subtract(const Duration(minutes: 5)),
+        sourceKind: ZarMarketRateSourceKind.manual,
+        fineness: '750',
+        unitLabel: 'gram',
+      );
+      expect(
+        ZarMarketQuoteSelection.selectGold750PerGram(
+          quotes: [mithqal],
+          asOf: asOf,
+          workspaceId: ws,
+        ).status,
+        ZarMarketQuoteStatus.incompatibleUnit,
+      );
+      expect(
+        ZarMarketQuoteSelection.selectGold750PerGram(
+          quotes: [future],
+          asOf: asOf,
+          workspaceId: ws,
+        ).status,
+        ZarMarketQuoteStatus.futureDated,
+      );
+      final ok = ZarMarketQuoteSelection.selectGold750PerGram(
+        quotes: [mithqal, future, good],
+        asOf: asOf,
+        workspaceId: ws,
+      );
+      expect(ok.isSelected, isTrue);
+      expect(ok.unitPriceToman, BigInt.from(3000));
     });
   });
 

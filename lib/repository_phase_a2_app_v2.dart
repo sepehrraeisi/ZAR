@@ -37,6 +37,7 @@ import 'domain/zar_domain_models.dart';
 import 'domain/zar_reminder_plan.dart';
 import 'domain/zar_payment_allocation.dart';
 import 'application/customer_operational_balance_projector.dart';
+import 'application/customer_position_projector.dart';
 import 'features/settlements/payment_allocation_sheet.dart';
 import 'features/editors/confirmed_editors.dart';
 import 'features/auth/zar_device_attribution_store.dart';
@@ -494,6 +495,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         canonicalReady: _accountingRepo != null && _accountingRepo!.isReady,
       ) ==
       ZarFinancialAuthorityKind.unavailable;
+
+  /// Authority unavailable **or** application permission denial.
+  bool get _financialPresentationBlocked {
+    if (_financialAuthorityUnavailable) return true;
+    final gate = ZarFinancialPermissionGate.requireAccess(
+      permissions: _resolveFinancialPermissions(),
+      workspaceId: widget.businessId,
+      actorId: _actorId,
+      repositoryWorkspaceId: _accountingRepo?.workspaceId,
+    );
+    return !gate.allowed;
+  }
 
   /// Authority-aware person balance read — never substitutes empty/zero for
   /// unavailable (that looks settled).
@@ -1230,9 +1243,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             : DateTime(g.year, g.month, g.day, t.hour, t.minute).toUtc();
         final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
         final dealAtMicros = effectiveAt.microsecondsSinceEpoch;
-        if (_financialAuthorityUnavailable) {
+        if (_financialPresentationBlocked) {
           throw const FormatException(
-            'منبع مالی Accounting Core در دسترس نیست؛ Quick Add متوقف شد.',
+            'منبع مالی ناموجود یا دسترسی مجاز نیست؛ Quick Add متوقف شد.',
           );
         }
         final posted = cmds.postQuickAdd(
@@ -2080,22 +2093,29 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     animation: _store,
     builder: (context, _) {
       final currentPerson = _store.personById(person.id) ?? person;
-      final personBal = _personBalanceFor(person.id);
-      final balUnavailable =
-          personBal == null && _financialAuthorityUnavailable;
+      final personRead = _personBalanceRead(person.id);
+      final balUnavailable = personRead.isUnavailable;
+      final personBal = personRead.value;
+      final incomplete =
+          personBal?.completeness == ZarReportCompleteness.incomplete;
+      // Do not present legacy position/ledger as authoritative when financial
+      // read is denied/unavailable.
       return PersonDetailScreen(
         person: currentPerson,
         records: records,
-        position: _store.customerPositionFor(person.id),
+        position: balUnavailable
+            ? const ZarCustomerPosition.empty()
+            : _store.customerPositionFor(person.id),
         balance: balUnavailable ? null : personBal,
-        financialUnavailable: balUnavailable,
-        ledger: _store.ledgerFor(person.id),
-        onShareStatement: balUnavailable
+        financialUnavailable: balUnavailable || incomplete,
+        ledger: balUnavailable ? null : _store.ledgerFor(person.id),
+        onShareStatement: (balUnavailable || incomplete || personBal == null)
             ? () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text(
-                      'منبع مالی ناموجود است؛ خروجی صورتحساب مسدود شد.',
+                      personRead.reasonFa ??
+                          'منبع مالی ناموجود/ناقص است؛ خروجی صورتحساب مسدود شد.',
                     ),
                   ),
                 );
@@ -2104,13 +2124,12 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   showPersonStatementShareOptions(
                     context,
                     person: currentPerson,
-                    balance: personBal ??
-                        ZarCustomerOperationalBalance(const []),
+                    balance: personBal,
                     records: records,
                     ledger: _store.ledgerFor(person.id),
                   ),
                 ),
-        onShareBalanceBucket: balUnavailable
+        onShareBalanceBucket: (balUnavailable || incomplete)
             ? null
             : (bucket) => unawaited(
                   showBalanceBucketShareOptions(
@@ -2122,9 +2141,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         onQuickEntry: balUnavailable
             ? () {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text(
-                      'منبع مالی ناموجود است؛ Quick Add مسدود شد.',
+                      personRead.reasonFa ??
+                          'منبع مالی ناموجود است؛ Quick Add مسدود شد.',
                     ),
                   ),
                 );
@@ -2664,6 +2684,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               .projectCanonicalGoldInventorySummary(
                 foundationEnabled: true,
                 accountingRepo: _accountingRepo,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
                 cashboxId: _homeActiveCashboxId,
               )
               .value ??
@@ -2674,6 +2697,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               .projectCanonicalFxInventorySummary(
                 foundationEnabled: true,
                 accountingRepo: _accountingRepo,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
                 cashboxId: _homeActiveCashboxId,
               )
               .value ??
@@ -2682,6 +2708,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               .projectCanonicalSilverInventorySummary(
                 foundationEnabled: true,
                 accountingRepo: _accountingRepo,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
                 cashboxId: _homeActiveCashboxId,
               )
               .value ??
@@ -2884,6 +2913,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           final read = const ZarFinancialQueries().projectCashbox(
             foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
             accountingRepo: _accountingRepo,
+            permissions: _resolveFinancialPermissions(),
+            workspaceId: widget.businessId,
+            actorId: _actorId,
             cashboxId: _homeActiveCashboxId,
             legacyEntries: _store.cashEntries,
             legacySettlements: _store.settlements,
@@ -2900,6 +2932,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             final read = const ZarFinancialQueries().projectCashbox(
               foundationEnabled: ZarAccountingFeatureFlags.foundationEnabled,
               accountingRepo: _accountingRepo,
+              permissions: _resolveFinancialPermissions(),
+              workspaceId: widget.businessId,
+              actorId: _actorId,
               cashboxId: _homeActiveCashboxId,
               legacyEntries: _store.cashEntries,
               legacySettlements: _store.settlements,
@@ -2950,11 +2985,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 final read = const ZarFinancialQueries().projectCashbox(
                   foundationEnabled: true,
                   accountingRepo: _accountingRepo,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
                   cashboxId: cashboxId,
                   legacyEntries: const [],
                   legacySettlements: const [],
                   legacyAllocations: const [],
                 );
+                if (read.isUnavailable) {
+                  return const ZarCashProjection([], []);
+                }
                 return read.value ?? const ZarCashProjection([], []);
               };
             case ZarFinancialAuthorityKind.unavailable:
@@ -2963,11 +3004,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               return null;
           }
         }(),
-        financialUnavailable: ZarFinancialAuthority.fromFlags(
-              canonicalReady:
-                  _accountingRepo != null && _accountingRepo!.isReady,
-            ) ==
-            ZarFinancialAuthorityKind.unavailable,
+        financialUnavailable: _financialPresentationBlocked,
         onChanged: () {
           if (mounted) setState(() {});
           unawaited(_persistedReminders.reconcileAll(records));
@@ -2983,7 +3020,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       ),
       OperationalPeopleScreen(
         balanceFor: _personBalanceFor,
-        financialUnavailable: _financialAuthorityUnavailable,
+        financialUnavailable: _financialPresentationBlocked,
         people: _store.activePeople,
         records: records,
         archivedCount: _store.archivedPeople.length,

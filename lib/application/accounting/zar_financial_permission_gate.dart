@@ -6,12 +6,17 @@ import 'zar_financial_commands.dart';
 /// Trusted permission envelope for application command/query boundaries.
 ///
 /// Simple/Professional and industry profiles never elevate privileges.
+/// Supported active roles: `owner`, `member` (membership-derived).
 abstract final class ZarFinancialPermissionGate {
-  /// Require a bound workspace, active role, and matching actor when supplied.
+  static const supportedRoles = {'owner', 'member'};
+
+  /// Require bound workspace, supported active role, non-empty actor match,
+  /// and optional repository/writer workspace binding.
   static ZarFinancialCommandResult<void> requireAccess({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
-    String? actorId,
+    required String actorId,
+    String? repositoryWorkspaceId,
     bool requireSensitiveView = false,
     bool requireManualJournal = false,
     ZarAccountingUiMode? uiMode,
@@ -20,6 +25,13 @@ abstract final class ZarFinancialPermissionGate {
     // Presence of mode/profile must never grant rights.
     if (uiMode != null || profile != null) {
       // Explicit no-op documentation point.
+    }
+
+    if (actorId.trim().isEmpty) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'missing_actor',
+        denialFa: 'شناسهٔ عامل الزامی است.',
+      );
     }
 
     final bound = permissions.workspaceId;
@@ -35,15 +47,30 @@ abstract final class ZarFinancialPermissionGate {
         denialFa: 'دسترسی بین workspace مجاز نیست.',
       );
     }
-    if (permissions.role == null || permissions.role!.trim().isEmpty) {
+    if (repositoryWorkspaceId != null &&
+        repositoryWorkspaceId.trim().isNotEmpty &&
+        repositoryWorkspaceId != workspaceId) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'repo_workspace_mismatch',
+        denialFa: 'workspace مخزن با درخواست هم‌خوان نیست.',
+      );
+    }
+
+    final role = permissions.role?.trim();
+    if (role == null || role.isEmpty) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'not_member',
         denialFa: 'عضویت workspace معتبر نیست.',
       );
     }
-    if (actorId != null &&
-        actorId.trim().isNotEmpty &&
-        permissions.userId != actorId) {
+    if (!supportedRoles.contains(role)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'invalid_role',
+        denialFa: 'نقش عضویت پشتیبانی نمی‌شود.',
+      );
+    }
+
+    if (permissions.userId != actorId) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'actor_mismatch',
         denialFa: 'شناسهٔ عامل با مجوز هم‌خوان نیست.',

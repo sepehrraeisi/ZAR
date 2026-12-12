@@ -5,10 +5,6 @@ import 'zar_trade_obligation.dart';
 
 /// Result of reconstructing an obligation remaining quantity under an effect
 /// scope (confirmed vs operational).
-///
-/// Present-day [ZarTradeObligation.remainingQuantity] already nets every
-/// fulfilment including provisional/rejected. Confirmed reads must rebuild from
-/// original quantity minus only in-scope fulfilments.
 class ZarScopedObligationQuantity {
   const ZarScopedObligationQuantity({
     required this.remainingQuantity,
@@ -29,20 +25,41 @@ class ZarScopedObligationQuantity {
 }
 
 /// Shared domain reconstruction — used by reporting and customer balance.
-///
-/// Avoids duplicating financial algorithms across projectors.
 abstract final class ZarObligationScope {
+  /// Exact decimal equality after scale normalization (not raw unscaled).
+  static bool quantitiesEqual(String a, String b) {
+    final left = ZarExactDecimal.parseSigned(a);
+    final right = ZarExactDecimal.parseSigned(b);
+    final diff = left.add(ZarExactDecimal.parseSigned('-${right.toString()}'));
+    return diff.unscaled == BigInt.zero;
+  }
+
   /// Reconstruct remaining for [obligation] under [scope].
   ///
-  /// When present-day remaining differs from original and fulfilment history is
-  /// missing, returns [ZarReportCompleteness.incomplete] — callers must not
-  /// treat that remaining as a definitive scoped balance.
+  /// Incomplete / inconsistent fulfilment history never reports
+  /// [ZarReportCompleteness.complete].
   static ZarScopedObligationQuantity remaining({
     required ZarAccountingLedgerStore store,
     required ZarTradeObligation obligation,
     required ZarAccountingEffectScope scope,
     DateTime? asOf,
   }) {
+    if (obligation.workspaceId != store.workspaceId) {
+      return const ZarScopedObligationQuantity(
+        remainingQuantity: '0',
+        completeness: ZarReportCompleteness.incomplete,
+        noteFa: 'تعهد متعلق به workspace دیگری است.',
+      );
+    }
+
+    if (asOf != null && obligation.openedAt.isAfter(asOf)) {
+      return const ZarScopedObligationQuantity(
+        remainingQuantity: '0',
+        completeness: ZarReportCompleteness.complete,
+        noteFa: null,
+      );
+    }
+
     // Opening event itself must be in-scope; otherwise obligation is invisible.
     if (!store.includesEvent(obligation.eventId, scope)) {
       return const ZarScopedObligationQuantity(
@@ -52,32 +69,51 @@ abstract final class ZarObligationScope {
       );
     }
 
-    final hasFulfilmentHistory = store.obligationFulfilments.any(
-      (f) => f.obligationId == obligation.obligationId,
-    );
+    final fulfilments = store.obligationFulfilments
+        .where((f) => f.obligationId == obligation.obligationId)
+        .toList(growable: false);
+    final hasFulfilmentHistory = fulfilments.isNotEmpty;
 
     if (hasFulfilmentHistory) {
       var rem = ZarExactDecimal.parse(obligation.originalQuantity);
-      for (final f in store.obligationFulfilments) {
-        if (f.obligationId != obligation.obligationId) continue;
+      var historyIncomplete = false;
+      String? noteFa;
+      for (final f in fulfilments) {
+        if (f.workspaceId != store.workspaceId &&
+            f.workspaceId != obligation.workspaceId) {
+          historyIncomplete = true;
+          noteFa = 'ایفای تعهد با workspace ناسازگار است.';
+          continue;
+        }
+        if (!store.events.containsKey(f.eventId)) {
+          historyIncomplete = true;
+          noteFa = 'رویداد ایفا در دفتر موجود نیست.';
+          continue;
+        }
         if (asOf != null && f.at.isAfter(asOf)) continue;
         if (!store.includesEvent(f.eventId, scope)) continue;
         rem = rem.add(ZarExactDecimal.parseSigned('-${f.quantity}'));
       }
       if (rem.unscaled < BigInt.zero) {
+        historyIncomplete = true;
+        noteFa ??= 'جمع ایفا از مقدار اصلی بیشتر است.';
         rem = ZarExactDecimal.parse('0');
       }
+
       return ZarScopedObligationQuantity(
         remainingQuantity: rem.toString(),
-        completeness: ZarReportCompleteness.complete,
-        noteFa: null,
+        completeness: historyIncomplete
+            ? ZarReportCompleteness.incomplete
+            : ZarReportCompleteness.complete,
+        noteFa: noteFa,
       );
     }
 
     // No fulfilment rows recorded.
-    final original = ZarExactDecimal.parse(obligation.originalQuantity);
-    final present = ZarExactDecimal.parse(obligation.remainingQuantity);
-    final mutated = present.unscaled != original.unscaled;
+    final mutated = !quantitiesEqual(
+      obligation.originalQuantity,
+      obligation.remainingQuantity,
+    );
 
     if (asOf == null) {
       if (!mutated) {
@@ -87,9 +123,6 @@ abstract final class ZarObligationScope {
           noteFa: null,
         );
       }
-      // Mutated remaining without durable fulfilment history is incomplete.
-      // Confirmed must not silently accept provisional/rejected nets → original.
-      // Operational keeps the live row remaining but still flags incompleteness.
       return ZarScopedObligationQuantity(
         remainingQuantity: scope == ZarAccountingEffectScope.confirmed
             ? obligation.originalQuantity
@@ -117,8 +150,7 @@ abstract final class ZarObligationScope {
             ? obligation.originalQuantity
             : obligation.remainingQuantity,
         completeness: ZarReportCompleteness.incomplete,
-        noteFa:
-            'بدون تاریخچه ایفا، بازسازی تاریخی scoped ناقص است.',
+        noteFa: 'بدون تاریخچه ایفا، بازسازی تاریخی scoped ناقص است.',
       );
     }
     return ZarScopedObligationQuantity(
