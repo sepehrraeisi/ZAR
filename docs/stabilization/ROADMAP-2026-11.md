@@ -96,6 +96,12 @@ ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 - [ ] بستن RC2 + تبلیغ عمومی multi-device (≥2026-12-02)
 - [ ] period lock — فقط حسابدار
 
+## بسته‌های مهندسی (Engineering-first ADR — 2026-12)
+
+- [x] **E1-A** application contracts — **ACCEPTED DEV SCOPE ONLY** @ `d70521ffd8595e15a9889ae0c00908a96cb4b994` (PR #190). نه پذیرش حسابداری کامل / نه foundation prod / نه merge.
+- [ ] **E1-B** layer boundaries (`feature/e1b-layer-boundaries`) — NOT ACCEPTED تا بازبینی مستقل.
+- [ ] E1 Core / E2 / … طبق `E0-CORRECTED-BACKLOG-2026-12-10.md`
+
 ## قواعد ثابت
 
 - هیچ secret/داده‌ی خصوصی در Git، PR، issue یا doc

@@ -54,7 +54,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final String? initialCoinTypeId;
   final String? initialPersonId;
   final Jalali? initialDate;
-  final ZarCustomerOperationalBalance Function(String personId)? balanceFor;
+  final ZarCustomerOperationalBalance? Function(String personId)? balanceFor;
   final List<ZarDeal> deals;
   final List<ZarCashbox> cashboxes;
   /// Workspace active till; form can still override per document.

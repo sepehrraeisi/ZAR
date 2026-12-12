@@ -30,6 +30,7 @@ class ZarHomeWidgetValues {
     this.coinInventoryFa,
     this.silverInventoryFa,
     this.jewelryCatalogFa,
+    this.financialUnavailable = false,
   });
 
   final BigInt? cashToman;
@@ -52,6 +53,10 @@ class ZarHomeWidgetValues {
   final String? coinInventoryFa;
   final String? silverInventoryFa;
   final String? jewelryCatalogFa;
+
+  /// Foundation enabled but canonical financial source unavailable.
+  /// Widgets must show ناموجود — never fabricated zero/profit.
+  final bool financialUnavailable;
 }
 
 typedef ZarHomeAmountFormatter = String Function(BigInt value);
@@ -356,18 +361,27 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
         return _MetricCard(
           key: const ValueKey('home-widget-cash'),
           title: 'موجودی صندوق',
-          value: v.cashToman == null ? '—' : fmt(v.cashToman!),
+          value: v.financialUnavailable
+              ? 'ناموجود'
+              : (v.cashToman == null ? '—' : fmt(v.cashToman!)),
           onTap: widget.onOpenCashbox,
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.receivables:
         return _MetricCard(
           title: 'طلب',
-          value: v.receivablesToman == null ? '—' : fmt(v.receivablesToman!),
+          value: v.financialUnavailable
+              ? 'ناموجود'
+              : (v.receivablesToman == null ? '—' : fmt(v.receivablesToman!)),
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.payables:
         return _MetricCard(
           title: 'بدهی',
-          value: v.payablesToman == null ? '—' : fmt(v.payablesToman!),
+          value: v.financialUnavailable
+              ? 'ناموجود'
+              : (v.payablesToman == null ? '—' : fmt(v.payablesToman!)),
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.pendingDeliveries:
         return _MetricCard(
@@ -419,23 +433,34 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
       case ZarHomeWidgetId.periodProfit:
         return _MetricCard(
           title: 'سود خالص دوره',
-          value: v.periodProfitToman == null ? '—' : fmt(v.periodProfitToman!),
+          value: v.financialUnavailable
+              ? 'ناموجود'
+              : (v.periodProfitToman == null ? '—' : fmt(v.periodProfitToman!)),
           sensitive: true,
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.bookEquity:
         return _MetricCard(
           title: 'حقوق دفتری',
-          value: v.bookEquityToman == null ? '—' : fmt(v.bookEquityToman!),
+          value: v.financialUnavailable
+              ? 'ناموجود'
+              : (v.bookEquityToman == null ? '—' : fmt(v.bookEquityToman!)),
           sensitive: true,
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.marketNetWorth:
         return _MetricCard(
           title: 'ارزش روز بازار',
-          value: !v.marketAvailable || v.marketNetWorthToman == null
+          value: v.financialUnavailable ||
+                  !v.marketAvailable ||
+                  v.marketNetWorthToman == null
               ? 'ناموجود'
               : fmt(v.marketNetWorthToman!),
-          subtitle: !v.marketAvailable ? 'جایگزین دفتری نشده است' : null,
+          subtitle: v.financialUnavailable
+              ? 'منبع مالی در دسترس نیست'
+              : (!v.marketAvailable ? 'جایگزین دفتری نشده است' : null),
           sensitive: true,
+          warning: v.financialUnavailable,
         );
       case ZarHomeWidgetId.goldEquivalent:
         return _MetricCard(

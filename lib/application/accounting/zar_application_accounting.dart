@@ -1,0 +1,11 @@
+/// E1-A application accounting contracts — typed commands / read models.
+///
+/// Real consumers: `repository_phase_a2_app_v2.dart`, financial reports hub,
+/// and `test/accounting/zar_e1a_application_contracts_test.dart`.
+library;
+
+export 'zar_financial_authority.dart';
+export 'zar_financial_commands.dart';
+export 'zar_financial_permission_gate.dart';
+export 'zar_financial_queries.dart';
+export 'zar_financial_read_models.dart';

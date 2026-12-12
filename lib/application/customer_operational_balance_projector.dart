@@ -1,3 +1,4 @@
+import '../domain/accounting/zar_accounting_types.dart';
 import '../domain/zar_domain_models.dart';
 import '../domain/zar_payment_allocation.dart';
 import '../domain/zar_cash_entry.dart';
@@ -67,6 +68,8 @@ class ZarCustomerOperationalBalance {
     Iterable<ZarCustomerBalanceAssetBucket> receivableAssetBuckets = const [],
     Iterable<ZarCustomerBalanceAssetBucket> payableAssetBuckets = const [],
     bool projectedAssetBuckets = false,
+    this.completeness = ZarReportCompleteness.complete,
+    this.completenessNoteFa,
   }) : obligations = List.unmodifiable(values),
        receivableAssetBuckets = List.unmodifiable(receivableAssetBuckets),
        payableAssetBuckets = List.unmodifiable(payableAssetBuckets),
@@ -76,6 +79,10 @@ class ZarCustomerOperationalBalance {
   final List<ZarCustomerBalanceAssetBucket> receivableAssetBuckets;
   final List<ZarCustomerBalanceAssetBucket> payableAssetBuckets;
   final bool _projectedAssetBuckets;
+
+  /// Canonical projector: incomplete when fulfilment history is missing.
+  final ZarReportCompleteness completeness;
+  final String? completenessNoteFa;
 
   /// Returns the net Toman position when this instance came from the
   /// canonical projector. Hand-built presentation fixtures without projected

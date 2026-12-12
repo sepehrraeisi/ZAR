@@ -1,0 +1,448 @@
+import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_business_profile.dart';
+import '../../domain/industry/zar_security_permissions.dart';
+import 'zar_financial_permission_gate.dart';
+
+/// Denial / success envelope for gated financial commands.
+class ZarFinancialCommandResult<T> {
+  const ZarFinancialCommandResult._({
+    required this.allowed,
+    this.value,
+    this.denialCode,
+    this.denialFa,
+  });
+
+  factory ZarFinancialCommandResult.ok(T value) =>
+      ZarFinancialCommandResult._(allowed: true, value: value);
+
+  factory ZarFinancialCommandResult.denied({
+    required String denialCode,
+    required String denialFa,
+  }) =>
+      ZarFinancialCommandResult._(
+        allowed: false,
+        denialCode: denialCode,
+        denialFa: denialFa,
+      );
+
+  final bool allowed;
+  final T? value;
+  final String? denialCode;
+  final String? denialFa;
+}
+
+/// Application write ports — wrap existing live writer / Quick Add bridge.
+///
+/// Every mutating path requires a trusted [ZarUserPermissionSnapshot] for the
+/// intended workspace/actor. Domain/server controls remain authoritative.
+class ZarFinancialCommands {
+  ZarFinancialCommands({
+    required this.writer,
+    ZarQuickAddCanonicalBridge? quickAdd,
+  }) : quickAdd = quickAdd ?? ZarQuickAddCanonicalBridge(writer);
+
+  final ZarCanonicalLiveWriter writer;
+  final ZarQuickAddCanonicalBridge quickAdd;
+
+  static ZarFinancialCommandResult<void> assertWorkspaceAccess({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    String? repositoryWorkspaceId,
+  }) =>
+      ZarFinancialPermissionGate.requireAccess(
+        permissions: permissions,
+        workspaceId: workspaceId,
+        actorId: actorId,
+        repositoryWorkspaceId: repositoryWorkspaceId,
+      );
+
+  static ZarFinancialCommandResult<void> assertManualJournalAllowed({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    String? repositoryWorkspaceId,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) =>
+      ZarFinancialPermissionGate.requireAccess(
+        permissions: permissions,
+        workspaceId: workspaceId,
+        actorId: actorId,
+        repositoryWorkspaceId: repositoryWorkspaceId,
+        requireManualJournal: true,
+        uiMode: uiMode,
+        profile: profile,
+      );
+
+  ZarFinancialCommandResult<void> _gateWrite({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    bool requireManualJournal = false,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) =>
+      ZarFinancialPermissionGate.requireAccess(
+        permissions: permissions,
+        workspaceId: workspaceId,
+        actorId: actorId,
+        repositoryWorkspaceId: writer.repo.workspaceId,
+        requireManualJournal: requireManualJournal,
+        uiMode: uiMode,
+        profile: profile,
+      );
+
+  /// Balance-dependent settlement/allocation against a person requires a
+  /// complete canonical person projection. Incomplete history must not mutate
+  /// journals / movements / obligations / outbox.
+  ///
+  /// Independent trade posts (buy/sell without settlement amounts) are not
+  /// gated here.
+  ZarFinancialCommandResult<void>? _denyIfPersonBalanceIncomplete({
+    required String personId,
+  }) {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return null;
+    if (!writer.repo.isReady) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'person_balance_unavailable',
+        denialFa: 'مانده شخص برای تسویه/تخصیص در دسترس نیست.',
+      );
+    }
+    final bal = const ZarCanonicalCustomerBalance().project(
+      store: writer.repo.memoryStore,
+      personId: personId,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (bal.completeness == ZarReportCompleteness.incomplete) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'person_balance_incomplete',
+        denialFa: bal.completenessNoteFa ??
+            'مانده شخص ناقص است؛ تسویه/تخصیص وابسته به مانده مسدود شد.',
+      );
+    }
+    return null;
+  }
+
+  static bool _isBalanceDependentQuickAdd({
+    required String operation,
+    BigInt? settledToman,
+  }) {
+    final isSettlement = operation == 'دریافت' || operation == 'تحویل';
+    final hasSettlement =
+        settledToman != null && settledToman > BigInt.zero;
+    return isSettlement || hasSettlement;
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postManualJournalReversal({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required ZarJournalEntry original,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String idempotencyKey,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      requireManualJournal: true,
+      uiMode: uiMode,
+      profile: profile,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (original.workspaceId != workspaceId) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'cross_workspace',
+        denialFa: 'سند متعلق به workspace دیگری است.',
+      );
+    }
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    if (!ZarAccountingFeatureFlags.foundationEnabled) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'foundation_off',
+        denialFa: 'Accounting Core برای سند دستی فعال نیست.',
+      );
+    }
+    final before = writer.repo.memoryStore.journals.length;
+    final receipt = writer.repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: workspaceId,
+        idempotencyKey: idempotencyKey,
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.adjustment,
+        effectiveAt: effectiveAt,
+        payload: {
+          'kind': 'journal_reversal',
+          'reversesJournalId': original.journalId,
+          'documentNumber': 'REV-${original.documentNumber}',
+          'memo': 'ابطال سند ${original.documentNumber}',
+        },
+      ),
+    );
+    assert(writer.repo.memoryStore.journals.length >= before);
+    return ZarFinancialCommandResult.ok(receipt);
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String tradeId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return ZarFinancialCommandResult.ok(
+      writer.postTradeAgreement(
+        personId: personId,
+        side: 'buy',
+        asset: asset,
+        quantity: quantity,
+        amountToman: amountToman,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        tradeId: tradeId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postSaleAgreement({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String tradeId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return ZarFinancialCommandResult.ok(
+      writer.postTradeAgreement(
+        personId: personId,
+        side: 'sell',
+        asset: asset,
+        quantity: quantity,
+        amountToman: amountToman,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        tradeId: tradeId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postDelivery({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String obligationId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    BigInt? settleAmountToman,
+    String? settleCashboxId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (settleAmountToman != null && settleAmountToman > BigInt.zero) {
+      final obl = writer.repo.memoryStore.obligations[obligationId];
+      final personId = obl?.personId;
+      if (personId != null) {
+        final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+        if (balGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: balGate.denialCode!,
+            denialFa: balGate.denialFa!,
+          );
+        }
+      }
+    }
+    return ZarFinancialCommandResult.ok(
+      writer.postDelivery(
+        obligationId: obligationId,
+        quantity: quantity,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        settleAmountToman: settleAmountToman,
+        settleCashboxId: settleCashboxId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postCollection({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? obligationId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+    if (balGate != null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: balGate.denialCode!,
+        denialFa: balGate.denialFa!,
+      );
+    }
+    return ZarFinancialCommandResult.ok(
+      writer.postCollection(
+        personId: personId,
+        cashboxId: cashboxId,
+        amountToman: amountToman,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        obligationId: obligationId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postPayment({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? obligationId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+    if (balGate != null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: balGate.denialCode!,
+        denialFa: balGate.denialFa!,
+      );
+    }
+    return ZarFinancialCommandResult.ok(
+      writer.postPayablePayment(
+        personId: personId,
+        cashboxId: cashboxId,
+        amountToman: amountToman,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        obligationId: obligationId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarQuickAddPostingSummary> postQuickAdd({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String opsDocumentId,
+    required String operation,
+    required String assetLabel,
+    required String personId,
+    required String amount,
+    required String? currencyCode,
+    required String? goldFineness,
+    required BigInt? totalToman,
+    required String? cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    String deliveredQuantity = '',
+    BigInt? settledToman,
+    void Function()? opsWriter,
+  }) {
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (_isBalanceDependentQuickAdd(
+      operation: operation,
+      settledToman: settledToman,
+    )) {
+      final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+      if (balGate != null) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: balGate.denialCode!,
+          denialFa: balGate.denialFa!,
+        );
+      }
+    }
+    return ZarFinancialCommandResult.ok(
+      quickAdd.postFromQuickAddDraft(
+        opsDocumentId: opsDocumentId,
+        operation: operation,
+        assetLabel: assetLabel,
+        personId: personId,
+        amount: amount,
+        currencyCode: currencyCode,
+        goldFineness: goldFineness,
+        totalToman: totalToman,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        deliveredQuantity: deliveredQuantity,
+        settledToman: settledToman,
+        opsWriter: opsWriter,
+      ),
+    );
+  }
+}

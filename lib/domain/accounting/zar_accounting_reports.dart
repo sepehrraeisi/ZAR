@@ -62,7 +62,10 @@ class ZarIncomeStatementSlice {
 
 /// Facade over the P5 [ZarReportingEngine] plus legacy helper slices.
 class ZarAccountingReports {
-  ZarAccountingReports(this.store) : engine = ZarReportingEngine(store);
+  ZarAccountingReports(
+    this.store, {
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
+  }) : engine = ZarReportingEngine(store, scope: scope);
 
   final ZarAccountingLedgerStore store;
   final ZarReportingEngine engine;

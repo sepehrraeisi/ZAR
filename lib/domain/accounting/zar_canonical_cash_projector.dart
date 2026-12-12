@@ -16,6 +16,7 @@ class ZarCanonicalCashProjector {
     required ZarAccountingLedgerStore store,
     String? cashboxId,
     ZarOwnershipKind? ownershipFilter,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
     final totals = <String, ZarExactDecimal>{};
     final assetByKey = <String, ZarAssetAmount>{};
@@ -23,6 +24,7 @@ class ZarCanonicalCashProjector {
     for (final m in store.movements.values) {
       if (cashboxId != null && m.cashboxId != cashboxId) continue;
       if (ownershipFilter != null && m.ownership != ownershipFilter) continue;
+      if (!store.includesEvent(m.eventId, scope)) continue;
       final key = m.assetIdentity.key;
       final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
       totals[key] = (totals[key] ?? ZarExactDecimal.parse('0')).add(delta);
@@ -44,6 +46,7 @@ class ZarCanonicalCashProjector {
   ZarCanonicalCashBreakdown projectBreakdown({
     required ZarAccountingLedgerStore store,
     String? cashboxId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
   }) {
     final physical = <String, ZarExactDecimal>{};
     final owned = <String, ZarExactDecimal>{};
@@ -52,6 +55,7 @@ class ZarCanonicalCashProjector {
 
     for (final m in store.movements.values) {
       if (cashboxId != null && m.cashboxId != cashboxId) continue;
+      if (!store.includesEvent(m.eventId, scope)) continue;
       final key = m.assetIdentity.key;
       final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
       physical[key] = (physical[key] ?? ZarExactDecimal.parse('0')).add(delta);

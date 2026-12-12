@@ -1,8 +1,11 @@
 # E1-A proposal — application contracts & canonical financial authority
 
-**Status:** PROPOSAL ONLY — **do not implement** until owner/reviewer approve after corrected E0 review.  
+**Status:** **ACCEPTED — DEV SCOPE ONLY** (independent review 2026-12-12).  
+**Accepted SHA:** `d70521ffd8595e15a9889ae0c00908a96cb4b994` on `feature/e1a-application-contracts` (Draft PR #190).  
+Evidence: `docs/stabilization/E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md`.  
 **Size:** smallest independently testable engineering package.  
-**Does not:** enable `foundationEnabled` in production, remove legacy path, rewrite engine, start E2/D.
+**Does not:** enable `foundationEnabled` in production, remove legacy path, rewrite engine, start E2/D, accept full requirement IDs, authorize merge/release.  
+**Next package:** E1-B layer boundaries (DTO ownership invert).
 
 ## Goal
 
