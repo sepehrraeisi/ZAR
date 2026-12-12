@@ -2,6 +2,7 @@
 
 **Status:** **NOT ACCEPTED** — bounded closure corrections under independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c1-integrity`  
+**Correction tip (CI):** `ca655041f19b04a8eea90ecd2e885e4198554245`  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/192 → `feature/e1b-layer-boundaries`  
 **Base:** `feature/e1b-layer-boundaries` @ `6de204bad2bad9d74720863393ee4ba869484e13`  
 **Prior accepted gates:** E1-A @ `d70521ffd8595e15a9889ae0c00908a96cb4b994`; E1-B @ `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1`  
@@ -64,7 +65,7 @@ Source: `test/accounting/zar_e1_core_c1_integrity_test.dart`
 |-------|----------|--------|
 | `flutter analyze --no-fatal-infos` | 0 errors | **PASS** (info-only pre-existing) |
 | `flutter test` (local) | green + 2 SKIP | **712 PASS / 2 SKIP** |
-| Five CI on final HEAD | SUCCESS | recorded after push |
+| Five CI on tip `ca65504` | SUCCESS | **SUCCESS** (pocketbase-authorization, flutter-checks, secrets-scan, dependency-sbom, GitGuardian) |
 
 ## 5. Honest limitations
 
