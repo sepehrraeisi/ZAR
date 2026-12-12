@@ -59,12 +59,14 @@ abstract final class ZarObligationScope {
     return sum;
   }
 
-  /// Whether durable fulfilment rows explain `original − remaining`.
+  /// Whether durable fulfilment rows explain present-day
+  /// `original − remaining`.
   ///
-  /// Only valid for **current** reconstruction (`asOf == null`). Present-day
-  /// [ZarTradeObligation.remainingQuantity] must not be compared across a
-  /// historical cutoff.
-  static bool _durableHistoryExplainsPersistedRemaining({
+  /// This is **persisted-state integrity**, independent of any historical
+  /// [asOf] quantity reconstruction. A cutoff must not hide an incomplete
+  /// ledger — compare only to [ZarTradeObligation.remainingQuantity], never
+  /// to a scoped historical remainder.
+  static bool durableHistoryExplainsPersistedRemaining({
     required ZarAccountingLedgerStore store,
     required ZarTradeObligation obligation,
   }) {
@@ -161,13 +163,12 @@ abstract final class ZarObligationScope {
         rem = ZarExactDecimal.parse('0');
       }
 
-      // Current reconstruction: durable rows must explain persisted remaining.
-      // Do not compare confirmed-scope remainder to operational remaining.
-      if (asOf == null &&
-          !_durableHistoryExplainsPersistedRemaining(
-            store: store,
-            obligation: obligation,
-          )) {
+      // Persisted-state integrity is independent of asOf quantity filtering.
+      // Incomplete durable history must stay INCOMPLETE under any cutoff.
+      if (!durableHistoryExplainsPersistedRemaining(
+        store: store,
+        obligation: obligation,
+      )) {
         historyIncomplete = true;
         noteFa ??=
             'تاریخچه ایفا با مانده پایدار تعهد سازگار نیست؛ بازسازی ناقص است.';

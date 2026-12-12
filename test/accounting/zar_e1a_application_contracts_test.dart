@@ -976,7 +976,7 @@ void main() {
 
     test(
       'partial fulfilment history (100→40 persisted, only 20 recorded) '
-      '→ reconstructed 80 INCOMPLETE',
+      '→ reconstructed 80 INCOMPLETE; asOf cutoff does not COMPLETE',
       () {
         final repo = boot();
         final store = repo.memoryStore;
@@ -1017,6 +1017,14 @@ void main() {
           ),
         );
 
+        expect(
+          ZarObligationScope.durableHistoryExplainsPersistedRemaining(
+            store: store,
+            obligation: obl,
+          ),
+          isFalse,
+        );
+
         final scoped = ZarObligationScope.remaining(
           store: store,
           obligation: obl,
@@ -1025,6 +1033,28 @@ void main() {
         expect(scoped.remainingQuantity, '80000000');
         expect(scoped.completeness, ZarReportCompleteness.incomplete);
         expect(scoped.isUnsafe, isTrue);
+
+        // Historical cutoff must not wash away persisted-state incompleteness.
+        final asOfAfterPartial = day.add(const Duration(hours: 2));
+        final historical = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+          asOf: asOfAfterPartial,
+        );
+        expect(historical.remainingQuantity, '80000000');
+        expect(historical.completeness, ZarReportCompleteness.incomplete);
+
+        final asOfBeforeFul = day;
+        final beforeFul = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+          asOf: asOfBeforeFul,
+        );
+        // Scoped quantity may be original, but integrity stays incomplete.
+        expect(beforeFul.remainingQuantity, '100000000');
+        expect(beforeFul.completeness, ZarReportCompleteness.incomplete);
 
         final bal = ZarCanonicalCustomerBalance().project(
           store: store,
@@ -1419,6 +1449,166 @@ void main() {
       expect(ok.isSelected, isTrue);
       expect(ok.unitPriceToman, BigInt.from(3000));
     });
+  });
+
+  group('K. balance-dependent command boundary', () {
+    void seedIncompletePerson(
+      ZarAccountingLedgerStore store, {
+      required String personId,
+    }) {
+      store.events['ar-k'] = ZarAccountingEvent(
+        eventId: 'ar-k',
+        workspaceId: ws,
+        idempotencyKey: 'ar-k',
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day,
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-ar-k',
+      );
+      store.eventSyncStatus['ar-k'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      final obl = ZarTradeObligation(
+        obligationId: 'tob-k',
+        workspaceId: ws,
+        eventId: 'ar-k',
+        personId: personId,
+        direction: ZarObligationDirection.receive,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        originalQuantity: '100000000',
+        remainingQuantity: '40000000',
+        openedAt: day,
+        economicKind: ZarObligationEconomicKind.recognizedReceivable,
+      );
+      store.obligations[obl.obligationId] = obl;
+      store.events['col-k20'] = ZarAccountingEvent(
+        eventId: 'col-k20',
+        workspaceId: ws,
+        idempotencyKey: 'col-k20',
+        economicType: ZarSettlementEconomicType.collection,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-k20',
+      );
+      store.eventSyncStatus['col-k20'] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+      store.obligationFulfilments.add(
+        ZarObligationFulfilment(
+          fulfilmentId: 'ful-k20',
+          obligationId: obl.obligationId,
+          workspaceId: ws,
+          eventId: 'col-k20',
+          quantity: '20000000',
+          at: day.add(const Duration(hours: 1)),
+        ),
+      );
+    }
+
+    test(
+      'incomplete person: collection / Quick Add settlement denied with '
+      'zero mutations; independent buy without settlement still allowed',
+      () {
+        final repo = boot();
+        final store = repo.memoryStore;
+        const personId = 'cust-k';
+        seedIncompletePerson(store, personId: personId);
+        final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+        final perms = ownerPerms();
+
+        final beforeJ = store.journals.length;
+        final beforeM = store.movements.length;
+        final beforeO = store.obligations.length;
+        final beforeF = store.obligationFulfilments.length;
+        final beforeEvents = store.events.length;
+
+        final collect = cmds.postCollection(
+          permissions: perms,
+          workspaceId: ws,
+          personId: personId,
+          cashboxId: cash,
+          amountToman: BigInt.from(1000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 3)),
+          idempotencyKey: 'k-col-deny',
+        );
+        expect(collect.allowed, isFalse);
+        expect(collect.denialCode, 'person_balance_incomplete');
+
+        final qaSettle = cmds.postQuickAdd(
+          permissions: perms,
+          workspaceId: ws,
+          opsDocumentId: 'qa-recv-deny',
+          operation: 'دریافت',
+          assetLabel: 'وجه نقد',
+          personId: personId,
+          amount: '1000000',
+          currencyCode: 'TOMAN',
+          goldFineness: null,
+          totalToman: null,
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 3)),
+          settledToman: BigInt.from(1000000),
+          opsWriter: () => fail('opsWriter must not run on denial'),
+        );
+        expect(qaSettle.allowed, isFalse);
+        expect(qaSettle.denialCode, 'person_balance_incomplete');
+
+        final qaSaleSettled = cmds.postQuickAdd(
+          permissions: perms,
+          workspaceId: ws,
+          opsDocumentId: 'qa-sale-settle-deny',
+          operation: 'فروش',
+          assetLabel: 'طلا',
+          personId: personId,
+          amount: '1',
+          currencyCode: null,
+          goldFineness: '750',
+          totalToman: BigInt.from(10000000),
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 3)),
+          deliveredQuantity: '1',
+          settledToman: BigInt.from(10000000),
+          opsWriter: () => fail('opsWriter must not run on denial'),
+        );
+        expect(qaSaleSettled.allowed, isFalse);
+        expect(qaSaleSettled.denialCode, 'person_balance_incomplete');
+
+        expect(store.journals.length, beforeJ);
+        expect(store.movements.length, beforeM);
+        expect(store.obligations.length, beforeO);
+        expect(store.obligationFulfilments.length, beforeF);
+        expect(store.events.length, beforeEvents);
+
+        // Independent buy (no settlement amount) must not be blocked.
+        final buy = cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: personId,
+          asset: ZarAssetIdentity.gold(fineness: '750'),
+          quantity: '2',
+          amountToman: BigInt.from(20000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 4)),
+          tradeId: 't-k-buy',
+          idempotencyKey: 'k-buy-ok',
+        );
+        expect(buy.allowed, isTrue);
+        expect(buy.value, isNotNull);
+        expect(store.obligations.length, greaterThan(beforeO));
+        expect(
+          store.obligations.values.any(
+            (o) =>
+                o.personId == personId &&
+                (o.linkedTradeId == 't-k-buy' ||
+                    o.obligationId.contains('t-k-buy')),
+          ),
+          isTrue,
+        );
+      },
+    );
   });
 
   group('authority matrix', () {

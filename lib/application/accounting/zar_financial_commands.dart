@@ -93,6 +93,47 @@ class ZarFinancialCommands {
         profile: profile,
       );
 
+  /// Balance-dependent settlement/allocation against a person requires a
+  /// complete canonical person projection. Incomplete history must not mutate
+  /// journals / movements / obligations / outbox.
+  ///
+  /// Independent trade posts (buy/sell without settlement amounts) are not
+  /// gated here.
+  ZarFinancialCommandResult<void>? _denyIfPersonBalanceIncomplete({
+    required String personId,
+  }) {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return null;
+    if (!writer.repo.isReady) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'person_balance_unavailable',
+        denialFa: 'مانده شخص برای تسویه/تخصیص در دسترس نیست.',
+      );
+    }
+    final bal = const ZarCanonicalCustomerBalance().project(
+      store: writer.repo.memoryStore,
+      personId: personId,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (bal.completeness == ZarReportCompleteness.incomplete) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'person_balance_incomplete',
+        denialFa: bal.completenessNoteFa ??
+            'مانده شخص ناقص است؛ تسویه/تخصیص وابسته به مانده مسدود شد.',
+      );
+    }
+    return null;
+  }
+
+  static bool _isBalanceDependentQuickAdd({
+    required String operation,
+    BigInt? settledToman,
+  }) {
+    final isSettlement = operation == 'دریافت' || operation == 'تحویل';
+    final hasSettlement =
+        settledToman != null && settledToman > BigInt.zero;
+    return isSettlement || hasSettlement;
+  }
+
   ZarFinancialCommandResult<ZarPostingReceipt> postManualJournalReversal({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
@@ -245,6 +286,19 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
+    if (settleAmountToman != null && settleAmountToman > BigInt.zero) {
+      final obl = writer.repo.memoryStore.obligations[obligationId];
+      final personId = obl?.personId;
+      if (personId != null) {
+        final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+        if (balGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: balGate.denialCode!,
+            denialFa: balGate.denialFa!,
+          );
+        }
+      }
+    }
     return ZarFinancialCommandResult.ok(
       writer.postDelivery(
         obligationId: obligationId,
@@ -277,6 +331,13 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
+    final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+    if (balGate != null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: balGate.denialCode!,
+        denialFa: balGate.denialFa!,
+      );
+    }
     return ZarFinancialCommandResult.ok(
       writer.postCollection(
         personId: personId,
@@ -306,6 +367,13 @@ class ZarFinancialCommands {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
+      );
+    }
+    final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+    if (balGate != null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: balGate.denialCode!,
+        denialFa: balGate.denialFa!,
       );
     }
     return ZarFinancialCommandResult.ok(
@@ -345,6 +413,18 @@ class ZarFinancialCommands {
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
       );
+    }
+    if (_isBalanceDependentQuickAdd(
+      operation: operation,
+      settledToman: settledToman,
+    )) {
+      final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+      if (balGate != null) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: balGate.denialCode!,
+          denialFa: balGate.denialFa!,
+        );
+      }
     }
     return ZarFinancialCommandResult.ok(
       quickAdd.postFromQuickAddDraft(

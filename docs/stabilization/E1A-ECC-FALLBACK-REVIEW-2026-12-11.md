@@ -1,17 +1,17 @@
-# E1-A — ECC FALLBACK reviews (final integrity gate)
+# E1-A — ECC FALLBACK reviews (residual integrity)
 
 **Mode:** Native ECC Task roles unavailable → **FALLBACK**.  
 **E1-A status:** still **NOT ACCEPTED**.
 
-## Final integrity gate (vs tip `56d00f8`)
+## Residual integrity (vs tip `f0c3395`)
 
 | Role | Finding | Resolution |
 |------|---------|------------|
-| planner | Narrow integrity only — no E1 Core | Scope limited to fulfilment/control/consumer |
-| tdd-guide | Independent fixtures J1–J4 before impl | Expected: 80 incomplete; closed≠complete zero; multi-obl incomplete; control≠complete |
-| code-reviewer | Partial history COMPLETE; closed→complete zero; control upgrade; incomplete Quick Add/alloc | Fixed in `ZarObligationScope`, reporting, shell |
-| security/database | No auth widening; allocation blocked on incomplete | Shell gate only; server auth unchanged |
-| verification | analyze + full test 700/2 + five CI | Evidence + PR #190 |
+| planner | Two residual defects only | No E0/E1 Core expansion |
+| tdd-guide | J1 asOf Expected incomplete; K1 deny+zero-mutation+independent buy | Fixtures before impl |
+| code-reviewer | asOf skipped durable check; Quick Add Home path ungated | Scope always checks durable; commands gate balance-dependent ops |
+| security/database | Deny before writer/opsWriter | `person_balance_incomplete`; journals/movements/obligations/outbox unchanged |
+| verification | analyze + 701/2 + five CI | Evidence + PR #190 |
 
 ## Residual blockers
 

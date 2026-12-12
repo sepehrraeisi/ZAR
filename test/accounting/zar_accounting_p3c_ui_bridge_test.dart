@@ -44,6 +44,11 @@ void main() {
           src.contains('_financialAuthorityUnavailable'),
       isTrue,
     );
+    // Save path must honor command denial (no silent adopt after deny).
+    expect(src.contains('!posted.allowed'), isTrue);
+    expect(src.contains('person_balance_incomplete') ||
+            src.contains('ZarFinancialCommands'),
+        isTrue);
   });
 
   testWidgets(
