@@ -682,3 +682,10 @@ No merge / no force push / no production confirmed:
 ## پیوست تصمیم مالک — اول مهندسی، سپس طراحی حرفه‌ای و ECC (2026-12-10)
 
 [ADR اولویت مهندسی](TITAN-GOLD-ENGINEERING-FIRST-ADR.md) ترتیب تحویل را تغییر می‌دهد: تثبیت P6-I1 باز، ممیزی E0 همه 153 الزام و پیوست‌ها، بسته‌های مهندسی مصوب و قرارداد لایه application از ابتدا؛ سپس بازطراحی حرفه‌ای صفحه‌به‌صفحه با پذیرش مالک. UI فعلی برای آزمون عملکرد، نه پذیرش نهایی. همه شش صنف، الزامات، طراحی‌های قبلی، امنیت و گیت‌های پذیرش باقی‌اند. [پروتکل ECC در Cursor Local](TITAN-GOLD-ECC-CURSOR-WORKFLOW.md) بررسی/پایلوت امن و استفاده واقعی Agentهای تخصصی، TDD، بازبینی مستقل و ثبت شواهد را الزامی می‌کند. هیچ ECC فعال یا نصب‌شده فرض نشود. فعلاً Cloud انتخاب نشده؛ هیچ مجوز شروع همه P7 یا انتشار ایجاد نشده است.
+
+### ثبت بسته E1-A (2026-12-12) — فقط دامنه توسعه
+
+- **E1-A:** قراردادهای application / financial authority روی `feature/e1a-application-contracts`، Draft PR [#190](https://github.com/sepehrraeisi/ZAR/pull/190)، SHA پذیرفته‌شدهٔ توسعه: `d70521ffd8595e15a9889ae0c00908a96cb4b994` — **ACCEPTED — DEV SCOPE ONLY**. شواهد: `docs/stabilization/E1A-APPLICATION-CONTRACTS-EVIDENCE-2026-12-11.md`.
+- این پذیرش ≠ پذیرش کامل حسابداری، ≠ فعال‌سازی foundation در تولید، ≠ مجوز merge/release. IDهای رجیستر (PRD-03, ACC-22, TX-19, UX-22, ACC-11 و بقیه) به‌خاطر E1-A به‌تنهایی ACCEPTED محصول نمی‌شوند.
+- محدودیت‌های باز: دو SKIP وابسته به snapshot، shell Quick Add E2E کامل، parity کامل Dart↔PB، WAC/گزارش تاریخی، biometric/hydration، GATE-06.
+- **E1-B بعدی:** جداسازی لایه‌ها / مالکیت DTO دامنه (`feature/e1b-layer-boundaries`)؛ E1-A برای الزامات نامرتبط بازگشایی نشود.
