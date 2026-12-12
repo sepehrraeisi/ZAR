@@ -1,41 +1,42 @@
-# E1-C1 — ECC FALLBACK reviews
+# E1-C1 — ECC FALLBACK reviews (bounded closure)
 
-**Mode:** ECC not installed / roles unavailable → **honest FALLBACK** (planning, architecture, TDD, independent code review, security/database, verification) per `TITAN-GOLD-ECC-CURSOR-WORKFLOW.md`.  
+**Mode:** ECC not installed / roles unavailable → **honest FALLBACK** per `TITAN-GOLD-ECC-CURSOR-WORKFLOW.md`.  
 **No invented agent activity.** Native ECC hooks/MCP/cloud not used.
 
 ## Planning (FALLBACK)
 
-- Read SoT + Engineering First ADR + E1 Core roadmap.
-- Scope only ACC-01/02/06/07/08/22/23/24 integrity gaps.
-- Preserve E1-A/E1-B accepted tips; no reopen of E0/E1-A/E1-B unrelated work.
+- Independent review of PR #192 @ `80eb85e` required bounded corrections; E1-C1 stays NOT ACCEPTED.
+- Scope limited to delivery integrity, durable deny evidence, prepay lifecycle, roadmap ID remapping.
+- Preserve E1-A/E1-B accepted tips; no reopen of E0/E1-A/E1-B unrelated work; no C2–C5 code.
 
 ## Architecture (FALLBACK)
 
-- Command → domain writer → transactional SQLite persist (+ optional outbox).
-- Query → authority → domain projectors → presentation adapters (identity).
-- Reuse existing domain algorithms; net advances in purchase-position read only.
+- `postDelivery` now validates obligation scoped integrity for **all** deliveries (not only settle>0).
+- Known idempotency keys bypass target-open denial so domain can replay without new effects.
+- Deny evidence uses `exportBackup` financial slices + sync outbox contents.
 
 ## TDD (FALLBACK)
 
-- Independent expected fixtures A–F written before relying on engine outputs.
-- Tests assert application contracts + durable SQLite/outbox, not UI.
+- Independent expected fixtures A–G; B extended through partial delivery after prepay.
+- D/F assert JSON equality of durable rows, not record counts.
+- G: positive no-settle delivery; negative unsafe history and rejected opening.
 
 ## Independent code review (FALLBACK)
 
 | Finding | Severity | Disposition |
 |---------|----------|-------------|
-| Domain rejects must not throw through app ports | High | Fixed via `_captureDomainWrite` |
-| Remaining payment omitted supplier advances | Medium | Fixed in `projectPurchasePosition` |
-| Custody path missing on app delivery | Medium | `transferControl` exposed |
-| Product IDs must not flip to ACCEPTED | Gate | Documented NOT ACCEPTED / PARTIAL |
+| Delivery without settle skipped obligation integrity | High | `_denyIfDeliveryTargetIneligible` |
+| Count-only deny snapshot insufficient | High | Durable `exportBackup` compare |
+| Prepay fixture stopped before recognition | Medium | Fixture B lifecycle through 40g receive |
+| Roadmap C2–C4 ID map mismatched original meanings | Medium | Corrected; ACC-20/21 remain open |
 
 ## Security / database (FALLBACK)
 
-- Denied permission and domain rejection: journals/movements/obligations/fulfilments/events/outbox counts unchanged (fixture F).
-- No destructive migrations; foundation remains lab/default-off.
-- No secrets; stacked CI base allowlist only (`feature/e1b-layer-boundaries`).
+- Denied permission/domain/ineligible target: events/journals/lines/movements/obligations/fulfilments/costBasis/receipts/outbox unchanged.
+- No destructive migrations; foundation lab/default-off.
+- Stacked CI base unchanged beyond prior allowlist.
 
 ## Verification (FALLBACK)
 
-- Local: C1 suite PASS (6/6); full analyze + full flutter test + five CI on tip (see evidence).
-- E1-C1 remains **NOT ACCEPTED** pending independent human review.
+- Local C1 suite PASS (8/8 after corrections); full analyze + full flutter test + five CI on tip (see evidence).
+- E1-C1 remains **NOT ACCEPTED** pending independent human review of this correction.

@@ -124,6 +124,76 @@ class ZarFinancialCommands {
     return null;
   }
 
+  /// Direct asset delivery consumes an obligation even without cash settle.
+  /// Reject unsafe / rejected / conflict / incomplete targets before mutate.
+  /// Known idempotency keys pass through so domain can replay without new effects.
+  ZarFinancialCommandResult<void>? _denyIfDeliveryTargetIneligible({
+    required String obligationId,
+    String? idempotencyKey,
+  }) {
+    if (!ZarAccountingFeatureFlags.foundationEnabled) return null;
+    if (!writer.repo.isReady) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'delivery_target_unavailable',
+        denialFa: 'تعهد تحویل برای اعتبارسنجی در دسترس نیست.',
+      );
+    }
+    final store = writer.repo.memoryStore;
+    if (idempotencyKey != null &&
+        store.idempotencyToEventId.containsKey(idempotencyKey)) {
+      // Legitimate identical replay — domain owns fingerprint / no-op semantics.
+      return null;
+    }
+    final obl = store.obligations[obligationId];
+    if (obl == null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_not_found',
+        denialFa: 'تعهد تحویل یافت نشد.',
+      );
+    }
+    if (obl.workspaceId != store.workspaceId) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_workspace_mismatch',
+        denialFa: 'تعهد متعلق به workspace دیگری است.',
+      );
+    }
+    final sync = store.eventSyncStatus[obl.eventId];
+    if (sync == null ||
+        sync == ZarAccountingLedgerStore.syncRejected ||
+        sync == ZarAccountingLedgerStore.syncConflict) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_event_ineligible',
+        denialFa:
+            'رویداد تعهد رد/تعارض/بدون وضعیت است؛ تحویل مجاز نیست.',
+      );
+    }
+    if (!store.isOperationalEvent(obl.eventId)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_event_ineligible',
+        denialFa: 'رویداد تعهد در دامنه عملیاتی نیست.',
+      );
+    }
+    final scoped = ZarObligationScope.remaining(
+      store: store,
+      obligation: obl,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (scoped.isUnsafe) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_history_incomplete',
+        denialFa: scoped.noteFa ??
+            'تاریخچه تعهد ناقص است؛ تحویل مسدود شد.',
+      );
+    }
+    if (!scoped.isOpenForScope) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'obligation_not_open',
+        denialFa: 'تعهد برای تحویل باز نیست.',
+      );
+    }
+    return null;
+  }
+
   /// Domain validation failures must surface as command denials so callers
   /// never observe partial financial effects after a rejected write.
   ZarFinancialCommandResult<T> _captureDomainWrite<T>(T Function() run) {
@@ -298,6 +368,16 @@ class ZarFinancialCommands {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
+      );
+    }
+    final targetGate = _denyIfDeliveryTargetIneligible(
+      obligationId: obligationId,
+      idempotencyKey: idempotencyKey,
+    );
+    if (targetGate != null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: targetGate.denialCode!,
+        denialFa: targetGate.denialFa!,
       );
     }
     if (settleAmountToman != null && settleAmountToman > BigInt.zero) {

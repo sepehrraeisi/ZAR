@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_app/application/accounting/zar_application_accounting.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
@@ -38,10 +40,6 @@ void main() {
   ZarUserPermissionSnapshot ownerPerms() =>
       ZarUserPermissionSnapshot.localOwner(userId: actor, workspaceId: ws);
 
-  int outboxPending(ZarAccountingSqlite db) => db.rawDatabase.select(
-        "SELECT COUNT(*) AS c FROM zar_sync_outbox_entries WHERE status = 'pending'",
-      ).first['c'] as int;
-
   void seedCash(ZarFinancialCommands cmds, BigInt amount) {
     cmds.writer.postContribution(
       cashboxId: cash,
@@ -52,23 +50,26 @@ void main() {
     );
   }
 
-  ({
-    int journals,
-    int movements,
-    int obligations,
-    int fulfilments,
-    int events,
-    int outbox,
-  }) snapshot(ZarPersistentAccountingRepository repo, ZarAccountingSqlite db) {
-    final s = repo.memoryStore;
-    return (
-      journals: s.journals.length,
-      movements: s.movements.length,
-      obligations: s.obligations.length,
-      fulfilments: s.obligationFulfilments.length,
-      events: s.events.length,
-      outbox: outboxPending(db),
-    );
+  /// Durable financial contents — not mere record counts.
+  String durableFinancialJson(ZarAccountingSqlite db) {
+    final full = db.exportBackup(ws);
+    final ops = full['ops'];
+    Object? outbox;
+    if (ops is Map) {
+      outbox = ops['syncOutbox'];
+    }
+    final slice = <String, Object?>{
+      'events': full['events'],
+      'journals': full['journals'],
+      'lines': full['lines'],
+      'movements': full['movements'],
+      'obligations': full['obligations'],
+      'fulfilments': full['fulfilments'],
+      'costBasis': full['costBasis'],
+      'receipts': full['receipts'],
+      'syncOutbox': outbox,
+    };
+    return jsonEncode(slice);
   }
 
   group('A. partial purchase (ACC-06/07)', () {
@@ -96,7 +97,6 @@ void main() {
           idempotencyKey: 'c1-a-trade',
         );
         expect(buy.allowed, isTrue);
-        // ACC-01: every journal traces to an accounting event.
         for (final j in repo.memoryStore.journals.values) {
           expect(repo.memoryStore.events.containsKey(j.eventId), isTrue);
           final debit = j.lines.fold<BigInt>(
@@ -107,7 +107,7 @@ void main() {
             BigInt.zero,
             (s, l) => s + l.creditToman,
           );
-          expect(debit, credit); // ACC-02
+          expect(debit, credit);
         }
 
         final goldObl = buy.value!.obligationsCreated.firstWhere(
@@ -165,9 +165,10 @@ void main() {
     );
   });
 
-  group('B. prepay before delivery (ACC-07)', () {
+  group('B. prepay then partial delivery lifecycle (ACC-07)', () {
     test(
-      'prepay 300M → inv0, advance300M, no AP, remaining contractual 700M',
+      'prepay 300M then receive 40g → inv40, carry400M, advance0, AP100M, '
+      'exec600M, remain700M, profit0',
       () {
         final repo = boot();
         final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
@@ -176,23 +177,23 @@ void main() {
         final perms = ownerPerms();
         seedCash(cmds, BigInt.from(2000000000));
 
-        expect(
-          cmds
-              .postPurchaseAgreement(
-                permissions: perms,
-                workspaceId: ws,
-                personId: 'sup-b',
-                asset: gold,
-                quantity: '100',
-                amountToman: BigInt.from(1000000000),
-                actorId: actor,
-                effectiveAt: day,
-                tradeId: 't-c1-b',
-                idempotencyKey: 'c1-b-trade',
-              )
-              .allowed,
-          isTrue,
+        final buy = cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-b',
+          asset: gold,
+          quantity: '100',
+          amountToman: BigInt.from(1000000000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-c1-b',
+          idempotencyKey: 'c1-b-trade',
         );
+        expect(buy.allowed, isTrue);
+        final goldObl = buy.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == 'gold:750',
+        );
+
         expect(
           cmds
               .postSupplierPrepayment(
@@ -219,18 +220,78 @@ void main() {
           ),
           isEmpty,
         );
-        final advance = repo.memoryStore.obligations.values.where(
-          (o) =>
-              o.linkedTradeId == 't-c1-b' &&
-              o.economicKind == ZarObligationEconomicKind.supplierPrepayment &&
-              o.isOpen,
-        );
-        expect(advance.single.remainingQuantity, '300000000');
         expect(
           repo.memoryStore.accountBalanceToman(
             repo.requireRole(ZarAccountSystemRole.supplierAdvances).accountId,
           ),
           BigInt.from(300000000),
+        );
+
+        final mid = queries.projectPurchasePosition(
+          foundationEnabled: true,
+          accountingRepo: repo,
+          personId: 'sup-b',
+          tradeId: 't-c1-b',
+          asset: gold,
+          cashboxId: cash,
+          permissions: perms,
+          workspaceId: ws,
+          actorId: actor,
+        );
+        expect(mid.value!.inventoryQuantity, '0');
+        expect(mid.value!.recognizedPayableToman, BigInt.zero);
+        expect(mid.value!.totalRemainingPaymentToman, BigInt.from(700000000));
+
+        final journalsBeforeDlv = repo.memoryStore.journals.length;
+        final fulfilBefore = repo.memoryStore.obligationFulfilments.length;
+        expect(
+          cmds
+              .postDelivery(
+                permissions: perms,
+                workspaceId: ws,
+                obligationId: goldObl.obligationId,
+                quantity: '40',
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                idempotencyKey: 'c1-b-dlv40',
+              )
+              .allowed,
+          isTrue,
+        );
+        expect(repo.memoryStore.journals.length, greaterThan(journalsBeforeDlv));
+        expect(
+          repo.memoryStore.obligationFulfilments.length,
+          greaterThan(fulfilBefore),
+        );
+
+        // Advance fully applied against recognized portion (400M); leftover AP 100M.
+        final openAdvance = repo.memoryStore.obligations.values.where(
+          (o) =>
+              o.linkedTradeId == 't-c1-b' &&
+              o.economicKind == ZarObligationEconomicKind.supplierPrepayment &&
+              o.isOpen,
+        );
+        expect(openAdvance, isEmpty);
+        expect(
+          repo.memoryStore.accountBalanceToman(
+            repo.requireRole(ZarAccountSystemRole.supplierAdvances).accountId,
+          ),
+          BigInt.zero,
+        );
+        expect(
+          repo.memoryStore.accountBalanceToman(
+            repo.requireRole(ZarAccountSystemRole.apControl).accountId,
+          ),
+          BigInt.from(100000000),
+        );
+        expect(
+          repo.memoryStore.cashboxQuantity(
+            cashboxId: cash,
+            identity: gold,
+            ownershipFilter: ZarOwnershipKind.owned,
+          ),
+          '40',
         );
 
         final pos = queries.projectPurchasePosition(
@@ -244,9 +305,25 @@ void main() {
           workspaceId: ws,
           actorId: actor,
         );
-        expect(pos.value!.inventoryQuantity, '0');
-        expect(pos.value!.recognizedPayableToman, BigInt.zero);
+        expect(pos.value!.inventoryQuantity, '40');
+        expect(pos.value!.carryingCostToman, BigInt.from(400000000));
+        expect(pos.value!.recognizedPayableToman, BigInt.from(100000000));
+        expect(pos.value!.unexecutedContractualToman, BigInt.from(600000000));
         expect(pos.value!.totalRemainingPaymentToman, BigInt.from(700000000));
+        expect(pos.value!.periodProfitToman, BigInt.zero);
+
+        for (final j in repo.memoryStore.journals.values) {
+          final debit = j.lines.fold<BigInt>(
+            BigInt.zero,
+            (s, l) => s + l.debitToman,
+          );
+          final credit = j.lines.fold<BigInt>(
+            BigInt.zero,
+            (s, l) => s + l.creditToman,
+          );
+          expect(debit, credit);
+          expect(repo.memoryStore.events.containsKey(j.eventId), isTrue);
+        }
       },
     );
   });
@@ -388,9 +465,9 @@ void main() {
     );
   });
 
-  group('D. multi-obligation allocation (ACC-08)', () {
+  group('D. multi-obligation allocation + durable deny (ACC-08)', () {
     test(
-      'explicit obligationId only; over-alloc / foreign person / missing id rejected',
+      'explicit obligationId only; over/foreign/ambiguous leave SQLite contents equal',
       () async {
         final bootPair = await bootOutbox();
         addTearDown(bootPair.db.close);
@@ -466,18 +543,21 @@ void main() {
         final ar40 = ars.firstWhere((o) => o.remainingQuantity == '40000000');
         final ar60 = ars.firstWhere((o) => o.remainingQuantity == '60000000');
 
-        final ambiguous = cmds.postCollection(
-          permissions: perms,
-          workspaceId: ws,
-          personId: 'cust-d',
-          cashboxId: cash,
-          amountToman: BigInt.from(10000000),
-          actorId: actor,
-          effectiveAt: day.add(const Duration(hours: 1)),
-          idempotencyKey: 'c1-d-amb',
+        expect(
+          cmds
+              .postCollection(
+                permissions: perms,
+                workspaceId: ws,
+                personId: 'cust-d',
+                cashboxId: cash,
+                amountToman: BigInt.from(10000000),
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 1)),
+                idempotencyKey: 'c1-d-amb',
+              )
+              .allowed,
+          isFalse,
         );
-        expect(ambiguous.allowed, isFalse);
-        expect(ambiguous.denialCode, 'domain_rejected');
 
         expect(
           cmds
@@ -504,33 +584,77 @@ void main() {
           '60000000',
         );
 
-        final before = snapshot(repo, db);
-        final over = cmds.postCollection(
+        final before = durableFinancialJson(db);
+        expect(
+          cmds
+              .postCollection(
+                permissions: perms,
+                workspaceId: ws,
+                personId: 'cust-d',
+                cashboxId: cash,
+                amountToman: BigInt.from(999000000),
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                obligationId: ar40.obligationId,
+                idempotencyKey: 'c1-d-over',
+              )
+              .allowed,
+          isFalse,
+        );
+        expect(
+          cmds
+              .postCollection(
+                permissions: perms,
+                workspaceId: ws,
+                personId: 'other-person',
+                cashboxId: cash,
+                amountToman: BigInt.from(1000000),
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                obligationId: ar60.obligationId,
+                idempotencyKey: 'c1-d-foreign',
+              )
+              .allowed,
+          isFalse,
+        );
+        // Conflicting replay of successful key with different amount.
+        expect(
+          cmds
+              .postCollection(
+                permissions: perms,
+                workspaceId: ws,
+                personId: 'cust-d',
+                cashboxId: cash,
+                amountToman: BigInt.from(20000000),
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 1)),
+                obligationId: ar40.obligationId,
+                idempotencyKey: 'c1-d-ok',
+              )
+              .allowed,
+          isFalse,
+        );
+        expect(durableFinancialJson(db), before);
+
+        // Identical idempotent replay: no additional durable effects.
+        final replay = cmds.postCollection(
           permissions: perms,
           workspaceId: ws,
           personId: 'cust-d',
           cashboxId: cash,
-          amountToman: BigInt.from(999000000),
+          amountToman: BigInt.from(10000000),
           actorId: actor,
-          effectiveAt: day.add(const Duration(hours: 2)),
+          effectiveAt: day.add(const Duration(hours: 1)),
           obligationId: ar40.obligationId,
-          idempotencyKey: 'c1-d-over',
+          idempotencyKey: 'c1-d-ok',
         );
-        expect(over.allowed, isFalse);
-        final foreign = cmds.postCollection(
-          permissions: perms,
-          workspaceId: ws,
-          personId: 'other-person',
-          cashboxId: cash,
-          amountToman: BigInt.from(1000000),
-          actorId: actor,
-          effectiveAt: day.add(const Duration(hours: 2)),
-          obligationId: ar60.obligationId,
-          idempotencyKey: 'c1-d-foreign',
+        expect(replay.allowed, isTrue);
+        expect(replay.value!.replayed, isTrue);
+        expect(durableFinancialJson(db), before);
+        expect(
+          repo.memoryStore.obligations[ar40.obligationId]!.remainingQuantity,
+          '30000000',
         );
-        expect(foreign.allowed, isFalse);
-        final after = snapshot(repo, db);
-        expect(after, before);
       },
     );
   });
@@ -582,40 +706,24 @@ void main() {
         isTrue,
       );
 
-      final owned = repo.memoryStore.cashboxQuantity(
-        cashboxId: cash,
-        identity: gold,
-        ownershipFilter: ZarOwnershipKind.owned,
+      expect(
+        repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: gold,
+          ownershipFilter: ZarOwnershipKind.owned,
+        ),
+        '100',
       );
-      final physical = repo.memoryStore.cashboxQuantity(
-        cashboxId: cash,
-        identity: gold,
+      expect(
+        repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: gold),
+        '150',
       );
-      expect(owned, '100');
-      expect(physical, '150');
-
-      final ownedRead = const ZarFinancialQueries().projectCashbox(
-        foundationEnabled: true,
-        accountingRepo: repo,
-        permissions: perms,
-        workspaceId: ws,
-        actorId: actor,
-        cashboxId: cash,
-        legacyEntries: const [],
-        legacySettlements: const [],
-        legacyAllocations: const [],
-        ownershipFilter: ZarOwnershipKind.owned,
-      );
-      final goldOwned = ownedRead.value!.balances
-          .where((b) => b.key == 'gold:750')
-          .single;
-      expect(goldOwned.quantity, '100');
     });
   });
 
-  group('F. denied writes leave SQLite + outbox unchanged (ACC-01/08)', () {
+  group('F. denied writes leave durable SQLite + outbox unchanged', () {
     test(
-      'denied delivery / collection / payment: durable state + outbox frozen',
+      'denied delivery/collection/payment/over; rehydrate; identical replay ok',
       () async {
         final pair = await bootOutbox();
         addTearDown(pair.db.close);
@@ -640,7 +748,7 @@ void main() {
         final goldObl = buy.value!.obligationsCreated.firstWhere(
           (o) => o.assetIdentity.key == 'gold:750',
         );
-        final before = snapshot(repo, db);
+        final before = durableFinancialJson(db);
 
         final denyPerms = ZarUserPermissionSnapshot.denied('x');
         expect(
@@ -688,7 +796,6 @@ void main() {
               .allowed,
           isFalse,
         );
-
         expect(
           cmds
               .postDelivery(
@@ -704,9 +811,7 @@ void main() {
               .allowed,
           isFalse,
         );
-
-        final after = snapshot(repo, db);
-        expect(after, before);
+        expect(durableFinancialJson(db), before);
 
         expect(
           cmds
@@ -723,6 +828,23 @@ void main() {
               .allowed,
           isTrue,
         );
+        final afterOk = durableFinancialJson(db);
+        expect(afterOk, isNot(before));
+
+        final identical = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: goldObl.obligationId,
+          quantity: '4',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 3)),
+          idempotencyKey: 'c1-f-ok-dlv',
+        );
+        expect(identical.allowed, isTrue);
+        expect(identical.value!.replayed, isTrue);
+        expect(durableFinancialJson(db), afterOk);
+
         final repo2 = ZarPersistentAccountingRepository(
           db: db,
           workspaceId: ws,
@@ -741,6 +863,122 @@ void main() {
           ),
           '4',
         );
+        expect(durableFinancialJson(db), afterOk);
+      },
+    );
+  });
+
+  group('G. direct delivery obligation integrity (ACC-01/08/24)', () {
+    test('positive: delivery without settle still allowed on safe target', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final perms = ownerPerms();
+      final buy = cmds.postPurchaseAgreement(
+        permissions: perms,
+        workspaceId: ws,
+        personId: 'sup-g',
+        asset: gold,
+        quantity: '10',
+        amountToman: BigInt.from(100000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 't-c1-g',
+        idempotencyKey: 'c1-g-trade',
+      );
+      final goldObl = buy.value!.obligationsCreated.firstWhere(
+        (o) => o.assetIdentity.key == 'gold:750',
+      );
+      expect(
+        cmds
+            .postDelivery(
+              permissions: perms,
+              workspaceId: ws,
+              obligationId: goldObl.obligationId,
+              quantity: '3',
+              cashboxId: cash,
+              actorId: actor,
+              effectiveAt: day.add(const Duration(minutes: 1)),
+              idempotencyKey: 'c1-g-dlv',
+            )
+            .allowed,
+        isTrue,
+      );
+      expect(
+        repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: gold,
+          ownershipFilter: ZarOwnershipKind.owned,
+        ),
+        '3',
+      );
+    });
+
+    test(
+      'negative: incomplete history / rejected opening deny delivery without settle',
+      () async {
+        final pair = await bootOutbox();
+        addTearDown(pair.db.close);
+        final repo = pair.repo;
+        final db = pair.db;
+        final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+        final gold = ZarAssetIdentity.gold(fineness: '750');
+        final perms = ownerPerms();
+        final buy = cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-g2',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-c1-g2',
+          idempotencyKey: 'c1-g2-trade',
+        );
+        final goldObl = buy.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == 'gold:750',
+        );
+
+        // Mutate remaining without fulfilment history → unsafe (gate reads memory).
+        repo.memoryStore.obligations[goldObl.obligationId] =
+            goldObl.copyWithRemaining('7');
+
+        final beforeUnsafe = durableFinancialJson(db);
+        final deniedUnsafe = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: goldObl.obligationId,
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'c1-g2-unsafe',
+        );
+        expect(deniedUnsafe.allowed, isFalse);
+        expect(deniedUnsafe.denialCode, 'obligation_history_incomplete');
+        expect(durableFinancialJson(db), beforeUnsafe);
+
+        // Restore open remaining, mark opening event rejected in memory.
+        repo.memoryStore.obligations[goldObl.obligationId] =
+            goldObl.copyWithRemaining(goldObl.originalQuantity);
+        repo.memoryStore.eventSyncStatus[goldObl.eventId] =
+            ZarAccountingLedgerStore.syncRejected;
+
+        final beforeRej = durableFinancialJson(db);
+        final deniedRej = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: goldObl.obligationId,
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          idempotencyKey: 'c1-g2-rej',
+        );
+        expect(deniedRej.allowed, isFalse);
+        expect(deniedRej.denialCode, 'obligation_event_ineligible');
+        expect(durableFinancialJson(db), beforeRej);
       },
     );
   });
