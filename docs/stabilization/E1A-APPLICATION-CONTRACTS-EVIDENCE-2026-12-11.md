@@ -3,8 +3,8 @@
 **Status:** FINAL INTEGRITY GATE corrections on `feature/e1a-application-contracts` — **NOT ACCEPTED** until independent review.  
 **Base HEAD:** `076654289074abed690d1e7a3e90a9b09676f124` (PR #189 preserved).  
 **Prior closure tip:** `56d00f8e83ea0484afd199df78df220173acbfaa` (five CI SUCCESS; 696 PASS / 2 SKIP).  
-**E1-A integrity tip:** *(recorded at commit / final branch tip below)*  
-**CI (exact tip):** pending push — see final SHA section after CI.  
+**E1-A integrity tip:** `996510d98e88ee8d8156f308a3d65bea003319f8`  
+**CI (exact tip):** pending five SUCCESS after push of this tip.  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/190 → `feature/p6-ui-implementation`  
 **Requirement IDs:** PRD-03, ACC-22, TX-19, UX-22, ACC-11.  
 **ECC:** FALLBACK (native ECC Task enum unavailable).  
@@ -83,6 +83,8 @@ See `docs/stabilization/E1A-DART-PB-PARITY-GAPS-2026-12-11.md`. Not expanded in 
 
 ## 7. Exact final SHA
 
-Recorded after commit/push/CI on this integrity gate.
+**Integrity implementation:** `996510d98e88ee8d8156f308a3d65bea003319f8`  
+Local: analyze clean (infos only); **700 PASS / 2 SKIP**.  
+Five CI SUCCESS recorded in follow-up docs tip when green.
 
 E1-A remains **NOT ACCEPTED**. GATE-06 open. P6-I1 OPEN / NOT ACCEPTED.
