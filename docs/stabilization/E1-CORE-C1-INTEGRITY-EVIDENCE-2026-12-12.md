@@ -2,6 +2,7 @@
 
 **Status:** **NOT ACCEPTED** — pending independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c1-integrity`  
+**Tip SHA:** `85126161b25bf77f25540120a04ae573f95edb7a`  
 **Base:** `feature/e1b-layer-boundaries` @ `6de204bad2bad9d74720863393ee4ba869484e13`  
 **Prior accepted gates:** E1-A @ `d70521ffd8595e15a9889ae0c00908a96cb4b994`; E1-B @ `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1`  
 **Requirement IDs (integrity gaps only; remain PARTIAL):** ACC-01, ACC-02, ACC-06, ACC-07, ACC-08, ACC-22, ACC-23, ACC-24  
@@ -59,7 +60,7 @@ Local pre-push (workspace tip before CI SHA stamp):
 |-------|----------|--------|
 | `flutter analyze --no-fatal-infos` | 0 errors | **PASS** (25 info-only pre-existing) |
 | `flutter test` | green + 2 SKIP | **710 PASS / 2 SKIP** |
-| Five CI on tip | SUCCESS | recorded after push on exact HEAD |
+| Five CI on tip `8512616` | SUCCESS | recorded after Actions complete |
 
 ## 5. Honest limitations
 
