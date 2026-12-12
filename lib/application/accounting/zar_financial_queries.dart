@@ -459,6 +459,84 @@ class ZarFinancialQueries {
     );
   }
 
+  /// Current workspace-wide WAC layer honesty (not cashbox-historical cost).
+  ZarFinancialReadResult<ZarCostBasisHonesty> projectCostBasisHonesty({
+    required bool foundationEnabled,
+    ZarPersistentAccountingRepository? accountingRepo,
+    required ZarAssetIdentity asset,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    String? cashboxId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    final ready = accountingRepo != null && accountingRepo.isReady;
+    final authority = ZarFinancialAuthority.resolve(
+      foundationEnabled: foundationEnabled,
+      canonicalReady: ready,
+    );
+    if (authority != ZarFinancialAuthorityKind.canonical) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa: 'بهای تمام‌شده فقط از Accounting Core خوانده می‌شود.',
+        scope: scope,
+      );
+    }
+    final store = accountingRepo!.memoryStore;
+    final layer = store.costLayerForAsset(asset.key);
+    // Cashbox-specific historical carrying is not reconstructed from layers.
+    if (cashboxId != null) {
+      return ZarFinancialReadResult.canonical(
+        ZarCostBasisHonesty(
+          assetIdentityKey: asset.key,
+          remainingQuantity: layer?.remainingQuantity,
+          carryingCostToman: layer?.carryingCostToman,
+          isWorkspaceWideCurrentLayer: true,
+          cashboxSpecificHistoricalAvailable: false,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa:
+              'هزینه حمل لایهٔ جاری workspace-wide است؛ بهای تاریخی/صندوقی بازسازی نشده و قطعی اعلام نمی‌شود.',
+        ),
+        scope: scope,
+      );
+    }
+    if (layer == null) {
+      return ZarFinancialReadResult.canonical(
+        ZarCostBasisHonesty(
+          assetIdentityKey: asset.key,
+          remainingQuantity: null,
+          carryingCostToman: null,
+          isWorkspaceWideCurrentLayer: true,
+          cashboxSpecificHistoricalAvailable: false,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa: 'لایه بهای تمام‌شده برای این دارایی موجود نیست.',
+        ),
+        scope: scope,
+      );
+    }
+    return ZarFinancialReadResult.canonical(
+      ZarCostBasisHonesty(
+        assetIdentityKey: asset.key,
+        remainingQuantity: layer.remainingQuantity,
+        carryingCostToman: layer.carryingCostToman,
+        isWorkspaceWideCurrentLayer: true,
+        cashboxSpecificHistoricalAvailable: false,
+        completeness: ZarReportCompleteness.complete,
+        noteFa:
+            'لایهٔ جاری WAC (workspace-wide)؛ جایگزین بهای تاریخی تأییدشدهٔ صندوق نیست.',
+      ),
+      scope: scope,
+    );
+  }
+
   /// Canonical FX (currency) inventory from owned movements — not operational.
   ZarFinancialReadResult<String> projectCanonicalFxInventorySummary({
     required bool foundationEnabled,

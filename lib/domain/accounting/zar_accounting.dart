@@ -18,6 +18,7 @@ export 'zar_cash_projection_models.dart';
 export 'zar_canonical_cash_projector.dart';
 export 'zar_canonical_customer_balance.dart';
 export 'zar_cost_basis.dart';
+export 'zar_exact_money_and_metal.dart';
 export 'zar_person_balance_models.dart';
 export 'zar_default_coa.dart';
 export 'zar_quick_add_canonical_bridge.dart';

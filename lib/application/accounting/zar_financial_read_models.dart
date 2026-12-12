@@ -133,6 +133,30 @@ class ZarReceivableScopeBalances {
   final BigInt operationalToman;
 }
 
+/// Cost-basis honesty for ACC-15/16 — workspace-wide current WAC layers.
+///
+/// Cashbox-specific historical carrying cost is not reconstructed here; asking
+/// for that returns incomplete/unavailable rather than inventing a number.
+class ZarCostBasisHonesty {
+  const ZarCostBasisHonesty({
+    required this.assetIdentityKey,
+    required this.remainingQuantity,
+    required this.carryingCostToman,
+    required this.isWorkspaceWideCurrentLayer,
+    required this.cashboxSpecificHistoricalAvailable,
+    required this.completeness,
+    this.noteFa,
+  });
+
+  final String assetIdentityKey;
+  final String? remainingQuantity;
+  final BigInt? carryingCostToman;
+  final bool isWorkspaceWideCurrentLayer;
+  final bool cashboxSpecificHistoricalAvailable;
+  final ZarReportCompleteness completeness;
+  final String? noteFa;
+}
+
 /// Cashbox projection wrapped for authority-aware consumers.
 typedef ZarCashboxRead = ZarFinancialReadResult<ZarCashProjection>;
 
