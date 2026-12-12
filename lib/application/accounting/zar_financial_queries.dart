@@ -24,15 +24,75 @@ class ZarFinancialQueries {
     required String workspaceId,
     required String actorId,
     ZarPersistentAccountingRepository? accountingRepo,
+    bool requireSensitiveView = false,
   }) {
     final gate = ZarFinancialPermissionGate.requireAccess(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
       repositoryWorkspaceId: accountingRepo?.workspaceId,
+      requireSensitiveView: requireSensitiveView,
     );
     if (!gate.allowed) return gate.denialFa;
     return null;
+  }
+
+  /// Owned quantity across all known cashboxes for [asset], scope-filtered.
+  String _ownedWorkspaceQuantity({
+    required ZarAccountingLedgerStore store,
+    required ZarAssetIdentity asset,
+    required ZarAccountingEffectScope scope,
+    String? cashboxId,
+  }) {
+    if (cashboxId != null) {
+      return store.cashboxQuantity(
+        cashboxId: cashboxId,
+        identity: asset,
+        ownershipFilter: ZarOwnershipKind.owned,
+        scope: scope,
+      );
+    }
+    var sum = ZarExactDecimal.parse('0');
+    final boxes = <String>{
+      for (final m in store.movements.values)
+        if (m.cashboxId.isNotEmpty) m.cashboxId,
+    };
+    for (final role in store.accounts.values) {
+      final sr = role.systemRole;
+      if (sr != null && sr.startsWith(ZarAccountSystemRole.cashboxPrefix)) {
+        boxes.add(sr.substring(ZarAccountSystemRole.cashboxPrefix.length));
+      }
+    }
+    for (final box in boxes) {
+      final q = store.cashboxQuantity(
+        cashboxId: box,
+        identity: asset,
+        ownershipFilter: ZarOwnershipKind.owned,
+        scope: scope,
+      );
+      sum = sum.add(ZarExactDecimal.parseSigned(q));
+    }
+    return sum.toString();
+  }
+
+  /// True when any owned movement for [asset] is not acknowledged.
+  ///
+  /// Used to refuse labeling the mutable WAC layer as confirmed-complete.
+  bool _assetHasUnconfirmedOwnedEffects({
+    required ZarAccountingLedgerStore store,
+    required String assetIdentityKey,
+  }) {
+    for (final m in store.movements.values) {
+      if (m.workspaceId != store.workspaceId) continue;
+      if (m.assetIdentity.key != assetIdentityKey) continue;
+      if (m.ownership != ZarOwnershipKind.owned) continue;
+      if (!store.isConfirmedEvent(m.eventId)) return true;
+    }
+    for (final layer in store.costLayers.values) {
+      if (layer.assetIdentityKey != assetIdentityKey) continue;
+      if (!store.isConfirmedEvent(layer.acquisitionEventId)) return true;
+    }
+    return false;
   }
 
   /// Cashbox balances under explicit authority rules.
@@ -368,20 +428,30 @@ class ZarFinancialQueries {
       ownershipFilter: ZarOwnershipKind.owned,
       scope: scope,
     );
-    // Current cost layers — not confirmed/historical evidence.
-    // Layers are workspace-wide (not cashbox-partitioned).
-    var carrying = BigInt.zero;
-    for (final layer in store.costLayers.values) {
-      if (layer.assetIdentityKey != asset.key) continue;
-      carrying += layer.carryingCostToman;
-    }
+    // Authoritative carrying via cost-honesty (workspace-wide; cashbox id
+    // scopes inventory qty only — not a cashbox-partitioned cost claim).
+    final honesty = projectCostBasisHonesty(
+      foundationEnabled: foundationEnabled,
+      accountingRepo: accountingRepo,
+      asset: asset,
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      cashboxId: null,
+      scope: scope,
+    );
+    final BigInt? carrying = honesty.value?.carryingCostToman;
 
     var recognizedAp = BigInt.zero;
     var executory = BigInt.zero;
     var supplierAdvance = BigInt.zero;
     var completeness = ZarReportCompleteness.complete;
-    String? noteFa =
+    String? noteFa = honesty.value?.noteFa ??
         'هزینه حمل لایهٔ جاری WAC (workspace-wide) است، نه بهای تاریخی تأییدشدهٔ صندوق.';
+    if (honesty.value?.completeness == ZarReportCompleteness.incomplete ||
+        carrying == null) {
+      completeness = ZarReportCompleteness.incomplete;
+    }
     for (final o in store.obligations.values) {
       if (o.personId != personId) continue;
       if (o.linkedTradeId != tradeId && o.obligationId != tradeId) continue;
@@ -459,7 +529,11 @@ class ZarFinancialQueries {
     );
   }
 
-  /// Current workspace-wide WAC layer honesty (not cashbox-historical cost).
+  /// Scope-aware workspace-wide WAC honesty (not cashbox-historical cost).
+  ///
+  /// Requires sensitive-financial view. Does **not** label the mutable current
+  /// layer as confirmed-complete when provisional/rejected/conflict/missing
+  /// owned effects exist for the asset.
   ZarFinancialReadResult<ZarCostBasisHonesty> projectCostBasisHonesty({
     required bool foundationEnabled,
     ZarPersistentAccountingRepository? accountingRepo,
@@ -475,6 +549,7 @@ class ZarFinancialQueries {
       workspaceId: workspaceId,
       actorId: actorId,
       accountingRepo: accountingRepo,
+      requireSensitiveView: true,
     );
     if (denyFa != null) {
       return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
@@ -492,15 +567,27 @@ class ZarFinancialQueries {
     }
     final store = accountingRepo!.memoryStore;
     final layer = store.costLayerForAsset(asset.key);
-    // Cashbox-specific historical carrying is not reconstructed from layers.
+    final scopedQty = _ownedWorkspaceQuantity(
+      store: store,
+      asset: asset,
+      scope: scope,
+      cashboxId: cashboxId,
+    );
+    final mixedUnconfirmed = _assetHasUnconfirmedOwnedEffects(
+      store: store,
+      assetIdentityKey: asset.key,
+    );
+
+    // Cashbox-partitioned historical carrying is not reconstructed.
     if (cashboxId != null) {
       return ZarFinancialReadResult.canonical(
         ZarCostBasisHonesty(
           assetIdentityKey: asset.key,
-          remainingQuantity: layer?.remainingQuantity,
-          carryingCostToman: layer?.carryingCostToman,
+          remainingQuantity: scopedQty,
+          carryingCostToman: null,
           isWorkspaceWideCurrentLayer: true,
           cashboxSpecificHistoricalAvailable: false,
+          labelsCurrentLayerAsConfirmedComplete: false,
           completeness: ZarReportCompleteness.incomplete,
           noteFa:
               'هزینه حمل لایهٔ جاری workspace-wide است؛ بهای تاریخی/صندوقی بازسازی نشده و قطعی اعلام نمی‌شود.',
@@ -508,33 +595,85 @@ class ZarFinancialQueries {
         scope: scope,
       );
     }
+
     if (layer == null) {
+      final ownedPositive =
+          ZarExactDecimal.parse(scopedQty).unscaled > BigInt.zero;
       return ZarFinancialReadResult.canonical(
         ZarCostBasisHonesty(
           assetIdentityKey: asset.key,
-          remainingQuantity: null,
+          remainingQuantity: ownedPositive ? scopedQty : null,
           carryingCostToman: null,
           isWorkspaceWideCurrentLayer: true,
           cashboxSpecificHistoricalAvailable: false,
+          labelsCurrentLayerAsConfirmedComplete: false,
           completeness: ZarReportCompleteness.incomplete,
-          noteFa: 'لایه بهای تمام‌شده برای این دارایی موجود نیست.',
+          noteFa: ownedPositive
+              ? 'موجودی مالکیتی هست ولی شواهد بهای تمام‌شده موجود نیست.'
+              : 'لایه بهای تمام‌شده برای این دارایی موجود نیست.',
         ),
         scope: scope,
       );
     }
-    return ZarFinancialReadResult.canonical(
-      ZarCostBasisHonesty(
-        assetIdentityKey: asset.key,
-        remainingQuantity: layer.remainingQuantity,
-        carryingCostToman: layer.carryingCostToman,
-        isWorkspaceWideCurrentLayer: true,
-        cashboxSpecificHistoricalAvailable: false,
-        completeness: ZarReportCompleteness.complete,
-        noteFa:
-            'لایهٔ جاری WAC (workspace-wide)؛ جایگزین بهای تاریخی تأییدشدهٔ صندوق نیست.',
-      ),
-      scope: scope,
-    );
+
+    switch (scope) {
+      case ZarAccountingEffectScope.operational:
+        // Current mutable layer is operational carrying when operational
+        // effects support it. Never label as confirmed-complete.
+        final completeness = mixedUnconfirmed || store.hasProvisionalEvents
+            ? ZarReportCompleteness.incomplete
+            : ZarReportCompleteness.complete;
+        return ZarFinancialReadResult.canonical(
+          ZarCostBasisHonesty(
+            assetIdentityKey: asset.key,
+            remainingQuantity: scopedQty,
+            carryingCostToman: layer.carryingCostToman,
+            isWorkspaceWideCurrentLayer: true,
+            cashboxSpecificHistoricalAvailable: false,
+            labelsCurrentLayerAsConfirmedComplete: false,
+            completeness: completeness,
+            noteFa: completeness == ZarReportCompleteness.incomplete
+                ? 'هزینه حمل عملیاتی لایهٔ جاری WAC؛ شامل اثر موقت/تأییدنشده است و قطعی نیست.'
+                : 'لایهٔ جاری WAC عملیاتی (workspace-wide)؛ جایگزین بهای تاریخی تأییدشده نیست.',
+          ),
+          scope: scope,
+        );
+      case ZarAccountingEffectScope.confirmed:
+        // Only return confirmed carrying when every owned/cost effect for this
+        // asset is acknowledged. Otherwise unavailable — do not invent WAC.
+        if (mixedUnconfirmed ||
+            store.hasUnconfirmedOrDegradedEvents ||
+            store.hasMissingSyncStatusEvents) {
+          return ZarFinancialReadResult.canonical(
+            ZarCostBasisHonesty(
+              assetIdentityKey: asset.key,
+              remainingQuantity: scopedQty,
+              carryingCostToman: null,
+              isWorkspaceWideCurrentLayer: true,
+              cashboxSpecificHistoricalAvailable: false,
+              labelsCurrentLayerAsConfirmedComplete: false,
+              completeness: ZarReportCompleteness.incomplete,
+              noteFa:
+                  'بهای تأییدشده قابل بازسازی مطمئن از لایهٔ جاری مخلوط نیست؛ اعلام قطعی نمی‌شود.',
+            ),
+            scope: scope,
+          );
+        }
+        return ZarFinancialReadResult.canonical(
+          ZarCostBasisHonesty(
+            assetIdentityKey: asset.key,
+            remainingQuantity: scopedQty,
+            carryingCostToman: layer.carryingCostToman,
+            isWorkspaceWideCurrentLayer: true,
+            cashboxSpecificHistoricalAvailable: false,
+            labelsCurrentLayerAsConfirmedComplete: true,
+            completeness: ZarReportCompleteness.complete,
+            noteFa:
+                'بهای حمل تأییدشده از لایهٔ جاری با رویدادهای acknowledged سازگار است (workspace-wide).',
+          ),
+          scope: scope,
+        );
+    }
   }
 
   /// Canonical FX (currency) inventory from owned movements — not operational.

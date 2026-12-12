@@ -102,7 +102,9 @@ class ZarPurchasePosition {
   });
 
   final String inventoryQuantity;
-  final BigInt carryingCostToman;
+
+  /// Null when carrying is incomplete / not reliably reconstructible for scope.
+  final BigInt? carryingCostToman;
   final BigInt recognizedPayableToman;
   final BigInt unexecutedContractualToman;
   final BigInt totalRemainingPaymentToman;
@@ -133,10 +135,13 @@ class ZarReceivableScopeBalances {
   final BigInt operationalToman;
 }
 
-/// Cost-basis honesty for ACC-15/16 — workspace-wide current WAC layers.
+/// Cost-basis honesty for ACC-15/16 — scope-aware workspace-wide WAC.
 ///
-/// Cashbox-specific historical carrying cost is not reconstructed here; asking
-/// for that returns incomplete/unavailable rather than inventing a number.
+/// The mutable current layer is operational carrying evidence only. Confirmed
+/// carrying is returned solely when all owned/cost effects for the asset are
+/// acknowledged; otherwise carrying is null/incomplete (no invented historical
+/// WAC or cashbox-partitioned cost). Rejected/conflict/missing sync never
+/// silently become definitive.
 class ZarCostBasisHonesty {
   const ZarCostBasisHonesty({
     required this.assetIdentityKey,
@@ -145,14 +150,21 @@ class ZarCostBasisHonesty {
     required this.isWorkspaceWideCurrentLayer,
     required this.cashboxSpecificHistoricalAvailable,
     required this.completeness,
+    this.labelsCurrentLayerAsConfirmedComplete = false,
     this.noteFa,
   });
 
   final String assetIdentityKey;
+
+  /// Scope-filtered owned quantity when reconstructible; otherwise layer qty
+  /// for operational reads, or null when unavailable.
   final String? remainingQuantity;
   final BigInt? carryingCostToman;
   final bool isWorkspaceWideCurrentLayer;
   final bool cashboxSpecificHistoricalAvailable;
+
+  /// True only when confirmed scope returns fully acknowledged cost evidence.
+  final bool labelsCurrentLayerAsConfirmedComplete;
   final ZarReportCompleteness completeness;
   final String? noteFa;
 }

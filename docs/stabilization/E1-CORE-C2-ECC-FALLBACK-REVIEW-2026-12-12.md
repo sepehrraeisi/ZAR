@@ -2,30 +2,40 @@
 
 **Mode:** ECC not installed → **honest FALLBACK**. No invented agent activity.
 
-## Planning / Architecture
+## Planning / Architecture (correction pass)
 
-- Audited existing ExactDecimal, zarGramsPerMesghal, ZarMovingWeightedAverage, zarProportionalConsideration, sale COGS gate.
-- Preserved algorithms; added `ZarExactMoneyAndMetal` + `projectCostBasisHonesty` without second engine.
-- Cost layers remain workspace-wide; cashbox-historical requests return incomplete.
+Independent review of tip `95103a3` required bounded fixes only:
+
+1. UI `ZarAmountParser` ≠ posting authority → shared `ZarAssetPostingValidation` on trade/open/delivery.
+2. `projectCostBasisHonesty` must not label mutable WAC as confirmed-complete; scope-aware qty/carrying; sensitive gate; consumed by `projectPurchasePosition`.
+3. Fixture F must post real COGS / zero-rounding / missing / mismatch — not only synthetic allocate.
+4. Fixture B expected must be independent literal under documented half-up₁₂ (not re-derive from SUT).
+5. Fixture G must `restoreBackup` into disposable DB and assert COGS after rehydrate.
 
 ## TDD
 
-- Independent fixtures A–G with precomputed expected amounts (WAC 1.28B / COGS 320M / GP 70M, etc.).
+- Independent expected literals written before/with fixtures (WAC 1.28B, COGS 320M, fineness `98.666666666667`, residual 33+33+34, ops 150/1.6B vs conf 100/null).
+- Assertions on commands + durable state, not helpers alone.
 
-## Independent review findings
+## Independent review findings (correction disposition)
 
 | Finding | Disposition |
 |---------|-------------|
-| TOMAN/IRR + fineness helpers not centralized | Added `zar_exact_money_and_metal.dart` |
-| Cashbox-historical carrying could be implied from WAC | Honesty query marks incomplete |
-| Existing WAC/COGS valid | Preserved; covered by fixture C/D/F/G |
+| Precision only on UI parser | Shared domain validation at posting boundaries |
+| Honesty ignored effect scope | Scope-aware honesty + purchase-position consumer |
+| F synthetic zero layer | Real posts: +COGS, floor-zero, missing, mismatch |
+| B circular expected | Independent half-up₁₂ literal |
+| G export-only | `restoreBackup` round-trip + subsequent sale COGS |
+| Existing WAC/COGS valid | Preserved |
 
 ## Security / DB
 
-- Denied over-delivery: durable exportBackup contents unchanged.
+- Denied precision/over-delivery/mismatch: durable contents unchanged.
+- Cost honesty requires `canViewSensitiveFinancial`.
 - No destructive migrations; foundation lab defaults unchanged.
+- Restore into separate unified-memory SQLite only.
 
 ## Verification
 
-- Local C2 suite PASS; full analyze + flutter test + five CI on tip (see evidence).
+- Local C2 + C1/E1-A slices PASS; full analyze + flutter test + five CI on tip (see evidence).
 - E1-C2 remains **NOT ACCEPTED**.
