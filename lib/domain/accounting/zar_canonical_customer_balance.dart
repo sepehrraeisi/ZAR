@@ -1,12 +1,12 @@
-import '../../application/customer_operational_balance_projector.dart';
 import '../zar_domain_models.dart';
 import '../zar_payment_allocation.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_obligation_scope.dart';
+import 'zar_person_balance_models.dart';
 import 'zar_trade_obligation.dart';
 
-/// Maps open canonical obligations into the existing customer balance UI shape.
+/// Maps open canonical obligations into the domain person-balance result shape.
 ///
 /// Remaining quantities are reconstructed via [ZarObligationScope] so confirmed
 /// reads ignore provisional/rejected/conflict fulfilments even when present-day

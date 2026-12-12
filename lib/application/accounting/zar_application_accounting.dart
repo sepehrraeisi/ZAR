@@ -7,5 +7,6 @@ library;
 export 'zar_financial_authority.dart';
 export 'zar_financial_commands.dart';
 export 'zar_financial_permission_gate.dart';
+export 'zar_financial_presentation_adapters.dart';
 export 'zar_financial_queries.dart';
 export 'zar_financial_read_models.dart';
