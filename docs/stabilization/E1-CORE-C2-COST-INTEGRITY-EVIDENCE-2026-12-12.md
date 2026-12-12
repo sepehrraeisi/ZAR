@@ -2,6 +2,7 @@
 
 **Status:** **NOT ACCEPTED** — bounded corrections applied; pending fresh independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
+**Tip SHA (code):** `522decbf5d6454ade3398928632d055a66fa7850`  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
 **Base:** `feature/e1-core-c1-integrity` @ `dfbdf1562c5459f6cb9ed5ba008968c944d29541`  
 **Prior tip (pre-correction):** `95103a3b411f07995649579d837d7b29f28760b8`  
@@ -67,8 +68,8 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | analyze `--no-fatal-infos` | 0 errors | **PASS** (info-only pre-existing) |
 | C2 suite | 7 PASS | **7 PASS** |
 | C1 + E1-A slice | green | **PASS** |
-| flutter test | green + 2 SKIP | _(fill final HEAD counts)_ |
-| five CI on final HEAD | SUCCESS | _(fill after push)_ |
+| flutter test | green + 2 SKIP | **719 PASS / 2 SKIP** on `522decb` |
+| five CI on final HEAD | SUCCESS | _(fill after push tip)_ |
 
 ## 5. Limitations
 
