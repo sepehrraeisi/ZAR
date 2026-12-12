@@ -124,6 +124,19 @@ class ZarFinancialCommands {
     return null;
   }
 
+  /// Domain validation failures must surface as command denials so callers
+  /// never observe partial financial effects after a rejected write.
+  ZarFinancialCommandResult<T> _captureDomainWrite<T>(T Function() run) {
+    try {
+      return ZarFinancialCommandResult.ok(run());
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'domain_rejected',
+        denialFa: e.message,
+      );
+    }
+  }
+
   static bool _isBalanceDependentQuickAdd({
     required String operation,
     BigInt? settledToman,
@@ -214,8 +227,8 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
-    return ZarFinancialCommandResult.ok(
-      writer.postTradeAgreement(
+    return _captureDomainWrite(
+      () => writer.postTradeAgreement(
         personId: personId,
         side: 'buy',
         asset: asset,
@@ -252,8 +265,8 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
-    return ZarFinancialCommandResult.ok(
-      writer.postTradeAgreement(
+    return _captureDomainWrite(
+      () => writer.postTradeAgreement(
         personId: personId,
         side: 'sell',
         asset: asset,
@@ -275,6 +288,7 @@ class ZarFinancialCommands {
     required String cashboxId,
     required String actorId,
     required DateTime effectiveAt,
+    bool transferControl = true,
     BigInt? settleAmountToman,
     String? settleCashboxId,
     String? idempotencyKey,
@@ -299,13 +313,14 @@ class ZarFinancialCommands {
         }
       }
     }
-    return ZarFinancialCommandResult.ok(
-      writer.postDelivery(
+    return _captureDomainWrite(
+      () => writer.postDelivery(
         obligationId: obligationId,
         quantity: quantity,
         cashboxId: cashboxId,
         actorId: actorId,
         effectiveAt: effectiveAt,
+        transferControl: transferControl,
         settleAmountToman: settleAmountToman,
         settleCashboxId: settleCashboxId,
         idempotencyKey: idempotencyKey,
@@ -338,8 +353,8 @@ class ZarFinancialCommands {
         denialFa: balGate.denialFa!,
       );
     }
-    return ZarFinancialCommandResult.ok(
-      writer.postCollection(
+    return _captureDomainWrite(
+      () => writer.postCollection(
         personId: personId,
         cashboxId: cashboxId,
         amountToman: amountToman,
@@ -376,14 +391,46 @@ class ZarFinancialCommands {
         denialFa: balGate.denialFa!,
       );
     }
-    return ZarFinancialCommandResult.ok(
-      writer.postPayablePayment(
+    return _captureDomainWrite(
+      () => writer.postPayablePayment(
         personId: personId,
         cashboxId: cashboxId,
         amountToman: amountToman,
         actorId: actorId,
         effectiveAt: effectiveAt,
         obligationId: obligationId,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  /// Supplier prepay before delivery — creates advance, not recognized AP.
+  ZarFinancialCommandResult<ZarPostingReceipt> postSupplierPrepayment({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? tradeId,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postSupplierPrepayment(
+        personId: personId,
+        cashboxId: cashboxId,
+        amountToman: amountToman,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        tradeId: tradeId,
         idempotencyKey: idempotencyKey,
       ),
     );

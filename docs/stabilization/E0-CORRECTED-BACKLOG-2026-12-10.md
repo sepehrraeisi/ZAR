@@ -2,7 +2,7 @@
 
 **Replaces** superseded backlog that used wrong ID meanings.  
 **E0 NOT ACCEPTED** (audit baseline only).  
-**Engineering packages:** E1-A closed (dev scope); E1-B in progress.
+**Engineering packages:** E1-A/E1-B closed (dev scope); E1-C1 in progress (NOT ACCEPTED).
 
 ## P0 — Correctness of audit & CI hygiene
 
@@ -25,7 +25,7 @@ Invert domain→application DTO ownership. Accepted tip: `7b33d05fb1dcebbc8b8ed4
 
 ## P1 — E1 Core packages (see `E1-CORE-ROADMAP-2026-12-12.md`)
 
-- **E1-C1** event/obligation/settlement/scope integrity (ACC-01/02/06/07/08/22/23/24 gaps) — in progress, NOT ACCEPTED.  
+- **E1-C1** event/obligation/settlement/scope integrity (ACC-01/02/06/07/08/22/23/24 gaps) — Draft on `feature/e1-core-c1-integrity`, **NOT ACCEPTED**; evidence `E1-CORE-C1-INTEGRITY-EVIDENCE-2026-12-12.md`.  
 - **E1-C2** exact arithmetic / WAC / COGS — not started.  
 - **E1-C3** reversals / period lock / manual JE — not started.  
 - **E1-C4** reports / capital / valuation — not started.  

@@ -378,6 +378,7 @@ class ZarFinancialQueries {
 
     var recognizedAp = BigInt.zero;
     var executory = BigInt.zero;
+    var supplierAdvance = BigInt.zero;
     var completeness = ZarReportCompleteness.complete;
     String? noteFa =
         'هزینه حمل لایهٔ جاری WAC (workspace-wide) است، نه بهای تاریخی تأییدشدهٔ صندوق.';
@@ -405,10 +406,19 @@ class ZarFinancialQueries {
               o.direction == ZarObligationDirection.deliver) {
             executory += rem;
           }
+        case ZarObligationEconomicKind.supplierPrepayment:
+          if (o.assetIdentity.key == 'currency:TOMAN') {
+            supplierAdvance += rem;
+          }
         default:
           break;
       }
     }
+    // ACC-07: remaining contractual payment nets open supplier advances;
+    // advances are not recognized payables and must not be double-counted.
+    final remainingPayment = recognizedAp + executory - supplierAdvance;
+    final totalRemaining =
+        remainingPayment < BigInt.zero ? BigInt.zero : remainingPayment;
 
     // Definitive period profit only from confirmed-scope P&L. Operational
     // ledger completeness is always incomplete by design when provisional
@@ -437,7 +447,7 @@ class ZarFinancialQueries {
         carryingCostToman: carrying,
         recognizedPayableToman: recognizedAp,
         unexecutedContractualToman: executory,
-        totalRemainingPaymentToman: recognizedAp + executory,
+        totalRemainingPaymentToman: totalRemaining,
         periodProfitToman: profit,
         assetIdentityKey: asset.key,
         carryingCostIsCurrentLayer: true,
