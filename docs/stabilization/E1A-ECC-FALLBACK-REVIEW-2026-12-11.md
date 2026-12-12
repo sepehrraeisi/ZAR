@@ -1,17 +1,17 @@
-# E1-A — ECC FALLBACK reviews (bounded closure)
+# E1-A — ECC FALLBACK reviews (final integrity gate)
 
 **Mode:** Native ECC Task roles unavailable → **FALLBACK**.  
 **E1-A status:** still **NOT ACCEPTED**.
 
-## Bounded closure (vs tip `1df731f`)
+## Final integrity gate (vs tip `56d00f8`)
 
 | Role | Finding | Resolution |
 |------|---------|------------|
-| planner | Confirm six closure defects only | No E1 Core expansion |
-| tdd-guide | Fixtures G/H/I + p3c limitation doc | PASS in e1a / p3c suites |
-| code-reviewer | Obligation completeness discarded; weak gates; empty export; quote unit; profit zero | Fixed in scope/reporting/gate/queries/shell |
-| security/database | Invalid role / missing actor / repo mismatch; denied reads | Gate + zero-mutation / null reads |
-| verification | analyze + full test + five CI | Recorded in evidence |
+| planner | Narrow integrity only — no E1 Core | Scope limited to fulfilment/control/consumer |
+| tdd-guide | Independent fixtures J1–J4 before impl | Expected: 80 incomplete; closed≠complete zero; multi-obl incomplete; control≠complete |
+| code-reviewer | Partial history COMPLETE; closed→complete zero; control upgrade; incomplete Quick Add/alloc | Fixed in `ZarObligationScope`, reporting, shell |
+| security/database | No auth widening; allocation blocked on incomplete | Shell gate only; server auth unchanged |
+| verification | analyze + full test 700/2 + five CI | Evidence + PR #190 |
 
 ## Residual blockers
 
@@ -19,7 +19,7 @@
 - Snapshot SKIPs (2).  
 - Broader Dart↔PB parity.  
 - Full shell Quick Add widget E2E (documented limitation).  
-- Independent owner acceptance of closure tip.
+- Independent owner acceptance.
 
 ## Explicit statements
 

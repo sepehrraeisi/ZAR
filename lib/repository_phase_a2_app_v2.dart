@@ -1750,6 +1750,24 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         source.status == ZarSettlementStatus.cancelled) {
       return;
     }
+    // Incomplete / unavailable canonical person balance must not authorize
+    // balance-dependent allocations.
+    final personBalRead = _personBalanceRead(source.personId);
+    if (personBalRead.isUnavailable ||
+        personBalRead.value?.completeness ==
+            ZarReportCompleteness.incomplete) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              personBalRead.reasonFa ??
+                  'مانده شخص ناقص/ناموجود است؛ تخصیص مسدود شد.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final initial = _store.paymentAllocations
         .where((row) => row.settlementId == record.id)
         .toList();
@@ -2138,13 +2156,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     bucket: bucket,
                   ),
                 ),
-        onQuickEntry: balUnavailable
+        onQuickEntry: (balUnavailable || incomplete)
             ? () {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       personRead.reasonFa ??
-                          'منبع مالی ناموجود است؛ Quick Add مسدود شد.',
+                          (incomplete
+                              ? 'مانده شخص ناقص است؛ Quick Add مسدود شد.'
+                              : 'منبع مالی ناموجود است؛ Quick Add مسدود شد.'),
                     ),
                   ),
                 );

@@ -34,10 +34,64 @@ abstract final class ZarObligationScope {
     return diff.unscaled == BigInt.zero;
   }
 
+  /// Sum of fulfilment quantities whose events may mutate durable remaining
+  /// (acknowledged + provisional). Rejected / conflict / missing stay out.
+  ///
+  /// This is **persisted-state** semantics — not a confirmed/operational
+  /// reconstruction. Do not compare it to a single effect-scope remainder.
+  static ZarExactDecimal _durableAffectingFulfilled({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    DateTime? asOf,
+  }) {
+    var sum = ZarExactDecimal.parse('0');
+    for (final f in store.obligationFulfilments) {
+      if (f.obligationId != obligation.obligationId) continue;
+      if (f.workspaceId != store.workspaceId &&
+          f.workspaceId != obligation.workspaceId) {
+        continue;
+      }
+      if (!store.events.containsKey(f.eventId)) continue;
+      if (!store.isOperationalEvent(f.eventId)) continue;
+      if (asOf != null && f.at.isAfter(asOf)) continue;
+      sum = sum.add(ZarExactDecimal.parse(f.quantity));
+    }
+    return sum;
+  }
+
+  /// Whether durable fulfilment rows explain `original − remaining`.
+  ///
+  /// Only valid for **current** reconstruction (`asOf == null`). Present-day
+  /// [ZarTradeObligation.remainingQuantity] must not be compared across a
+  /// historical cutoff.
+  static bool _durableHistoryExplainsPersistedRemaining({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+  }) {
+    final original = ZarExactDecimal.parse(obligation.originalQuantity);
+    final remaining =
+        ZarExactDecimal.parseSigned(obligation.remainingQuantity);
+    final expectedFulfilled =
+        original.add(ZarExactDecimal.parseSigned('-${remaining.toString()}'));
+    if (expectedFulfilled.unscaled < BigInt.zero) {
+      return false;
+    }
+    final recorded = _durableAffectingFulfilled(
+      store: store,
+      obligation: obligation,
+    );
+    return quantitiesEqual(
+      expectedFulfilled.toString(),
+      recorded.toString(),
+    );
+  }
+
   /// Reconstruct remaining for [obligation] under [scope].
   ///
   /// Incomplete / inconsistent fulfilment history never reports
-  /// [ZarReportCompleteness.complete].
+  /// [ZarReportCompleteness.complete]. Existence of some fulfilment rows is
+  /// not sufficient — durable history must explain persisted remaining
+  /// (current) or justify a historical close (as-of).
   static ZarScopedObligationQuantity remaining({
     required ZarAccountingLedgerStore store,
     required ZarTradeObligation obligation,
@@ -73,6 +127,13 @@ abstract final class ZarObligationScope {
         .where((f) => f.obligationId == obligation.obligationId)
         .toList(growable: false);
     final hasFulfilmentHistory = fulfilments.isNotEmpty;
+    final closedByAsOf = asOf != null &&
+        obligation.closedAt != null &&
+        !obligation.closedAt!.isAfter(asOf);
+    final mutated = !quantitiesEqual(
+      obligation.originalQuantity,
+      obligation.remainingQuantity,
+    );
 
     if (hasFulfilmentHistory) {
       var rem = ZarExactDecimal.parse(obligation.originalQuantity);
@@ -100,6 +161,48 @@ abstract final class ZarObligationScope {
         rem = ZarExactDecimal.parse('0');
       }
 
+      // Current reconstruction: durable rows must explain persisted remaining.
+      // Do not compare confirmed-scope remainder to operational remaining.
+      if (asOf == null &&
+          !_durableHistoryExplainsPersistedRemaining(
+            store: store,
+            obligation: obligation,
+          )) {
+        historyIncomplete = true;
+        noteFa ??=
+            'تاریخچه ایفا با مانده پایدار تعهد سازگار نیست؛ بازسازی ناقص است.';
+      }
+
+      // Historical close requires obligation-specific evidence under this scope.
+      if (closedByAsOf) {
+        final durableToAsOf = _durableAffectingFulfilled(
+          store: store,
+          obligation: obligation,
+          asOf: asOf,
+        );
+        final original = ZarExactDecimal.parse(obligation.originalQuantity);
+        final explainedClose = quantitiesEqual(
+          durableToAsOf.toString(),
+          original.toString(),
+        );
+        // Operational close claims zero remaining; confirmed may stay open
+        // when only provisional fulfilments closed the row.
+        if (scope == ZarAccountingEffectScope.operational &&
+            (!explainedClose || rem.unscaled != BigInt.zero)) {
+          historyIncomplete = true;
+          noteFa ??=
+              'تعهد بسته‌شده بدون تاریخچه ایفای کافی برای مانده تاریخی.';
+        }
+        if (scope == ZarAccountingEffectScope.confirmed &&
+            rem.unscaled == BigInt.zero &&
+            !explainedClose) {
+          // Confirmed zero without durable evidence covering original.
+          historyIncomplete = true;
+          noteFa ??=
+              'مانده تأییدشده صفر بدون شواهد ایفای کافی برای این تعهد.';
+        }
+      }
+
       return ZarScopedObligationQuantity(
         remainingQuantity: rem.toString(),
         completeness: historyIncomplete
@@ -110,11 +213,6 @@ abstract final class ZarObligationScope {
     }
 
     // No fulfilment rows recorded.
-    final mutated = !quantitiesEqual(
-      obligation.originalQuantity,
-      obligation.remainingQuantity,
-    );
-
     if (asOf == null) {
       if (!mutated) {
         return ZarScopedObligationQuantity(
@@ -133,26 +231,20 @@ abstract final class ZarObligationScope {
       );
     }
 
-    if (obligation.closedAt != null &&
-        !obligation.closedAt!.isAfter(asOf)) {
-      return const ZarScopedObligationQuantity(
-        remainingQuantity: '0',
-        completeness: ZarReportCompleteness.complete,
-        noteFa: null,
-      );
-    }
-
-    if (mutated &&
-        (obligation.closedAt == null ||
-            obligation.closedAt!.isAfter(asOf))) {
+    // Historical as-of without fulfilment history: never auto-confirm zero
+    // for a closed or mutated obligation.
+    if (closedByAsOf || mutated) {
       return ZarScopedObligationQuantity(
         remainingQuantity: scope == ZarAccountingEffectScope.confirmed
             ? obligation.originalQuantity
-            : obligation.remainingQuantity,
+            : (closedByAsOf ? '0' : obligation.remainingQuantity),
         completeness: ZarReportCompleteness.incomplete,
-        noteFa: 'بدون تاریخچه ایفا، بازسازی تاریخی scoped ناقص است.',
+        noteFa: closedByAsOf
+            ? 'تعهد بسته‌شده بدون تاریخچه ایفا؛ صفر تاریخی تأیید نمی‌شود.'
+            : 'بدون تاریخچه ایفا، بازسازی تاریخی scoped ناقص است.',
       );
     }
+
     return ZarScopedObligationQuantity(
       remainingQuantity: obligation.remainingQuantity,
       completeness: ZarReportCompleteness.complete,

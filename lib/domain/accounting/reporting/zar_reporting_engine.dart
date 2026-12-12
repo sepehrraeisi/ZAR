@@ -459,13 +459,15 @@ class ZarReportingEngine {
         fallback: scoped.remainingQuantity,
         obligation: o,
       );
-      // Control path recovers a quantity but does not claim complete unless
-      // it differs from the unsafe fallback (evidence of journal coverage).
+      // Person-level control journals are not obligation-specific evidence.
+      // Differing from the unsafe fallback may recover a quantity for display
+      // but must never upgrade incompleteness to COMPLETE.
       if (control != scoped.remainingQuantity) {
         return ZarScopedObligationQuantity(
           remainingQuantity: control,
-          completeness: ZarReportCompleteness.complete,
-          noteFa: null,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa: scoped.noteFa ??
+              'بازسازی کنترلی بدون شواهد کافی برای این تعهد؛ ناقص است.',
         );
       }
       return scoped;

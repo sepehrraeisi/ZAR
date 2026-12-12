@@ -955,6 +955,341 @@ void main() {
     });
   });
 
+  group('J. fulfilment history integrity gate', () {
+    void seedOpen(
+      ZarAccountingLedgerStore store, {
+      required String eventId,
+    }) {
+      store.events[eventId] = ZarAccountingEvent(
+        eventId: eventId,
+        workspaceId: ws,
+        idempotencyKey: eventId,
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: day,
+        createdAt: day,
+        actorId: actor,
+        payloadFingerprint: 'fp-$eventId',
+      );
+      store.eventSyncStatus[eventId] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+    }
+
+    test(
+      'partial fulfilment history (100→40 persisted, only 20 recorded) '
+      '→ reconstructed 80 INCOMPLETE',
+      () {
+        final repo = boot();
+        final store = repo.memoryStore;
+        seedOpen(store, eventId: 'ar-partial');
+        final obl = ZarTradeObligation(
+          obligationId: 'tob-partial',
+          workspaceId: ws,
+          eventId: 'ar-partial',
+          personId: 'cust-partial',
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: '100000000',
+          remainingQuantity: '40000000',
+          openedAt: day,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        );
+        store.obligations[obl.obligationId] = obl;
+        store.events['col-20'] = ZarAccountingEvent(
+          eventId: 'col-20',
+          workspaceId: ws,
+          idempotencyKey: 'col-20',
+          economicType: ZarSettlementEconomicType.collection,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          createdAt: day,
+          actorId: actor,
+          payloadFingerprint: 'fp-20',
+        );
+        store.eventSyncStatus['col-20'] =
+            ZarAccountingLedgerStore.syncAcknowledged;
+        store.obligationFulfilments.add(
+          ZarObligationFulfilment(
+            fulfilmentId: 'ful-20',
+            obligationId: obl.obligationId,
+            workspaceId: ws,
+            eventId: 'col-20',
+            quantity: '20000000',
+            at: day.add(const Duration(hours: 1)),
+          ),
+        );
+
+        final scoped = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        expect(scoped.remainingQuantity, '80000000');
+        expect(scoped.completeness, ZarReportCompleteness.incomplete);
+        expect(scoped.isUnsafe, isTrue);
+
+        final bal = ZarCanonicalCustomerBalance().project(
+          store: store,
+          personId: 'cust-partial',
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        expect(bal.completeness, ZarReportCompleteness.incomplete);
+      },
+    );
+
+    test(
+      'closed obligation without fulfilment history → not historically '
+      'confirmed zero',
+      () {
+        final repo = boot();
+        final store = repo.memoryStore;
+        seedOpen(store, eventId: 'ar-closed');
+        final closedAt = day.add(const Duration(hours: 3));
+        final obl = ZarTradeObligation(
+          obligationId: 'tob-closed',
+          workspaceId: ws,
+          eventId: 'ar-closed',
+          personId: 'cust-closed',
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: '100000000',
+          remainingQuantity: '0',
+          openedAt: day,
+          closedAt: closedAt,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        );
+        store.obligations[obl.obligationId] = obl;
+
+        final current = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        expect(current.completeness, ZarReportCompleteness.incomplete);
+
+        final historical = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+          asOf: closedAt.add(const Duration(minutes: 1)),
+        );
+        expect(historical.completeness, ZarReportCompleteness.incomplete);
+        expect(historical.isUnsafe, isTrue);
+        // Must not claim complete confirmed zero.
+        expect(
+          historical.completeness == ZarReportCompleteness.complete &&
+              historical.remainingQuantity == '0',
+          isFalse,
+        );
+      },
+    );
+
+    test(
+      'multiple obligations for same person: one incomplete does not '
+      'silently complete the person balance',
+      () {
+        final repo = boot();
+        final store = repo.memoryStore;
+        seedOpen(store, eventId: 'ar-a');
+        seedOpen(store, eventId: 'ar-b');
+        final good = ZarTradeObligation(
+          obligationId: 'tob-a',
+          workspaceId: ws,
+          eventId: 'ar-a',
+          personId: 'cust-multi',
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: '50000000',
+          remainingQuantity: '50000000',
+          openedAt: day,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        );
+        final bad = ZarTradeObligation(
+          obligationId: 'tob-b',
+          workspaceId: ws,
+          eventId: 'ar-b',
+          personId: 'cust-multi',
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: '100000000',
+          remainingQuantity: '40000000',
+          openedAt: day,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        );
+        store.obligations[good.obligationId] = good;
+        store.obligations[bad.obligationId] = bad;
+        store.events['col-b20'] = ZarAccountingEvent(
+          eventId: 'col-b20',
+          workspaceId: ws,
+          idempotencyKey: 'col-b20',
+          economicType: ZarSettlementEconomicType.collection,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          createdAt: day,
+          actorId: actor,
+          payloadFingerprint: 'fp-b20',
+        );
+        store.eventSyncStatus['col-b20'] =
+            ZarAccountingLedgerStore.syncAcknowledged;
+        store.obligationFulfilments.add(
+          ZarObligationFulfilment(
+            fulfilmentId: 'ful-b20',
+            obligationId: bad.obligationId,
+            workspaceId: ws,
+            eventId: 'col-b20',
+            quantity: '20000000',
+            at: day.add(const Duration(hours: 1)),
+          ),
+        );
+
+        expect(
+          ZarObligationScope.remaining(
+            store: store,
+            obligation: good,
+            scope: ZarAccountingEffectScope.confirmed,
+          ).completeness,
+          ZarReportCompleteness.complete,
+        );
+        expect(
+          ZarObligationScope.remaining(
+            store: store,
+            obligation: bad,
+            scope: ZarAccountingEffectScope.confirmed,
+          ).completeness,
+          ZarReportCompleteness.incomplete,
+        );
+
+        final bal = ZarCanonicalCustomerBalance().project(
+          store: store,
+          personId: 'cust-multi',
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        expect(bal.completeness, ZarReportCompleteness.incomplete);
+      },
+    );
+
+    test(
+      'historical control reconstruction without obligation-specific '
+      'evidence stays INCOMPLETE',
+      () {
+        final repo = boot();
+        final store = repo.memoryStore;
+        seedOpen(store, eventId: 'ar-ctrl');
+        final asOf = day.add(const Duration(hours: 2));
+        final obl = ZarTradeObligation(
+          obligationId: 'tob-ctrl',
+          workspaceId: ws,
+          eventId: 'ar-ctrl',
+          personId: 'cust-ctrl',
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: '100000000',
+          remainingQuantity: '0',
+          openedAt: day,
+          closedAt: asOf,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        );
+        store.obligations[obl.obligationId] = obl;
+
+        // Person AR control journals differ from unsafe fallback but are not
+        // obligation-specific fulfilment evidence — must stay INCOMPLETE.
+        final ar = store.requireRole(ZarAccountSystemRole.arControl).accountId;
+        final rev =
+            store.requireRole(ZarAccountSystemRole.revenueSales).accountId;
+        final cashAcct =
+            store.requireRole(ZarAccountSystemRole.cashbox(cash)).accountId;
+        store.journals['j-ar-ctrl'] = ZarJournalEntry(
+          journalId: 'j-ar-ctrl',
+          workspaceId: ws,
+          eventId: 'ar-ctrl',
+          documentNumber: 'D-ar-ctrl',
+          effectiveAt: day,
+          createdAt: day,
+          periodId: store.openPeriod!.periodId,
+          status: ZarJournalStatus.posted,
+          policyVersion: store.policy.version,
+          actorId: actor,
+          lines: [
+            ZarJournalLine(
+              lineId: 'ar-open-d',
+              accountId: ar,
+              debitToman: BigInt.from(100000000),
+              creditToman: BigInt.zero,
+              personId: 'cust-ctrl',
+            ),
+            ZarJournalLine(
+              lineId: 'ar-open-c',
+              accountId: rev,
+              debitToman: BigInt.zero,
+              creditToman: BigInt.from(100000000),
+            ),
+          ],
+        );
+        store.events['col-ctrl'] = ZarAccountingEvent(
+          eventId: 'col-ctrl',
+          workspaceId: ws,
+          idempotencyKey: 'col-ctrl',
+          economicType: ZarSettlementEconomicType.collection,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          createdAt: day,
+          actorId: actor,
+          payloadFingerprint: 'fp-col-ctrl',
+        );
+        store.eventSyncStatus['col-ctrl'] =
+            ZarAccountingLedgerStore.syncAcknowledged;
+        store.journals['j-col-ctrl'] = ZarJournalEntry(
+          journalId: 'j-col-ctrl',
+          workspaceId: ws,
+          eventId: 'col-ctrl',
+          documentNumber: 'D-col-ctrl',
+          effectiveAt: day.add(const Duration(hours: 1)),
+          createdAt: day,
+          periodId: store.openPeriod!.periodId,
+          status: ZarJournalStatus.posted,
+          policyVersion: store.policy.version,
+          actorId: actor,
+          lines: [
+            ZarJournalLine(
+              lineId: 'col-d',
+              accountId: cashAcct,
+              debitToman: BigInt.from(40000000),
+              creditToman: BigInt.zero,
+              cashboxId: cash,
+            ),
+            ZarJournalLine(
+              lineId: 'col-c',
+              accountId: ar,
+              debitToman: BigInt.zero,
+              creditToman: BigInt.from(40000000),
+              personId: 'cust-ctrl',
+            ),
+          ],
+        );
+
+        final scoped = ZarObligationScope.remaining(
+          store: store,
+          obligation: obl,
+          scope: ZarAccountingEffectScope.confirmed,
+          asOf: asOf,
+        );
+        // No fulfilment rows → confirmed historical remains incomplete at
+        // original (not auto-confirmed zero).
+        expect(scoped.completeness, ZarReportCompleteness.incomplete);
+        expect(scoped.remainingQuantity, '100000000');
+
+        final engine = ZarReportingEngine(
+          store,
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        final sub = engine.subsidiaryLedger(asOf: asOf);
+        final line = sub.lines
+            .where((l) => l.obligationId == obl.obligationId)
+            .toList();
+        expect(line, isNotEmpty);
+        // Control recovers 60M (100−40) but must NOT claim COMPLETE.
+        expect(line.single.quantity, '60000000');
+        expect(sub.completeness, ZarReportCompleteness.incomplete);
+      },
+    );
+  });
+
   group('H. permission binding closure', () {
     test('invalid role / missing actor / repo workspace mismatch denied', () {
       final repo = boot();
