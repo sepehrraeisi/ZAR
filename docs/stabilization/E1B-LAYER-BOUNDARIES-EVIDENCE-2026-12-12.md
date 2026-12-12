@@ -2,7 +2,9 @@
 
 **Status:** IMPLEMENTED on `feature/e1b-layer-boundaries` — **NOT ACCEPTED** pending independent review.  
 **Base:** E1-A closure tip `3346f81e217f16dc31d63c99cc3548268f2c086c` (accepted impl `d70521f`).  
-**Draft PR:** *(opened targeting `feature/e1a-application-contracts`)*  
+**Implementation tip:** `a366b6865411641061f728c96b2d5c50490a189a`  
+**Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/191 → `feature/e1a-application-contracts`  
+**CI:** pending five SUCCESS on tip `a366b68` / docs follow-up.  
 **Requirement touchpoints (remain PARTIAL):** PRD-03, ACC-22, UX-22 (architecture honesty).  
 **ECC:** FALLBACK — `docs/stabilization/E1B-ECC-FALLBACK-REVIEW-2026-12-12.md`
 
