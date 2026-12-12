@@ -100,7 +100,8 @@ ADRها: offline outbox / multi-cashbox / silver (همه Accepted 2026-11-30)
 
 - [x] **E1-A** application contracts — **ACCEPTED DEV SCOPE ONLY** @ `d70521ffd8595e15a9889ae0c00908a96cb4b994` (PR #190).
 - [x] **E1-B** layer boundaries — **ACCEPTED DEV SCOPE ONLY** @ `7b33d05fb1dcebbc8b8ed472f0ddbcc9922353e1` (PR #191).
-- [ ] **E1-C1** integrity (`feature/e1-core-c1-integrity`) — Draft / **NOT ACCEPTED**؛ شواهد `E1-CORE-C1-INTEGRITY-EVIDENCE-2026-12-12.md`؛ نقشه C1–C5: `E1-CORE-ROADMAP-2026-12-12.md`.
+- [x] **E1-C1** integrity — **ACCEPTED DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192؛ 712 PASS / 2 SKIP).
+- [ ] **E1-C2** exact arithmetic & cost (`feature/e1-core-c2-cost-integrity`) — NOT ACCEPTED؛ نقشه: `E1-CORE-ROADMAP-2026-12-12.md`.
 - [ ] E1-C2..C5 / E2 / … طبق backlog.
 
 ## قواعد ثابت

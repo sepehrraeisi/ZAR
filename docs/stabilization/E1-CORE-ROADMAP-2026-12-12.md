@@ -16,5 +16,6 @@
 
 Preserve accepted P1–P5 and E1-A/E1-B development evidence. Do not rewrite functioning accounting components. Only owner-approved package implementation.
 
-**Current:** E1-C1 on `feature/e1-core-c1-integrity` (base `feature/e1b-layer-boundaries`) — **NOT ACCEPTED** until independent review closes bounded corrections.  
-Evidence: `E1-CORE-C1-INTEGRITY-EVIDENCE-2026-12-12.md` · ECC FALLBACK: `E1-CORE-C1-ECC-FALLBACK-REVIEW-2026-12-12.md`.
+**E1-C1:** **ACCEPTED — DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192; 712 PASS / 2 SKIP).  
+**Current:** E1-C2 on `feature/e1-core-c2-cost-integrity` — **NOT ACCEPTED** until independent review.  
+Evidence C1: `E1-CORE-C1-INTEGRITY-EVIDENCE-2026-12-12.md`.
