@@ -12,7 +12,9 @@
 **CI on the gate evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 773/2 stays the local `flutter test` of `339f5dc` and is not a CI log quote. Tests are unchanged from the implementation SHA.  
 **Gate registration SHA:** `4586a90710bab2d217d4b3a44b05a8f488d263b4`. Five CI SUCCESS on that HEAD (check-run conclusions). The owner read the Actions logs as 773 PASS / 2 SKIP. That HEAD was not accepted pending the residual below. The verified gate corrections are not reopened.  
 **Residual implementation SHA:** `be48edb2cdb91834209f286b4a6205ecb3d11f56`  
-**Local verification of the residual:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **779 PASS / 2 SKIP**. Five CI on this residual is not claimed in this commit.  
+**Local verification of the residual:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **779 PASS / 2 SKIP**.  
+**Residual evidence SHA:** `61e0e476d3707bc431577013e7779048f0e23ee0`  
+**CI on the residual evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 779/2 stays the local `flutter test` of `be48edb` and is not a CI log quote. This registration does not claim CI on itself.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
 **Open policy:** ACC-20, ACC-21. No formal FX, inflation, NRV, or historical WAC policy.  
 **ECC:** FALLBACK — `docs/stabilization/E1-CORE-C4-ECC-FALLBACK-REVIEW-2026-12-14.md`
@@ -196,4 +198,4 @@ Residual tests in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart`
 
 The existing P5 fixture in the same file still expects market net worth 2,200,000,000 and unrealized gap 160,000,000. It passed in the 779 / 2 run. The C3 return fixture passed in that same run.
 
-Local analyze: exit 0, 25 pre-existing infos. Five CI on `be48edb` is not claimed here.
+Local analyze: exit 0, 25 pre-existing infos. Five CI SUCCESS was observed on residual evidence `61e0e476d3707bc431577013e7779048f0e23ee0` (check-run conclusions only). E1-C4 stays **NOT ACCEPTED**.
