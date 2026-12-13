@@ -183,6 +183,12 @@ class ZarAccountingReports {
   ZarSubsidiaryLedgerReport subsidiaryLedger({DateTime? asOf}) =>
       engine.subsidiaryLedger(asOf: asOf);
 
+  ZarControlReconciliationReport controlReconciliation({DateTime? asOf}) =>
+      engine.controlReconciliation(asOf: asOf);
+
+  BigInt? cashOnHandToman({DateTime? asOf}) =>
+      engine.cashOnHandToman(asOf: asOf);
+
   ZarCashFlowReport cashFlow({required ZarReportPeriod period}) =>
       engine.cashFlow(period: period);
 

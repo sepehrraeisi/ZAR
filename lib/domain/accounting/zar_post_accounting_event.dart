@@ -139,6 +139,26 @@ class ZarPostAccountingEvent {
       }
       for (final o in built.obligationsCreated) {
         store.obligations[o.obligationId] = o;
+        // A payable or receivable recognized and settled in the same event is
+        // stored already reduced. The scope contract needs that settlement as
+        // a fulfilment, the same as a later update.
+        final original = ZarExactDecimal.parse(o.originalQuantity);
+        final remaining = ZarExactDecimal.parse(o.remainingQuantity);
+        final fulfilled = original.add(
+          ZarExactDecimal.parseSigned('-${remaining.toString()}'),
+        );
+        if (fulfilled.unscaled > BigInt.zero) {
+          store.obligationFulfilments.add(
+            ZarObligationFulfilment(
+              fulfilmentId: zarNewId('ful'),
+              obligationId: o.obligationId,
+              workspaceId: o.workspaceId,
+              eventId: event.eventId,
+              quantity: fulfilled.toString(),
+              at: event.effectiveAt,
+            ),
+          );
+        }
       }
       for (final o in built.obligationsUpdated) {
         final prior = store.obligations[o.obligationId];

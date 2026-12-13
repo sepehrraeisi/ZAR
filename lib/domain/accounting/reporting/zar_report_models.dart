@@ -178,6 +178,10 @@ class ZarGeneralJournalLine {
     required this.debitToman,
     required this.creditToman,
     this.memo,
+    this.createdAt,
+    this.actorId,
+    this.personId,
+    this.reversesJournalId,
   });
 
   final String journalId;
@@ -190,6 +194,10 @@ class ZarGeneralJournalLine {
   final BigInt debitToman;
   final BigInt creditToman;
   final String? memo;
+  final DateTime? createdAt;
+  final String? actorId;
+  final String? personId;
+  final String? reversesJournalId;
 }
 
 class ZarGeneralJournalReport {
@@ -231,6 +239,7 @@ class ZarGeneralLedgerAccount {
     required this.name,
     required this.lines,
     required this.closingBalanceToman,
+    this.isRollup = false,
   });
 
   final String accountId;
@@ -238,6 +247,10 @@ class ZarGeneralLedgerAccount {
   final String name;
   final List<ZarGeneralLedgerLine> lines;
   final BigInt closingBalanceToman;
+
+  /// Parent total of posting descendants. Not a second posting and not part of
+  /// the trial-balance footings.
+  final bool isRollup;
 }
 
 class ZarGeneralLedgerReport {
@@ -363,6 +376,61 @@ class ZarInventoryValuationReport {
   });
 
   final List<ZarInventoryValuationRow> rows;
+  final ZarReportCompleteness completeness;
+  final String? note;
+}
+
+/// One control-account comparison. [available] false means the figure is
+/// unknown; a zero amount is not used in its place.
+class ZarControlReconciliationPair {
+  const ZarControlReconciliationPair({
+    required this.name,
+    required this.generalLedgerToman,
+    required this.subledgerToman,
+    required this.matched,
+    required this.available,
+    this.noteFa,
+  });
+
+  final String name;
+  final BigInt? generalLedgerToman;
+  final BigInt? subledgerToman;
+  final bool matched;
+  final bool available;
+  final String? noteFa;
+}
+
+class ZarInventoryReconciliationRow {
+  const ZarInventoryReconciliationRow({
+    required this.assetKey,
+    required this.ownedQuantity,
+    required this.quantityMatched,
+    required this.carryingAvailable,
+    required this.contaminated,
+  });
+
+  final String assetKey;
+  final String ownedQuantity;
+  final bool quantityMatched;
+  final bool carryingAvailable;
+  final bool contaminated;
+}
+
+/// Subledger integrity is separate from a balanced trial balance.
+class ZarControlReconciliationReport {
+  const ZarControlReconciliationReport({
+    required this.pairs,
+    required this.inventory,
+    required this.trialBalanceBalanced,
+    required this.subledgersReconciled,
+    required this.completeness,
+    this.note,
+  });
+
+  final List<ZarControlReconciliationPair> pairs;
+  final List<ZarInventoryReconciliationRow> inventory;
+  final bool trialBalanceBalanced;
+  final bool subledgersReconciled;
   final ZarReportCompleteness completeness;
   final String? note;
 }

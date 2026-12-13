@@ -52,9 +52,11 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
 
   String _fmt(BigInt v) => toPersianNumberText(v.toString());
 
-  BigInt _roleBalance(String systemRole) {
+  String _money(BigInt? value) => value == null ? 'نامشخص' : _fmt(value);
+
+  BigInt? _roleBalance(String systemRole) {
     final acct = widget.store.findRole(systemRole);
-    if (acct == null) return BigInt.zero;
+    if (acct == null) return null;
     return widget.store.accountBalanceToman(acct.accountId);
   }
 
@@ -153,9 +155,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
     final pl = _reports.profitAndLoss();
     final bs = _reports.balanceSheet();
     final book = _reports.bookEquity();
-    final cashApprox = bs.assets
-        .where((r) => r.code.startsWith('11') || r.accountId.contains('cashbox'))
-        .fold(BigInt.zero, (a, b) => a + b.balanceToman);
+    final cashOnHand = _reports.cashOnHandToman();
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -189,16 +189,16 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            _card(context, 'الان چقدر پول دارم؟', _fmt(cashApprox)),
+            _card(context, 'الان چقدر پول دارم؟', _money(cashOnHand)),
             _card(
               context,
               'چقدر طلب دارم؟',
-              _fmt(_roleBalance(ZarAccountSystemRole.arControl)),
+              _money(_roleBalance(ZarAccountSystemRole.arControl)),
             ),
             _card(
               context,
               'چقدر بدهکارم؟',
-              _fmt(_roleBalance(ZarAccountSystemRole.apControl)),
+              _money(_roleBalance(ZarAccountSystemRole.apControl)),
             ),
             _card(
               context,

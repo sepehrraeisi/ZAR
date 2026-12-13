@@ -298,6 +298,30 @@ class ZarAccountingSqlite {
 
       for (final o in receipt.obligationsCreated) {
         _upsertObligation(o);
+        final original = ZarExactDecimal.parse(o.originalQuantity);
+        final after = ZarExactDecimal.parse(o.remainingQuantity);
+        final fulfilled = original.add(
+          ZarExactDecimal.parseSigned('-${after.toString()}'),
+        );
+        if (fulfilled.unscaled > BigInt.zero) {
+          _db.execute(
+            '''INSERT INTO zar_acct_obligation_fulfilments(
+              fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
+            ) VALUES (?,?,?,?,?,?,?)''',
+            [
+              zarNewId('ful'),
+              o.obligationId,
+              o.workspaceId,
+              receipt.event.eventId,
+              fulfilled.toString(),
+              receipt.event.effectiveAt.toUtc().toIso8601String(),
+              jsonEncode({
+                'before': original.toString(),
+                'after': after.toString(),
+              }),
+            ],
+          );
+        }
       }
       for (final o in receipt.obligationsUpdated) {
         final prior = _db.select(
