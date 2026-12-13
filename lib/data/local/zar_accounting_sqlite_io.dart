@@ -305,12 +305,16 @@ class ZarAccountingSqlite {
           [o.obligationId],
         );
         final before = prior.isEmpty
-            ? BigInt.parse(o.originalQuantity)
-            : BigInt.parse(prior.first['remaining_quantity'] as String);
-        final after = BigInt.parse(o.remainingQuantity);
-        final fulfilled = before - after;
+            ? ZarExactDecimal.parse(o.originalQuantity)
+            : ZarExactDecimal.parse(
+                prior.first['remaining_quantity'] as String,
+              );
+        final after = ZarExactDecimal.parse(o.remainingQuantity);
+        final fulfilled = before.add(
+          ZarExactDecimal.parseSigned('-${after.toString()}'),
+        );
         _upsertObligation(o);
-        if (fulfilled > BigInt.zero) {
+        if (fulfilled.unscaled > BigInt.zero) {
           _db.execute(
             '''INSERT INTO zar_acct_obligation_fulfilments(
               fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
@@ -1448,6 +1452,15 @@ WHERE obligation_id = ? AND workspace_id = ?
           detail: r['detail'] as String?,
         ),
       );
+    }
+
+    if (local != null) {
+      final codes = _db.select(
+        'SELECT code FROM zar_currency_types WHERE archived = 0',
+      );
+      store.trustConfiguredCurrencies([
+        for (final row in codes) '${row['code']}',
+      ]);
     }
   }
 

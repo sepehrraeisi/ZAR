@@ -17,6 +17,17 @@ Independent review of tip `95103a3` required bounded fixes only:
 - Independent expected literals written before/with fixtures (WAC 1.28B, COGS 320M, fineness `98.666666666667`, residual 33+33+34, ops 150/1.6B vs conf 100/null).
 - Assertions on commands + durable state, not helpers alone.
 
+## Final integrity gate (review of `9fe0a02`)
+
+| Finding | Disposition |
+|---------|-------------|
+| Mithqal accepted but not converted to grams | Posting returns canonical grams once; gram input is not converted again; payload keeps the submitted unit |
+| Caller `minorUnitScale` could override policy | Ignored. Scale comes from the built-in register or trusted catalog codes loaded from `zar_currency_types` |
+| Unknown currency accepted by default scale 2 | Fail closed unless the code is built-in or trusted from the workspace catalog |
+| Honesty read skipped the sale-layer match | `ZarCostLayerReconciliation` is shared by the sale gate and `projectCostBasisHonesty` |
+| Mismatched/rejected/conflict/missing carrying paired with another qty | Carrying stays null; scoped quantity is reported alone |
+| Purchase position disclosed profit without the sensitive gate | Profit and carrying are omitted unless `canViewSensitiveFinancial` |
+
 ## Independent review findings (correction disposition)
 
 | Finding | Disposition |

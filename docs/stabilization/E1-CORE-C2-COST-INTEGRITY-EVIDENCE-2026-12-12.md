@@ -1,9 +1,8 @@
 # E1-C2 — Exact arithmetic & cost integrity (evidence)
 
-**Status:** **NOT ACCEPTED** — bounded corrections applied; pending fresh independent review (DEV SCOPE draft only).  
+**Status:** **NOT ACCEPTED** — final bounded integrity gate applied; pending fresh independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
-**Tip SHA (code):** `522decbf5d6454ade3398928632d055a66fa7850`  
-**Tip SHA (docs + CI):** `75c4faead23f918b9554609d4c6eb56a7220458b`  
+**Prior reviewed tip:** `9fe0a02bd332eb645a1a098b6dce8fee1ccad777` (five CI SUCCESS, 719 PASS / 2 SKIP)  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
 **Base:** `feature/e1-core-c1-integrity` @ `dfbdf1562c5459f6cb9ed5ba008968c944d29541`  
 **Prior tip (pre-correction):** `95103a3b411f07995649579d837d7b29f28760b8`  
@@ -33,7 +32,9 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | Posting precision contract | `lib/domain/accounting/zar_asset_posting_validation.dart` |
 | Wired boundaries | `zar_post_accounting_event.dart` (`_tradeAgreement`, `_openingInventory`, `_physicalDelivery`, sale mismatch gate) |
 | WAC / residual | `lib/domain/accounting/zar_cost_basis.dart` (preserved) |
+| Cost reconciliation (shared) | `lib/domain/accounting/zar_cost_layer_reconciliation.dart` |
 | Cost honesty + purchase consumer | `zar_financial_queries.projectCostBasisHonesty` / `projectPurchasePosition` |
+| Trusted currency catalog | ledger `trustedCurrencyCodes` + hydrate from `zar_currency_types` |
 | Read models | `zar_financial_read_models.dart` (`ZarCostBasisHonesty`, nullable purchase carrying) |
 | Fixtures | `test/accounting/zar_e1_core_c2_cost_integrity_test.dart` |
 
@@ -48,6 +49,10 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | E isolation | `740≠750 pools; custody…` | pools separate; custody no owned cost; transfer no P&L | PASS |
 | F COGS + scope | `positive COGS; rounding-zero…; scope honesty` | +COGS100M; zero-COGS omit lines; missing/mismatch block; ops 150/1.6B incomplete; conf 100 / carrying null; sensitive deny | PASS |
 | G restore | `restore into disposable DB; qty/cost/journals/COGS…` | restoreBackup round-trip; sale COGS100M; idempotent replay | PASS |
+| H1 canonical unit | `mithqal posts as grams; gram input is not converted again` | 1 mithqal → 4.6083g; 10 mithqal → 46.083g; gram 4.6083 same qty/cost | PASS |
+| H2 trusted scale | `caller scale cannot widen USD…` | USD 100.251 + payload scale 5 rejected; ZZZ/CHF fail closed; trusted CHF 10.25 accepted, 10.251 rejected | PASS |
+| H3 reconciliation | `mismatched, rejected, conflict and missing…` | owned 100 vs layer 150 → carrying null; ack-only 100/1B disclosed; provisional ops 150/1.6B; rejected/conflict/missing carrying null | PASS |
+| H4 sensitive profit | `member without sensitive view…` | owner profit 100M and carry 900M; member profit null, carry null, qty 90; honesty unavailable | PASS |
 
 ## 3. Requirement mapping
 
@@ -67,10 +72,9 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | Check | Expected | Actual |
 |-------|----------|--------|
 | analyze `--no-fatal-infos` | 0 errors | **PASS** (info-only pre-existing) |
-| C2 suite | 7 PASS | **7 PASS** |
-| C1 + E1-A slice | green | **PASS** |
-| flutter test | green + 2 SKIP | **719 PASS / 2 SKIP** on `522decb` |
-| five CI on `75c4fae` | SUCCESS | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) |
+| C2 suite A–H | 11 PASS | **11 PASS** |
+| flutter test | green + 2 SKIP | **723 PASS / 2 SKIP** |
+| five CI on this gate tip | SUCCESS | recorded after push |
 
 ## 5. Limitations
 

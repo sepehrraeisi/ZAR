@@ -319,6 +319,7 @@ class ZarCanonicalLiveWriter {
     required String cashboxId,
     required String actorId,
     required DateTime effectiveAt,
+    String? unit,
     String? idempotencyKey,
   }) {
     return repo.post(
@@ -333,6 +334,7 @@ class ZarCanonicalLiveWriter {
           'quantity': quantity,
           'carryingCostToman': carryingCostToman.toString(),
           'cashboxId': cashboxId,
+          if (unit != null) 'unit': unit,
         },
       ),
     );
@@ -392,6 +394,7 @@ class ZarCanonicalLiveWriter {
     bool transferControl = true,
     BigInt? settleAmountToman,
     String? settleCashboxId,
+    String? unit,
     String? idempotencyKey,
   }) {
     return repo.post(
@@ -406,6 +409,7 @@ class ZarCanonicalLiveWriter {
           'quantity': quantity,
           'cashboxId': cashboxId,
           'transferControl': transferControl,
+          if (unit != null) 'unit': unit,
           if (settleAmountToman != null)
             'settleAmountToman': settleAmountToman.toString(),
           if (settleCashboxId != null) 'settleCashboxId': settleCashboxId,

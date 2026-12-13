@@ -1161,4 +1161,427 @@ void main() {
       },
     );
   });
+
+  group('H. canonical units, cost reconciliation, sensitive profit', () {
+    test('mithqal posts as grams; gram input is not converted again', () {
+      final repo = boot();
+      final live = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final other = ZarAssetIdentity.gold(fineness: '740');
+      const cost = 1000;
+
+      final trade = live.postTradeAgreement(
+        personId: 'sup-m',
+        side: 'buy',
+        asset: gold,
+        quantity: '1',
+        unit: 'mithqal',
+        amountToman: BigInt.from(cost),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 't-mithqal',
+        idempotencyKey: 'c2-h-m1',
+      );
+      final obl = trade.obligationsCreated.firstWhere(
+        (o) => o.assetIdentity.key == 'gold:750',
+      );
+      expect(obl.originalQuantity, '4.6083');
+      expect(obl.unitLabel, 'gram');
+      expect(trade.event.payloadFingerprint, isNotEmpty);
+
+      live.postDelivery(
+        obligationId: obl.obligationId,
+        quantity: '1',
+        unit: 'mithqal',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'c2-h-m1-dlv',
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset('gold:750')!.remainingQuantity,
+        '4.6083',
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset('gold:750')!.carryingCostToman,
+        BigInt.from(cost),
+      );
+      expect(
+        repo.memoryStore.movements.values.any(
+          (m) => m.assetIdentity.key == 'gold:750' && m.quantityDelta == '4.6083',
+        ),
+        isTrue,
+      );
+
+      live.postOpeningInventory(
+        asset: other,
+        quantity: '4.6083',
+        unit: 'gram',
+        carryingCostToman: BigInt.from(cost),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c2-h-gram',
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset('gold:740')!.remainingQuantity,
+        repo.memoryStore.costLayerForAsset('gold:750')!.remainingQuantity,
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset('gold:740')!.carryingCostToman,
+        repo.memoryStore.costLayerForAsset('gold:750')!.carryingCostToman,
+      );
+
+      final ten = ZarAssetIdentity.gold(fineness: '999');
+      live.postOpeningInventory(
+        asset: ten,
+        quantity: '10',
+        unit: 'mithqal',
+        carryingCostToman: BigInt.from(cost),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c2-h-m10',
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset('gold:999')!.remainingQuantity,
+        '46.083',
+      );
+    });
+
+    test('caller scale cannot widen USD; unknown currency fails closed; catalog custom kept', () {
+      final repo = boot();
+      final live = ZarCanonicalLiveWriter(repo);
+      final before = repo.memoryStore.events.length;
+
+      expect(
+        () => live.repo.post(
+          ZarPostAccountingCommand(
+            workspaceId: ws,
+            idempotencyKey: 'c2-h-scale',
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.tradeAgreement,
+            effectiveAt: day,
+            payload: {
+              'personId': 'sup-fx',
+              'side': 'buy',
+              'assetIdentityKey': 'currency:USD',
+              'quantity': '100.251',
+              'unit': 'USD',
+              'amountToman': '1000',
+              'minorUnitScale': 5,
+              'tradeId': 't-scale',
+            },
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => live.postTradeAgreement(
+          personId: 'sup-fx',
+          side: 'buy',
+          asset: ZarAssetIdentity.currency('ZZZ'),
+          quantity: '10',
+          amountToman: BigInt.from(1000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-zzz',
+          idempotencyKey: 'c2-h-zzz',
+        ),
+        throwsFormatException,
+      );
+      expect(repo.memoryStore.events.length, before);
+
+      expect(
+        () => live.postTradeAgreement(
+          personId: 'sup-fx',
+          side: 'buy',
+          asset: ZarAssetIdentity.currency('CHF'),
+          quantity: '10.25',
+          amountToman: BigInt.from(1000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-chf-early',
+          idempotencyKey: 'c2-h-chf-early',
+        ),
+        throwsFormatException,
+      );
+      repo.memoryStore.trustConfiguredCurrencies(const ['CHF']);
+      final chf = live.postTradeAgreement(
+        personId: 'sup-fx',
+        side: 'buy',
+        asset: ZarAssetIdentity.currency('CHF'),
+        quantity: '10.25',
+        amountToman: BigInt.from(1000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 't-chf',
+        idempotencyKey: 'c2-h-chf',
+      );
+      expect(
+        chf.obligationsCreated
+            .firstWhere((o) => o.assetIdentity.key == 'currency:CHF')
+            .originalQuantity,
+        '10.25',
+      );
+      expect(
+        () => live.postTradeAgreement(
+          personId: 'sup-fx',
+          side: 'buy',
+          asset: ZarAssetIdentity.currency('CHF'),
+          quantity: '10.251',
+          amountToman: BigInt.from(1000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-chf-bad',
+          idempotencyKey: 'c2-h-chf-bad',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('mismatched, rejected, conflict and missing cost stay undisclosed', () {
+      final queries = const ZarFinancialQueries();
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+
+      final clean = boot();
+      final cleanLive = ZarCanonicalLiveWriter(clean);
+      cleanLive.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c2-h-ack',
+      );
+      final ack = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: clean,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.confirmed,
+      );
+      expect(ack.value!.remainingQuantity, '100');
+      expect(ack.value!.carryingCostToman, BigInt.from(1000000000));
+      expect(ack.value!.labelsCurrentLayerAsConfirmedComplete, isTrue);
+
+      final mismatch = boot();
+      ZarCanonicalLiveWriter(mismatch).postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c2-h-mis',
+      );
+      mismatch.memoryStore.costLayerForAsset('gold:750')!.remainingQuantity = '150';
+      for (final scope in ZarAccountingEffectScope.values) {
+        final read = queries.projectCostBasisHonesty(
+          foundationEnabled: true,
+          accountingRepo: mismatch,
+          asset: gold,
+          permissions: perms,
+          workspaceId: ws,
+          actorId: actor,
+          scope: scope,
+        );
+        expect(read.value!.remainingQuantity, '100');
+        expect(read.value!.carryingCostToman, isNull);
+        expect(read.value!.completeness, ZarReportCompleteness.incomplete);
+      }
+
+      final mixed = boot();
+      final mixedLive = ZarCanonicalLiveWriter(mixed);
+      mixedLive.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c2-h-base',
+      );
+      mixedLive.postOpeningInventory(
+        asset: gold,
+        quantity: '50',
+        carryingCostToman: BigInt.from(600000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        idempotencyKey: 'c2-h-prov',
+      );
+      final provId = mixed.memoryStore.idempotencyToEventId['c2-h-prov']!;
+      mixed.memoryStore.eventSyncStatus[provId] =
+          ZarAccountingLedgerStore.syncProvisional;
+      final ops = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: mixed,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.operational,
+      );
+      expect(ops.value!.remainingQuantity, '150');
+      expect(ops.value!.carryingCostToman, BigInt.from(1600000000));
+      expect(ops.value!.labelsCurrentLayerAsConfirmedComplete, isFalse);
+      final conf = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: mixed,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.confirmed,
+      );
+      expect(conf.value!.remainingQuantity, '100');
+      expect(conf.value!.carryingCostToman, isNull);
+
+      mixed.memoryStore.eventSyncStatus[provId] =
+          ZarAccountingLedgerStore.syncRejected;
+      final rejected = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: mixed,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(rejected.value!.remainingQuantity, '100');
+      expect(rejected.value!.carryingCostToman, isNull);
+
+      mixed.memoryStore.eventSyncStatus[provId] =
+          ZarAccountingLedgerStore.syncConflict;
+      final conflict = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: mixed,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.confirmed,
+      );
+      expect(conflict.value!.carryingCostToman, isNull);
+      expect(conflict.value!.completeness, ZarReportCompleteness.incomplete);
+
+      mixed.memoryStore.eventSyncStatus.remove(provId);
+      final missing = queries.projectCostBasisHonesty(
+        foundationEnabled: true,
+        accountingRepo: mixed,
+        asset: gold,
+        permissions: perms,
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.operational,
+      );
+      expect(missing.value!.carryingCostToman, isNull);
+      expect(missing.value!.remainingQuantity, isNot('150'));
+    });
+
+    test('member without sensitive view gets no profit and no carrying', () {
+      final repo = boot();
+      final live = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final cmds = ZarFinancialCommands(writer: live);
+      final owner = ownerPerms();
+      buyDeliver(
+        cmds: cmds,
+        perms: owner,
+        asset: gold,
+        tradeId: 't-c2-h-p',
+        qty: '100',
+        amount: BigInt.from(1000000000),
+        key: 'c2-h-p',
+        at: day,
+      );
+      final sell = cmds.postSaleAgreement(
+        permissions: owner,
+        workspaceId: ws,
+        personId: 'cust-h',
+        asset: gold,
+        quantity: '10',
+        amountToman: BigInt.from(200000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        tradeId: 't-c2-h-s',
+        idempotencyKey: 'c2-h-s',
+      );
+      final sellObl = sell.value!.obligationsCreated.firstWhere(
+        (o) => o.assetIdentity.key == 'gold:750',
+      );
+      expect(
+        cmds
+            .postDelivery(
+              permissions: owner,
+              workspaceId: ws,
+              obligationId: sellObl.obligationId,
+              quantity: '10',
+              cashboxId: cash,
+              actorId: actor,
+              effectiveAt: day.add(const Duration(hours: 2, minutes: 1)),
+              idempotencyKey: 'c2-h-s-dlv',
+            )
+            .allowed,
+        isTrue,
+      );
+
+      final queries = const ZarFinancialQueries();
+      final ownerPos = queries.projectPurchasePosition(
+        foundationEnabled: true,
+        accountingRepo: repo,
+        personId: 'sup-c',
+        tradeId: 't-c2-h-p',
+        asset: gold,
+        permissions: owner,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+        scope: ZarAccountingEffectScope.confirmed,
+      );
+      expect(ownerPos.value!.carryingCostToman, BigInt.from(900000000));
+      expect(ownerPos.value!.periodProfitToman, BigInt.from(100000000));
+
+      final member = ZarUserPermissionSnapshot(
+        userId: actor,
+        workspaceId: ws,
+        role: 'member',
+        canViewSensitiveFinancial: false,
+        canPostManualJournal: false,
+        canManageMembers: false,
+        canViewProfessionalReports: false,
+      );
+      final memberPos = queries.projectPurchasePosition(
+        foundationEnabled: true,
+        accountingRepo: repo,
+        personId: 'sup-c',
+        tradeId: 't-c2-h-p',
+        asset: gold,
+        permissions: member,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+      );
+      expect(memberPos.value!.inventoryQuantity, '90');
+      expect(memberPos.value!.carryingCostToman, isNull);
+      expect(memberPos.value!.periodProfitToman, isNull);
+      expect(
+        queries
+            .projectCostBasisHonesty(
+              foundationEnabled: true,
+              accountingRepo: repo,
+              asset: gold,
+              permissions: member,
+              workspaceId: ws,
+              actorId: actor,
+            )
+            .isUnavailable,
+        isTrue,
+      );
+    });
+  });
 }

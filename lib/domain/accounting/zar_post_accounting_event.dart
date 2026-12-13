@@ -9,6 +9,7 @@ import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
+import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
@@ -491,34 +492,6 @@ class ZarPostAccountingEvent {
       }
     }
     return store.requireRole(ZarAccountSystemRole.revenueSales);
-  }
-
-  /// Workspace-wide owned quantity (all cashboxes) for cost-layer reconciliation.
-  String _ownedWorkspaceQuantity({
-    required ZarAssetIdentity identity,
-    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
-  }) {
-    var sum = ZarExactDecimal.parse('0');
-    final boxes = <String>{
-      for (final m in store.movements.values)
-        if (m.cashboxId.isNotEmpty) m.cashboxId,
-    };
-    for (final role in store.accounts.values) {
-      final sr = role.systemRole;
-      if (sr != null && sr.startsWith(ZarAccountSystemRole.cashboxPrefix)) {
-        boxes.add(sr.substring(ZarAccountSystemRole.cashboxPrefix.length));
-      }
-    }
-    for (final box in boxes) {
-      final q = store.cashboxQuantity(
-        cashboxId: box,
-        identity: identity,
-        ownershipFilter: ZarOwnershipKind.owned,
-        scope: scope,
-      );
-      sum = sum.add(ZarExactDecimal.parseSigned(q));
-    }
-    return sum.toString();
   }
 
   _BuiltEffects _expense(
@@ -1099,12 +1072,13 @@ class ZarPostAccountingEvent {
     final cost = _requirePositiveToman(command.payload['carryingCostToman']);
     final cashboxId = command.payload['cashboxId']! as String;
     final asset = _resolveAssetIdentity(command.payload);
-    final qty = ZarAssetPostingValidation.requireValidPostingQuantity(
+    final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: qtyRaw,
       unitLabel: command.payload['unit'] as String?,
-      currencyMinorUnitScale: command.payload['minorUnitScale'] as int?,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
     );
+    final qty = canonical.quantity;
     final invRole = asset.assetType == ZarAssetType.currency
         ? ZarAccountSystemRole.inventoryFx
         : ZarAccountSystemRole.inventoryGold;
@@ -1179,9 +1153,9 @@ class ZarPostAccountingEvent {
     final qty = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: target.assetIdentity,
       quantity: qtyRaw,
-      unitLabel: target.unitLabel,
-      currencyMinorUnitScale: command.payload['minorUnitScale'] as int?,
-    );
+      unitLabel: (command.payload['unit'] as String?) ?? target.unitLabel,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
+    ).quantity;
     final rem = ZarExactDecimal.parse(target.remainingQuantity);
     final take = ZarExactDecimal.parse(qty);
     final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
@@ -1549,11 +1523,14 @@ class ZarPostAccountingEvent {
     }
     // Workspace-wide owned qty must agree with the mutable WAC layer remaining.
     // Mismatch is unsafe — never substitute market price or invent COGS.
-    final ownedWorkspace = _ownedWorkspaceQuantity(
+    final ownedWorkspace = ZarCostLayerReconciliation.ownedWorkspaceQuantity(
+      store: store,
       identity: assetObl.assetIdentity,
     );
-    if (ZarExactDecimal.parse(ownedWorkspace).toString() !=
-        ZarExactDecimal.parse(layer.remainingQuantity).toString()) {
+    if (!ZarCostLayerReconciliation.quantitiesMatch(
+      ownedWorkspace,
+      layer.remainingQuantity,
+    )) {
       throw FormatException(
         'لایه بهای تمام‌شده با موجودی مالکیتی هم‌خوان نیست '
         '(موجودی: $ownedWorkspace، لایه: ${layer.remainingQuantity}).',
@@ -1821,12 +1798,13 @@ class ZarPostAccountingEvent {
             : asset.assetType == ZarAssetType.coin
                 ? 'piece'
                 : 'gram');
-    final quantity = ZarAssetPostingValidation.requireValidPostingQuantity(
+    final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: quantityRaw,
       unitLabel: unit,
-      currencyMinorUnitScale: command.payload['minorUnitScale'] as int?,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
     );
+    final quantity = canonical.quantity;
     final toman = _requirePositiveToman(command.payload['amountToman']);
     final tradeId = (command.payload['tradeId'] as String?) ??
         (command.payload['dealId'] as String?) ??
@@ -1850,7 +1828,7 @@ class ZarPostAccountingEvent {
       assetIdentity: asset,
       originalQuantity: quantity,
       remainingQuantity: quantity,
-      unitLabel: unit,
+      unitLabel: canonical.unitLabel,
       openedAt: event.effectiveAt,
       sourceDealId: command.payload['dealId'] as String?,
       economicKind: ZarObligationEconomicKind.executoryTrade,

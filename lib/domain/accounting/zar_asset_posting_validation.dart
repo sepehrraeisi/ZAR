@@ -3,38 +3,63 @@ import '../zar_domain_models.dart';
 import 'zar_asset_identity.dart';
 import 'zar_exact_money_and_metal.dart';
 
+/// Canonical quantity after posting-boundary validation.
+///
+/// Metal weights are grams. [sourceUnit] keeps the submitted unit when it
+/// differed (provenance); accounting effects use [quantity] and [unitLabel].
+class ZarCanonicalPostingQuantity {
+  const ZarCanonicalPostingQuantity({
+    required this.quantity,
+    required this.unitLabel,
+    this.sourceUnit,
+  });
+
+  final String quantity;
+  final String unitLabel;
+  final String? sourceUnit;
+}
+
 /// Shared domain validation for asset quantities at real posting boundaries
 /// (trade agreement, opening inventory, physical delivery) — ACC-13.
 ///
-/// UI parsers are not authoritative. This contract reuses existing precision
-/// conventions ([ZarAmountParser.defaultCurrencyScales], ExactDecimal, fineness
-/// rules) and does not invent new industry policies.
+/// UI parsers are not authoritative. Currency scale comes from the built-in
+/// register or a trusted workspace catalog — never from the caller payload.
+/// Weight mithqal/mesghal is converted once to grams ([zarGramsPerMesghal]).
 abstract final class ZarAssetPostingValidation {
-  /// Default minor-unit scale for a currency code (configured catalog may override).
-  static int currencyMinorUnitScale(
-    String code, {
-    int? configuredScale,
-  }) {
+  static const builtInCurrencyCodes = {
+    'TOMAN',
+    'IRR',
+    'USD',
+    'EUR',
+    'AED',
+    'TRY',
+    'GBP',
+    'CAD',
+  };
+
+  static const _gramUnits = {'gram', 'g', 'grams', 'گرم'};
+  static const _mithqalUnits = {'mesghal', 'mithqal', 'مثقال'};
+
+  /// Authoritative minor-unit scale. Caller-supplied scales are ignored.
+  ///
+  /// Built-ins use the registered scale (TOMAN/IRR = 0, others from
+  /// [ZarAmountParser.defaultCurrencyScales]). A trusted custom code that is
+  /// not in that register uses the existing non-TOMAN scale of 2.
+  static int authoritativeMinorUnitScale(String code) {
     final normalized = code.trim().toUpperCase();
-    if (configuredScale != null) {
-      if (configuredScale < 0 || configuredScale > 6) {
-        throw const FormatException('مقیاس اعشار ارز پیکربندی‌شده نامعتبر است.');
-      }
-      return configuredScale;
-    }
     if (normalized == 'TOMAN' || normalized == 'IRR') return 0;
     return ZarAmountParser.defaultCurrencyScales[normalized] ?? 2;
   }
 
   /// Validates identity + positive quantity + asset-specific precision/units.
   ///
-  /// Returns the normalized unsigned quantity string (ExactDecimal form).
-  static String requireValidPostingQuantity({
+  /// Returns canonical quantity. Mithqal input is converted to grams once.
+  /// Gram input is not converted again.
+  static ZarCanonicalPostingQuantity requireValidPostingQuantity({
     required ZarAssetIdentity asset,
     required String quantity,
     String? unitLabel,
-    int? currencyMinorUnitScale,
-    Iterable<String>? configuredCurrencyCodes,
+    Iterable<String>? trustedCurrencyCodes,
   }) {
     final raw = quantity.trim();
     if (raw.isEmpty) {
@@ -49,35 +74,66 @@ abstract final class ZarAssetPostingValidation {
       throw const FormatException('مقدار دارایی باید مثبت باشد.');
     }
 
-    _requireValidIdentity(asset, configuredCurrencyCodes: configuredCurrencyCodes);
+    _requireValidIdentity(asset, trustedCurrencyCodes: trustedCurrencyCodes);
     _requireCompatibleUnit(asset: asset, unitLabel: unitLabel);
 
     switch (asset.assetType) {
       case ZarAssetType.currency:
         final code = asset.key.substring('currency:'.length);
-        final scale = ZarAssetPostingValidation.currencyMinorUnitScale(
-          code,
-          configuredScale: currencyMinorUnitScale,
-        );
-        // Enforce minor-unit precision via the same contract as currency entry.
+        final scale = authoritativeMinorUnitScale(code);
         ZarAmountParser.currency(raw, code: code, minorUnitScale: scale);
+        return ZarCanonicalPostingQuantity(
+          quantity: parsed.toString(),
+          unitLabel: code,
+          sourceUnit: unitLabel,
+        );
       case ZarAssetType.coin:
         if (parsed.scale != 0) {
           throw const FormatException(
             'تعداد سکه باید عدد صحیح باشد؛ مقدار اعشاری مجاز نیست.',
           );
         }
+        return ZarCanonicalPostingQuantity(
+          quantity: parsed.toString(),
+          unitLabel: 'piece',
+          sourceUnit: unitLabel,
+        );
       case ZarAssetType.gold:
       case ZarAssetType.silver:
         _requireMetalFineness(asset);
+        return _canonicalMetalQuantity(parsed, unitLabel);
     }
+  }
 
-    return parsed.toString();
+  static ZarCanonicalPostingQuantity _canonicalMetalQuantity(
+    ZarExactDecimal parsed,
+    String? unitLabel,
+  ) {
+    final unit = (unitLabel ?? 'gram').trim().toLowerCase();
+    if (_mithqalUnits.contains(unit)) {
+      final grams = ZarExactMoneyAndMetal.weightMithqalToGrams(parsed.toString());
+      if (ZarExactDecimal.parse(grams).unscaled <= BigInt.zero) {
+        throw const FormatException('مقدار دارایی باید مثبت باشد.');
+      }
+      return ZarCanonicalPostingQuantity(
+        quantity: grams,
+        unitLabel: 'gram',
+        sourceUnit: unitLabel,
+      );
+    }
+    if (_gramUnits.contains(unit)) {
+      return ZarCanonicalPostingQuantity(
+        quantity: parsed.toString(),
+        unitLabel: 'gram',
+        sourceUnit: unitLabel,
+      );
+    }
+    throw FormatException('واحد وزن فلز نامعتبر است: $unitLabel');
   }
 
   static void _requireValidIdentity(
     ZarAssetIdentity asset, {
-    Iterable<String>? configuredCurrencyCodes,
+    Iterable<String>? trustedCurrencyCodes,
   }) {
     // Re-parse to reject empty / unsupported key shapes.
     final again = ZarAssetIdentity.parse(asset.key);
@@ -85,18 +141,16 @@ abstract final class ZarAssetPostingValidation {
       throw FormatException('شناسه دارایی نامعتبر: ${asset.key}');
     }
     if (asset.assetType == ZarAssetType.currency) {
-      final code = asset.key.substring('currency:'.length).trim();
+      final code = asset.key.substring('currency:'.length).trim().toUpperCase();
       if (code.isEmpty) {
         throw const FormatException('کد ارز الزامی است.');
       }
-      if (configuredCurrencyCodes != null) {
-        final allowed = {
-          for (final c in configuredCurrencyCodes) c.trim().toUpperCase(),
-        };
-        // Empty allow-list means "no catalog supplied" — do not invent a ban.
-        if (allowed.isNotEmpty && !allowed.contains(code)) {
-          throw FormatException('ارز پیکربندی‌نشده یا پشتیبانی‌نشده: $code');
-        }
+      final allowed = {
+        for (final c in (trustedCurrencyCodes ?? builtInCurrencyCodes))
+          c.trim().toUpperCase(),
+      };
+      if (!allowed.contains(code)) {
+        throw FormatException('ارز پیکربندی‌نشده یا پشتیبانی‌نشده: $code');
       }
     }
     if (asset.assetType == ZarAssetType.coin) {
