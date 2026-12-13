@@ -1,12 +1,13 @@
 # E1-C3 — Reversals, returns, corrections and period integrity
 
-**Status:** **NOT ACCEPTED** — integrity gate implemented; still pending independent acceptance (DEV SCOPE draft only).  
+**Status:** **NOT ACCEPTED** — obligation cutoff implemented; still pending independent acceptance (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
 **Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
 **Prior integrity gate:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b` (local 741 PASS / 2 SKIP; five CI SUCCESS on `e28d6b035351235a3f3fd559b959892cd96aecf9` and registration `c424f27a9a63a8386d75f4743e8cc1c1bcb9b855`). That gate still allowed GL-only reversal of opening cash and cash expense.  
-**Residual implementation SHA:** `94c38bc8470b4d200436180a3134c127f09d29dd`  
-**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **748 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
-**CI-observed docs tip:** `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c` — five CI SUCCESS (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). That commit does not change tests.
+**Prior residual gate:** `94c38bc8470b4d200436180a3134c127f09d29dd` (local 748 PASS / 2 SKIP; five CI SUCCESS on `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c` and registration `70a4b89d38820408aa8b49b822d23b9945a487df`). Superseded only for the effective-date cutoff. Those residual corrections are not reopened.  
+**Cutoff implementation SHA:** `e966418e88266cee0ad5a9584db46bdd98982120`  
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **751 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
+**CI for this cutoff:** not yet observed. This docs commit does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -45,7 +46,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | ACC-09 | Immutable original, linked reversal, actor, reason, both dates | Product acceptance |
 | ACC-10 | Stable `sales_returns` role `acct-4190`; rename/disable behavior | PocketBase role parity (C5) |
 | ACC-11 | Permission, balance, period, subledger block, audit memo | Professional UI |
-| ACC-18 | Distinct effectiveAt/createdAt; backdated return fail-closed | Approved backdated WAC policy |
+| ACC-18 | Distinct effectiveAt/createdAt; current and historical obligation scope; later fulfilment blocks a backdated allocation without rewriting today's remaining | Approved backdated correction and WAC policies |
 | ACC-19 | Lock, gap, overlap, replay, later-period correction | Dual-lock production control |
 | TX-13 | Partial/full sale return, purchase return, separate refund obligation, cancellation | Paid-purchase supplier receivable is created only when AP is already settled; not a new valuation policy |
 
@@ -57,8 +58,10 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | C3 fixtures A–G | 7 PASS |
 | flutter test on `d32d7e3` | **731 PASS / 2 SKIP** (superseded draft) |
 | flutter test on `2c04b8f` | **741 PASS / 2 SKIP** (superseded by the residual gate) |
-| flutter test on `94c38bc` | **748 PASS / 2 SKIP** |
+| flutter test on `94c38bc` | **748 PASS / 2 SKIP** (residual gate; not reopened) |
+| flutter test on `e966418` | **751 PASS / 2 SKIP** |
 | five CI on `4fd26fe` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `94c38bc` |
+| five CI on this cutoff | not yet observed |
 | five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
 | five CI on `e28d6b0` and `c424f27` | **SUCCESS** for the prior gate. Tests at that tip were 741 / 2 |
 
@@ -75,6 +78,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 - Journal-only reversal is limited to an independent manual journal with no movement, obligation, fulfilment, or cost layer. Opening cash and cash expense are rejected. The old P1/P3 expectations that required those reversals are replaced by denial regressions in `zar_accounting_foundation_test.dart`, `zar_accounting_p3b_vertical_slice_test.dart`, and `zar_accounting_parity_runner_test.dart`. No physical refund is invented.
 - A sale return whose original COGS is zero, or whose journal has no positive cost line, is unsupported and fails closed. No zero-cost acquire and no historical WAC reconstruction.
 - A purchase return is accepted only when the live layer still equals that purchase's unreturned quantity and unreturned original cost, and operational reconciliation is clean before and after. The mixed pool (100g/1B + 100g/2B, sell 100g, remaining 100g/1.5B) cannot return the first lot at 1B.
+- A backdated correction is rejected when a later operational fulfilment exists, or when historical remaining at `effectiveAt` differs from the persisted remaining. Historical remaining is not written onto today's obligation. No approved backdated correction policy exists yet. A later chronological return still creates a separate refund obligation.
 
 ## 6. Bounded integrity gate (`2c04b8f`)
 
@@ -107,3 +111,16 @@ Source: `lib/domain/accounting/zar_correction_posting.dart`, `lib/domain/account
 | Agreement history | `cancellation refuses rejected or unexplained agreement history` | rejected agreement and an executory remaining that history does not explain are denied; obligations stay open | PASS |
 
 Returns and cancellation call `ZarObligationScope.remaining`. A depleted sale return is accepted only when operational reconciliation discloses zero quantity and zero carrying with usable history. Zero-COGS returns stay unsupported.
+
+## 8. Obligation cutoff (`e966418`)
+
+`_requireScopedObligation` now checks both the current operational remaining and the historical remaining at `asOf: effectiveAt`. Both must be complete. If any operational fulfilment is dated after `effectiveAt`, or the historical remaining differs from the persisted remaining, the command is rejected. Today's obligation is not rewritten with the historical number. The same contract runs on the original fulfilled asset obligation before any cost-layer mutation: workspace, asset identity, movement date, a single matching fulfilment, fulfilment quantity equal to the delivered quantity, and usable event history.
+
+| Case | Test | Expected | Actual |
+|------|------|----------|--------|
+| Backdated allocation | `backdated return after a later collection is denied` | sale 1 June AR 100M; collection 10 June of 100M; return of 4g / 40M effective 5 June denied; SQLite events, journals, lines, movements, obligations, fulfilments, cost layers, receipts, audits, and outbox unchanged; layer stays 0/0; AR remaining stays 0 | PASS |
+| Chronological refund | `a return after collection creates a separate refund obligation` | the same sale and collection; return of 4g on 15 June allowed; collected AR remaining stays 0; a new recognized payable of 40M is opened on the return; layer carrying becomes 20M | PASS |
+| Asset fulfilment | `inconsistent original asset fulfilment cannot be returned` | delivery of 4g whose fulfilment quantity was rewritten to 3; return of 4 denied; durable rows and the cost layer unchanged | PASS |
+| Preserved A–G, bounded gate, residual gate | sections 2, 6, and 7 | unchanged | PASS |
+
+Source: `lib/domain/accounting/zar_correction_posting.dart` (`_requireScopedObligation`, `_requireOriginalAssetObligation`, `_requireReturnMoneyHistory`), `lib/domain/accounting/zar_obligation_scope.dart` (unchanged C1 contract), `test/accounting/zar_e1_core_c3_corrections_integrity_test.dart` group `C3 obligation cutoff`.

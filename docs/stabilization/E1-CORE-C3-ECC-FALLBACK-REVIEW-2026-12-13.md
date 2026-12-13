@@ -34,6 +34,12 @@ A sale return onto a depleted layer is accepted only when owned quantity, layer 
 
 Zero-COGS sale return stays unsupported.
 
+## Obligation-cutoff review
+
+`ZarObligationScope` was not forked. `_requireScopedObligation` now requires a complete current remaining equal to the persisted remaining, and a complete historical remaining at `asOf: effectiveAt`. A later operational fulfilment, or a historical remaining that differs from today's remaining, rejects the command. The historical number is not written onto the obligation. The original asset obligation uses that same contract after the fulfilment quantity, event, workspace, identity, and dates are checked. The check runs before `acquireOnto`.
+
+Independent literals: sale 1 June AR 100M, collection 10 June of 100M, return of 40M effective 5 June denied with durable SQLite unchanged; the same return on 15 June opens a separate 40M payable and leaves the collected AR at 0; a fulfilment quantity of 3 against a delivery of 4 is denied.
+
 ## Verification
 
-Local analyze PASS (25 pre-existing infos) and **748 PASS / 2 SKIP** on residual implementation `94c38bc8470b4d200436180a3134c127f09d29dd`. Five CI SUCCESS on docs tip `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c`. The prior gate `2c04b8f` / `c424f27` (741/2, five CI SUCCESS) is superseded on the opening and expense exception and was not accepted. E1-C3 remains **NOT ACCEPTED**.
+Local analyze PASS (25 pre-existing infos) and **751 PASS / 2 SKIP** on cutoff implementation `e966418e88266cee0ad5a9584db46bdd98982120`. Five CI for this cutoff is not yet observed. Residual implementation `94c38bc8470b4d200436180a3134c127f09d29dd` remains 748 PASS / 2 SKIP with five CI SUCCESS on `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c`; those corrections are not reopened. The prior gate `2c04b8f` / `c424f27` (741/2, five CI SUCCESS) is superseded on the opening and expense exception and was not accepted. E1-C3 remains **NOT ACCEPTED**. ECC is still not installed. This note is FALLBACK only.
