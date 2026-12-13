@@ -17,5 +17,6 @@
 Preserve accepted P1–P5 and E1-A/E1-B development evidence. Do not rewrite functioning accounting components. Only owner-approved package implementation.
 
 **E1-C1:** **ACCEPTED — DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192; 712 PASS / 2 SKIP).  
-**Current:** E1-C2 on `feature/e1-core-c2-cost-integrity` — **NOT ACCEPTED**. Implementation `99c3b70`; five CI SUCCESS on `39f125c` (724 PASS / 2 SKIP). Sale boundary requires full operational reconciliation before COGS. Custom currency catalog lifecycle and end-to-end hydration remain later acceptance. ACC-20/21 open. No C3–C5. E1-A `909e659` is not reopened.
+**E1-C2:** **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193; 724 PASS / 2 SKIP; five CI SUCCESS). Not product acceptance. Do not reopen C2 for unrelated requirements.  
+**Current:** E1-C3 reversals, returns, corrections, and period integrity is the next package and stays **NOT ACCEPTED** until its own review. ACC-20/21 open. No C4–C5. E1-A `909e659` is not reopened.
 Evidence: `E1-CORE-C2-COST-INTEGRITY-EVIDENCE-2026-12-12.md` · ECC: `E1-CORE-C2-ECC-FALLBACK-REVIEW-2026-12-12.md` · PR [#193](https://github.com/sepehrraeisi/ZAR/pull/193).

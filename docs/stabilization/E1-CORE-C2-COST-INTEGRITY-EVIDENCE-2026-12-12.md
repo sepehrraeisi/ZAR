@@ -1,6 +1,6 @@
 # E1-C2 — Exact arithmetic & cost integrity (evidence)
 
-**Status:** **NOT ACCEPTED** — residual sale-boundary reconciliation applied; pending fresh independent review (DEV SCOPE draft only).  
+**Status:** **ACCEPTED — DEV SCOPE ONLY** at `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`. Independent review verified five CI SUCCESS, GitHub Actions **724 PASS / 2 SKIP**, fixtures A–I, full operational reconciliation before COGS, and the equal-quantity contaminated-cost regression. This is not product acceptance or production authorization.
 **Branch:** `feature/e1-core-c2-cost-integrity`  
 **Residual implementation SHA:** `99c3b70c9a14ba49056ef4c031e55d08ce8ce4b7`  
 **CI-observed tip:** `39f125c2fdedcd1ba66c8f8ae284867c406a6240` — five CI SUCCESS. Local count on that tip: **724 PASS / 2 SKIP**. This registration commit does not change tests.  
@@ -84,8 +84,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod. No h
 
 ## 5. Limitations
 
-- E1-C2 remains **NOT ACCEPTED** until independent review of this residual tip.
-- Product ACC-* IDs stay PARTIAL.
+- E1-C2 is **ACCEPTED — DEV SCOPE ONLY**. Product ACC-* IDs stay unclosed (PARTIAL / not product-accepted). Do not reopen C2 for unrelated later requirements.
 - Confirmed carrying is not reconstructed. No historical WAC repair and no second cost engine. A contaminated layer that again matches operational quantity stays unusable for COGS until valid cost evidence exists.
 - Workspace-wide WAC ≠ cashbox-specific historical cost.
 - Custom currency catalog lifecycle and end-to-end catalog hydration remain part of subsequent engineering acceptance. `trustConfiguredCurrencies` is test-driven; hydrate loads archived=0 codes only when a unified local database exists.
