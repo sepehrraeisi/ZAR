@@ -1,0 +1,36 @@
+# E1-C4 — ECC FALLBACK
+
+**Mode:** ECC is not installed. This is an honest FALLBACK. No invented agent activity. ECC does not replace the Titan Gold source of truth.
+
+## Planner / Architect
+
+The path already existed: posted event and journal, ledger, `ZarReportingEngine`, application queries, hub cards, and CSV export of a built report. P5 already produced the numerical fixture. The gaps were reconciliation, historical carrying honesty, journal audit fields, parent rollup, hub cash classification by code prefix, and cash-purchase fulfilments that obligation scope could not explain. Those were closed on the existing engine. No second engine. No P5 rewrite. No visual redesign. RPT-14 stays design.
+
+## TDD
+
+Independent literals were written in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart` before treating the engine result as accepted: the P5 book (owner capital 1,990,000,000 versus book equity 2,040,000,000 versus market net worth 2,200,000,000) and the C3 return after collection (sales returns 40,000,000, net COGS 30,000,000, refund payable 40,000,000, cash still 100,000,000, equity 80,000,000).
+
+## Code review
+
+- Account roles and typed classifications are used. The hub no longer sums cash by account-code prefix.
+- Gross-margin percent is not an input to net profit.
+- Current profit is rolled into equity once. A return is not a second retained-earnings plug.
+- Opening balances are not period cash inflows. Internal transfers are eliminated.
+- Market quotes do not post journals. Book equity stays the book figure when a quote is applied.
+- Unknown carrying is unavailable. Current WAC is not written onto an as-of row. A pooled inventory family is not given one historical carrying figure.
+- Confirmed and operational scopes stay different. Operational completeness stays incomplete.
+- Sensitive profit is null without `canViewSensitiveFinancial`. UI mode and industry profile are not report inputs.
+
+## Security / database
+
+Reports are rebuilt from persisted SQLite, then from `exportBackup` restored into a separate disposable database. The P5 reconciliation and the return net profit survive that restore. A denied or incomplete history does not become a zero. The injected AR-remaining case changes only the in-memory obligation used by that test; it is not a recovery workflow.
+
+Create-time fulfilments for an obligation stored already reduced use the same shape as update fulfilments. They explain quantity. They do not change the posted amount. Memory and SQLite ids differ; restore reads the SQLite row.
+
+## Verification
+
+On implementation `baca7694fefd1b56752e976ff275ef5a34c65e8e`: analyze exit 0 with 25 pre-existing infos; `flutter test` 766 PASS / 2 SKIP. Five CI is not claimed in this note. E1-C4 remains **NOT ACCEPTED** until an independent review of the final exact HEAD.
+
+## Not done by this fallback
+
+No C5 parity. No professional report UI. No PDF completion claim. No invented historical WAC, FX, inflation, or NRV policy. ACC-20 and ACC-21 stay open. C3 acceptance at `edc2847749ea2166c29b5dd35675b7def3196d25` is not reopened.
