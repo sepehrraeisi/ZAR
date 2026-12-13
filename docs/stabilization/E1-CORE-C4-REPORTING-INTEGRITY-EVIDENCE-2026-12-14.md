@@ -5,7 +5,8 @@
 **Base:** `feature/e1-core-c3-corrections-integrity` after E1-C3 **ACCEPTED — DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25`. C3 is not reopened.  
 **Implementation SHA:** `baca7694fefd1b56752e976ff275ef5a34c65e8e`  
 **Local verification of that SHA:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos, no new infos). `flutter test` **766 PASS / 2 SKIP**.  
-**CI:** not recorded on this evidence commit. A later registration commit must cite check-runs observed on the exact HEAD that contains these docs. Five CI is not claimed here.  
+**Evidence SHA:** `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337`  
+**CI on that evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so the 766/2 count stays the local `flutter test` result and is not a CI log quote. Tests are unchanged from the implementation SHA.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
 **Open policy:** ACC-20, ACC-21. No formal FX, inflation, NRV, or historical WAC policy.  
 **ECC:** FALLBACK — `docs/stabilization/E1-CORE-C4-ECC-FALLBACK-REVIEW-2026-12-14.md`
@@ -127,7 +128,7 @@ InitialStatus values in `TITAN-GOLD-REQUIREMENTS.csv` are unchanged.
 |-------|--------|
 | `flutter analyze --no-fatal-infos` | exit 0; 25 pre-existing infos |
 | `flutter test` on `baca7694fefd1b56752e976ff275ef5a34c65e8e` | **766 PASS / 2 SKIP** |
-| Five CI | not claimed on this evidence commit |
+| Five CI on `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337` | SUCCESS: flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian. Conclusions only; job logs not read |
 
 ## 7. Limitations kept open
 

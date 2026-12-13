@@ -29,7 +29,7 @@ Create-time fulfilments for an obligation stored already reduced use the same sh
 
 ## Verification
 
-On implementation `baca7694fefd1b56752e976ff275ef5a34c65e8e`: analyze exit 0 with 25 pre-existing infos; `flutter test` 766 PASS / 2 SKIP. Five CI is not claimed in this note. E1-C4 remains **NOT ACCEPTED** until an independent review of the final exact HEAD.
+On implementation `baca7694fefd1b56752e976ff275ef5a34c65e8e`: analyze exit 0 with 25 pre-existing infos; `flutter test` 766 PASS / 2 SKIP. Five CI SUCCESS was observed on evidence `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337` (conclusions only; job logs not read). E1-C4 remains **NOT ACCEPTED** until an independent review of the final exact HEAD.
 
 ## Not done by this fallback
 
