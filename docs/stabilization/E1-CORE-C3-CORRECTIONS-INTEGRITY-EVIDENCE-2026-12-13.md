@@ -7,7 +7,7 @@
 **Prior residual gate:** `94c38bc8470b4d200436180a3134c127f09d29dd` (local 748 PASS / 2 SKIP; five CI SUCCESS on `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c` and registration `70a4b89d38820408aa8b49b822d23b9945a487df`). Superseded only for the effective-date cutoff. Those residual corrections are not reopened.  
 **Cutoff implementation SHA:** `e966418e88266cee0ad5a9584db46bdd98982120`  
 **Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **751 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
-**CI for this cutoff:** not yet observed. This docs commit does not change tests.
+**CI-observed docs tip:** `1eba95e9ae51bb00d73c070e62f78e8465bc46f4` — five CI SUCCESS (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). That commit does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -61,7 +61,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | flutter test on `94c38bc` | **748 PASS / 2 SKIP** (residual gate; not reopened) |
 | flutter test on `e966418` | **751 PASS / 2 SKIP** |
 | five CI on `4fd26fe` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `94c38bc` |
-| five CI on this cutoff | not yet observed |
+| five CI on `1eba95e` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `e966418` |
 | five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
 | five CI on `e28d6b0` and `c424f27` | **SUCCESS** for the prior gate. Tests at that tip were 741 / 2 |
 
