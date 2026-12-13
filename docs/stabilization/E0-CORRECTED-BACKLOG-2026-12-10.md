@@ -26,9 +26,8 @@ Invert domain→application DTO ownership. Accepted tip: `7b33d05fb1dcebbc8b8ed4
 ## P1 — E1 Core packages (see `E1-CORE-ROADMAP-2026-12-12.md`)
 
 - **E1-C1** — **ACCEPTED DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192). Do not reopen for unrelated work.
-- **E1-C2** exact arithmetic / WAC / COGS (ACC-12–17; supported by ACC-03/04/05) — next; NOT ACCEPTED.  
-- **E1-C2** exact arithmetic / WAC / COGS — not started.  
-- **E1-C3** reversals / period lock / manual JE — not started.  
+- **E1-C2** exact arithmetic / WAC / COGS — **ACCEPTED DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193). Do not reopen for unrelated work.
+- **E1-C3** reversals / period lock / manual JE — **ACCEPTED DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25` (PR #194). Do not reopen for unrelated work.
 - **E1-C4** reports / capital / valuation — not started.  
 - **E1-C5** Dart↔PB parity & accounting acceptance — not started.  
 

@@ -18,6 +18,7 @@ Preserve accepted P1–P5 and E1-A/E1-B development evidence. Do not rewrite fun
 
 **E1-C1:** **ACCEPTED — DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192; 712 PASS / 2 SKIP).  
 **E1-C2:** **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193; 724 PASS / 2 SKIP; five CI SUCCESS). Not product acceptance. Do not reopen C2 for unrelated requirements.  
-**Current:** E1-C3 on `feature/e1-core-c3-corrections-integrity` — **NOT ACCEPTED**. Obligation cutoff `e966418e88266cee0ad5a9584db46bdd98982120` (local 751 PASS / 2 SKIP; five CI SUCCESS on `1eba95e9ae51bb00d73c070e62f78e8465bc46f4`). Residual gate `94c38bc` (748/2, five CI on `4fd26fe`) is superseded only for the effective-date cutoff and is not reopened. Prior gate `c424f27` (741/2) is superseded. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194) targets the C2 branch. ACC-20/21 open. No C4–C5. E1-A `909e659` is not reopened.  
+**E1-C3:** **ACCEPTED — DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25` (PR #194; 751 PASS / 2 SKIP; five CI SUCCESS). Not product acceptance. Do not reopen C3 for unrelated requirements. Cutoff implementation `e966418e88266cee0ad5a9584db46bdd98982120`. ACC-20/21 open. E1-A `909e659` is not reopened.  
+**Current:** E1-C4 financial reporting and capital integrity is the next package. It is not started by this acceptance record. No C5.  
 Evidence: `E1-CORE-C3-CORRECTIONS-INTEGRITY-EVIDENCE-2026-12-13.md`.
 Evidence: `E1-CORE-C2-COST-INTEGRITY-EVIDENCE-2026-12-12.md` · ECC: `E1-CORE-C2-ECC-FALLBACK-REVIEW-2026-12-12.md` · PR [#193](https://github.com/sepehrraeisi/ZAR/pull/193).

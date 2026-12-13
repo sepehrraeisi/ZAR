@@ -1,6 +1,6 @@
 # E1-C3 — Reversals, returns, corrections and period integrity
 
-**Status:** **NOT ACCEPTED** — obligation cutoff implemented; still pending independent acceptance (DEV SCOPE draft only).  
+**Status:** **ACCEPTED — DEV SCOPE ONLY** at `edc2847749ea2166c29b5dd35675b7def3196d25`. Not product acceptance, not production authorization, and not closure of ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, or TX-13. Independent review confirmed five CI SUCCESS and actual Actions logs **751 PASS / 2 SKIP** on that exact HEAD. The asset-fulfilment regression injects in-memory corruption; it proves command rejection and unchanged durable contents, not a corrupted-database recovery workflow.  
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
 **Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
 **Prior integrity gate:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b` (local 741 PASS / 2 SKIP; five CI SUCCESS on `e28d6b035351235a3f3fd559b959892cd96aecf9` and registration `c424f27a9a63a8386d75f4743e8cc1c1bcb9b855`). That gate still allowed GL-only reversal of opening cash and cash expense.  
@@ -67,7 +67,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 
 ## 5. Limitations kept open
 
-- E1-C3 is **NOT ACCEPTED**.
+- E1-C3 is **ACCEPTED — DEV SCOPE ONLY** at `edc2847749ea2166c29b5dd35675b7def3196d25`. Product IDs stay unclosed.
 - Product IDs stay unclosed. ACC-20/21 stay open.
 - Two snapshot SKIPs retained.
 - Custom currency catalog lifecycle and end-to-end hydration remain later acceptance.
@@ -79,6 +79,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 - A sale return whose original COGS is zero, or whose journal has no positive cost line, is unsupported and fails closed. No zero-cost acquire and no historical WAC reconstruction.
 - A purchase return is accepted only when the live layer still equals that purchase's unreturned quantity and unreturned original cost, and operational reconciliation is clean before and after. The mixed pool (100g/1B + 100g/2B, sell 100g, remaining 100g/1.5B) cannot return the first lot at 1B.
 - A backdated correction is rejected when a later operational fulfilment exists, or when historical remaining at `effectiveAt` differs from the persisted remaining. Historical remaining is not written onto today's obligation. No approved backdated correction policy exists yet. A later chronological return still creates a separate refund obligation.
+- The inconsistent asset-fulfilment test injects an in-memory quantity. It is not a corrupted-database recovery workflow.
 
 ## 6. Bounded integrity gate (`2c04b8f`)
 
