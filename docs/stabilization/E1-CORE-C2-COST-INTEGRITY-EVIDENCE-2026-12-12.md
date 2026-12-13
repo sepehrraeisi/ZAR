@@ -3,6 +3,7 @@
 **Status:** **NOT ACCEPTED** — residual sale-boundary reconciliation applied; pending fresh independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
 **Residual implementation SHA:** `99c3b70c9a14ba49056ef4c031e55d08ce8ce4b7`  
+**CI-observed tip:** `39f125c2fdedcd1ba66c8f8ae284867c406a6240` — five CI SUCCESS. Local count on that tip: **724 PASS / 2 SKIP**. This registration commit does not change tests.  
 **Prior integrity tip:** `122d5f8a177e5f94cccc83129515790b262ed372` (five CI SUCCESS, 723 PASS / 2 SKIP; code gate `5a3da11219a626dfa5dcfb32b82a121679f3809d`)  
 **Prior reviewed tip:** `9fe0a02bd332eb645a1a098b6dce8fee1ccad777` (five CI SUCCESS, 719 PASS / 2 SKIP)  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
@@ -79,7 +80,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod. No h
 | C2 suite A–I | 12 PASS | **12 PASS** |
 | flutter test | green + 2 SKIP | **724 PASS / 2 SKIP** |
 | five CI on prior tip `122d5f8` | SUCCESS | **SUCCESS** (unchanged historical result; not re-run as this residual) |
-| five CI on residual tip | SUCCESS on the evidence commit that records `99c3b70` | **PENDING** until that exact HEAD is observed |
+| five CI on `39f125c` | SUCCESS | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Job log body was not readable without auth; conclusions were read from the public check-runs API. |
 
 ## 5. Limitations
 

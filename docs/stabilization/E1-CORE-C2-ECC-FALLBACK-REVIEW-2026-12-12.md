@@ -62,7 +62,7 @@ TDD: fixture I states the independent carrying literal and the durable-unchanged
 ## Verification
 
 - Local analyze 0 errors (25 pre-existing infos). C2 A–I **12 PASS**. Full Flutter **724 PASS / 2 SKIP**.
-- Five CI on the residual evidence tip is still to be observed. Prior tip `122d5f8` stays five CI SUCCESS.
+- Five CI SUCCESS on `39f125c2fdedcd1ba66c8f8ae284867c406a6240` (public check-runs). Prior tip `122d5f8` stays five CI SUCCESS.
 - E1-A failure at `909e659` is superseded. Not reopened.
 - Custom currency catalog lifecycle and end-to-end hydration stay in later acceptance.
 - E1-C2 remains **NOT ACCEPTED**. ACC-20/21 stay open. Two snapshot SKIPs retained.
