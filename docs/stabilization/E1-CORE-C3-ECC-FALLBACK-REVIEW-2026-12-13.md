@@ -22,6 +22,16 @@ Independent literals were written in `test/accounting/zar_e1_core_c3_corrections
 
 Denied returns and journals roll back. The sale-return excess, wrong person, wrong asset, wrong workspace, and backdated attempts were compared on SQLite export (events, journals, lines, movements, obligations, fulfilments, cost layers, receipts, audits, outbox). A successful book was restored into a separate disposable database.
 
+## Integrity-gate review
+
+Independent counterexample: buy 100g/1B, buy 100g/2B, sell 100g at WAC, remaining 100g/1.5B. Returning the first lot at 1B would have left 0g and 500M carrying. The gate rejects that before the layer is mutated. Separability requires the live layer to still equal that purchase's unreturned quantity and original cost, plus a clean operational reconciliation.
+
+Journal-only reversal is limited to manual journals, opening capital, and operating expense. Delivered purchase/sale, collection, payment, cashbox, inventory, deposit, advance, and return journals are rejected. A reason is required. Rejected, conflict, and missing original status are rejected. A reversal dated before the original is rejected. No physical movement is invented for a bookkeeping correction.
+
+Returns apply the C1/C2 status and reconciliation contracts. A rejected, conflict, or missing original, a prior rejected return, a contaminated layer, or a missing trade id fails closed. Another trade's receivable is not consumed. Manual journals are classified by account type as well as role, so `acct-4200` cannot be posted by account id. Cancellation refuses supplier prepayments, customer advances, deposits, and a date before the agreement, and does not erase those obligations.
+
+Zero-COGS sale return is explicitly unsupported. Opening and expense GL reversal remains only because accepted fixtures pin it. No historical WAC policy was added.
+
 ## Verification
 
-Local analyze and **731 PASS / 2 SKIP** on implementation `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac`. Five CI SUCCESS on `1ddca0534ae65700850a91a0124af64e53ebd7b0`. E1-C3 remains **NOT ACCEPTED**.
+Local analyze PASS (25 pre-existing infos) and **741 PASS / 2 SKIP** on implementation `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`. The earlier draft `d32d7e3` / `dff2dc3` (731/2, five CI SUCCESS) is superseded and was not accepted. E1-C3 remains **NOT ACCEPTED**.

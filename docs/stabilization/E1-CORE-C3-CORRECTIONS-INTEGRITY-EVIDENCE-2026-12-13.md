@@ -1,9 +1,10 @@
 # E1-C3 — Reversals, returns, corrections and period integrity
 
-**Status:** **NOT ACCEPTED** — pending independent review (DEV SCOPE draft only).  
+**Status:** **NOT ACCEPTED** — integrity gate implemented; still pending independent acceptance (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
-**Implementation SHA:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac`  
-**CI-observed tip:** `1ddca0534ae65700850a91a0124af64e53ebd7b0` — five CI SUCCESS. Local count on that tip: **731 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). This registration commit does not change tests.
+**Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
+**Integrity-gate implementation SHA:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`  
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **741 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). Five CI on the docs tip that records this SHA is registered in the following commit and does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -52,8 +53,9 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 |-------|--------|
 | analyze `--no-fatal-infos` | PASS (25 pre-existing infos) |
 | C3 fixtures A–G | 7 PASS |
-| flutter test | **731 PASS / 2 SKIP** |
-| five CI on `1ddca05` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) |
+| flutter test on `d32d7e3` | **731 PASS / 2 SKIP** (superseded draft) |
+| flutter test on `2c04b8f` | **741 PASS / 2 SKIP** |
+| five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
 
 ## 5. Limitations kept open
 
@@ -65,3 +67,24 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 - Dart/PocketBase parity for the new return commands and `sales_returns` is C5, not this package.
 - No C4 reports, no E2, no production activation, no merge.
 - Accepted P1–P5, E1-A, E1-B, C1, and C2 are not reopened. C2 accepted SHA remains `34acf6c`.
+- Opening-capital and operating-expense journal reversals stay allowed because accepted P1/P3 fixtures pin that journal-only path. That is not a new cashbox policy. Delivered purchase/sale, collection, payment, cashbox, inventory, deposit, advance, and return journals cannot be reversed by a GL mirror alone.
+- A sale return whose original COGS is zero, or whose journal has no positive cost line, is unsupported and fails closed. No zero-cost acquire and no historical WAC reconstruction.
+- A purchase return is accepted only when the live layer still equals that purchase's unreturned quantity and unreturned original cost, and operational reconciliation is clean before and after. The mixed pool (100g/1B + 100g/2B, sell 100g, remaining 100g/1.5B) cannot return the first lot at 1B.
+
+## 6. Bounded integrity gate (`2c04b8f`)
+
+| Case | Test | Expected | Actual |
+|------|------|----------|--------|
+| Mixed WAC purchase return | `mixed WAC purchase return cannot leave zero qty and residual carrying` | after 100g/1B + 100g/2B and a 100g WAC sale, remaining 100g/1.5B; returning the first lot at 1B is denied; SQLite events, journals, lines, movements, obligations, fulfilments, cost layers, receipts, audits, and outbox unchanged; rehydrate still 100g/1.5B | PASS |
+| GL-only reversal | `GL-only reversal of a delivered sale or its return is denied` | reversing the delivery journal, or the later return journal, is denied; originals, movements, and obligations stay | PASS |
+| Bad original status | `rejected conflict or missing delivery cannot be returned` | rejected, conflict, and missing-status deliveries are denied with durable rows unchanged | PASS |
+| Prior rejected return | `a prior rejected return blocks the next return of the same delivery` | the next return fails closed; the rejected history is not treated as consumed quantity | PASS |
+| Contaminated layer | `contaminated cost evidence rejects the purchase return` | a rejected sale left on the layer blocks the purchase return; carrying stays 900M | PASS |
+| Other-trade AR | `a return does not consume another trade receivable` | return of trade 1 leaves trade 2's receivable map unchanged | PASS |
+| Missing trade id | `a return whose asset obligation has no trade id fails closed` | denied; layer quantity and carrying unchanged | PASS |
+| Role-less sales account | `manual journal cannot post a role-less operational sales account` | `acct-4200` by account id is denied; no journal is added | PASS |
+| Advance cancellation | `cancellation with a supplier advance does not strand or erase it` | supplier prepayment and customer advance stay open with the executory leg; a cancel dated before the agreement is denied | PASS |
+| Zero COGS | `zero COGS sale return is unsupported and leaves the layer` | denied; layer unchanged | PASS |
+| Preserved A–G | section 2 | unchanged | PASS |
+
+Source: `lib/domain/accounting/zar_correction_posting.dart`, `lib/domain/accounting/zar_post_accounting_event.dart`, `test/accounting/zar_e1_core_c3_corrections_integrity_test.dart`. Accepted opening/expense reversal call sites only gained an auditable reason: `zar_accounting_foundation_test.dart`, `zar_accounting_p3b_vertical_slice_test.dart`, `zar_accounting_parity_runner_test.dart`.
