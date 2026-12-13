@@ -3,8 +3,9 @@
 **Status:** **NOT ACCEPTED.** Dev implementation only. Not product acceptance and not production authorization. RPT-01 through RPT-14, CAP-01 through CAP-06, and ACC-24 stay unclosed. RPT-14 stays `DESIGN`.  
 **Branch:** `feature/e1-core-c4-reporting-integrity`  
 **Base:** `feature/e1-core-c3-corrections-integrity` after E1-C3 **ACCEPTED — DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25`. C3 is not reopened.  
-**Implementation SHA:** `baca7694fefd1b56752e976ff275ef5a34c65e8e`  
-**Local verification of that SHA:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos, no new infos). `flutter test` **766 PASS / 2 SKIP**.  
+**First implementation SHA:** `baca7694fefd1b56752e976ff275ef5a34c65e8e` (local 766 PASS / 2 SKIP). Superseded for the three reporting-integrity gaps below. Not accepted.  
+**Bounded-gate implementation SHA:** `339f5dc6f57261a51bc44399beff2752e12a8553`  
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **773 PASS / 2 SKIP**.  
 **Evidence SHA:** `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337`  
 **CI on that evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so the 766/2 count stays the local `flutter test` result and is not a CI log quote. Tests are unchanged from the implementation SHA.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
@@ -129,6 +130,29 @@ InitialStatus values in `TITAN-GOLD-REQUIREMENTS.csv` are unchanged.
 | `flutter analyze --no-fatal-infos` | exit 0; 25 pre-existing infos |
 | `flutter test` on `baca7694fefd1b56752e976ff275ef5a34c65e8e` | **766 PASS / 2 SKIP** |
 | Five CI on `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337` | SUCCESS: flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian. Conclusions only; job logs not read |
+
+## 8. Bounded reporting-integrity gate
+
+Reviewed HEAD `a5327ae0a97c860356d156ca8c08861452b21835` stayed **NOT ACCEPTED**. The gate on `339f5dc6f57261a51bc44399beff2752e12a8553` closes three gaps on the same engine.
+
+| Gap | Disposition |
+|-----|-------------|
+| Inventory reconciliation ignored the carrying amount | One pair per inventory control account compares the sum of attributable carrying with that account once. Equal quantity and a 100,000,000 carrying gap fails. A shared account is not repeated per asset |
+| Cash and person totals could cancel | Each cashbox is its own pair. Each person is compared with attributed GL lines and scoped obligations. AR, AP, advances, and deposits stay separate. A zero total difference does not mark the family matched |
+| `asOf` used today's layer, and capital ignored the report scope | A later inventory event makes the historical carrying comparison unavailable. It is not filled with current WAC. Confirmed capital stays 1,000,000,000 when a 200,000,000 contribution is provisional. Operational capital and book equity are 1,200,000,000 and incomplete. Gold and silver on one inventory account do not borrow each other's carrying |
+| Hub and CSV could bypass the scoped report | `ZarFinancialQueries.authoritativeReport` is the consumer contract. The hub and P&L CSV use that snapshot, including scope, range, TOMAN, completeness, reconciliation, and whether the result is definitive |
+
+Gate tests in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart`, group `C4 bounded reporting integrity gate`:
+
+- `equal inventory quantity with a smaller layer fails by 100M` — in-memory layer edit, not a recovery workflow
+- `opposite cashbox gaps do not cancel into a matched total` — in-memory movements, not a recovery workflow
+- `historical inventory cutoff does not use a later layer`
+- `gold and silver share one inventory account without borrowing`
+- `confirmed and operational capital stay on the requested scope`
+- `person gaps that cancel in total still fail reconciliation` — in-memory person stamp, not a recovery workflow
+- `incomplete reconciliation reaches the hub and the csv`
+
+P5 literals and the C3 return fixture remain in the same file and passed in the 773 / 2 run.
 
 ## 7. Limitations kept open
 
