@@ -5,7 +5,8 @@
 **Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
 **Prior integrity gate:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b` (local 741 PASS / 2 SKIP; five CI SUCCESS on `e28d6b035351235a3f3fd559b959892cd96aecf9` and registration `c424f27a9a63a8386d75f4743e8cc1c1bcb9b855`). That gate still allowed GL-only reversal of opening cash and cash expense.  
 **Residual implementation SHA:** `94c38bc8470b4d200436180a3134c127f09d29dd`  
-**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **748 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). Five CI on the docs tip that records this SHA follows and does not change tests.
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **748 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
+**CI-observed docs tip:** `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c` — five CI SUCCESS (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). That commit does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -57,6 +58,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | flutter test on `d32d7e3` | **731 PASS / 2 SKIP** (superseded draft) |
 | flutter test on `2c04b8f` | **741 PASS / 2 SKIP** (superseded by the residual gate) |
 | flutter test on `94c38bc` | **748 PASS / 2 SKIP** |
+| five CI on `4fd26fe` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `94c38bc` |
 | five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
 | five CI on `e28d6b0` and `c424f27` | **SUCCESS** for the prior gate. Tests at that tip were 741 / 2 |
 

@@ -36,4 +36,4 @@ Zero-COGS sale return stays unsupported.
 
 ## Verification
 
-Local analyze PASS (25 pre-existing infos) and **748 PASS / 2 SKIP** on residual implementation `94c38bc8470b4d200436180a3134c127f09d29dd`. The prior gate `2c04b8f` / `c424f27` (741/2, five CI SUCCESS) is superseded on the opening and expense exception and was not accepted. E1-C3 remains **NOT ACCEPTED**.
+Local analyze PASS (25 pre-existing infos) and **748 PASS / 2 SKIP** on residual implementation `94c38bc8470b4d200436180a3134c127f09d29dd`. Five CI SUCCESS on docs tip `4fd26fe2a863d3102d1f21c4d45c3e183ef6ad4c`. The prior gate `2c04b8f` / `c424f27` (741/2, five CI SUCCESS) is superseded on the opening and expense exception and was not accepted. E1-C3 remains **NOT ACCEPTED**.
