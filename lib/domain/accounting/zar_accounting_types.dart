@@ -39,6 +39,14 @@ enum ZarSettlementEconomicType {
   contribution,
   withdrawal,
   adjustment,
+  /// Physical return of a prior sale, valued from that sale's own cost evidence.
+  saleReturn,
+  /// Physical return of a prior purchase, valued from that purchase's own cost.
+  purchaseReturn,
+  /// Close a completely unfulfilled executory agreement. No inventory or P&L.
+  agreementCancellation,
+  /// Authorized non-subledger journal. Cannot move inventory, cash, or persons.
+  manualJournal,
   other,
 }
 
@@ -98,6 +106,8 @@ abstract final class ZarAccountSystemRole {
   static const openingEquity = 'opening_equity';
   static const expenseOperating = 'expense_operating';
   static const revenueSales = 'revenue_sales';
+  /// Contra-revenue for a linked sale return. Not a manual-journal bypass.
+  static const salesReturns = 'sales_returns';
   static const cogs = 'cogs';
   static const inventoryGold = 'inventory_gold';
   /// Homogeneous FX inventory / trade position (managerial historical cost).

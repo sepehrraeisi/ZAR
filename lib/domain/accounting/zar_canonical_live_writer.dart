@@ -417,4 +417,110 @@ class ZarCanonicalLiveWriter {
       ),
     );
   }
+
+  ZarPostingReceipt postSaleReturn({
+    required String originalEventId,
+    required String personId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? assetIdentityKey,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('sret'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.saleReturn,
+        effectiveAt: effectiveAt,
+        payload: {
+          'originalEventId': originalEventId,
+          'personId': personId,
+          'quantity': quantity,
+          'cashboxId': cashboxId,
+          'reason': reason,
+          if (assetIdentityKey != null) 'assetIdentityKey': assetIdentityKey,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postPurchaseReturn({
+    required String originalEventId,
+    required String personId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? assetIdentityKey,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('pret'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.purchaseReturn,
+        effectiveAt: effectiveAt,
+        payload: {
+          'originalEventId': originalEventId,
+          'personId': personId,
+          'quantity': quantity,
+          'cashboxId': cashboxId,
+          'reason': reason,
+          if (assetIdentityKey != null) 'assetIdentityKey': assetIdentityKey,
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postAgreementCancellation({
+    required String tradeId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('cxa'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.agreementCancellation,
+        effectiveAt: effectiveAt,
+        payload: {
+          'tradeId': tradeId,
+          'reason': reason,
+          'memo': 'cancelTrade=$tradeId;reason=$reason',
+        },
+      ),
+    );
+  }
+
+  ZarPostingReceipt postControlledManualJournal({
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    required List<Map<String, Object?>> lines,
+    String? idempotencyKey,
+  }) {
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('man'),
+        actorId: actorId,
+        economicType: ZarSettlementEconomicType.manualJournal,
+        effectiveAt: effectiveAt,
+        payload: {
+          'reason': reason,
+          'lines': lines,
+          'memo': 'manual;reason=$reason',
+        },
+      ),
+    );
+  }
 }

@@ -9,6 +9,7 @@ import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
+import 'zar_correction_posting.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
@@ -292,11 +293,53 @@ class ZarPostAccountingEvent {
         return _openingInventory(event, command);
       case ZarSettlementEconomicType.adjustment:
         return _journalReversalAdjustment(event, command);
+      case ZarSettlementEconomicType.saleReturn:
+        return _fromCorrection(
+          ZarCorrectionPosting.saleReturn(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.purchaseReturn:
+        return _fromCorrection(
+          ZarCorrectionPosting.purchaseReturn(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.agreementCancellation:
+        return _fromCorrection(
+          ZarCorrectionPosting.cancelAgreement(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.manualJournal:
+        return _fromCorrection(
+          ZarCorrectionPosting.manualJournal(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
       default:
         throw FormatException(
           'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',
         );
     }
+  }
+
+  _BuiltEffects _fromCorrection(ZarCorrectionEffects effects) {
+    return _BuiltEffects(
+      journals: effects.journals,
+      movements: effects.movements,
+      obligationsCreated: effects.obligationsCreated,
+      obligationsUpdated: effects.obligationsUpdated,
+      costLayersUpserted: effects.costLayersUpserted,
+    );
   }
 
   _BuiltEffects _journalReversalAdjustment(
