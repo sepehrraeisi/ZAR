@@ -34,4 +34,4 @@ Zero-COGS sale return is explicitly unsupported. Opening and expense GL reversal
 
 ## Verification
 
-Local analyze PASS (25 pre-existing infos) and **741 PASS / 2 SKIP** on implementation `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`. The earlier draft `d32d7e3` / `dff2dc3` (731/2, five CI SUCCESS) is superseded and was not accepted. E1-C3 remains **NOT ACCEPTED**.
+Local analyze PASS (25 pre-existing infos) and **741 PASS / 2 SKIP** on implementation `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`. Five CI SUCCESS on docs tip `e28d6b035351235a3f3fd559b959892cd96aecf9`. The earlier draft `d32d7e3` / `dff2dc3` (731/2, five CI SUCCESS) is superseded and was not accepted. E1-C3 remains **NOT ACCEPTED**.

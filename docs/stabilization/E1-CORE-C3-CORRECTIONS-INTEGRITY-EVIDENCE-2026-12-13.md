@@ -4,7 +4,8 @@
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
 **Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
 **Integrity-gate implementation SHA:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`  
-**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **741 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). Five CI on the docs tip that records this SHA is registered in the following commit and does not change tests.
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **741 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
+**CI-observed docs tip:** `e28d6b035351235a3f3fd559b959892cd96aecf9` — five CI SUCCESS (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). That commit does not change tests. This registration commit does not change tests either.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -56,6 +57,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | flutter test on `d32d7e3` | **731 PASS / 2 SKIP** (superseded draft) |
 | flutter test on `2c04b8f` | **741 PASS / 2 SKIP** |
 | five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
+| five CI on `e28d6b0` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `2c04b8f` |
 
 ## 5. Limitations kept open
 
