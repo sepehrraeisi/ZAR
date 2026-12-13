@@ -24,12 +24,14 @@ class ZarFinancialQueries {
     required String workspaceId,
     required String actorId,
     ZarPersistentAccountingRepository? accountingRepo,
+    bool requireSensitiveView = false,
   }) {
     final gate = ZarFinancialPermissionGate.requireAccess(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
       repositoryWorkspaceId: accountingRepo?.workspaceId,
+      requireSensitiveView: requireSensitiveView,
     );
     if (!gate.allowed) return gate.denialFa;
     return null;
@@ -368,20 +370,36 @@ class ZarFinancialQueries {
       ownershipFilter: ZarOwnershipKind.owned,
       scope: scope,
     );
-    // Current cost layers — not confirmed/historical evidence.
-    // Layers are workspace-wide (not cashbox-partitioned).
-    var carrying = BigInt.zero;
-    for (final layer in store.costLayers.values) {
-      if (layer.assetIdentityKey != asset.key) continue;
-      carrying += layer.carryingCostToman;
-    }
+    final mayDiscloseSensitive = permissions.canViewSensitiveFinancial;
+    // Authoritative carrying via cost-honesty (workspace-wide). Sensitive
+    // permission is required before any carrying or profit figure is returned.
+    final ZarCostBasisHonesty? honesty = mayDiscloseSensitive
+        ? projectCostBasisHonesty(
+            foundationEnabled: foundationEnabled,
+            accountingRepo: accountingRepo,
+            asset: asset,
+            permissions: permissions,
+            workspaceId: workspaceId,
+            actorId: actorId,
+            cashboxId: null,
+            scope: scope,
+          ).value
+        : null;
+    final BigInt? carrying = honesty?.carryingCostToman;
 
     var recognizedAp = BigInt.zero;
     var executory = BigInt.zero;
     var supplierAdvance = BigInt.zero;
     var completeness = ZarReportCompleteness.complete;
-    String? noteFa =
+    String? noteFa = honesty?.noteFa ??
         'هزینه حمل لایهٔ جاری WAC (workspace-wide) است، نه بهای تاریخی تأییدشدهٔ صندوق.';
+    if (!mayDiscloseSensitive) {
+      completeness = ZarReportCompleteness.incomplete;
+      noteFa = 'افشای بهای تمام‌شده و سود دوره برای این مجوز مجاز نیست.';
+    } else if (honesty?.completeness == ZarReportCompleteness.incomplete ||
+        carrying == null) {
+      completeness = ZarReportCompleteness.incomplete;
+    }
     for (final o in store.obligations.values) {
       if (o.personId != personId) continue;
       if (o.linkedTradeId != tradeId && o.obligationId != tradeId) continue;
@@ -420,21 +438,22 @@ class ZarFinancialQueries {
     final totalRemaining =
         remainingPayment < BigInt.zero ? BigInt.zero : remainingPayment;
 
-    // Definitive period profit only from confirmed-scope P&L. Operational
-    // ledger completeness is always incomplete by design when provisional
-    // packs exist — never substitute BigInt.zero for that case.
-    final plConfirmed = ZarAccountingReports(
-      store,
-      scope: ZarAccountingEffectScope.confirmed,
-    ).profitAndLoss();
-    final BigInt? profit =
-        plConfirmed.completeness == ZarReportCompleteness.complete
-            ? plConfirmed.netProfit
-            : null;
-    if (plConfirmed.completeness != ZarReportCompleteness.complete) {
-      completeness = ZarReportCompleteness.incomplete;
-      noteFa ??=
-          plConfirmed.note ?? 'سود دوره ناقص است و صفر اعلام نمی‌شود.';
+    // Definitive period profit only from confirmed-scope P&L, and only for
+    // callers allowed to view sensitive financial figures.
+    BigInt? profit;
+    if (mayDiscloseSensitive) {
+      final plConfirmed = ZarAccountingReports(
+        store,
+        scope: ZarAccountingEffectScope.confirmed,
+      ).profitAndLoss();
+      profit = plConfirmed.completeness == ZarReportCompleteness.complete
+          ? plConfirmed.netProfit
+          : null;
+      if (plConfirmed.completeness != ZarReportCompleteness.complete) {
+        completeness = ZarReportCompleteness.incomplete;
+        noteFa ??=
+            plConfirmed.note ?? 'سود دوره ناقص است و صفر اعلام نمی‌شود.';
+      }
     }
     if (scope == ZarAccountingEffectScope.operational &&
         store.hasProvisionalEvents) {
@@ -454,6 +473,128 @@ class ZarFinancialQueries {
         carryingCostIsWorkspaceWide: true,
         completeness: completeness,
         noteFa: noteFa,
+      ),
+      scope: scope,
+    );
+  }
+
+  /// Scope-aware workspace-wide WAC honesty (not cashbox-historical cost).
+  ///
+  /// Requires sensitive-financial view. Does **not** label the mutable current
+  /// layer as confirmed-complete when provisional/rejected/conflict/missing
+  /// owned effects exist for the asset.
+  ZarFinancialReadResult<ZarCostBasisHonesty> projectCostBasisHonesty({
+    required bool foundationEnabled,
+    ZarPersistentAccountingRepository? accountingRepo,
+    required ZarAssetIdentity asset,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    String? cashboxId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+      requireSensitiveView: true,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    final ready = accountingRepo != null && accountingRepo.isReady;
+    final authority = ZarFinancialAuthority.resolve(
+      foundationEnabled: foundationEnabled,
+      canonicalReady: ready,
+    );
+    if (authority != ZarFinancialAuthorityKind.canonical) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa: 'بهای تمام‌شده فقط از Accounting Core خوانده می‌شود.',
+        scope: scope,
+      );
+    }
+    final store = accountingRepo!.memoryStore;
+    final reconciled = ZarCostLayerReconciliation.reconcile(
+      store: store,
+      asset: asset,
+      scope: scope,
+      cashboxId: cashboxId,
+    );
+    final layer = store.costLayerForAsset(asset.key);
+
+    if (cashboxId != null) {
+      return ZarFinancialReadResult.canonical(
+        ZarCostBasisHonesty(
+          assetIdentityKey: asset.key,
+          remainingQuantity: reconciled.scopedQuantity,
+          carryingCostToman: null,
+          isWorkspaceWideCurrentLayer: true,
+          cashboxSpecificHistoricalAvailable: false,
+          labelsCurrentLayerAsConfirmedComplete: false,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa:
+              'هزینه حمل لایهٔ جاری workspace-wide است؛ بهای تاریخی/صندوقی بازسازی نشده و قطعی اعلام نمی‌شود.',
+        ),
+        scope: scope,
+      );
+    }
+
+    if (layer == null) {
+      final ownedPositive =
+          ZarExactDecimal.parse(reconciled.scopedQuantity).unscaled >
+              BigInt.zero;
+      return ZarFinancialReadResult.canonical(
+        ZarCostBasisHonesty(
+          assetIdentityKey: asset.key,
+          remainingQuantity: ownedPositive ? reconciled.scopedQuantity : null,
+          carryingCostToman: null,
+          isWorkspaceWideCurrentLayer: true,
+          cashboxSpecificHistoricalAvailable: false,
+          labelsCurrentLayerAsConfirmedComplete: false,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa: ownedPositive
+              ? 'موجودی مالکیتی هست ولی شواهد بهای تمام‌شده موجود نیست.'
+              : 'لایه بهای تمام‌شده برای این دارایی موجود نیست.',
+        ),
+        scope: scope,
+      );
+    }
+
+    if (reconciled.carryingCostToman == null) {
+      return ZarFinancialReadResult.canonical(
+        ZarCostBasisHonesty(
+          assetIdentityKey: asset.key,
+          remainingQuantity: reconciled.scopedQuantity,
+          carryingCostToman: null,
+          isWorkspaceWideCurrentLayer: true,
+          cashboxSpecificHistoricalAvailable: false,
+          labelsCurrentLayerAsConfirmedComplete: false,
+          completeness: ZarReportCompleteness.incomplete,
+          noteFa: reconciled.contaminated
+              ? 'اثر ردشده، تعارض یا بدون وضعیت، بهای لایه را قطعی نمی‌کند.'
+              : 'مقدار این دامنه با لایهٔ بها یکی نیست؛ بهای لایه به مقدار دیگر نسبت داده نمی‌شود.',
+        ),
+        scope: scope,
+      );
+    }
+
+    final operationalIncomplete = scope == ZarAccountingEffectScope.operational &&
+        reconciled.hasProvisional;
+    return ZarFinancialReadResult.canonical(
+      ZarCostBasisHonesty(
+        assetIdentityKey: asset.key,
+        remainingQuantity: reconciled.scopedQuantity,
+        carryingCostToman: reconciled.carryingCostToman,
+        isWorkspaceWideCurrentLayer: true,
+        cashboxSpecificHistoricalAvailable: false,
+        labelsCurrentLayerAsConfirmedComplete: reconciled.confirmedComplete,
+        completeness: operationalIncomplete
+            ? ZarReportCompleteness.incomplete
+            : ZarReportCompleteness.complete,
+        noteFa: reconciled.confirmedComplete
+            ? 'بهای حمل تأییدشده با موجودی acknowledged و لایهٔ جاری سازگار است (workspace-wide).'
+            : 'لایهٔ جاری WAC عملیاتی (workspace-wide)؛ جایگزین بهای تاریخی تأییدشده نیست.',
       ),
       scope: scope,
     );

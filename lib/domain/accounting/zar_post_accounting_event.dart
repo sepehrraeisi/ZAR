@@ -6,8 +6,10 @@ import 'zar_accounting_feature_flags.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_asset_posting_validation.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
+import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
@@ -1066,11 +1068,17 @@ class ZarPostAccountingEvent {
     ZarAccountingEvent event,
     ZarPostAccountingCommand command,
   ) {
-    final qty = command.payload['quantity']! as String;
+    final qtyRaw = command.payload['quantity']! as String;
     final cost = _requirePositiveToman(command.payload['carryingCostToman']);
     final cashboxId = command.payload['cashboxId']! as String;
     final asset = _resolveAssetIdentity(command.payload);
-    ZarExactDecimal.parse(qty);
+    final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
+      asset: asset,
+      quantity: qtyRaw,
+      unitLabel: command.payload['unit'] as String?,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
+    );
+    final qty = canonical.quantity;
     final invRole = asset.assetType == ZarAssetType.currency
         ? ZarAccountSystemRole.inventoryFx
         : ZarAccountSystemRole.inventoryGold;
@@ -1128,7 +1136,7 @@ class ZarPostAccountingEvent {
     ZarPostAccountingCommand command,
   ) {
     final obligationId = command.payload['obligationId']! as String;
-    final qty = command.payload['quantity']! as String;
+    final qtyRaw = command.payload['quantity']! as String;
     final cashboxId = command.payload['cashboxId']! as String;
     final transferControl =
         command.payload['transferControl'] != false; // Simple Mode default
@@ -1142,7 +1150,12 @@ class ZarPostAccountingEvent {
         target.direction != ZarObligationDirection.deliver) {
       throw const FormatException('جهت تعهد تحویل نامعتبر است.');
     }
-    ZarExactDecimal.parse(qty);
+    final qty = ZarAssetPostingValidation.requireValidPostingQuantity(
+      asset: target.assetIdentity,
+      quantity: qtyRaw,
+      unitLabel: (command.payload['unit'] as String?) ?? target.unitLabel,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
+    ).quantity;
     final rem = ZarExactDecimal.parse(target.remainingQuantity);
     final take = ZarExactDecimal.parse(qty);
     final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
@@ -1490,6 +1503,11 @@ class ZarPostAccountingEvent {
         'فروش بدون بهای تمام‌شده معتبر مسدود شد (COGS ساختگی مجاز نیست).',
       );
     }
+    if (layer.assetIdentityKey != assetObl.assetIdentity.key) {
+      throw const FormatException(
+        'لایه بهای تمام‌شده با هویت دارایی معامله هم‌خوان نیست.',
+      );
+    }
     final available = store.cashboxQuantity(
       cashboxId: cashboxId,
       identity: assetObl.assetIdentity,
@@ -1501,6 +1519,23 @@ class ZarPostAccountingEvent {
     if (saleHeadroom.unscaled < BigInt.zero) {
       throw FormatException(
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
+      );
+    }
+    // Full operational reconciliation — equal quantity is not enough.
+    // Contaminated, mismatched, or unavailable carrying blocks COGS.
+    // Provisional evidence may sell only when this contract still discloses carrying.
+    final reconciled = ZarCostLayerReconciliation.reconcile(
+      store: store,
+      asset: assetObl.assetIdentity,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (reconciled.contaminated ||
+        !reconciled.quantityMatched ||
+        reconciled.carryingCostToman == null) {
+      throw FormatException(
+        'بهای تمام‌شده عملیاتی برای فروش قابل اتکا نیست '
+        '(مقدار: ${reconciled.scopedQuantity}، '
+        'لایه: ${layer.remainingQuantity}).',
       );
     }
 
@@ -1754,15 +1789,25 @@ class ZarPostAccountingEvent {
       throw const FormatException('سمت معامله باید buy یا sell باشد.');
     }
     final asset = _resolveAssetIdentity(command.payload);
-    final quantity = (command.payload['quantity'] as String?) ??
+    final quantityRaw = (command.payload['quantity'] as String?) ??
         (command.payload['goldGrams'] as String?);
-    if (quantity == null) {
+    if (quantityRaw == null) {
       throw const FormatException('مقدار دارایی معامله الزامی است.');
     }
-    ZarExactDecimal.parse(quantity);
-    final toman = _requirePositiveToman(command.payload['amountToman']);
     final unit = (command.payload['unit'] as String?) ??
-        (asset.assetType == ZarAssetType.currency ? asset.key.split(':').last : 'gram');
+        (asset.assetType == ZarAssetType.currency
+            ? asset.key.split(':').last
+            : asset.assetType == ZarAssetType.coin
+                ? 'piece'
+                : 'gram');
+    final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
+      asset: asset,
+      quantity: quantityRaw,
+      unitLabel: unit,
+      trustedCurrencyCodes: store.trustedCurrencyCodes,
+    );
+    final quantity = canonical.quantity;
+    final toman = _requirePositiveToman(command.payload['amountToman']);
     final tradeId = (command.payload['tradeId'] as String?) ??
         (command.payload['dealId'] as String?) ??
         zarNewId('trd');
@@ -1785,7 +1830,7 @@ class ZarPostAccountingEvent {
       assetIdentity: asset,
       originalQuantity: quantity,
       remainingQuantity: quantity,
-      unitLabel: unit,
+      unitLabel: canonical.unitLabel,
       openedAt: event.effectiveAt,
       sourceDealId: command.payload['dealId'] as String?,
       economicKind: ZarObligationEconomicKind.executoryTrade,

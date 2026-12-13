@@ -4,6 +4,7 @@ import 'zar_accounting_event.dart';
 import 'zar_accounting_policy.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
 import 'zar_default_coa.dart';
 import 'zar_journal.dart';
@@ -64,6 +65,19 @@ class ZarAccountingLedgerStore {
   final Set<String> financialPosterIds = {};
   /// Receipt payloads keyed by idempotency key (cache only; SQLite is SoT).
   final Map<String, Map<String, Object?>> receiptByIdempotencyKey = {};
+
+  /// Built-in currency identities plus codes loaded from the workspace catalog.
+  /// Posting never widens this set from a command payload.
+  final Set<String> trustedCurrencyCodes = {
+    ...ZarAssetPostingValidation.builtInCurrencyCodes,
+  };
+
+  void trustConfiguredCurrencies(Iterable<String> codes) {
+    for (final code in codes) {
+      final normalized = code.trim().toUpperCase();
+      if (normalized.isNotEmpty) trustedCurrencyCodes.add(normalized);
+    }
+  }
   ZarAccountingOpenPeriod? openPeriod;
   /// All known periods for overlap / coverage checks (SQLite hydrate).
   final List<ZarAccountingOpenPeriod> periods = [];
