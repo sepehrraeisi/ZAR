@@ -9,7 +9,10 @@
 **First evidence SHA:** `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337`  
 **CI on that first evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so the 766/2 count stays the local `flutter test` result and is not a CI log quote. That HEAD `a5327ae0a97c860356d156ca8c08861452b21835` was not accepted.  
 **Gate evidence SHA:** `43a0bef78d4e13fc194914d54b02b85133fa7b2d`  
-**CI on the gate evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 773/2 stays the local `flutter test` of `339f5dc` and is not a CI log quote. Tests are unchanged from the implementation SHA. This registration does not claim CI on itself.  
+**CI on the gate evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 773/2 stays the local `flutter test` of `339f5dc` and is not a CI log quote. Tests are unchanged from the implementation SHA.  
+**Gate registration SHA:** `4586a90710bab2d217d4b3a44b05a8f488d263b4`. Five CI SUCCESS on that HEAD (check-run conclusions). The owner read the Actions logs as 773 PASS / 2 SKIP. That HEAD was not accepted pending the residual below. The verified gate corrections are not reopened.  
+**Residual implementation SHA:** `be48edb2cdb91834209f286b4a6205ecb3d11f56`  
+**Local verification of the residual:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **779 PASS / 2 SKIP**. Five CI on this residual is not claimed in this commit.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
 **Open policy:** ACC-20, ACC-21. No formal FX, inflation, NRV, or historical WAC policy.  
 **ECC:** FALLBACK — `docs/stabilization/E1-CORE-C4-ECC-FALLBACK-REVIEW-2026-12-14.md`
@@ -171,3 +174,26 @@ P5 literals and the C3 return fixture remain in the same file and passed in the 
 - The inconsistent asset-fulfilment case from C3 remains an injected corruption proof, not a recovery workflow.
 - No C5, no E2, no visual redesign, no production activation, no merge.
 - Accepted P1–P5, E1-A, E1-B, C1, C2, and C3 are not reopened. C3 accepted SHA remains `edc2847749ea2166c29b5dd35675b7def3196d25`.
+
+## 9. Residual valuation and snapshot
+
+Reviewed HEAD `4586a90710bab2d217d4b3a44b05a8f488d263b4` stayed **NOT ACCEPTED**. The residual on `be48edb2cdb91834209f286b4a6205ecb3d11f56` does not reopen the gate corrections.
+
+| Gap | Disposition |
+|-----|-------------|
+| A full quote set still published market net worth when carrying was skipped as zero | Quoted subtotals stay. The adjustment and total are disclosed only when carrying is attributed and every inventory control pair matches. Otherwise the total is withheld. Zero is not a measured market net worth. Quote coverage and financial completeness stay separate. Operational numbers that do reconcile remain visible and are marked incomplete |
+| A nonzero inventory control balance with no movement or layer disappeared | That account is an unavailable inventory pair. It is not omitted because the asset-key set is empty |
+| `ZarAuthoritativeFinancialReport` kept a live `ZarAccountingReports` facade | The hub, professional details, and CSV/PDF actions read figures copied at one authorized boundary. A later post does not change the captured snapshot. A new position needs a new snapshot. PDF stays disabled unless that snapshot is definitive. Full PDF and professional pages stay out of scope |
+
+Residual tests in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart`, group `C4 residual valuation and snapshot`:
+
+- `all quotes valid with unavailable carrying do not publish 2.2B` — in-memory layer removal, not a recovery workflow. Market subtotal 1,200,000,000. Market net worth is not 2,200,000,000. Gold-equivalent market grams stay unavailable
+- `equal quantity with a GL carrying mismatch withholds the adjustment` — in-memory layer edit to 900,000,000, not a recovery workflow. Book equity stays 1,000,000,000. The 1,300,000,000 and 2,200,000,000 totals are withheld
+- `operational figures can stay numeric without becoming definitive` — carrying 1,000,000,000, market 1,200,000,000, gap 200,000,000, net worth 1,200,000,000, completeness incomplete
+- `nonzero inventory GL without layer evidence stays unreconciled` — in-memory removal of movements and layers after a persisted opening journal. GL 1,000,000,000, subledger null. Not a recovery workflow
+- `a frozen snapshot ignores a later persisted post` — SQLite opening 1,000,000,000 stays on the first snapshot after a later 20,000,000 expense. The fresh snapshot is equity 980,000,000 and net profit −20,000,000
+- `incomplete snapshot blocks a definitive export` — hub detail and CSV show incompleteness; the PDF action is disabled; a member without sensitive access is denied
+
+The existing P5 fixture in the same file still expects market net worth 2,200,000,000 and unrealized gap 160,000,000. It passed in the 779 / 2 run. The C3 return fixture passed in that same run.
+
+Local analyze: exit 0, 25 pre-existing infos. Five CI on `be48edb` is not claimed here.
