@@ -12,8 +12,22 @@ import 'zar_people_balance_csv.dart';
 class ZarFinancialReportExport {
   const ZarFinancialReportExport();
 
-  String profitAndLossCsv(ZarProfitAndLossReport report) {
+  String profitAndLossCsv(
+    ZarProfitAndLossReport report, {
+    ZarAccountingEffectScope? scope,
+    ZarReportPeriod? period,
+    DateTime? asOf,
+    ZarReportCompleteness? reconciliationCompleteness,
+    bool? definitive,
+    String unit = 'TOMAN',
+  }) {
+    final range = period == null
+        ? (asOf == null ? 'جاری' : asOf.toUtc().toIso8601String())
+        : '${period.label} ${period.fromInclusive.toUtc().toIso8601String()}..${period.toInclusive.toUtc().toIso8601String()}';
     final rows = <List<String>>[
+      if (scope != null) ['دامنه', scope.name],
+      ['بازه', range],
+      ['واحد', unit],
       const ['ردیف', 'مبلغ_تومان'],
       ['درآمد', report.revenue.toString()],
       ['برگشت از فروش', report.returns.toString()],
@@ -24,6 +38,9 @@ class ZarFinancialReportExport {
       ['سایر', report.otherIncomeExpense.toString()],
       ['سود خالص', report.netProfit.toString()],
       ['کامل بودن', report.completeness.name],
+      if (reconciliationCompleteness != null)
+        ['تطبیق', reconciliationCompleteness.name],
+      if (definitive != null) ['قطعی', definitive ? 'بله' : 'خیر'],
     ];
     return _csv(rows);
   }

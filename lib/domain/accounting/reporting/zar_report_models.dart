@@ -389,6 +389,7 @@ class ZarControlReconciliationPair {
     required this.subledgerToman,
     required this.matched,
     required this.available,
+    this.differenceToman,
     this.noteFa,
   });
 
@@ -397,6 +398,9 @@ class ZarControlReconciliationPair {
   final BigInt? subledgerToman;
   final bool matched;
   final bool available;
+
+  /// General ledger minus subledger when both amounts are known.
+  final BigInt? differenceToman;
   final String? noteFa;
 }
 

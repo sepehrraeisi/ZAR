@@ -45,12 +45,9 @@ void main() {
         home: FinancialReportsHubScreen(
           store: store,
           uiMode: ZarAccountingUiMode.simple,
-          permissions: ZarUserPermissionSnapshot(
+          permissions: ZarUserPermissionSnapshot.localOwner(
             userId: 'u1',
-            canPostManualJournal: false,
-            canManageMembers: false,
-            canViewSensitiveFinancial: true,
-            canViewProfessionalReports: false,
+            workspaceId: 'ws-ui',
           ),
         ),
       ),
@@ -85,17 +82,19 @@ void main() {
     addTearDown(ZarAccountingFeatureFlags.resetToSafeDefaults);
 
     final store = seededStore();
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         home: FinancialReportsHubScreen(
           store: store,
           uiMode: ZarAccountingUiMode.professional,
-          permissions: ZarUserPermissionSnapshot(
+          permissions: ZarUserPermissionSnapshot.fromMembership(
             userId: 'u1',
-            canPostManualJournal: false,
-            canManageMembers: false,
-            canViewSensitiveFinancial: true,
-            canViewProfessionalReports: false,
+            workspaceId: 'ws-ui',
+            expectedWorkspaceId: 'ws-ui',
+            role: 'member',
+            isActiveMember: true,
           ),
         ),
       ),

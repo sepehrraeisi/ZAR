@@ -201,7 +201,8 @@ class ZarAccountingReports {
         marketUnitPriceByAssetKey: marketUnitPriceByAssetKey,
       );
 
-  ZarCapitalReporting get capital => ZarCapitalReporting(store);
+  ZarCapitalReporting get capital =>
+      ZarCapitalReporting(store, scope: engine.scope);
 
   ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) =>
       capital.ownerCapitalStatement(asOf: asOf);

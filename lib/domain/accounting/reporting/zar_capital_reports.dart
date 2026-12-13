@@ -186,10 +186,26 @@ class ZarGoldEquivalentCapital {
 }
 
 class ZarCapitalReporting {
-  ZarCapitalReporting(this.store) : _engine = ZarReportingEngine(store);
+  ZarCapitalReporting(
+    this.store, {
+    this.scope = ZarAccountingEffectScope.confirmed,
+  }) : _engine = ZarReportingEngine(store, scope: scope);
 
   final ZarAccountingLedgerStore store;
+  final ZarAccountingEffectScope scope;
   final ZarReportingEngine _engine;
+
+  ZarReportCompleteness get _scopeCompleteness {
+    if (scope == ZarAccountingEffectScope.operational) {
+      return ZarReportCompleteness.incomplete;
+    }
+    if (store.hasProvisionalEvents ||
+        store.hasUnconfirmedOrDegradedEvents ||
+        store.hasMissingSyncStatusEvents) {
+      return ZarReportCompleteness.incomplete;
+    }
+    return ZarReportCompleteness.complete;
+  }
 
   ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) {
     final capital = store.findRole(ZarAccountSystemRole.capital);
@@ -198,11 +214,7 @@ class ZarCapitalReporting {
 
     BigInt roleBal(String? id) => id == null
         ? BigInt.zero
-        : store.accountBalanceToman(
-            id,
-            asOf: asOf,
-            scope: ZarAccountingEffectScope.confirmed,
-          );
+        : store.accountBalanceToman(id, asOf: asOf, scope: scope);
 
     final capitalBal = roleBal(capital?.accountId);
     final openingBal = roleBal(openingEquity?.accountId);
@@ -211,7 +223,7 @@ class ZarCapitalReporting {
     var withdrawals = BigInt.zero;
     for (final e in store.events.values) {
       if (asOf != null && e.effectiveAt.isAfter(asOf)) continue;
-      if (!store.isConfirmedEvent(e.eventId)) continue;
+      if (!store.includesEvent(e.eventId, scope)) continue;
       if (e.economicType == ZarSettlementEconomicType.contribution) {
         for (final j in store.journals.values) {
           if (j.eventId != e.eventId || j.status != ZarJournalStatus.posted) {
@@ -246,11 +258,7 @@ class ZarCapitalReporting {
       contributionsToman: contributions,
       withdrawalsToman: withdrawals,
       closingRegisteredCapitalToman: closing,
-      completeness: store.hasProvisionalEvents ||
-              store.hasUnconfirmedOrDegradedEvents ||
-              store.hasMissingSyncStatusEvents
-          ? ZarReportCompleteness.incomplete
-          : ZarReportCompleteness.complete,
+      completeness: _scopeCompleteness,
     );
   }
 

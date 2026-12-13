@@ -4,6 +4,7 @@
 /// and `test/accounting/zar_e1a_application_contracts_test.dart`.
 library;
 
+export 'zar_authoritative_report.dart';
 export 'zar_financial_authority.dart';
 export 'zar_financial_commands.dart';
 export 'zar_financial_permission_gate.dart';

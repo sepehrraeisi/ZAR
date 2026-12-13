@@ -1,10 +1,13 @@
 import '../../application/zar_cash_projector.dart';
+import '../../application/zar_financial_report_export.dart';
 import '../../data/local/zar_persistent_accounting_repository.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/zar_cash_entry.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import 'zar_authoritative_report.dart';
 import 'zar_financial_authority.dart';
 import 'zar_financial_permission_gate.dart';
 import 'zar_financial_presentation_adapters.dart';
@@ -25,6 +28,8 @@ class ZarFinancialQueries {
     required String actorId,
     ZarPersistentAccountingRepository? accountingRepo,
     bool requireSensitiveView = false,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
   }) {
     final gate = ZarFinancialPermissionGate.requireAccess(
       permissions: permissions,
@@ -32,6 +37,8 @@ class ZarFinancialQueries {
       actorId: actorId,
       repositoryWorkspaceId: accountingRepo?.workspaceId,
       requireSensitiveView: requireSensitiveView,
+      uiMode: uiMode,
+      profile: profile,
     );
     if (!gate.allowed) return gate.denialFa;
     return null;
@@ -737,6 +744,75 @@ class ZarFinancialQueries {
             : r.assetIdentity.key;
         return '${r.ownedQuantity}g $fineness'.trim();
       },
+    );
+  }
+
+  /// Authorized snapshot of the existing reporting engine.
+  ///
+  /// [uiMode] and [profile] are accepted and ignored. They do not change
+  /// amounts, scope, or completeness.
+  ZarFinancialReadResult<ZarAuthoritativeFinancialReport> authoritativeReport({
+    required ZarAccountingLedgerStore store,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
+    DateTime? asOf,
+    ZarReportPeriod? period,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      requireSensitiveView: true,
+      uiMode: uiMode,
+      profile: profile,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    if (store.workspaceId != workspaceId) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa: 'workspace مخزن با درخواست هم‌خوان نیست.',
+        scope: scope,
+      );
+    }
+
+    final reports = ZarAccountingReports(store, scope: scope);
+    final profit = reports.profitAndLoss(period: period, asOf: asOf);
+    final sheet = reports.balanceSheet(asOf: asOf);
+    final reconciliation = reports.controlReconciliation(asOf: asOf);
+    final definitive = profit.completeness == ZarReportCompleteness.complete &&
+        sheet.completeness == ZarReportCompleteness.complete &&
+        reconciliation.completeness == ZarReportCompleteness.complete &&
+        reconciliation.subledgersReconciled &&
+        sheet.isBalanced;
+    final note = definitive
+        ? null
+        : reconciliation.note ??
+            profit.note ??
+            'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.';
+    final csv = const ZarFinancialReportExport().profitAndLossCsv(
+      profit,
+      scope: scope,
+      period: period,
+      asOf: asOf,
+      reconciliationCompleteness: reconciliation.completeness,
+      definitive: definitive,
+    );
+    return ZarFinancialReadResult.canonical(
+      ZarAuthoritativeFinancialReport(
+        scope: scope,
+        period: period,
+        asOf: asOf,
+        reports: reports,
+        definitive: definitive,
+        profitAndLossCsv: csv,
+        noteFa: note,
+      ),
+      scope: scope,
     );
   }
 }

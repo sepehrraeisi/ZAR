@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_app/application/accounting/zar_application_accounting.dart';
+import 'package:flutter_app/features/reports/financial_reports_hub_screen.dart';
 import 'package:flutter_app/application/zar_financial_report_export.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
@@ -1120,6 +1122,473 @@ void main() {
           .singleWhere((a) => a.accountId == expense.accountId);
       expect(row.lines, isNotEmpty);
       expect(row.closingBalanceToman, BigInt.from(5000000));
+    });
+  });
+
+  group('C4 bounded reporting integrity gate', () {
+    test('equal inventory quantity with a smaller layer fails by 100M', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-inv',
+      );
+      // In-memory layer edit. This is not a corrupted-database recovery.
+      storeLayer(repo, gold.key).carryingCostToman = BigInt.from(900000000);
+      final recon = ZarAccountingReports(repo.memoryStore).controlReconciliation();
+      final row = recon.inventory.singleWhere((r) => r.assetKey == gold.key);
+      expect(row.quantityMatched, isTrue);
+      expect(ZarExactDecimal.parse(row.ownedQuantity).toString(), '100');
+      final pair = recon.pairs.singleWhere(
+        (p) => p.name.startsWith('inventory:'),
+      );
+      expect(pair.generalLedgerToman, BigInt.from(1000000000));
+      expect(pair.subledgerToman, BigInt.from(900000000));
+      expect(pair.differenceToman, BigInt.from(100000000));
+      expect(pair.matched, isFalse);
+      expect(recon.trialBalanceBalanced, isTrue);
+      expect(recon.subledgersReconciled, isFalse);
+      expect(recon.completeness, ZarReportCompleteness.incomplete);
+    });
+
+    test('opposite cashbox gaps do not cancel into a matched total', () {
+      final repo = boot();
+      final w = ZarCanonicalLiveWriter(repo);
+      w.repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: ws,
+          idempotencyKey: 'c4g-open',
+          actorId: actor,
+          economicType: ZarSettlementEconomicType.opening,
+          effectiveAt: openAt,
+          payload: {'amountToman': '200000000', 'cashboxId': cashA},
+        ),
+      );
+      w.postTransfer(
+        fromCashboxId: cashA,
+        toCashboxId: cashB,
+        actorId: actor,
+        effectiveAt: opsStart,
+        amountToman: BigInt.from(100000000),
+        idempotencyKey: 'c4g-xfer',
+      );
+      final eventId = repo.memoryStore.events.values.first.eventId;
+      // In-memory movements. Not a recovery workflow.
+      repo.memoryStore.movements['inj-a'] = ZarPhysicalAssetMovement(
+        movementId: 'inj-a',
+        workspaceId: ws,
+        eventId: eventId,
+        cashboxId: cashA,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        quantityDelta: '100000000',
+        ownership: ZarOwnershipKind.owned,
+        effectiveAt: openAt,
+      );
+      repo.memoryStore.movements['inj-b'] = ZarPhysicalAssetMovement(
+        movementId: 'inj-b',
+        workspaceId: ws,
+        eventId: eventId,
+        cashboxId: cashB,
+        assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+        quantityDelta: '-100000000',
+        ownership: ZarOwnershipKind.owned,
+        effectiveAt: openAt,
+      );
+      final recon = ZarAccountingReports(repo.memoryStore).controlReconciliation();
+      final total = recon.pairs.singleWhere((p) => p.name == 'cash');
+      final boxA = recon.pairs.singleWhere((p) => p.name == 'cash:$cashA');
+      final boxB = recon.pairs.singleWhere((p) => p.name == 'cash:$cashB');
+      expect(total.differenceToman, BigInt.zero);
+      expect(total.matched, isFalse);
+      expect(boxA.matched, isFalse);
+      expect(boxB.matched, isFalse);
+      expect(boxA.differenceToman! + boxB.differenceToman!, BigInt.zero);
+      expect(recon.subledgersReconciled, isFalse);
+    });
+
+    test('historical inventory cutoff does not use a later layer', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-h-open',
+      );
+      final later = openAt.add(const Duration(days: 2));
+      final mid = openAt.add(const Duration(days: 1));
+      final buy = w.postTradeAgreement(
+        personId: 'sup-h',
+        side: 'buy',
+        asset: gold,
+        quantity: '10',
+        amountToman: BigInt.from(200000000),
+        actorId: actor,
+        effectiveAt: later,
+        tradeId: 't-h',
+        idempotencyKey: 'c4g-h-buy',
+      );
+      w.postDelivery(
+        obligationId: buy.obligationsCreated
+            .firstWhere((o) => o.assetIdentity.key == gold.key)
+            .obligationId,
+        quantity: '10',
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: later,
+        settleAmountToman: BigInt.from(200000000),
+        idempotencyKey: 'c4g-h-dlv',
+      );
+      final reports = ZarAccountingReports(repo.memoryStore);
+      final before = reports.inventoryValuation(asOf: mid);
+      final beforeRow = before.rows.single;
+      expect(beforeRow.carryingAvailable, isTrue);
+      expect(beforeRow.carryingCostToman, BigInt.from(1000000000));
+      expect(ZarExactDecimal.parse(beforeRow.ownedQuantity).toString(), '100');
+      final beforeRecon = reports.controlReconciliation(asOf: mid);
+      final beforeInv = beforeRecon.pairs.singleWhere(
+        (p) => p.name.startsWith('inventory:'),
+      );
+      expect(beforeInv.available, isFalse);
+      expect(beforeInv.subledgerToman, isNull);
+      expect(beforeRecon.completeness, ZarReportCompleteness.incomplete);
+
+      final after = reports.inventoryValuation(
+        asOf: later.add(const Duration(hours: 1)),
+      );
+      final afterRow = after.rows.single;
+      expect(afterRow.carryingCostToman, BigInt.from(1200000000));
+      expect(ZarExactDecimal.parse(afterRow.ownedQuantity).toString(), '110');
+      final afterInv = reports
+          .controlReconciliation(asOf: later.add(const Duration(hours: 1)))
+          .pairs
+          .singleWhere((p) => p.name.startsWith('inventory:'));
+      expect(afterInv.matched, isTrue);
+      expect(afterInv.generalLedgerToman, BigInt.from(1200000000));
+      expect(afterInv.subledgerToman, BigInt.from(1200000000));
+    });
+
+    test('gold and silver share one inventory account without borrowing', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final silver = ZarAssetIdentity.silver();
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(10000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-gold',
+      );
+      w.postOpeningInventory(
+        asset: silver,
+        quantity: '10',
+        carryingCostToman: BigInt.from(20000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-silver',
+      );
+      final reports = ZarAccountingReports(repo.memoryStore);
+      final hist = reports.inventoryValuation(
+        asOf: openAt.add(const Duration(hours: 1)),
+      );
+      expect(hist.completeness, ZarReportCompleteness.incomplete);
+      expect(hist.rows.every((r) => !r.carryingAvailable), isTrue);
+      expect(hist.rows.every((r) => r.weightedAverageUnitCost == null), isTrue);
+      final current = reports.inventoryValuation();
+      expect(
+        current.rows.singleWhere((r) => r.asset.key == gold.key).carryingCostToman,
+        BigInt.from(10000000),
+      );
+      expect(
+        current.rows
+            .singleWhere((r) => r.asset.key == silver.key)
+            .carryingCostToman,
+        BigInt.from(20000000),
+      );
+      final pairs = reports
+          .controlReconciliation()
+          .pairs
+          .where((p) => p.name.startsWith('inventory:'))
+          .toList();
+      expect(pairs, hasLength(1));
+      expect(pairs.single.generalLedgerToman, BigInt.from(30000000));
+      expect(pairs.single.subledgerToman, BigInt.from(30000000));
+      expect(pairs.single.matched, isTrue);
+    });
+
+    test('confirmed and operational capital stay on the requested scope', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      w.repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: ws,
+          idempotencyKey: 'c4g-cap-open',
+          actorId: actor,
+          economicType: ZarSettlementEconomicType.opening,
+          effectiveAt: openAt,
+          payload: {'amountToman': '1000000000', 'cashboxId': cashA},
+        ),
+      );
+      final added = w.postContribution(
+        cashboxId: cashA,
+        amountToman: BigInt.from(200000000),
+        actorId: actor,
+        effectiveAt: opsStart,
+        idempotencyKey: 'c4g-cap-add',
+      );
+      repo.memoryStore.eventSyncStatus[added.event.eventId] =
+          ZarAccountingLedgerStore.syncProvisional;
+      const queries = ZarFinancialQueries();
+      final confirmed = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.confirmed,
+        uiMode: ZarAccountingUiMode.simple,
+        profile: ZarBusinessProfile.meltedGoldSimple(workspaceId: ws),
+      );
+      final professional = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.confirmed,
+        uiMode: ZarAccountingUiMode.professional,
+        profile: ZarBusinessProfile.currencyUsdSimple(workspaceId: ws),
+      );
+      final operational = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.operational,
+        uiMode: ZarAccountingUiMode.simple,
+        profile: ZarBusinessProfile.meltedGoldSimple(workspaceId: ws),
+      );
+      expect(confirmed.value, isNotNull);
+      expect(professional.value, isNotNull);
+      expect(operational.value, isNotNull);
+      expect(
+        confirmed.value!.reports.ownerCapitalStatement().closingRegisteredCapitalToman,
+        BigInt.from(1000000000),
+      );
+      expect(
+        confirmed.value!.reports.bookEquity().bookEquityToman,
+        BigInt.from(1000000000),
+      );
+      expect(
+        professional.value!.reports
+            .ownerCapitalStatement()
+            .closingRegisteredCapitalToman,
+        confirmed.value!.reports
+            .ownerCapitalStatement()
+            .closingRegisteredCapitalToman,
+      );
+      expect(
+        professional.value!.reports.bookEquity().bookEquityToman,
+        confirmed.value!.reports.bookEquity().bookEquityToman,
+      );
+      expect(
+        professional.value!.reports.profitAndLoss().netProfit,
+        confirmed.value!.reports.profitAndLoss().netProfit,
+      );
+      expect(
+        operational.value!.reports
+            .ownerCapitalStatement()
+            .closingRegisteredCapitalToman,
+        BigInt.from(1200000000),
+      );
+      expect(
+        operational.value!.reports.bookEquity().bookEquityToman,
+        BigInt.from(1200000000),
+      );
+      expect(
+        operational.value!.reports.ownerCapitalStatement().completeness,
+        ZarReportCompleteness.incomplete,
+      );
+      expect(operational.value!.definitive, isFalse);
+      expect(operational.value!.profitAndLossCsv, contains('operational'));
+      expect(operational.value!.profitAndLossCsv, contains('TOMAN'));
+      expect(operational.value!.profitAndLossCsv, contains('incomplete'));
+      expect(operational.value!.profitAndLossCsv, contains('خیر'));
+      final inventory = ZarAccountingReports(
+        repo.memoryStore,
+        scope: ZarAccountingEffectScope.operational,
+      ).inventoryValuation();
+      expect(inventory.completeness, ZarReportCompleteness.incomplete);
+    });
+
+    test('person gaps that cancel in total still fail reconciliation', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '20',
+        carryingCostToman: BigInt.from(20000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-p-inv',
+      );
+      for (final person in ['p1', 'p2']) {
+        final sell = w.postTradeAgreement(
+          personId: person,
+          side: 'sell',
+          asset: gold,
+          quantity: '5',
+          amountToman: BigInt.from(10000000),
+          actorId: actor,
+          effectiveAt: opsStart,
+          tradeId: 't-$person',
+          idempotencyKey: 'c4g-p-$person',
+        );
+        w.postDelivery(
+          obligationId: sell.obligationsCreated
+              .firstWhere((o) => o.assetIdentity.key == gold.key)
+              .obligationId,
+          quantity: '5',
+          cashboxId: cashA,
+          actorId: actor,
+          effectiveAt: opsStart,
+          idempotencyKey: 'c4g-p-$person-dlv',
+        );
+      }
+      final arAccount = repo.memoryStore.requireRole(
+        ZarAccountSystemRole.arControl,
+      );
+      var moved = false;
+      for (final journal in repo.memoryStore.journals.values) {
+        final index = journal.lines.indexWhere(
+          (line) =>
+              line.accountId == arAccount.accountId &&
+              line.personId == 'p1' &&
+              line.debitToman > BigInt.zero,
+        );
+        if (index < 0) continue;
+        final line = journal.lines[index];
+        // In-memory person stamp. Not a recovery workflow.
+        journal.lines[index] = ZarJournalLine(
+          lineId: line.lineId,
+          accountId: line.accountId,
+          debitToman: line.debitToman,
+          creditToman: line.creditToman,
+          personId: 'p2',
+          cashboxId: line.cashboxId,
+          memo: line.memo,
+        );
+        moved = true;
+      }
+      expect(moved, isTrue);
+      final recon = ZarAccountingReports(repo.memoryStore).controlReconciliation();
+      final control = recon.pairs.singleWhere((p) => p.name == 'recognized_ar');
+      expect(control.matched, isTrue);
+      expect(control.differenceToman, BigInt.zero);
+      final person1 = recon.pairs.singleWhere(
+        (p) => p.name == 'person:recognized_ar:p1',
+      );
+      final person2 = recon.pairs.singleWhere(
+        (p) => p.name == 'person:recognized_ar:p2',
+      );
+      expect(person1.matched, isFalse);
+      expect(person2.matched, isFalse);
+      expect(person1.differenceToman! + person2.differenceToman!, BigInt.zero);
+      expect(recon.subledgersReconciled, isFalse);
+    });
+
+    testWidgets('incomplete reconciliation reaches the hub and the csv', (
+      tester,
+    ) async {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      w.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.from(1000000000),
+        cashboxId: cashA,
+        actorId: actor,
+        effectiveAt: openAt,
+        idempotencyKey: 'c4g-csv-inv',
+      );
+      storeLayer(repo, gold.key).carryingCostToman = BigInt.from(900000000);
+      const queries = ZarFinancialQueries();
+      final snap = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(snap.value!.definitive, isFalse);
+      expect(snap.value!.profitAndLossCsv, contains('confirmed'));
+      expect(snap.value!.profitAndLossCsv, contains('TOMAN'));
+      expect(snap.value!.profitAndLossCsv, contains('incomplete'));
+      expect(snap.value!.profitAndLossCsv, contains('خیر'));
+      expect(snap.value!.profitAndLossCsv, contains('سود خالص,0'));
+      final hiddenPerms = ZarUserPermissionSnapshot(
+        userId: actor,
+        workspaceId: ws,
+        role: 'member',
+        canPostManualJournal: false,
+        canManageMembers: false,
+        canViewSensitiveFinancial: false,
+        canViewProfessionalReports: false,
+      );
+      final hidden = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: hiddenPerms,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(hidden.isUnavailable, isTrue);
+      expect(hidden.value, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FinancialReportsHubScreen(
+            store: repo.memoryStore,
+            uiMode: ZarAccountingUiMode.professional,
+            permissions: ownerPerms(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('report-definitive')), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('report-definitive'))).data,
+        'ناقص',
+      );
+      expect(find.textContaining('ناقص'), findsWidgets);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FinancialReportsHubScreen(
+            store: repo.memoryStore,
+            uiMode: ZarAccountingUiMode.simple,
+            permissions: hiddenPerms,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('دسترسی به گزارش‌های مالی برای این کاربر مجاز نیست.'),
+        findsOneWidget,
+      );
     });
   });
 }

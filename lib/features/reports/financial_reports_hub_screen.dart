@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../app_core.dart' show toPersianNumberText;
+import '../../application/accounting/zar_application_accounting.dart';
 import '../../application/zar_financial_report_export.dart';
 import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_security_permissions.dart';
@@ -41,8 +42,6 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
   static const _export = ZarFinancialReportExport();
   bool _busy = false;
 
-  ZarAccountingReports get _reports => ZarAccountingReports(widget.store);
-
   bool get _mayViewSensitive => widget.permissions.canViewSensitiveFinancial;
 
   bool get _mayOpenProfessional =>
@@ -52,12 +51,17 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
 
   String _fmt(BigInt v) => toPersianNumberText(v.toString());
 
-  String _money(BigInt? value) => value == null ? 'نامشخص' : _fmt(value);
+  String _money(BigInt? value, {required bool definitive}) {
+    if (value == null) return 'نامشخص';
+    final text = _fmt(value);
+    return definitive ? text : 'ناقص $text';
+  }
 
-  BigInt? _roleBalance(String systemRole) {
-    final acct = widget.store.findRole(systemRole);
-    if (acct == null) return null;
-    return widget.store.accountBalanceToman(acct.accountId);
+  BigInt? _pairGl(ZarAuthoritativeFinancialReport snap, String name) {
+    for (final pair in snap.reports.controlReconciliation().pairs) {
+      if (pair.name == name) return pair.generalLedgerToman;
+    }
+    return null;
   }
 
   Future<void> _shareCsv(String name, String csv) async {
@@ -134,7 +138,14 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_mayViewSensitive) {
+    final read = const ZarFinancialQueries().authoritativeReport(
+      store: widget.store,
+      permissions: widget.permissions,
+      workspaceId: widget.store.workspaceId,
+      actorId: widget.permissions.userId,
+      uiMode: widget.uiMode,
+    );
+    if (read.isUnavailable || read.value == null) {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Scaffold(
@@ -151,11 +162,13 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         ),
       );
     }
-
-    final pl = _reports.profitAndLoss();
-    final bs = _reports.balanceSheet();
-    final book = _reports.bookEquity();
-    final cashOnHand = _reports.cashOnHandToman();
+    final snap = read.value!;
+    final reports = snap.reports;
+    final pl = reports.profitAndLoss();
+    final bs = reports.balanceSheet();
+    final book = reports.bookEquity();
+    final cashOnHand = reports.cashOnHandToman();
+    final definitive = snap.definitive;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -189,33 +202,41 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            _card(context, 'الان چقدر پول دارم؟', _money(cashOnHand)),
+            Text(
+              definitive ? 'قطعی' : 'ناقص',
+              key: const ValueKey('report-definitive'),
+            ),
+            _card(context, 'الان چقدر پول دارم؟', _money(cashOnHand, definitive: definitive)),
             _card(
               context,
               'چقدر طلب دارم؟',
-              _money(_roleBalance(ZarAccountSystemRole.arControl)),
+              _money(_pairGl(snap, 'recognized_ar'), definitive: definitive),
             ),
             _card(
               context,
               'چقدر بدهکارم؟',
-              _money(_roleBalance(ZarAccountSystemRole.apControl)),
+              _money(_pairGl(snap, 'recognized_ap'), definitive: definitive),
             ),
             _card(
               context,
               'سرمایه دفتری من چقدر است؟',
-              _fmt(book.bookEquityToman),
+              _money(book.bookEquityToman, definitive: definitive),
             ),
-            _card(context, 'چقدر سود کردم؟', _fmt(pl.netProfit)),
+            _card(
+              context,
+              'چقدر سود کردم؟',
+              _money(pl.netProfit, definitive: definitive),
+            ),
             _card(
               context,
               'هزینه‌هایم چقدر بوده؟',
-              _fmt(pl.operatingExpenses),
+              _money(pl.operatingExpenses, definitive: definitive),
             ),
-            if (pl.completeness != ZarReportCompleteness.complete)
+            if (!definitive)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  pl.note ?? 'گزارش ناقص است.',
+                  snap.noteFa ?? 'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.',
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ),
@@ -226,10 +247,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                 OutlinedButton(
                   onPressed: _busy
                       ? null
-                      : () => _shareCsv(
-                            'zar-pl.csv',
-                            _export.profitAndLossCsv(pl),
-                          ),
+                      : () => _shareCsv('zar-pl.csv', snap.profitAndLossCsv),
                   child: const Text('CSV سود و زیان'),
                 ),
                 OutlinedButton(
@@ -311,7 +329,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                   title: 'جریان نقدی',
                   subtitle: 'بازه جاری ماه شمسی',
                   onTap: () {
-                    final cf = _reports.cashFlow(
+                    final cf = reports.cashFlow(
                       period: ZarReportPeriod.thisJalaliMonth(),
                     );
                     _pushDetail(
@@ -348,7 +366,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                     title: 'ارزش روز سرمایه (مدیریتی)',
                     subtitle: 'خارج از سود رسمی',
                     onTap: () {
-                      final m = _reports.marketNetWorth(
+                      final m = reports.marketNetWorth(
                         quotes: widget.marketQuotes,
                       );
                       final lines = <(String, BigInt)>[
