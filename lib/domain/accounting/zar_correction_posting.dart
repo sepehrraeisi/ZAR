@@ -238,6 +238,20 @@ abstract final class ZarCorrectionPosting {
     if (obligation.personId != personId) {
       throw const FormatException('برگشت برای شخص دیگری از معامله اصلی رد شد.');
     }
+    _requireOriginalAssetObligation(
+      store: store,
+      obligation: obligation,
+      movement: movement,
+      original: original,
+      effectiveAt: event.effectiveAt,
+    );
+    _requireReturnMoneyHistory(
+      store: store,
+      event: event,
+      personId: personId,
+      tradeId: obligation.linkedTradeId,
+      sale: sale,
+    );
     if (_journalReversed(store, originalId)) {
       throw const FormatException(
         'سند اصلی قبلاً ابطال شده؛ برگشت فیزیکی جداگانه رد شد.',
@@ -619,17 +633,125 @@ abstract final class ZarCorrectionPosting {
         'اصلاح نمی‌تواند قبل از تاریخ مؤثر تعهد باشد.',
       );
     }
-    final scoped = ZarObligationScope.remaining(
+    final current = ZarObligationScope.remaining(
       store: store,
       obligation: obligation,
       scope: ZarAccountingEffectScope.operational,
     );
-    if (scoped.isUnsafe ||
+    if (current.isUnsafe ||
         !ZarObligationScope.quantitiesEqual(
-          scoped.remainingQuantity,
+          current.remainingQuantity,
           obligation.remainingQuantity,
         )) {
       throw FormatException(unsafeMessage);
+    }
+    final historical = ZarObligationScope.remaining(
+      store: store,
+      obligation: obligation,
+      scope: ZarAccountingEffectScope.operational,
+      asOf: effectiveAt,
+    );
+    if (historical.isUnsafe ||
+        _hasOperationalEffectAfter(store, obligation, effectiveAt) ||
+        !ZarObligationScope.quantitiesEqual(
+          historical.remainingQuantity,
+          obligation.remainingQuantity,
+        )) {
+      throw const FormatException(
+        'اصلاحِ قبل از آثار بعدی تعهد بدون سیاست اصلاح گذشته رد شد.',
+      );
+    }
+  }
+
+  static bool _hasOperationalEffectAfter(
+    ZarAccountingLedgerStore store,
+    ZarTradeObligation obligation,
+    DateTime effectiveAt,
+  ) {
+    for (final fulfilment in store.obligationFulfilments) {
+      if (fulfilment.obligationId != obligation.obligationId) continue;
+      if (!store.events.containsKey(fulfilment.eventId)) continue;
+      if (!store.isOperationalEvent(fulfilment.eventId)) continue;
+      if (fulfilment.at.isAfter(effectiveAt)) return true;
+    }
+    return false;
+  }
+
+  static void _requireOriginalAssetObligation({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    required ZarPhysicalAssetMovement movement,
+    required ZarAccountingEvent original,
+    required DateTime effectiveAt,
+  }) {
+    if (obligation.workspaceId != store.workspaceId ||
+        movement.workspaceId != store.workspaceId ||
+        movement.assetIdentity.key != obligation.assetIdentity.key ||
+        movement.effectiveAt != original.effectiveAt) {
+      throw const FormatException(
+        'تعهد دارایی اصلی با حرکت و تاریخ تحویل سازگار نیست.',
+      );
+    }
+    final matched = store.obligationFulfilments
+        .where(
+          (f) =>
+              f.obligationId == obligation.obligationId &&
+              f.eventId == original.eventId,
+        )
+        .toList(growable: false);
+    if (matched.length != 1) {
+      throw const FormatException('ایفای تعهد دارایی اصلی قابل‌شناسایی نیست.');
+    }
+    final fulfilment = matched.single;
+    if (fulfilment.workspaceId != store.workspaceId ||
+        !store.events.containsKey(fulfilment.eventId) ||
+        fulfilment.at.isBefore(obligation.openedAt) ||
+        !ZarObligationScope.quantitiesEqual(
+          fulfilment.quantity,
+          _absQty(movement.quantityDelta),
+        )) {
+      throw const FormatException(
+        'شواهد ایفای تعهد دارایی اصلی با مقدار تحویل سازگار نیست.',
+      );
+    }
+    _requireScopedObligation(
+      store: store,
+      obligation: obligation,
+      effectiveAt: effectiveAt,
+      unsafeMessage: 'تاریخچه تعهد دارایی اصلی برای برگشت کامل نیست.',
+    );
+  }
+
+  static void _requireReturnMoneyHistory({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+    required String personId,
+    required String? tradeId,
+    required bool sale,
+  }) {
+    if (tradeId == null || tradeId.isEmpty) {
+      throw const FormatException(
+        'تعهد تسویه برگشت بدون معامله قابل‌اتکا نیست.',
+      );
+    }
+    final wantedKind = sale
+        ? ZarObligationEconomicKind.recognizedReceivable
+        : ZarObligationEconomicKind.recognizedPayable;
+    final candidates = store.obligations.values.where(
+      (o) =>
+          o.workspaceId == store.workspaceId &&
+          o.personId == personId &&
+          o.linkedTradeId == tradeId &&
+          o.economicKind == wantedKind &&
+          o.assetIdentity.key == 'currency:TOMAN',
+    );
+    for (final obl in candidates) {
+      _requireScopedObligation(
+        store: store,
+        obligation: obl,
+        effectiveAt: event.effectiveAt,
+        unsafeMessage: 'مانده تعهد تسویه برای برگشت قابل‌اتکا نیست.',
+      );
     }
   }
 

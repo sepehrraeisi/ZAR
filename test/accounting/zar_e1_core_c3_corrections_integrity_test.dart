@@ -2374,4 +2374,277 @@ void main() {
       expect(repo2.memoryStore.obligations[leg.obligationId]!.isOpen, isTrue);
     });
   });
+
+  group('C3 obligation cutoff', () {
+    final soldOn = DateTime.utc(2026, 6, 1, 12);
+    final backdated = DateTime.utc(2026, 6, 5, 12);
+    final collectedOn = DateTime.utc(2026, 6, 10, 12);
+    final laterReturn = DateTime.utc(2026, 6, 15, 12);
+
+    test('backdated return after a later collection is denied', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      ZarCanonicalLiveWriter(repo).postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(50000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: soldOn.subtract(const Duration(hours: 1)),
+        idempotencyKey: 'c3cut-open',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-cut',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: soldOn,
+          tradeId: 't-cut',
+          idempotencyKey: 'c3cut-s',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-cut' && o.assetIdentity.key == gold.key,
+      );
+      final sale = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: sold.obligationId,
+        qty: '10',
+        key: 'c3cut-dlv',
+        at: soldOn.add(const Duration(hours: 1)),
+      );
+      final ar = repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 't-cut' &&
+            o.economicKind == ZarObligationEconomicKind.recognizedReceivable,
+      );
+      expect(ar.remainingQuantity, '100000000');
+      expect(
+        cmds.postCollection(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-cut',
+          cashboxId: cash,
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: collectedOn,
+          obligationId: ar.obligationId,
+          idempotencyKey: 'c3cut-col',
+        ).allowed,
+        isTrue,
+      );
+      final before = durableJson(pair.db);
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: sale,
+        personId: 'cust-cut',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: backdated,
+        reason: 'برگشت قبل از وصول',
+        idempotencyKey: 'c3cut-ret',
+      );
+      expect(returned.allowed, isFalse);
+      expect(durableJson(pair.db), before);
+      final layer = repo.memoryStore.costLayers.values.singleWhere(
+        (l) => l.assetIdentityKey == gold.key,
+      );
+      expect(layer.remainingQuantity, '0');
+      expect(layer.carryingCostToman, BigInt.zero);
+      expect(
+        repo.memoryStore.obligations[ar.obligationId]!.remainingQuantity,
+        '0',
+      );
+    });
+
+    test('a return after collection creates a separate refund obligation', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      ZarCanonicalLiveWriter(repo).postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(50000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: soldOn.subtract(const Duration(hours: 1)),
+        idempotencyKey: 'c3cut-open2',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-refund',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: soldOn,
+          tradeId: 't-refund',
+          idempotencyKey: 'c3cut-s2',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-refund' && o.assetIdentity.key == gold.key,
+      );
+      final sale = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: sold.obligationId,
+        qty: '10',
+        key: 'c3cut-dlv2',
+        at: soldOn.add(const Duration(hours: 1)),
+      );
+      final ar = repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 't-refund' &&
+            o.economicKind == ZarObligationEconomicKind.recognizedReceivable,
+      );
+      expect(
+        cmds.postCollection(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-refund',
+          cashboxId: cash,
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: collectedOn,
+          obligationId: ar.obligationId,
+          idempotencyKey: 'c3cut-col2',
+        ).allowed,
+        isTrue,
+      );
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: sale,
+        personId: 'cust-refund',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: laterReturn,
+        reason: 'برگشت بعد از وصول',
+        idempotencyKey: 'c3cut-ret2',
+      );
+      expect(returned.allowed, isTrue, reason: returned.denialFa);
+      expect(
+        repo.memoryStore.obligations[ar.obligationId]!.remainingQuantity,
+        '0',
+      );
+      final refund = repo.memoryStore.obligations.values.singleWhere(
+        (o) =>
+            o.linkedTradeId == 't-refund' &&
+            o.economicKind == ZarObligationEconomicKind.recognizedPayable &&
+            o.eventId == returned.value!.event.eventId,
+      );
+      expect(refund.remainingQuantity, '40000000');
+      expect(
+        repo.memoryStore.costLayers.values.singleWhere(
+          (l) => l.assetIdentityKey == gold.key,
+        ).carryingCostToman,
+        BigInt.from(20000000),
+      );
+    });
+
+    test('inconsistent original asset fulfilment cannot be returned', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      ZarCanonicalLiveWriter(repo).postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(50000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: soldOn.subtract(const Duration(hours: 1)),
+        idempotencyKey: 'c3cut-open3',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-asset',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: soldOn,
+          tradeId: 't-asset',
+          idempotencyKey: 'c3cut-s3',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-asset' && o.assetIdentity.key == gold.key,
+      );
+      final sale = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: sold.obligationId,
+        qty: '4',
+        key: 'c3cut-dlv3',
+        at: soldOn.add(const Duration(hours: 1)),
+      );
+      final assetObl = repo.memoryStore.obligations[sold.obligationId]!;
+      final index = repo.memoryStore.obligationFulfilments.indexWhere(
+        (f) => f.obligationId == assetObl.obligationId && f.eventId == sale,
+      );
+      final fulfilment = repo.memoryStore.obligationFulfilments[index];
+      repo.memoryStore.obligationFulfilments[index] = ZarObligationFulfilment(
+        fulfilmentId: fulfilment.fulfilmentId,
+        obligationId: fulfilment.obligationId,
+        workspaceId: fulfilment.workspaceId,
+        eventId: fulfilment.eventId,
+        quantity: '3',
+        at: fulfilment.at,
+      );
+      repo.memoryStore.obligations[assetObl.obligationId] =
+          assetObl.copyWithRemaining('1');
+      final before = durableJson(pair.db);
+      final layerBefore = repo.memoryStore.costLayerForAsset(gold.key)!;
+      final qtyBefore = layerBefore.remainingQuantity;
+      final costBefore = layerBefore.carryingCostToman;
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: sale,
+        personId: 'cust-asset',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: backdated,
+        reason: 'برگشت با ایفای ناسازگار',
+        idempotencyKey: 'c3cut-ret3',
+      );
+      expect(returned.allowed, isFalse);
+      expect(durableJson(pair.db), before);
+      expect(
+        repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity,
+        qtyBefore,
+      );
+      expect(
+        repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman,
+        costBefore,
+      );
+    });
+  });
 }
