@@ -9,6 +9,7 @@ import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
+import 'zar_correction_posting.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
@@ -212,6 +213,7 @@ class ZarPostAccountingEvent {
     required String actorId,
     required DateTime effectiveAt,
     required String idempotencyKey,
+    required String reason,
   }) {
     final reverseLines = original.lines
         .map(
@@ -251,7 +253,8 @@ class ZarPostAccountingEvent {
           'kind': 'journal_reversal',
           'reversesJournalId': original.journalId,
           'documentNumber': 'REV-${original.documentNumber}',
-          'memo': 'ابطال سند ${original.documentNumber}',
+          'reason': reason,
+          'memo': 'ابطال سند ${original.documentNumber};reason=$reason',
         },
       ),
     );
@@ -292,11 +295,80 @@ class ZarPostAccountingEvent {
         return _openingInventory(event, command);
       case ZarSettlementEconomicType.adjustment:
         return _journalReversalAdjustment(event, command);
+      case ZarSettlementEconomicType.saleReturn:
+        return _fromCorrection(
+          ZarCorrectionPosting.saleReturn(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.purchaseReturn:
+        return _fromCorrection(
+          ZarCorrectionPosting.purchaseReturn(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.agreementCancellation:
+        return _fromCorrection(
+          ZarCorrectionPosting.cancelAgreement(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
+      case ZarSettlementEconomicType.manualJournal:
+        return _fromCorrection(
+          ZarCorrectionPosting.manualJournal(
+            store: store,
+            event: event,
+            payload: command.payload,
+          ),
+        );
       default:
         throw FormatException(
           'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',
         );
     }
+  }
+
+  /// A GL mirror is safe only for an independent manual journal that did not
+  /// post a movement, obligation, fulfilment, or cost layer. Opening cash and
+  /// cash expense are not exceptions: both move physical TOMAN.
+  bool _journalOnlyReversalAllowed(ZarAccountingEvent source) {
+    if (source.economicType != ZarSettlementEconomicType.manualJournal) {
+      return false;
+    }
+    final id = source.eventId;
+    if (store.movements.values.any((m) => m.eventId == id)) return false;
+    if (store.obligations.values.any((o) => o.eventId == id)) return false;
+    if (store.obligationFulfilments.any((f) => f.eventId == id)) return false;
+    if (store.costLayers.values.any((l) => l.acquisitionEventId == id)) {
+      return false;
+    }
+    return true;
+  }
+
+  static String? _reasonFromMemo(String memo) {
+    for (final part in memo.split(';')) {
+      if (part.startsWith('reason=')) {
+        final value = part.substring('reason='.length).trim();
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return null;
+  }
+
+  _BuiltEffects _fromCorrection(ZarCorrectionEffects effects) {
+    return _BuiltEffects(
+      journals: effects.journals,
+      movements: effects.movements,
+      obligationsCreated: effects.obligationsCreated,
+      obligationsUpdated: effects.obligationsUpdated,
+      costLayersUpserted: effects.costLayersUpserted,
+    );
   }
 
   _BuiltEffects _journalReversalAdjustment(
@@ -327,6 +399,36 @@ class ZarPostAccountingEvent {
     );
     if (already) {
       throw const FormatException('این سند قبلاً ابطال شده است.');
+    }
+    final reason = (command.payload['reason'] as String?)?.trim();
+    final memo = command.payload['memo'] as String? ?? '';
+    final auditedReason = (reason != null && reason.isNotEmpty)
+        ? reason
+        : _reasonFromMemo(memo);
+    if (auditedReason == null) {
+      throw const FormatException('ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.');
+    }
+    final source = store.events[original.eventId];
+    if (source == null || source.workspaceId != store.workspaceId) {
+      throw const FormatException('رویداد سند اصلی برای ابطال یافت نشد.');
+    }
+    final sourceStatus = store.eventSyncStatus[source.eventId];
+    if (sourceStatus != ZarAccountingLedgerStore.syncAcknowledged &&
+        sourceStatus != ZarAccountingLedgerStore.syncProvisional) {
+      throw const FormatException(
+        'وضعیت رویداد اصلی برای ابطال دفتری قابل‌اتکا نیست.',
+      );
+    }
+    if (event.effectiveAt.isBefore(source.effectiveAt)) {
+      throw const FormatException(
+        'تاریخ ابطال نمی‌تواند قبل از تاریخ مؤثر سند اصلی باشد.',
+      );
+    }
+    if (!_journalOnlyReversalAllowed(source)) {
+      throw const FormatException(
+        'این سند اثر موجودی، صندوق، تعهد یا بها دارد؛ '
+        'ابطال دفتری به‌تنهایی مجاز نیست و باید از برگشت یا اصلاح اقتصادی استفاده شود.',
+      );
     }
     final lines = original.lines
         .map(

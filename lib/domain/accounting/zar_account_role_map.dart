@@ -27,6 +27,7 @@ abstract final class ZarAccountRoleMap {
       ZarAccountSystemRole.retainedEarnings => 'acct-3300',
       ZarAccountSystemRole.openingEquity => 'acct-3400',
       ZarAccountSystemRole.revenueSales => 'acct-4100',
+      ZarAccountSystemRole.salesReturns => 'acct-4190',
       ZarAccountSystemRole.cogs => 'acct-5000',
       ZarAccountSystemRole.expenseOperating => 'acct-6100',
       _ => null,

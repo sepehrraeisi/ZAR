@@ -221,6 +221,14 @@ List<ZarAccount> zarBootstrapDefaultChartOfAccounts({
       parent: 'acct-4000',
     ),
     acct(
+      code: '4190',
+      name: 'برگشت از فروش',
+      type: ZarAccountType.revenue,
+      normal: ZarNormalBalance.debit,
+      role: ZarAccountSystemRole.salesReturns,
+      parent: 'acct-4000',
+    ),
+    acct(
       code: '4200',
       name: 'فروش نقره',
       type: ZarAccountType.revenue,

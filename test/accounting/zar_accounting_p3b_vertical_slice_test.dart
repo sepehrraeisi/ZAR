@@ -259,26 +259,77 @@ void main() {
   });
 
   test('reversal derives lines from original; client lines rejected', () {
+    // A cash expense posts a physical TOMAN movement. The old expectation
+    // reversed that journal alone and would have restored GL cash without
+    // the cashbox. That reversal is now denied. Line derivation stays on an
+    // independent manual journal, which has no movement.
     final db = ZarAccountingSqlite.memory();
     final repo = ZarPersistentAccountingRepository(db: db, workspaceId: ws);
     repo.bootstrapLab(cashboxIds: const [cashA], actorId: actor);
     final live = ZarCanonicalLiveWriter(repo);
-    final open = live.postExpense(
+    live.postContribution(
+      cashboxId: cashA,
+      amountToman: BigInt.from(100),
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'open-rev',
+    );
+    final expense = live.postExpense(
       cashboxId: cashA,
       amountToman: BigInt.from(50),
       actorId: actor,
-      effectiveAt: day,
+      effectiveAt: day.add(const Duration(hours: 1)),
       idempotencyKey: 'exp-rev',
     );
-    final original = open.journals.single;
     final engine = ZarPostAccountingEvent(repo.memoryStore);
+    final cash = repo.memoryStore.requireRole(
+      ZarAccountSystemRole.cashbox(cashA),
+    );
+    expect(
+      () => engine.postJournalReversal(
+        original: expense.journals.single,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(days: 1)),
+        idempotencyKey: 'rev-exp',
+        reason: 'ابطال دفتری هزینه نقدی',
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      repo.memoryStore.accountBalanceToman(cash.accountId),
+      BigInt.from(50),
+    );
+    expect(
+      repo.memoryStore.cashboxQuantity(
+        cashboxId: cashA,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+      ),
+      '50',
+    );
+
+    final manual = live.postControlledManualJournal(
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      reason: 'سند مستقل',
+      idempotencyKey: 'man-rev',
+      lines: [
+        {
+          'accountRole': ZarAccountSystemRole.expenseOperating,
+          'debitToman': '50',
+        },
+        {'accountId': 'acct-4900', 'creditToman': '50'},
+      ],
+    );
+    final original = manual.journals.single;
     final rev = engine.postJournalReversal(
       original: original,
       actorId: actor,
       effectiveAt: day.add(const Duration(days: 1)),
       idempotencyKey: 'rev-1',
+      reason: 'آزمون استخراج خطوط ابطال',
     );
     expect(rev.journals.single.reversesJournalId, original.journalId);
+    expect(rev.movements, isEmpty);
     expect(
       () => engine.post(
         ZarPostAccountingCommand(

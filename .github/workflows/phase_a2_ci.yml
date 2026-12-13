@@ -15,6 +15,7 @@ on:
       - feature/e1a-application-contracts
       - feature/e1b-layer-boundaries
       - feature/e1-core-c1-integrity
+      - feature/e1-core-c2-cost-integrity
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}

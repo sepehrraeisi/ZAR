@@ -467,7 +467,10 @@ void main() {
       expect(restored.events.length, store.events.length);
     });
 
-    test('historical reversal respects effective dates', () {
+    test('journal-only reversal of opening cash is denied', () {
+      // The previous expectation reversed this journal and required capital
+      // to read 0 on the reversal date. Opening cash also posts a physical
+      // TOMAN movement, so that GL-only reversal left the books split.
       final store = boot();
       final engine = ZarPostAccountingEvent(store);
       final open = engine.post(
@@ -482,6 +485,7 @@ void main() {
       );
       final original = open.journals.single;
       final capital = store.requireRole(ZarAccountSystemRole.capital);
+      final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashA));
       final beforeRev = at.add(const Duration(days: 1));
       final revAt = at.add(const Duration(days: 5));
 
@@ -489,21 +493,40 @@ void main() {
         store.accountBalanceToman(capital.accountId, asOf: beforeRev),
         BigInt.from(500),
       );
-
-      engine.postJournalReversal(
-        original: original,
-        actorId: actor,
-        effectiveAt: revAt,
-        idempotencyKey: 'rev-1',
+      expect(
+        () => engine.postJournalReversal(
+          original: original,
+          actorId: actor,
+          effectiveAt: revAt,
+          idempotencyKey: 'rev-1',
+          reason: 'آزمون ابطال تاریخی',
+        ),
+        throwsA(isA<FormatException>()),
       );
 
+      expect(store.journals.containsKey(original.journalId), isTrue);
+      expect(
+        store.journals.values.any((j) => j.reversesJournalId == original.journalId),
+        isFalse,
+      );
       expect(
         store.accountBalanceToman(capital.accountId, asOf: beforeRev),
         BigInt.from(500),
       );
       expect(
         store.accountBalanceToman(capital.accountId, asOf: revAt),
-        BigInt.zero,
+        BigInt.from(500),
+      );
+      expect(
+        store.accountBalanceToman(cash.accountId, asOf: revAt),
+        BigInt.from(500),
+      );
+      expect(
+        store.cashboxQuantity(
+          cashboxId: cashA,
+          identity: ZarAssetIdentity.currency('TOMAN'),
+        ),
+        '500',
       );
     });
   });

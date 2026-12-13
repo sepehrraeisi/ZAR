@@ -224,6 +224,7 @@ class ZarFinancialCommands {
     required String actorId,
     required DateTime effectiveAt,
     required String idempotencyKey,
+    String? reason,
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
   }) {
@@ -254,24 +255,33 @@ class ZarFinancialCommands {
         denialFa: 'Accounting Core برای سند دستی فعال نیست.',
       );
     }
-    final before = writer.repo.memoryStore.journals.length;
-    final receipt = writer.repo.post(
-      ZarPostAccountingCommand(
-        workspaceId: workspaceId,
-        idempotencyKey: idempotencyKey,
-        actorId: actorId,
-        economicType: ZarSettlementEconomicType.adjustment,
-        effectiveAt: effectiveAt,
-        payload: {
-          'kind': 'journal_reversal',
-          'reversesJournalId': original.journalId,
-          'documentNumber': 'REV-${original.documentNumber}',
-          'memo': 'ابطال سند ${original.documentNumber}',
-        },
-      ),
-    );
-    assert(writer.repo.memoryStore.journals.length >= before);
-    return ZarFinancialCommandResult.ok(receipt);
+    try {
+      final before = writer.repo.memoryStore.journals.length;
+      final receipt = writer.repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: workspaceId,
+          idempotencyKey: idempotencyKey,
+          actorId: actorId,
+          economicType: ZarSettlementEconomicType.adjustment,
+          effectiveAt: effectiveAt,
+          payload: {
+            'kind': 'journal_reversal',
+            'reversesJournalId': original.journalId,
+            'documentNumber': 'REV-${original.documentNumber}',
+            'memo': reason == null || reason.trim().isEmpty
+                ? 'ابطال سند ${original.documentNumber}'
+                : 'ابطال سند ${original.documentNumber};reason=${reason.trim()}',
+          },
+        ),
+      );
+      assert(writer.repo.memoryStore.journals.length >= before);
+      return ZarFinancialCommandResult.ok(receipt);
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'domain_rejected',
+        denialFa: e.message,
+      );
+    }
   }
 
   ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
@@ -569,6 +579,151 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         opsWriter: opsWriter,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postSaleReturn({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String originalEventId,
+    required String personId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? assetIdentityKey,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postSaleReturn(
+        originalEventId: originalEventId,
+        personId: personId,
+        quantity: quantity,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        assetIdentityKey: assetIdentityKey,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseReturn({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String originalEventId,
+    required String personId,
+    required String quantity,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? assetIdentityKey,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postPurchaseReturn(
+        originalEventId: originalEventId,
+        personId: personId,
+        quantity: quantity,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        assetIdentityKey: assetIdentityKey,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postAgreementCancellation({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String tradeId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postAgreementCancellation(
+        tradeId: tradeId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postControlledManualJournal({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    required List<Map<String, Object?>> lines,
+    String? idempotencyKey,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      requireManualJournal: true,
+      uiMode: uiMode,
+      profile: profile,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postControlledManualJournal(
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        lines: lines,
+        idempotencyKey: idempotencyKey,
       ),
     );
   }
