@@ -1571,6 +1571,26 @@ class ZarReportingEngine {
         ),
       );
     }
+    for (final account in store.accounts.values) {
+      final role = account.systemRole;
+      if (role != ZarAccountSystemRole.inventoryGold &&
+          role != ZarAccountSystemRole.inventoryFx) {
+        continue;
+      }
+      if (groups.containsKey(account.accountId)) continue;
+      final gl = _signedBalance(account.accountId, asOf: asOf);
+      if (gl == BigInt.zero) continue;
+      pairs.add(
+        ZarControlReconciliationPair(
+          name: 'inventory:${account.accountId}',
+          generalLedgerToman: gl,
+          subledgerToman: null,
+          matched: false,
+          available: false,
+          noteFa: 'حساب موجودی مانده دارد ولی شاهد حرکت یا لایه بها نیست.',
+        ),
+      );
+    }
     return pairs;
   }
 

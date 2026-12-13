@@ -58,7 +58,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
   }
 
   BigInt? _pairGl(ZarAuthoritativeFinancialReport snap, String name) {
-    for (final pair in snap.reports.controlReconciliation().pairs) {
+    for (final pair in snap.reconciliation.pairs) {
       if (pair.name == name) return pair.generalLedgerToman;
     }
     return null;
@@ -81,11 +81,12 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
     }
   }
 
-  Future<void> _sharePlPdf(ZarProfitAndLossReport pl) async {
-    if (!_mayViewSensitive) {
-      _openSensitiveDenied();
+  Future<void> _sharePlPdf(ZarAuthoritativeFinancialReport snap) async {
+    if (!_mayViewSensitive || !snap.pdfExportAllowed) {
+      if (!_mayViewSensitive) _openSensitiveDenied();
       return;
     }
+    final pl = snap.profitAndLoss;
     setState(() => _busy = true);
     try {
       final bytes = await _export.rowsPdf(
@@ -93,11 +94,15 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         shopName: widget.shopName,
         completeness: pl.completeness.name,
         rows: [
+          ('دامنه', snap.scope.name),
+          ('بازه', snap.cashFlowPeriod.label),
+          ('واحد', 'TOMAN'),
           ('درآمد', _fmt(pl.revenue)),
           ('بهای تمام‌شده', _fmt(pl.cogs)),
           ('سود ناخالص', _fmt(pl.grossProfit)),
           ('هزینه عملیاتی', _fmt(pl.operatingExpenses)),
           ('سود خالص', _fmt(pl.netProfit)),
+          ('قطعی', snap.definitive ? 'بله' : 'خیر'),
         ],
       );
       await SharePlus.instance.share(
@@ -144,6 +149,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
       workspaceId: widget.store.workspaceId,
       actorId: widget.permissions.userId,
       uiMode: widget.uiMode,
+      marketQuotes: widget.marketQuotes,
     );
     if (read.isUnavailable || read.value == null) {
       return Directionality(
@@ -163,11 +169,10 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
       );
     }
     final snap = read.value!;
-    final reports = snap.reports;
-    final pl = reports.profitAndLoss();
-    final bs = reports.balanceSheet();
-    final book = reports.bookEquity();
-    final cashOnHand = reports.cashOnHandToman();
+    final pl = snap.profitAndLoss;
+    final bs = snap.balanceSheet;
+    final book = snap.bookEquity;
+    final cashOnHand = snap.cashOnHandToman;
     final definitive = snap.definitive;
 
     return Directionality(
@@ -251,16 +256,15 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                   child: const Text('CSV سود و زیان'),
                 ),
                 OutlinedButton(
-                  onPressed: _busy ? null : () => _sharePlPdf(pl),
+                  onPressed: _busy || !snap.pdfExportAllowed
+                      ? null
+                      : () => _sharePlPdf(snap),
                   child: const Text('PDF سود و زیان'),
                 ),
                 OutlinedButton(
                   onPressed: _busy
                       ? null
-                      : () => _shareCsv(
-                            'zar-bs.csv',
-                            _export.balanceSheetCsv(bs),
-                          ),
+                      : () => _shareCsv('zar-bs.csv', snap.balanceSheetCsv),
                   child: const Text('CSV ترازنامه'),
                 ),
               ],
@@ -306,6 +310,9 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                       ('هزینه', pl.operatingExpenses),
                       ('سود خالص', pl.netProfit),
                     ],
+                    footer: definitive
+                        ? null
+                        : 'ناقص — ${snap.noteFa ?? 'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.'}',
                   ),
                 ),
                 _proTile(
@@ -327,11 +334,9 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                 _proTile(
                   context,
                   title: 'جریان نقدی',
-                  subtitle: 'بازه جاری ماه شمسی',
+                  subtitle: snap.cashFlowPeriod.label,
                   onTap: () {
-                    final cf = reports.cashFlow(
-                      period: ZarReportPeriod.thisJalaliMonth(),
-                    );
+                    final cf = snap.cashFlow;
                     _pushDetail(
                       context,
                       title: 'جریان نقدی',
@@ -343,6 +348,10 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                         ('خالص', cf.netMovement),
                         ('موجودی پایان', cf.closingCash),
                       ],
+                      footer: cf.completeness == ZarReportCompleteness.complete
+                          ? null
+                          : cf.note ??
+                              'جریان نقد این نما قطعی نیست.',
                     );
                   },
                 ),
@@ -366,9 +375,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                     title: 'ارزش روز سرمایه (مدیریتی)',
                     subtitle: 'خارج از سود رسمی',
                     onTap: () {
-                      final m = reports.marketNetWorth(
-                        quotes: widget.marketQuotes,
-                      );
+                      final m = snap.marketNetWorth;
                       final lines = <(String, BigInt)>[
                         ('حقوق دفتری', m.bookEquityToman),
                         if (m.bookValueSubtotalToman != null)

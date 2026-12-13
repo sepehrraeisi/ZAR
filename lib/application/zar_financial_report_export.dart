@@ -21,9 +21,7 @@ class ZarFinancialReportExport {
     bool? definitive,
     String unit = 'TOMAN',
   }) {
-    final range = period == null
-        ? (asOf == null ? 'جاری' : asOf.toUtc().toIso8601String())
-        : '${period.label} ${period.fromInclusive.toUtc().toIso8601String()}..${period.toInclusive.toUtc().toIso8601String()}';
+    final range = _rangeLabel(period: period, asOf: asOf);
     final rows = <List<String>>[
       if (scope != null) ['دامنه', scope.name],
       ['بازه', range],
@@ -45,8 +43,20 @@ class ZarFinancialReportExport {
     return _csv(rows);
   }
 
-  String balanceSheetCsv(ZarBalanceSheetReport report) {
+  String balanceSheetCsv(
+    ZarBalanceSheetReport report, {
+    ZarAccountingEffectScope? scope,
+    ZarReportPeriod? period,
+    DateTime? asOf,
+    ZarReportCompleteness? reconciliationCompleteness,
+    bool? definitive,
+    String unit = 'TOMAN',
+  }) {
+    final range = _rangeLabel(period: period, asOf: asOf);
     final rows = <List<String>>[
+      if (scope != null) ['دامنه', '', '', scope.name],
+      ['بازه', '', '', range],
+      ['واحد', '', '', unit],
       const ['بخش', 'کد', 'نام', 'مانده_تومان'],
       for (final r in report.assets)
         ['دارایی', r.code, r.name, r.balanceToman.toString()],
@@ -59,12 +69,26 @@ class ZarFinancialReportExport {
       ['جمع', '', 'حقوق مالکانه', report.totalEquity.toString()],
       ['اختلاف', '', '', report.difference.toString()],
       ['کامل بودن', '', '', report.completeness.name],
+      if (reconciliationCompleteness != null)
+        ['تطبیق', '', '', reconciliationCompleteness.name],
+      if (definitive != null) ['قطعی', '', '', definitive ? 'بله' : 'خیر'],
     ];
     return _csv(rows);
   }
 
-  String cashFlowCsv(ZarCashFlowReport report) {
+  String cashFlowCsv(
+    ZarCashFlowReport report, {
+    ZarAccountingEffectScope? scope,
+    ZarReportPeriod? period,
+    DateTime? asOf,
+    bool? definitive,
+    String unit = 'TOMAN',
+  }) {
+    final range = _rangeLabel(period: period, asOf: asOf);
     final rows = <List<String>>[
+      if (scope != null) ['دامنه', scope.name],
+      ['بازه', range],
+      ['واحد', unit],
       const ['بخش', 'مبلغ_تومان'],
       ['عملیاتی', report.operating.toString()],
       ['سرمایه‌گذاری', report.investing.toString()],
@@ -74,8 +98,17 @@ class ZarFinancialReportExport {
       ['موجودی پایان دوره', report.closingCash.toString()],
       ['انتقال حذف‌شده', report.transferEliminated.toString()],
       ['کامل بودن', report.completeness.name],
+      if (definitive != null) ['قطعی', definitive ? 'بله' : 'خیر'],
     ];
     return _csv(rows);
+  }
+
+  String _rangeLabel({ZarReportPeriod? period, DateTime? asOf}) {
+    if (period != null) {
+      return '${period.label} ${period.fromInclusive.toUtc().toIso8601String()}..${period.toInclusive.toUtc().toIso8601String()}';
+    }
+    if (asOf != null) return asOf.toUtc().toIso8601String();
+    return 'جاری';
   }
 
   Future<Uint8List> rowsPdf({

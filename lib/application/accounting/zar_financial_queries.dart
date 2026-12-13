@@ -759,6 +759,7 @@ class ZarFinancialQueries {
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
     DateTime? asOf,
     ZarReportPeriod? period,
+    List<ZarMarketRateQuote> marketQuotes = const [],
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
   }) {
@@ -783,7 +784,33 @@ class ZarFinancialQueries {
     final reports = ZarAccountingReports(store, scope: scope);
     final profit = reports.profitAndLoss(period: period, asOf: asOf);
     final sheet = reports.balanceSheet(asOf: asOf);
+    final book = reports.bookEquity(asOf: asOf);
+    final capital = reports.ownerCapitalStatement(asOf: asOf);
+    final cash = reports.cashOnHandToman(asOf: asOf);
     final reconciliation = reports.controlReconciliation(asOf: asOf);
+    final flowPeriod = period ??
+        ZarReportPeriod.custom(
+          fromInclusive: DateTime.utc(1970, 1, 1),
+          toInclusive: asOf ?? DateTime.now().toUtc(),
+          label: asOf == null ? 'جاری' : 'تا مقطع',
+        );
+    final cashFlow = reports.cashFlow(period: flowPeriod);
+    final market = reports.marketNetWorth(asOf: asOf, quotes: marketQuotes);
+    final quoteAsOf = asOf ?? DateTime.now().toUtc();
+    final goldSel = ZarMarketQuoteSelection.selectGold750PerGram(
+      quotes: marketQuotes,
+      asOf: quoteAsOf,
+      workspaceId: workspaceId,
+    );
+    final gold = reports.goldEquivalentCapital(
+      book: book,
+      market: market,
+      registered: capital,
+      quotes: ZarCapitalConversionQuotes(
+        gold750TomanPerGram:
+            goldSel.isSelected ? goldSel.unitPriceToman : null,
+      ),
+    );
     final definitive = profit.completeness == ZarReportCompleteness.complete &&
         sheet.completeness == ZarReportCompleteness.complete &&
         reconciliation.completeness == ZarReportCompleteness.complete &&
@@ -794,7 +821,8 @@ class ZarFinancialQueries {
         : reconciliation.note ??
             profit.note ??
             'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.';
-    final csv = const ZarFinancialReportExport().profitAndLossCsv(
+    const export = ZarFinancialReportExport();
+    final csv = export.profitAndLossCsv(
       profit,
       scope: scope,
       period: period,
@@ -804,12 +832,38 @@ class ZarFinancialQueries {
     );
     return ZarFinancialReadResult.canonical(
       ZarAuthoritativeFinancialReport(
+        workspaceId: workspaceId,
+        actorId: actorId,
         scope: scope,
         period: period,
         asOf: asOf,
-        reports: reports,
+        cashFlowPeriod: flowPeriod,
+        profitAndLoss: profit,
+        balanceSheet: sheet,
+        bookEquity: book,
+        ownerCapital: capital,
+        cashOnHandToman: cash,
+        reconciliation: reconciliation,
+        cashFlow: cashFlow,
+        marketNetWorth: market,
+        goldEquivalent: gold,
         definitive: definitive,
         profitAndLossCsv: csv,
+        balanceSheetCsv: export.balanceSheetCsv(
+          sheet,
+          scope: scope,
+          period: period,
+          asOf: asOf,
+          reconciliationCompleteness: reconciliation.completeness,
+          definitive: definitive,
+        ),
+        cashFlowCsv: export.cashFlowCsv(
+          cashFlow,
+          scope: scope,
+          period: flowPeriod,
+          asOf: asOf,
+          definitive: definitive,
+        ),
         noteFa: note,
       ),
       scope: scope,

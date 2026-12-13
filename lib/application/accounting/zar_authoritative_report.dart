@@ -1,26 +1,59 @@
 import '../../domain/accounting/zar_accounting.dart';
 
-/// One authorized read of [ZarReportingEngine] for a consumer.
+/// Values of one authorized [ZarReportingEngine] read.
 ///
+/// The figures are copied at the read boundary. A later post does not change
+/// this object. A newer financial position needs a new [authoritativeReport].
 /// Incomplete figures may be present and are marked [definitive] false.
-/// Missing amounts stay null on the underlying reports; this object does not
-/// replace them with zero.
+/// Missing amounts stay null; this object does not replace them with zero.
 class ZarAuthoritativeFinancialReport {
   const ZarAuthoritativeFinancialReport({
+    required this.workspaceId,
+    required this.actorId,
     required this.scope,
-    required this.reports,
+    required this.cashFlowPeriod,
+    required this.profitAndLoss,
+    required this.balanceSheet,
+    required this.bookEquity,
+    required this.ownerCapital,
+    required this.cashOnHandToman,
+    required this.reconciliation,
+    required this.cashFlow,
+    required this.marketNetWorth,
+    required this.goldEquivalent,
     required this.definitive,
     required this.profitAndLossCsv,
+    required this.balanceSheetCsv,
+    required this.cashFlowCsv,
     this.period,
     this.asOf,
     this.noteFa,
   });
 
+  final String workspaceId;
+  final String actorId;
   final ZarAccountingEffectScope scope;
   final ZarReportPeriod? period;
   final DateTime? asOf;
-  final ZarAccountingReports reports;
+
+  /// Period actually used for the frozen cash-flow figures.
+  final ZarReportPeriod cashFlowPeriod;
+  final ZarProfitAndLossReport profitAndLoss;
+  final ZarBalanceSheetReport balanceSheet;
+  final ZarBookEquity bookEquity;
+  final ZarOwnerCapitalStatement ownerCapital;
+  final BigInt? cashOnHandToman;
+  final ZarControlReconciliationReport reconciliation;
+  final ZarCashFlowReport cashFlow;
+  final ZarMarketNetWorth marketNetWorth;
+  final ZarGoldEquivalentCapital goldEquivalent;
   final bool definitive;
   final String profitAndLossCsv;
+  final String balanceSheetCsv;
+  final String cashFlowCsv;
   final String? noteFa;
+
+  /// A short PDF is only offered when the frozen snapshot is definitive.
+  /// Full PDF completion stays out of scope.
+  bool get pdfExportAllowed => definitive;
 }
