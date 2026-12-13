@@ -6,8 +6,10 @@
 **First implementation SHA:** `baca7694fefd1b56752e976ff275ef5a34c65e8e` (local 766 PASS / 2 SKIP). Superseded for the three reporting-integrity gaps below. Not accepted.  
 **Bounded-gate implementation SHA:** `339f5dc6f57261a51bc44399beff2752e12a8553`  
 **Local verification of that SHA:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **773 PASS / 2 SKIP**.  
-**Evidence SHA:** `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337`  
-**CI on that evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so the 766/2 count stays the local `flutter test` result and is not a CI log quote. Tests are unchanged from the implementation SHA.  
+**First evidence SHA:** `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337`  
+**CI on that first evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so the 766/2 count stays the local `flutter test` result and is not a CI log quote. That HEAD `a5327ae0a97c860356d156ca8c08861452b21835` was not accepted.  
+**Gate evidence SHA:** `43a0bef78d4e13fc194914d54b02b85133fa7b2d`  
+**CI on the gate evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 773/2 stays the local `flutter test` of `339f5dc` and is not a CI log quote. Tests are unchanged from the implementation SHA. This registration does not claim CI on itself.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
 **Open policy:** ACC-20, ACC-21. No formal FX, inflation, NRV, or historical WAC policy.  
 **ECC:** FALLBACK — `docs/stabilization/E1-CORE-C4-ECC-FALLBACK-REVIEW-2026-12-14.md`
@@ -129,11 +131,13 @@ InitialStatus values in `TITAN-GOLD-REQUIREMENTS.csv` are unchanged.
 |-------|--------|
 | `flutter analyze --no-fatal-infos` | exit 0; 25 pre-existing infos |
 | `flutter test` on `baca7694fefd1b56752e976ff275ef5a34c65e8e` | **766 PASS / 2 SKIP** |
+| `flutter test` on `339f5dc6f57261a51bc44399beff2752e12a8553` | **773 PASS / 2 SKIP** |
 | Five CI on `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337` | SUCCESS: flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian. Conclusions only; job logs not read |
+| Five CI on gate evidence `43a0bef78d4e13fc194914d54b02b85133fa7b2d` | SUCCESS: flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian. Conclusions only; job logs not read |
 
 ## 8. Bounded reporting-integrity gate
 
-Reviewed HEAD `a5327ae0a97c860356d156ca8c08861452b21835` stayed **NOT ACCEPTED**. The gate on `339f5dc6f57261a51bc44399beff2752e12a8553` closes three gaps on the same engine.
+Reviewed HEAD `a5327ae0a97c860356d156ca8c08861452b21835` stayed **NOT ACCEPTED**. The gate on `339f5dc6f57261a51bc44399beff2752e12a8553` closes three gaps on the same engine. Five CI SUCCESS was observed on gate evidence `43a0bef78d4e13fc194914d54b02b85133fa7b2d` (check-run conclusions only). E1-C4 stays **NOT ACCEPTED**.
 
 | Gap | Disposition |
 |-----|-------------|

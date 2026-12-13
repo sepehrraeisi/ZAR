@@ -31,7 +31,7 @@ Create-time fulfilments for an obligation stored already reduced use the same sh
 
 On the first implementation `baca7694fefd1b56752e976ff275ef5a34c65e8e`: analyze exit 0 with 25 pre-existing infos; `flutter test` 766 PASS / 2 SKIP. Five CI SUCCESS was observed on `3abeecf275d913a1ef4c8064cbf6f3d6e7b51337` and registration `a5327ae0a97c860356d156ca8c08861452b21835` (conclusions only; job logs not read). That HEAD was not accepted.
 
-The bounded gate `339f5dc6f57261a51bc44399beff2752e12a8553` compares inventory carrying with the control account, refuses cancelling cashbox and person gaps, keeps historical carrying unavailable when a later event exists, and sends the hub and CSV through one scoped snapshot. Local `flutter test` on that tree: 773 PASS / 2 SKIP. Analyze exit 0, 25 pre-existing infos. Five CI on this gate is not claimed in this note. E1-C4 remains **NOT ACCEPTED**.
+The bounded gate `339f5dc6f57261a51bc44399beff2752e12a8553` compares inventory carrying with the control account, refuses cancelling cashbox and person gaps, keeps historical carrying unavailable when a later event exists, and sends the hub and CSV through one scoped snapshot. Local `flutter test` on that tree: 773 PASS / 2 SKIP. Analyze exit 0, 25 pre-existing infos. Five CI SUCCESS was later observed on gate evidence `43a0bef78d4e13fc194914d54b02b85133fa7b2d` (public check-run conclusions only; Actions job logs were not read). This note does not claim CI on the registration commit that records that observation. E1-C4 remains **NOT ACCEPTED**.
 
 ## Not done by this fallback
 
