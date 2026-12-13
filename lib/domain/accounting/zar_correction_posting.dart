@@ -9,6 +9,7 @@ import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
+import 'zar_obligation_scope.dart';
 import 'zar_physical_movement.dart';
 import 'zar_trade_obligation.dart';
 
@@ -99,6 +100,7 @@ abstract final class ZarCorrectionPosting {
         'ابطال نمی‌تواند قبل از تاریخ مؤثر توافق باشد.',
       );
     }
+    _requireUsableEventStatus(store, agreement.eventId);
     for (final obl in tradeObligations) {
       final fulfilled = store.obligationFulfilments.any(
         (f) => f.obligationId == obl.obligationId,
@@ -108,6 +110,12 @@ abstract final class ZarCorrectionPosting {
           'توافقی که تحویل، شناسایی، پیش‌پرداخت یا ودیعه دارد با ابطال ساده بسته نمی‌شود.',
         );
       }
+      _requireScopedObligation(
+        store: store,
+        obligation: obl,
+        effectiveAt: event.effectiveAt,
+        unsafeMessage: 'تاریخچه تعهد توافق برای ابطال کامل نیست.',
+      );
     }
     return ZarCorrectionEffects(
       journals: const [],
@@ -329,8 +337,6 @@ abstract final class ZarCorrectionPosting {
     _requireConsistentLayer(
       store: store,
       asset: asset,
-      layer: layer,
-      purchase: !sale,
     );
     late final ZarCostBasisLayer nextLayer;
     if (sale) {
@@ -469,15 +475,23 @@ abstract final class ZarCorrectionPosting {
     final wantedKind = sale
         ? ZarObligationEconomicKind.recognizedReceivable
         : ZarObligationEconomicKind.recognizedPayable;
-    final open = store.obligations.values.where(
+    final candidates = store.obligations.values.where(
       (o) =>
           o.workspaceId == store.workspaceId &&
           o.personId == personId &&
           o.linkedTradeId == tradeId &&
           o.economicKind == wantedKind &&
-          o.isOpen &&
           o.assetIdentity.key == 'currency:TOMAN',
     );
+    for (final obl in candidates) {
+      _requireScopedObligation(
+        store: store,
+        obligation: obl,
+        effectiveAt: event.effectiveAt,
+        unsafeMessage: 'مانده تعهد تسویه برای برگشت قابل‌اتکا نیست.',
+      );
+    }
+    final open = candidates.where((o) => o.isOpen);
     var left = amount;
     for (final obl in open) {
       if (left <= BigInt.zero) break;
@@ -593,11 +607,35 @@ abstract final class ZarCorrectionPosting {
     }
   }
 
+  static void _requireScopedObligation({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    required DateTime effectiveAt,
+    required String unsafeMessage,
+  }) {
+    _requireUsableEventStatus(store, obligation.eventId);
+    if (effectiveAt.isBefore(obligation.openedAt)) {
+      throw const FormatException(
+        'اصلاح نمی‌تواند قبل از تاریخ مؤثر تعهد باشد.',
+      );
+    }
+    final scoped = ZarObligationScope.remaining(
+      store: store,
+      obligation: obligation,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (scoped.isUnsafe ||
+        !ZarObligationScope.quantitiesEqual(
+          scoped.remainingQuantity,
+          obligation.remainingQuantity,
+        )) {
+      throw FormatException(unsafeMessage);
+    }
+  }
+
   static void _requireConsistentLayer({
     required ZarAccountingLedgerStore store,
     required ZarAssetIdentity asset,
-    required ZarCostBasisLayer? layer,
-    required bool purchase,
   }) {
     final reconciled = ZarCostLayerReconciliation.reconcile(
       store: store,
@@ -607,14 +645,9 @@ abstract final class ZarCorrectionPosting {
     if (reconciled.contaminated ||
         !reconciled.quantityMatched ||
         reconciled.carryingCostToman == null) {
-      final depleted = layer == null ||
-          ZarExactDecimal.parse(layer.remainingQuantity).unscaled ==
-              BigInt.zero;
-      if (purchase || !depleted || reconciled.contaminated) {
-        throw const FormatException(
-          'لایه بهای عملیاتی برای این برگشت قابل‌اتکا نیست.',
-        );
-      }
+      throw const FormatException(
+        'لایه بهای عملیاتی برای این برگشت قابل‌اتکا نیست.',
+      );
     }
   }
 

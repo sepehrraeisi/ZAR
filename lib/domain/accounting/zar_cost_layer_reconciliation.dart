@@ -98,37 +98,20 @@ abstract final class ZarCostLayerReconciliation {
       );
     }
 
+    final history = _historyFlags(store, asset.key);
     final layer = store.costLayerForAsset(asset.key);
     if (layer == null) {
-      return ZarCostReconciliation(
-        scopedQuantity: scoped,
-        carryingCostToman: null,
-        quantityMatched: false,
-        contaminated: false,
-        hasProvisional: false,
-        confirmedComplete: false,
+      return _withoutActiveLayer(
+        store: store,
+        asset: asset,
+        scope: scope,
+        scoped: scoped,
+        history: history,
       );
     }
 
-    var provisional = false;
-    var rejected = false;
-    var conflict = false;
-    var missing = false;
-    for (final eventId in _assetEffectEventIds(store, asset.key)) {
-      final status = store.eventSyncStatus[eventId];
-      if (status == null) {
-        missing = true;
-      } else if (status == ZarAccountingLedgerStore.syncProvisional) {
-        provisional = true;
-      } else if (status == ZarAccountingLedgerStore.syncRejected) {
-        rejected = true;
-      } else if (status == ZarAccountingLedgerStore.syncConflict) {
-        conflict = true;
-      } else if (status != ZarAccountingLedgerStore.syncAcknowledged) {
-        missing = true;
-      }
-    }
-    final contaminated = rejected || conflict || missing;
+    final provisional = history.provisional;
+    final contaminated = history.contaminated;
     final matched = quantitiesMatch(scoped, layer.remainingQuantity);
     final BigInt? carrying = (!contaminated &&
             matched &&
@@ -143,6 +126,67 @@ abstract final class ZarCostLayerReconciliation {
       hasProvisional: provisional,
       confirmedComplete:
           scope == ZarAccountingEffectScope.confirmed && carrying != null,
+    );
+  }
+
+  /// No positive layer. A clean depleted layer discloses zero carrying only
+  /// when owned quantity, layer quantity, and carrying are all zero and the
+  /// asset history is usable. Missing layers and leftover carrying stay
+  /// undisclosed. Contamination is still detected from asset history.
+  static ZarCostReconciliation _withoutActiveLayer({
+    required ZarAccountingLedgerStore store,
+    required ZarAssetIdentity asset,
+    required ZarAccountingEffectScope scope,
+    required String scoped,
+    required ({bool provisional, bool contaminated}) history,
+  }) {
+    final depleted = store.costLayers.values
+        .where((layer) => layer.assetIdentityKey == asset.key)
+        .toList(growable: false);
+    final single = depleted.length == 1 ? depleted.single : null;
+    final cleanZero = single != null &&
+        quantitiesMatch(single.remainingQuantity, '0') &&
+        quantitiesMatch(scoped, '0') &&
+        single.carryingCostToman == BigInt.zero &&
+        !history.contaminated;
+    final disclose = cleanZero &&
+        !(scope == ZarAccountingEffectScope.confirmed && history.provisional);
+    return ZarCostReconciliation(
+      scopedQuantity: scoped,
+      carryingCostToman: disclose ? BigInt.zero : null,
+      quantityMatched: cleanZero,
+      contaminated: history.contaminated,
+      hasProvisional: history.provisional,
+      confirmedComplete: scope == ZarAccountingEffectScope.confirmed &&
+          disclose,
+    );
+  }
+
+  static ({bool provisional, bool contaminated}) _historyFlags(
+    ZarAccountingLedgerStore store,
+    String assetIdentityKey,
+  ) {
+    var provisional = false;
+    var rejected = false;
+    var conflict = false;
+    var missing = false;
+    for (final eventId in _assetEffectEventIds(store, assetIdentityKey)) {
+      final status = store.eventSyncStatus[eventId];
+      if (status == null) {
+        missing = true;
+      } else if (status == ZarAccountingLedgerStore.syncProvisional) {
+        provisional = true;
+      } else if (status == ZarAccountingLedgerStore.syncRejected) {
+        rejected = true;
+      } else if (status == ZarAccountingLedgerStore.syncConflict) {
+        conflict = true;
+      } else if (status != ZarAccountingLedgerStore.syncAcknowledged) {
+        missing = true;
+      }
+    }
+    return (
+      provisional: provisional,
+      contaminated: rejected || conflict || missing,
     );
   }
 

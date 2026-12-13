@@ -96,7 +96,9 @@ void main() {
         continue;
       }
       if (etypeName == 'reversal') {
-        // Run Dart reversal against last opening journal if present.
+        // Opening capital moves physical TOMAN. The old fixture expected a
+        // GL-only reversal of that journal. That splits GL cash from the
+        // cashbox, so the reversal is denied and both balances stay put.
         final journals = repo.memoryStore.journals.values
             .where((j) => j.documentNumber.startsWith('OPEN'))
             .toList();
@@ -104,17 +106,23 @@ void main() {
           results[id] = 'FAIL: no journal to reverse';
           continue;
         }
-        final rev = repo.memoryStore; // engine via postJournalReversal
-        final engine = ZarPostAccountingEvent(rev);
-        final receipt = engine.postJournalReversal(
-          original: journals.first,
-          actorId: actor,
-          effectiveAt: journals.first.effectiveAt,
-          idempotencyKey: 'rev-$id',
-          reason: 'آزمون برابری ابطال',
+        final store = repo.memoryStore;
+        final engine = ZarPostAccountingEvent(store);
+        final beforeJournals = store.journals.length;
+        final beforeMoves = store.movements.length;
+        expect(
+          () => engine.postJournalReversal(
+            original: journals.first,
+            actorId: actor,
+            effectiveAt: journals.first.effectiveAt,
+            idempotencyKey: 'rev-$id',
+            reason: 'آزمون برابری ابطال',
+          ),
+          throwsA(isA<FormatException>()),
         );
-        expect(receipt.journals.single.reversesJournalId, journals.first.journalId);
-        results[id] = 'PASS (Dart reversal)';
+        expect(store.journals.length, beforeJournals);
+        expect(store.movements.length, beforeMoves);
+        results[id] = 'PASS (opening GL reversal denied)';
         continue;
       }
 

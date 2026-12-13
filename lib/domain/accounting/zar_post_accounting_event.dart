@@ -334,14 +334,21 @@ class ZarPostAccountingEvent {
     }
   }
 
-  /// GL mirror is only safe when the original event did not leave inventory,
-  /// cash, person obligations, or cost behind. Opening capital and operating
-  /// expense stay reversible because accepted fixtures pin that journal-only
-  /// path. Delivered trades, settlements, inventory, and returns do not.
-  static bool _journalOnlyReversalAllowed(ZarSettlementEconomicType type) {
-    return type == ZarSettlementEconomicType.manualJournal ||
-        type == ZarSettlementEconomicType.opening ||
-        type == ZarSettlementEconomicType.expense;
+  /// A GL mirror is safe only for an independent manual journal that did not
+  /// post a movement, obligation, fulfilment, or cost layer. Opening cash and
+  /// cash expense are not exceptions: both move physical TOMAN.
+  bool _journalOnlyReversalAllowed(ZarAccountingEvent source) {
+    if (source.economicType != ZarSettlementEconomicType.manualJournal) {
+      return false;
+    }
+    final id = source.eventId;
+    if (store.movements.values.any((m) => m.eventId == id)) return false;
+    if (store.obligations.values.any((o) => o.eventId == id)) return false;
+    if (store.obligationFulfilments.any((f) => f.eventId == id)) return false;
+    if (store.costLayers.values.any((l) => l.acquisitionEventId == id)) {
+      return false;
+    }
+    return true;
   }
 
   static String? _reasonFromMemo(String memo) {
@@ -417,7 +424,7 @@ class ZarPostAccountingEvent {
         'تاریخ ابطال نمی‌تواند قبل از تاریخ مؤثر سند اصلی باشد.',
       );
     }
-    if (!_journalOnlyReversalAllowed(source.economicType)) {
+    if (!_journalOnlyReversalAllowed(source)) {
       throw const FormatException(
         'این سند اثر موجودی، صندوق، تعهد یا بها دارد؛ '
         'ابطال دفتری به‌تنهایی مجاز نیست و باید از برگشت یا اصلاح اقتصادی استفاده شود.',
