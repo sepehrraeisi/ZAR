@@ -2,6 +2,7 @@
 
 **Status:** **NOT ACCEPTED** — final bounded integrity gate applied; pending fresh independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
+**Gate SHA:** `5a3da11219a626dfa5dcfb32b82a121679f3809d`  
 **Prior reviewed tip:** `9fe0a02bd332eb645a1a098b6dce8fee1ccad777` (five CI SUCCESS, 719 PASS / 2 SKIP)  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
 **Base:** `feature/e1-core-c1-integrity` @ `dfbdf1562c5459f6cb9ed5ba008968c944d29541`  
@@ -74,7 +75,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | analyze `--no-fatal-infos` | 0 errors | **PASS** (info-only pre-existing) |
 | C2 suite A–H | 11 PASS | **11 PASS** |
 | flutter test | green + 2 SKIP | **723 PASS / 2 SKIP** |
-| five CI on this gate tip | SUCCESS | recorded after push |
+| five CI on `5a3da11` | SUCCESS | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) |
 
 ## 5. Limitations
 
