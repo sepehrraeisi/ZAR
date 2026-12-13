@@ -46,7 +46,23 @@ Independent review of tip `95103a3` required bounded fixes only:
 - No destructive migrations; foundation lab defaults unchanged.
 - Restore into separate unified-memory SQLite only.
 
+## Residual sale-cost review (`122d5f8` → `99c3b70`)
+
+Independent review: the sale gate called `quantitiesMatch` only. After a provisional purchase and sale were both rejected, operational quantity returned to 100g while the mutable layer still held carrying `1,066,666,667`.
+
+| Finding | Disposition |
+|---------|-------------|
+| Equal quantity treated as valid carrying | `_deliverySaleRecognition` now calls existing operational `ZarCostLayerReconciliation.reconcile` before `allocateCogs` |
+| Contaminated, mismatched, or unavailable carrying | Sale command denied; no financial mutation |
+| Provisional but consistent cost | Still sells. Clean acknowledged sale still sells |
+| WAC rewrite or second engine | Not done. No historical reconstruction and no automatic repair |
+
+TDD: fixture I states the independent carrying literal and the durable-unchanged deny before relying on the gate. ECC remains FALLBACK.
+
 ## Verification
 
-- Local C2 + C1/E1-A slices PASS; full analyze + flutter test + five CI on tip (see evidence).
-- E1-C2 remains **NOT ACCEPTED**.
+- Local analyze 0 errors (25 pre-existing infos). C2 A–I **12 PASS**. Full Flutter **724 PASS / 2 SKIP**.
+- Five CI on the residual evidence tip is still to be observed. Prior tip `122d5f8` stays five CI SUCCESS.
+- E1-A failure at `909e659` is superseded. Not reopened.
+- Custom currency catalog lifecycle and end-to-end hydration stay in later acceptance.
+- E1-C2 remains **NOT ACCEPTED**. ACC-20/21 stay open. Two snapshot SKIPs retained.

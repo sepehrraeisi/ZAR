@@ -1,8 +1,9 @@
 # E1-C2 — Exact arithmetic & cost integrity (evidence)
 
-**Status:** **NOT ACCEPTED** — final bounded integrity gate applied; pending fresh independent review (DEV SCOPE draft only).  
+**Status:** **NOT ACCEPTED** — residual sale-boundary reconciliation applied; pending fresh independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c2-cost-integrity`  
-**Gate SHA:** `5a3da11219a626dfa5dcfb32b82a121679f3809d`  
+**Residual implementation SHA:** `99c3b70c9a14ba49056ef4c031e55d08ce8ce4b7`  
+**Prior integrity tip:** `122d5f8a177e5f94cccc83129515790b262ed372` (five CI SUCCESS, 723 PASS / 2 SKIP; code gate `5a3da11219a626dfa5dcfb32b82a121679f3809d`)  
 **Prior reviewed tip:** `9fe0a02bd332eb645a1a098b6dce8fee1ccad777` (five CI SUCCESS, 719 PASS / 2 SKIP)  
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/193 → `feature/e1-core-c1-integrity`  
 **Base:** `feature/e1-core-c1-integrity` @ `dfbdf1562c5459f6cb9ed5ba008968c944d29541`  
@@ -22,8 +23,9 @@ Preserve ExactDecimal / WAC / proportional consideration / COGS algorithms. Boun
 3. Real posting COGS honesty scenarios.
 4. Independent fineness expected + residual via posts.
 5. Backup → restore round-trip into disposable SQLite.
+6. Residual sale gate on `99c3b70`: full operational reconciliation before COGS. Equal quantity does not authorize contaminated carrying (`1,066,666,667` after rejected provisional buy and sell).
 
-No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
+No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod. No historical WAC repair.
 
 ## 1. Paths
 
@@ -31,7 +33,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 |------|------|
 | Exact money/metal | `lib/domain/accounting/zar_exact_money_and_metal.dart` |
 | Posting precision contract | `lib/domain/accounting/zar_asset_posting_validation.dart` |
-| Wired boundaries | `zar_post_accounting_event.dart` (`_tradeAgreement`, `_openingInventory`, `_physicalDelivery`, sale mismatch gate) |
+| Wired boundaries | `zar_post_accounting_event.dart` (`_tradeAgreement`, `_openingInventory`, `_physicalDelivery`, sale gate uses full operational `reconcile` before COGS) |
 | WAC / residual | `lib/domain/accounting/zar_cost_basis.dart` (preserved) |
 | Cost reconciliation (shared) | `lib/domain/accounting/zar_cost_layer_reconciliation.dart` |
 | Cost honesty + purchase consumer | `zar_financial_queries.projectCostBasisHonesty` / `projectPurchasePosition` |
@@ -54,6 +56,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | H2 trusted scale | `caller scale cannot widen USD…` | USD 100.251 + payload scale 5 rejected; ZZZ/CHF fail closed; trusted CHF 10.25 accepted, 10.251 rejected | PASS |
 | H3 reconciliation | `mismatched, rejected, conflict and missing…` | owned 100 vs layer 150 → carrying null; ack-only 100/1B disclosed; provisional ops 150/1.6B; rejected/conflict/missing carrying null | PASS |
 | H4 sensitive profit | `member without sensitive view…` | owner profit 100M and carry 900M; member profit null, carry null, qty 90; honesty unavailable | PASS |
+| I sale carrying | `equal qty with contaminated carrying 1066666667 blocks the next sale` | clean sale 90g/900M; provisional-consistent sale 140g/1493333334; after rejected provisional buy+sell, ops qty 100 matches layer qty but carrying 1066666667 is withheld; next sale denied; durable events/journals/movements/obligations/fulfilments/cost/receipts/outbox unchanged | PASS |
 
 ## 3. Requirement mapping
 
@@ -63,7 +66,7 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 | ACC-13 | Shared posting validation: currency scale, coin integer, fineness, zero qty, identity |
 | ACC-14 | mithqal 4.6083; pure/equivalent fineness; independent half-up₁₂ expected |
 | ACC-15 | WAC pool; restore round-trip; scope honesty; no market substitution |
-| ACC-16 | Positive COGS; documented zero from floor; missing/mismatch block |
+| ACC-16 | Positive COGS; documented zero from floor; missing/mismatch/contaminated carrying block the sale |
 | ACC-17 | 33+33+34 via actual deliveries; final depletion zeros |
 | ACC-03/04/05 | Asset/ownership isolation fixture E |
 | ACC-20/21 | Still open policy — not closed here |
@@ -72,16 +75,19 @@ No second engine. No C3–C5 / E2 / FX-NRV policy invention. No merge/prod.
 
 | Check | Expected | Actual |
 |-------|----------|--------|
-| analyze `--no-fatal-infos` | 0 errors | **PASS** (info-only pre-existing) |
-| C2 suite A–H | 11 PASS | **11 PASS** |
-| flutter test | green + 2 SKIP | **723 PASS / 2 SKIP** |
-| five CI on `5a3da11` | SUCCESS | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) |
+| analyze `--no-fatal-infos` | 0 errors | **PASS** (25 pre-existing infos) |
+| C2 suite A–I | 12 PASS | **12 PASS** |
+| flutter test | green + 2 SKIP | **724 PASS / 2 SKIP** |
+| five CI on prior tip `122d5f8` | SUCCESS | **SUCCESS** (unchanged historical result; not re-run as this residual) |
+| five CI on residual tip | SUCCESS on the evidence commit that records `99c3b70` | **PENDING** until that exact HEAD is observed |
 
 ## 5. Limitations
 
-- E1-C2 remains **NOT ACCEPTED** until independent review of this correction tip.
+- E1-C2 remains **NOT ACCEPTED** until independent review of this residual tip.
 - Product ACC-* IDs stay PARTIAL.
-- Confirmed carrying not reconstructed via invented historical WAC when provisional/rejected mix the mutable layer — returns incomplete/null.
+- Confirmed carrying is not reconstructed. No historical WAC repair and no second cost engine. A contaminated layer that again matches operational quantity stays unusable for COGS until valid cost evidence exists.
 - Workspace-wide WAC ≠ cashbox-specific historical cost.
-- ACC-20/21 open; returns/reversals → C3; full reports → C4; Dart/PB parity → C5.
+- Custom currency catalog lifecycle and end-to-end catalog hydration remain part of subsequent engineering acceptance. `trustConfiguredCurrencies` is test-driven; hydrate loads archived=0 codes only when a unified local database exists.
+- ACC-20/21 open; returns/reversals → C3; full reports → C4; Dart/PB parity → C5. No C3–C5 in this residual.
 - Two snapshot SKIPs retained.
+- Historical E1-A CI failure at `909e659` is superseded by accepted E1-A `d70521f`. It is not reopened.
