@@ -7,6 +7,7 @@ import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
+import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
 import 'zar_trade_obligation.dart';
@@ -67,11 +68,15 @@ abstract final class ZarCorrectionPosting {
   }) {
     final tradeId = _requiredText(payload['tradeId'], 'شناسه معامله');
     _requiredReason(payload['reason']);
-    final open = store.obligations.values
+    final tradeObligations = store.obligations.values
         .where(
           (o) =>
-              o.workspaceId == store.workspaceId &&
-              o.linkedTradeId == tradeId &&
+              o.workspaceId == store.workspaceId && o.linkedTradeId == tradeId,
+        )
+        .toList();
+    final open = tradeObligations
+        .where(
+          (o) =>
               o.economicKind == ZarObligationEconomicKind.executoryTrade &&
               o.isOpen,
         )
@@ -79,16 +84,28 @@ abstract final class ZarCorrectionPosting {
     if (open.isEmpty) {
       throw const FormatException('توافق بازِ ایفانشده برای ابطال یافت نشد.');
     }
-    for (final obl in store.obligations.values) {
-      if (obl.linkedTradeId != tradeId) continue;
+    final agreementIds = open.map((o) => o.eventId).toSet();
+    if (agreementIds.length != 1) {
+      throw const FormatException('تاریخچه توافق برای ابطال مبهم است.');
+    }
+    final agreement = store.events[agreementIds.single];
+    if (agreement == null ||
+        agreement.economicType != ZarSettlementEconomicType.tradeAgreement ||
+        agreement.workspaceId != store.workspaceId) {
+      throw const FormatException('رویداد توافق اصلی برای ابطال یافت نشد.');
+    }
+    if (event.effectiveAt.isBefore(agreement.effectiveAt)) {
+      throw const FormatException(
+        'ابطال نمی‌تواند قبل از تاریخ مؤثر توافق باشد.',
+      );
+    }
+    for (final obl in tradeObligations) {
       final fulfilled = store.obligationFulfilments.any(
         (f) => f.obligationId == obl.obligationId,
       );
-      if (fulfilled ||
-          obl.economicKind == ZarObligationEconomicKind.recognizedReceivable ||
-          obl.economicKind == ZarObligationEconomicKind.recognizedPayable) {
+      if (fulfilled || _cancellationBlockedKind(obl.economicKind)) {
         throw const FormatException(
-          'توافقی که تحویل یا شناسایی مالی دارد با ابطال ساده بسته نمی‌شود.',
+          'توافقی که تحویل، شناسایی، پیش‌پرداخت یا ودیعه دارد با ابطال ساده بسته نمی‌شود.',
         );
       }
     }
@@ -127,11 +144,9 @@ abstract final class ZarCorrectionPosting {
         );
       }
       final account = _manualAccount(store, map);
-      final role = account.systemRole ?? '';
-      if (role.startsWith(ZarAccountSystemRole.cashboxPrefix) ||
-          _blockedManualRoles.contains(role)) {
+      if (_manualAccountBlocked(account)) {
         throw const FormatException(
-          'سند دستی نمی‌تواند موجودی، صندوق یا دفتر شخص را جابه‌جا کند.',
+          'سند دستی نمی‌تواند موجودی، صندوق، فروش عملیاتی یا دفتر شخص را جابه‌جا کند.',
         );
       }
       final d = _optionalToman(map['debitToman']);
@@ -187,6 +202,7 @@ abstract final class ZarCorrectionPosting {
     if (original.economicType != ZarSettlementEconomicType.delivery) {
       throw const FormatException('برگشت فقط به تحویل شناسایی‌شده وصل می‌شود.');
     }
+    _requireUsableEventStatus(store, original.eventId);
     if (!event.effectiveAt.isAfter(original.effectiveAt) &&
         event.effectiveAt != original.effectiveAt) {
       throw const FormatException(
@@ -200,6 +216,17 @@ abstract final class ZarCorrectionPosting {
       throw const FormatException('دارایی برگشت با معامله اصلی یکی نیست.');
     }
     final obligation = _fulfilledObligation(store, originalId, asset.key);
+    if (obligation.linkedTradeId == null || obligation.linkedTradeId!.isEmpty) {
+      throw const FormatException(
+        'تعهد تسویه برگشت بدون معامله قابل‌اتکا نیست.',
+      );
+    }
+    if (obligation.workspaceId != store.workspaceId ||
+        obligation.personId != personId) {
+      throw const FormatException(
+        'تعهد برگشت با شخص یا فضای کاری تحویل اصلی یکی نیست.',
+      );
+    }
     if (obligation.personId != personId) {
       throw const FormatException('برگشت برای شخص دیگری از معامله اصلی رد شد.');
     }
@@ -244,6 +271,11 @@ abstract final class ZarCorrectionPosting {
           originalConsideration += line.creditToman;
         }
       }
+    }
+    if (sale && !sawCostLine) {
+      throw const FormatException(
+        'برگشت فروش بدون خط بهای تمام‌شده، از جمله بهای صفر مستند، در این بسته پشتیبانی نمی‌شود.',
+      );
     }
     if (!sawCostLine || originalCost <= BigInt.zero) {
       throw const FormatException(
@@ -294,6 +326,12 @@ abstract final class ZarCorrectionPosting {
       );
     }
     final layer = _layer(store, asset.key);
+    _requireConsistentLayer(
+      store: store,
+      asset: asset,
+      layer: layer,
+      purchase: !sale,
+    );
     late final ZarCostBasisLayer nextLayer;
     if (sale) {
       nextLayer = ZarMovingWeightedAverage.acquireOnto(
@@ -323,16 +361,28 @@ abstract final class ZarCorrectionPosting {
       if (headroom.unscaled < BigInt.zero) {
         throw const FormatException('موجودی فیزیکی برای برگشت خرید کافی نیست.');
       }
+      final unreturnedCost = originalCost - prior.cost;
+      if (!ZarCostLayerReconciliation.quantitiesMatch(
+            layer.remainingQuantity,
+            remainingQty.toString(),
+          ) ||
+          layer.carryingCostToman != unreturnedCost) {
+        throw const FormatException(
+          'بهای خرید اصلی دیگر به‌صورت قابل‌تفکیک روی لایه نیست.',
+        );
+      }
       final layerQty = ZarExactDecimal.parse(layer.remainingQuantity)
           .add(ZarExactDecimal.parseSigned('-$take'));
+      final nextCost = layer.carryingCostToman - costPortion;
       if (layerQty.unscaled < BigInt.zero ||
-          layer.carryingCostToman < costPortion) {
+          nextCost < BigInt.zero ||
+          (layerQty.unscaled == BigInt.zero && nextCost != BigInt.zero)) {
         throw const FormatException(
-          'بهای اصلی این خرید دیگر به‌صورت قابل‌تفکیک روی لایه نیست.',
+          'برگشت خرید لایه را با مقدار صفر و بهای باقی‌مانده رها می‌کند.',
         );
       }
       layer.remainingQuantity = layerQty.toString();
-      layer.carryingCostToman -= costPortion;
+      layer.carryingCostToman = nextCost;
       nextLayer = layer;
     }
 
@@ -411,6 +461,11 @@ abstract final class ZarCorrectionPosting {
     required List<ZarTradeObligation> created,
     required List<ZarTradeObligation> updated,
   }) {
+    if (tradeId == null || tradeId.isEmpty) {
+      throw const FormatException(
+        'تعهد تسویه برگشت بدون معامله قابل‌اتکا نیست.',
+      );
+    }
     final wantedKind = sale
         ? ZarObligationEconomicKind.recognizedReceivable
         : ZarObligationEconomicKind.recognizedPayable;
@@ -517,6 +572,72 @@ abstract final class ZarCorrectionPosting {
     ZarAccountSystemRole.revenueSales,
   };
 
+  static bool _cancellationBlockedKind(ZarObligationEconomicKind kind) {
+    return kind == ZarObligationEconomicKind.recognizedReceivable ||
+        kind == ZarObligationEconomicKind.recognizedPayable ||
+        kind == ZarObligationEconomicKind.customerAdvance ||
+        kind == ZarObligationEconomicKind.supplierPrepayment ||
+        kind == ZarObligationEconomicKind.customerDeposit;
+  }
+
+  static void _requireUsableEventStatus(
+    ZarAccountingLedgerStore store,
+    String eventId,
+  ) {
+    final status = store.eventSyncStatus[eventId];
+    if (status != ZarAccountingLedgerStore.syncAcknowledged &&
+        status != ZarAccountingLedgerStore.syncProvisional) {
+      throw const FormatException(
+        'وضعیت رویداد برای برگشت قابل‌اتکا نیست.',
+      );
+    }
+  }
+
+  static void _requireConsistentLayer({
+    required ZarAccountingLedgerStore store,
+    required ZarAssetIdentity asset,
+    required ZarCostBasisLayer? layer,
+    required bool purchase,
+  }) {
+    final reconciled = ZarCostLayerReconciliation.reconcile(
+      store: store,
+      asset: asset,
+      scope: ZarAccountingEffectScope.operational,
+    );
+    if (reconciled.contaminated ||
+        !reconciled.quantityMatched ||
+        reconciled.carryingCostToman == null) {
+      final depleted = layer == null ||
+          ZarExactDecimal.parse(layer.remainingQuantity).unscaled ==
+              BigInt.zero;
+      if (purchase || !depleted || reconciled.contaminated) {
+        throw const FormatException(
+          'لایه بهای عملیاتی برای این برگشت قابل‌اتکا نیست.',
+        );
+      }
+    }
+  }
+
+  static bool _manualAccountBlocked(ZarAccount account) {
+    final role = account.systemRole ?? '';
+    if (role.startsWith(ZarAccountSystemRole.cashboxPrefix) ||
+        _blockedManualRoles.contains(role)) {
+      return true;
+    }
+    switch (account.accountType) {
+      case ZarAccountType.asset:
+      case ZarAccountType.liability:
+      case ZarAccountType.equity:
+      case ZarAccountType.cogs:
+        return true;
+      case ZarAccountType.revenue:
+        return account.code != '4900';
+      case ZarAccountType.expense:
+      case ZarAccountType.otherGainLoss:
+        return false;
+    }
+  }
+
   static ZarAccount _manualAccount(
     ZarAccountingLedgerStore store,
     Map<Object?, Object?> line,
@@ -606,6 +727,7 @@ abstract final class ZarCorrectionPosting {
       if (prior == null || prior.economicType != kind) continue;
       final fields = _memoFields(journal.memo ?? '');
       if (fields['returnOf'] != originalId) continue;
+      _requireUsableEventStatus(store, prior.eventId);
       qty = qty.add(ZarExactDecimal.parse(fields['qty'] ?? '0'));
       cost += BigInt.parse(fields['cost'] ?? '0');
       money += BigInt.parse(fields['consideration'] ?? '0');

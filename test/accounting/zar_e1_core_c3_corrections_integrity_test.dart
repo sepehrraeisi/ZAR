@@ -931,4 +931,820 @@ void main() {
       expect(event.actorId, actor);
     });
   });
+
+  group('C3 bounded integrity gate', () {
+    test('mixed WAC purchase return cannot leave zero qty and residual carrying', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final db = pair.db;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+
+      expect(
+        cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-mix',
+          asset: gold,
+          quantity: '100',
+          amountToman: BigInt.from(1000000000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-mix-1',
+          idempotencyKey: 'c3g-b1',
+        ).allowed,
+        isTrue,
+      );
+      final buy1 = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-mix-1' && o.assetIdentity.key == gold.key,
+      );
+      final firstDelivery = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: buy1.obligationId,
+        qty: '100',
+        key: 'c3g-b1-dlv',
+        at: day.add(const Duration(minutes: 1)),
+      );
+      expect(
+        cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-mix',
+          asset: gold,
+          quantity: '100',
+          amountToman: BigInt.from(2000000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          tradeId: 't-mix-2',
+          idempotencyKey: 'c3g-b2',
+        ).allowed,
+        isTrue,
+      );
+      final buy2 = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-mix-2' && o.assetIdentity.key == gold.key,
+      );
+      deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: buy2.obligationId,
+        qty: '100',
+        key: 'c3g-b2-dlv',
+        at: day.add(const Duration(minutes: 3)),
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-mix',
+          asset: gold,
+          quantity: '100',
+          amountToman: BigInt.from(2000000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 4)),
+          tradeId: 't-mix-s',
+          idempotencyKey: 'c3g-s',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-mix-s' && o.assetIdentity.key == gold.key,
+      );
+      deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: sold.obligationId,
+        qty: '100',
+        key: 'c3g-s-dlv',
+        at: day.add(const Duration(minutes: 5)),
+      );
+      final layer = repo.memoryStore.costLayerForAsset(gold.key)!;
+      expect(layer.remainingQuantity, '100');
+      expect(layer.carryingCostToman, BigInt.from(1500000000));
+
+      final before = durableJson(db);
+      final returned = cmds.postPurchaseReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: firstDelivery,
+        personId: 'sup-mix',
+        quantity: '100',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 6)),
+        reason: 'برگشت خرید اول از استخر مخلوط',
+        idempotencyKey: 'c3g-ret',
+      );
+      expect(returned.allowed, isFalse);
+      expect(durableJson(db), before);
+      expect(
+        repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman,
+        BigInt.from(1500000000),
+      );
+      expect(repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity, '100');
+
+      final backup = db.exportBackup(ws);
+      final dst = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(dst.close);
+      dst.restoreBackup(backup, targetWorkspaceId: ws);
+      final restored = ZarPersistentAccountingRepository(
+        db: dst,
+        workspaceId: ws,
+        enqueueOutbox: true,
+      );
+      restored.bootstrap(
+        cashboxIds: const [cash],
+        actorId: actor,
+        authorizeActorToPost: true,
+      );
+      expect(
+        restored.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman,
+        BigInt.from(1500000000),
+      );
+      expect(
+        restored.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity,
+        '100',
+      );
+    });
+
+    test('GL-only reversal of a delivered sale or its return is denied', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final writer = ZarCanonicalLiveWriter(repo);
+      writer.postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(100000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c3g-open',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-gl',
+          asset: gold,
+          quantity: '4',
+          amountToman: BigInt.from(80000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          tradeId: 't-gl',
+          idempotencyKey: 'c3g-gl-s',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-gl' && o.assetIdentity.key == gold.key,
+      );
+      final delivered = cmds.postDelivery(
+        permissions: perms,
+        workspaceId: ws,
+        obligationId: sold.obligationId,
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'c3g-gl-dlv',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      final before = durableJson(pair.db);
+      final reversed = cmds.postManualJournalReversal(
+        permissions: perms,
+        workspaceId: ws,
+        original: delivered.value!.journals.single,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        idempotencyKey: 'c3g-gl-rev',
+        reason: 'ابطال دفتری فروش تحویل‌شده',
+      );
+      expect(reversed.allowed, isFalse);
+      expect(durableJson(pair.db), before);
+      expect(repo.memoryStore.movements, isNotEmpty);
+
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered.value!.event.eventId,
+        personId: 'cust-gl',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        reason: 'برگشت کامل',
+        idempotencyKey: 'c3g-gl-ret',
+      );
+      expect(returned.allowed, isTrue, reason: returned.denialFa);
+      final afterReturn = durableJson(pair.db);
+      final reverseReturn = cmds.postManualJournalReversal(
+        permissions: perms,
+        workspaceId: ws,
+        original: returned.value!.journals.single,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        idempotencyKey: 'c3g-gl-ret-rev',
+        reason: 'ابطال دفتری برگشت',
+      );
+      expect(reverseReturn.allowed, isFalse);
+      expect(durableJson(pair.db), afterReturn);
+    });
+
+    test('rejected conflict or missing delivery cannot be returned', () async {
+      Future<void> deny(String? status) async {
+        final pair = await bootOutbox();
+        addTearDown(pair.db.close);
+        final repo = pair.repo;
+        final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+        final perms = ownerPerms();
+        final gold = ZarAssetIdentity.gold(fineness: '750');
+        expect(
+          cmds.postPurchaseAgreement(
+            permissions: perms,
+            workspaceId: ws,
+            personId: 'sup-st',
+            asset: gold,
+            quantity: '10',
+            amountToman: BigInt.from(100000000),
+            actorId: actor,
+            effectiveAt: day,
+            tradeId: 't-st-$status',
+            idempotencyKey: 'c3g-st-$status',
+          ).allowed,
+          isTrue,
+        );
+        final buy = repo.memoryStore.obligations.values.firstWhere(
+          (o) => o.linkedTradeId == 't-st-$status' && o.assetIdentity.key == gold.key,
+        );
+        final delivered = deliveryId(
+          cmds: cmds,
+          perms: perms,
+          obligationId: buy.obligationId,
+          qty: '10',
+          key: 'c3g-st-$status-dlv',
+          at: day.add(const Duration(minutes: 1)),
+        );
+        if (status == null) {
+          repo.memoryStore.eventSyncStatus.remove(delivered);
+        } else {
+          repo.memoryStore.eventSyncStatus[delivered] = status;
+        }
+        final before = durableJson(pair.db);
+        final returned = cmds.postPurchaseReturn(
+          permissions: perms,
+          workspaceId: ws,
+          originalEventId: delivered,
+          personId: 'sup-st',
+          quantity: '2',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          reason: 'برگشت وضعیت نامعتبر',
+          idempotencyKey: 'c3g-st-$status-ret',
+        );
+        expect(returned.allowed, isFalse);
+        expect(durableJson(pair.db), before);
+      }
+
+      await deny(ZarAccountingLedgerStore.syncRejected);
+      await deny(ZarAccountingLedgerStore.syncConflict);
+      await deny(null);
+    });
+
+    test('a prior rejected return blocks the next return of the same delivery', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      expect(
+        cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-prior',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(100000000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-prior',
+          idempotencyKey: 'c3g-prior',
+        ).allowed,
+        isTrue,
+      );
+      final buy = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-prior' && o.assetIdentity.key == gold.key,
+      );
+      final delivered = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: buy.obligationId,
+        qty: '10',
+        key: 'c3g-prior-dlv',
+        at: day.add(const Duration(minutes: 1)),
+      );
+      final first = cmds.postPurchaseReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered,
+        personId: 'sup-prior',
+        quantity: '2',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        reason: 'برگشت اول',
+        idempotencyKey: 'c3g-prior-r1',
+      );
+      expect(first.allowed, isTrue, reason: first.denialFa);
+      repo.memoryStore.eventSyncStatus[first.value!.event.eventId] =
+          ZarAccountingLedgerStore.syncRejected;
+      final before = durableJson(pair.db);
+      final second = cmds.postPurchaseReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered,
+        personId: 'sup-prior',
+        quantity: '2',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        reason: 'برگشت بعد از رد سابقه',
+        idempotencyKey: 'c3g-prior-r2',
+      );
+      expect(second.allowed, isFalse);
+      expect(durableJson(pair.db), before);
+    });
+
+    test('contaminated cost evidence rejects the purchase return', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      expect(
+        cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-bad',
+          asset: gold,
+          quantity: '100',
+          amountToman: BigInt.from(1000000000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 't-bad',
+          idempotencyKey: 'c3g-bad',
+        ).allowed,
+        isTrue,
+      );
+      final buy = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-bad' && o.assetIdentity.key == gold.key,
+      );
+      final delivered = deliveryId(
+        cmds: cmds,
+        perms: perms,
+        obligationId: buy.obligationId,
+        qty: '100',
+        key: 'c3g-bad-dlv',
+        at: day.add(const Duration(minutes: 1)),
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-bad',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(200000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          tradeId: 't-bad-s',
+          idempotencyKey: 'c3g-bad-s',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-bad-s' && o.assetIdentity.key == gold.key,
+      );
+      final sale = cmds.postDelivery(
+        permissions: perms,
+        workspaceId: ws,
+        obligationId: sold.obligationId,
+        quantity: '10',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        idempotencyKey: 'c3g-bad-sd',
+      );
+      expect(sale.allowed, isTrue, reason: sale.denialFa);
+      repo.memoryStore.eventSyncStatus[sale.value!.event.eventId] =
+          ZarAccountingLedgerStore.syncRejected;
+      final before = durableJson(pair.db);
+      final returned = cmds.postPurchaseReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered,
+        personId: 'sup-bad',
+        quantity: '10',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        reason: 'برگشت روی لایه آلوده',
+        idempotencyKey: 'c3g-bad-ret',
+      );
+      expect(returned.allowed, isFalse);
+      expect(durableJson(pair.db), before);
+      expect(
+        repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman,
+        BigInt.from(900000000),
+      );
+    });
+
+    test('a return does not consume another trade receivable', () async {
+      final pair = await bootOutbox();
+      addTearDown(pair.db.close);
+      final repo = pair.repo;
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final writer = ZarCanonicalLiveWriter(repo);
+      writer.postOpeningInventory(
+        asset: gold,
+        quantity: '20',
+        carryingCostToman: BigInt.from(200000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c3g-ar-open',
+      );
+      String? firstSaleEvent;
+      for (final trade in ['t-ar-1', 't-ar-2']) {
+        expect(
+          cmds.postSaleAgreement(
+            permissions: perms,
+            workspaceId: ws,
+            personId: 'cust-ar',
+            asset: gold,
+            quantity: '4',
+            amountToman: BigInt.from(80000000),
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 1)),
+            tradeId: trade,
+            idempotencyKey: 'c3g-$trade',
+          ).allowed,
+          isTrue,
+        );
+        final leg = repo.memoryStore.obligations.values.firstWhere(
+          (o) => o.linkedTradeId == trade && o.assetIdentity.key == gold.key,
+        );
+        final delivered = deliveryId(
+          cmds: cmds,
+          perms: perms,
+          obligationId: leg.obligationId,
+          qty: '4',
+          key: 'c3g-$trade-dlv',
+          at: day.add(const Duration(minutes: 2)),
+        );
+        firstSaleEvent ??= delivered;
+      }
+      final other = repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 't-ar-2' &&
+            o.economicKind == ZarObligationEconomicKind.recognizedReceivable,
+      );
+      final otherBefore = jsonEncode(other.toMap());
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: firstSaleEvent!,
+        personId: 'cust-ar',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        reason: 'برگشت معامله اول',
+        idempotencyKey: 'c3g-ar-ret',
+      );
+      expect(returned.allowed, isTrue, reason: returned.denialFa);
+      final otherAfter = repo.memoryStore.obligations[other.obligationId]!;
+      expect(jsonEncode(otherAfter.toMap()), otherBefore);
+    });
+
+    test('manual journal cannot post a role-less operational sales account', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final before = repo.memoryStore.journals.length;
+      final posted = cmds.postControlledManualJournal(
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        effectiveAt: day,
+        reason: 'عبور از حساب فروش نقره',
+        idempotencyKey: 'c3g-4200',
+        lines: [
+          {
+            'accountRole': ZarAccountSystemRole.expenseOperating,
+            'debitToman': '5000',
+          },
+          {'accountId': 'acct-4200', 'creditToman': '5000'},
+        ],
+      );
+      expect(posted.allowed, isFalse);
+      expect(repo.memoryStore.journals.length, before);
+      expect(repo.memoryStore.accounts['acct-4200']!.systemRole, isNull);
+    });
+
+    test('cancellation with a supplier advance does not strand or erase it', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final writer = ZarCanonicalLiveWriter(repo);
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(50000000),
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c3g-cash',
+      );
+      expect(
+        cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-adv',
+          asset: gold,
+          quantity: '5',
+          amountToman: BigInt.from(50000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          tradeId: 't-adv',
+          idempotencyKey: 'c3g-adv',
+        ).allowed,
+        isTrue,
+      );
+      writer.postSupplierPrepayment(
+        personId: 'sup-adv',
+        cashboxId: cash,
+        amountToman: BigInt.from(20000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        tradeId: 't-adv',
+        idempotencyKey: 'c3g-spp',
+      );
+      final before = repo.memoryStore.obligations.values
+          .where((o) => o.linkedTradeId == 't-adv')
+          .map((o) => '${o.obligationId}:${o.economicKind.name}:${o.isOpen}')
+          .toList()
+        ..sort();
+      final cancelled = cmds.postAgreementCancellation(
+        permissions: perms,
+        workspaceId: ws,
+        tradeId: 't-adv',
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        reason: 'ابطال با پیش‌پرداخت',
+        idempotencyKey: 'c3g-adv-x',
+      );
+      expect(cancelled.allowed, isFalse);
+      final after = repo.memoryStore.obligations.values
+          .where((o) => o.linkedTradeId == 't-adv')
+          .map((o) => '${o.obligationId}:${o.economicKind.name}:${o.isOpen}')
+          .toList()
+        ..sort();
+      expect(after, before);
+      expect(
+        repo.memoryStore.obligations.values.any(
+          (o) =>
+              o.linkedTradeId == 't-adv' &&
+              o.economicKind == ZarObligationEconomicKind.supplierPrepayment &&
+              o.isOpen,
+        ),
+        isTrue,
+      );
+      final early = cmds.postAgreementCancellation(
+        permissions: perms,
+        workspaceId: ws,
+        tradeId: 't-adv',
+        actorId: actor,
+        effectiveAt: day,
+        reason: 'قبل از توافق',
+        idempotencyKey: 'c3g-adv-early',
+      );
+      expect(early.allowed, isFalse);
+      expect(
+        repo.memoryStore.obligations.values
+            .where((o) => o.linkedTradeId == 't-adv')
+            .every((o) => o.isOpen),
+        isTrue,
+      );
+
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-adv',
+          asset: gold,
+          quantity: '2',
+          amountToman: BigInt.from(20000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 4)),
+          tradeId: 't-cadv',
+          idempotencyKey: 'c3g-cadv-ag',
+        ).allowed,
+        isTrue,
+      );
+      writer.postCustomerAdvance(
+        personId: 'cust-adv',
+        cashboxId: cash,
+        amountToman: BigInt.from(5000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        tradeId: 't-cadv',
+        idempotencyKey: 'c3g-cadv',
+      );
+      final cancelAdvance = cmds.postAgreementCancellation(
+        permissions: perms,
+        workspaceId: ws,
+        tradeId: 't-cadv',
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 6)),
+        reason: 'ابطال با پیش‌دریافت',
+        idempotencyKey: 'c3g-cadv-x',
+      );
+      expect(cancelAdvance.allowed, isFalse);
+      expect(
+        repo.memoryStore.obligations.values.any(
+          (o) =>
+              o.linkedTradeId == 't-cadv' &&
+              o.economicKind == ZarObligationEconomicKind.customerAdvance &&
+              o.isOpen,
+        ),
+        isTrue,
+      );
+      expect(
+        repo.memoryStore.obligations.values.any(
+          (o) =>
+              o.linkedTradeId == 't-cadv' &&
+              o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+              o.isOpen,
+        ),
+        isTrue,
+      );
+    });
+
+    test('a return whose asset obligation has no trade id fails closed', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final writer = ZarCanonicalLiveWriter(repo);
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      writer.postOpeningInventory(
+        asset: gold,
+        quantity: '10',
+        carryingCostToman: BigInt.from(100000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c3g-null-open',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-null',
+          asset: gold,
+          quantity: '2',
+          amountToman: BigInt.from(40000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          tradeId: 't-null',
+          idempotencyKey: 'c3g-null-s',
+        ).allowed,
+        isTrue,
+      );
+      final leg = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-null' && o.assetIdentity.key == gold.key,
+      );
+      final delivered = cmds.postDelivery(
+        permissions: perms,
+        workspaceId: ws,
+        obligationId: leg.obligationId,
+        quantity: '2',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'c3g-null-dlv',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      final assetObl = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.obligationId == leg.obligationId,
+      );
+      repo.memoryStore.obligations[assetObl.obligationId] = ZarTradeObligation(
+        obligationId: assetObl.obligationId,
+        workspaceId: assetObl.workspaceId,
+        eventId: assetObl.eventId,
+        personId: assetObl.personId,
+        direction: assetObl.direction,
+        assetIdentity: assetObl.assetIdentity,
+        originalQuantity: assetObl.originalQuantity,
+        remainingQuantity: assetObl.remainingQuantity,
+        unitLabel: assetObl.unitLabel,
+        openedAt: assetObl.openedAt,
+        sourceDealId: assetObl.sourceDealId,
+        closedAt: assetObl.closedAt,
+        economicKind: assetObl.economicKind,
+        counterpartObligationId: assetObl.counterpartObligationId,
+        totalConsiderationToman: assetObl.totalConsiderationToman,
+        totalAssetQuantity: assetObl.totalAssetQuantity,
+        allocatedConsiderationToman: assetObl.allocatedConsiderationToman,
+      );
+      final beforeQty = repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity;
+      final beforeCost = repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman;
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered.value!.event.eventId,
+        personId: 'cust-null',
+        quantity: '2',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        reason: 'برگشت بدون معامله',
+        idempotencyKey: 'c3g-null-ret',
+      );
+      expect(returned.allowed, isFalse);
+      expect(repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity, beforeQty);
+      expect(repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman, beforeCost);
+    });
+
+    test('zero COGS sale return is unsupported and leaves the layer', () {
+      final repo = boot();
+      final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
+      final writer = ZarCanonicalLiveWriter(repo);
+      final perms = ownerPerms();
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      writer.postOpeningInventory(
+        asset: gold,
+        quantity: '100',
+        carryingCostToman: BigInt.one,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'c3g-zero-open',
+      );
+      expect(
+        cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-zero',
+          asset: gold,
+          quantity: '1',
+          amountToman: BigInt.from(1000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          tradeId: 't-zero',
+          idempotencyKey: 'c3g-zero-s',
+        ).allowed,
+        isTrue,
+      );
+      final sold = repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 't-zero' && o.assetIdentity.key == gold.key,
+      );
+      final delivered = cmds.postDelivery(
+        permissions: perms,
+        workspaceId: ws,
+        obligationId: sold.obligationId,
+        quantity: '1',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'c3g-zero-dlv',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      final beforeQty = repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity;
+      final beforeCost = repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman;
+      final returned = cmds.postSaleReturn(
+        permissions: perms,
+        workspaceId: ws,
+        originalEventId: delivered.value!.event.eventId,
+        personId: 'cust-zero',
+        quantity: '1',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        reason: 'برگشت بهای صفر',
+        idempotencyKey: 'c3g-zero-ret',
+      );
+      expect(returned.allowed, isFalse);
+      expect(repo.memoryStore.costLayerForAsset(gold.key)!.remainingQuantity, beforeQty);
+      expect(repo.memoryStore.costLayerForAsset(gold.key)!.carryingCostToman, beforeCost);
+    });
+  });
 }

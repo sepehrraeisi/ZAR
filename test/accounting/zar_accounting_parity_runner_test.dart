@@ -109,8 +109,9 @@ void main() {
         final receipt = engine.postJournalReversal(
           original: journals.first,
           actorId: actor,
-          effectiveAt: DateTime.utc(2026, 6, 2),
+          effectiveAt: journals.first.effectiveAt,
           idempotencyKey: 'rev-$id',
+          reason: 'آزمون برابری ابطال',
         );
         expect(receipt.journals.single.reversesJournalId, journals.first.journalId);
         results[id] = 'PASS (Dart reversal)';

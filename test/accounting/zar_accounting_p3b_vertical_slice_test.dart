@@ -277,6 +277,7 @@ void main() {
       actorId: actor,
       effectiveAt: day.add(const Duration(days: 1)),
       idempotencyKey: 'rev-1',
+      reason: 'آزمون استخراج خطوط ابطال',
     );
     expect(rev.journals.single.reversesJournalId, original.journalId);
     expect(

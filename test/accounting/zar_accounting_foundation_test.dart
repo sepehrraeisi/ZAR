@@ -495,6 +495,7 @@ void main() {
         actorId: actor,
         effectiveAt: revAt,
         idempotencyKey: 'rev-1',
+        reason: 'آزمون ابطال تاریخی',
       );
 
       expect(

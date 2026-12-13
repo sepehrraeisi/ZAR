@@ -213,6 +213,7 @@ class ZarPostAccountingEvent {
     required String actorId,
     required DateTime effectiveAt,
     required String idempotencyKey,
+    required String reason,
   }) {
     final reverseLines = original.lines
         .map(
@@ -252,7 +253,8 @@ class ZarPostAccountingEvent {
           'kind': 'journal_reversal',
           'reversesJournalId': original.journalId,
           'documentNumber': 'REV-${original.documentNumber}',
-          'memo': 'ابطال سند ${original.documentNumber}',
+          'reason': reason,
+          'memo': 'ابطال سند ${original.documentNumber};reason=$reason',
         },
       ),
     );
@@ -332,6 +334,26 @@ class ZarPostAccountingEvent {
     }
   }
 
+  /// GL mirror is only safe when the original event did not leave inventory,
+  /// cash, person obligations, or cost behind. Opening capital and operating
+  /// expense stay reversible because accepted fixtures pin that journal-only
+  /// path. Delivered trades, settlements, inventory, and returns do not.
+  static bool _journalOnlyReversalAllowed(ZarSettlementEconomicType type) {
+    return type == ZarSettlementEconomicType.manualJournal ||
+        type == ZarSettlementEconomicType.opening ||
+        type == ZarSettlementEconomicType.expense;
+  }
+
+  static String? _reasonFromMemo(String memo) {
+    for (final part in memo.split(';')) {
+      if (part.startsWith('reason=')) {
+        final value = part.substring('reason='.length).trim();
+        if (value.isNotEmpty) return value;
+      }
+    }
+    return null;
+  }
+
   _BuiltEffects _fromCorrection(ZarCorrectionEffects effects) {
     return _BuiltEffects(
       journals: effects.journals,
@@ -370,6 +392,36 @@ class ZarPostAccountingEvent {
     );
     if (already) {
       throw const FormatException('این سند قبلاً ابطال شده است.');
+    }
+    final reason = (command.payload['reason'] as String?)?.trim();
+    final memo = command.payload['memo'] as String? ?? '';
+    final auditedReason = (reason != null && reason.isNotEmpty)
+        ? reason
+        : _reasonFromMemo(memo);
+    if (auditedReason == null) {
+      throw const FormatException('ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.');
+    }
+    final source = store.events[original.eventId];
+    if (source == null || source.workspaceId != store.workspaceId) {
+      throw const FormatException('رویداد سند اصلی برای ابطال یافت نشد.');
+    }
+    final sourceStatus = store.eventSyncStatus[source.eventId];
+    if (sourceStatus != ZarAccountingLedgerStore.syncAcknowledged &&
+        sourceStatus != ZarAccountingLedgerStore.syncProvisional) {
+      throw const FormatException(
+        'وضعیت رویداد اصلی برای ابطال دفتری قابل‌اتکا نیست.',
+      );
+    }
+    if (event.effectiveAt.isBefore(source.effectiveAt)) {
+      throw const FormatException(
+        'تاریخ ابطال نمی‌تواند قبل از تاریخ مؤثر سند اصلی باشد.',
+      );
+    }
+    if (!_journalOnlyReversalAllowed(source.economicType)) {
+      throw const FormatException(
+        'این سند اثر موجودی، صندوق، تعهد یا بها دارد؛ '
+        'ابطال دفتری به‌تنهایی مجاز نیست و باید از برگشت یا اصلاح اقتصادی استفاده شود.',
+      );
     }
     final lines = original.lines
         .map(
