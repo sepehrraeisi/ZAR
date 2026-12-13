@@ -24,4 +24,4 @@ Denied returns and journals roll back. The sale-return excess, wrong person, wro
 
 ## Verification
 
-Local analyze and **731 PASS / 2 SKIP** on implementation `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac`. Five CI is observed on the pushed tip. E1-C3 remains **NOT ACCEPTED**.
+Local analyze and **731 PASS / 2 SKIP** on implementation `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac`. Five CI SUCCESS on `1ddca0534ae65700850a91a0124af64e53ebd7b0`. E1-C3 remains **NOT ACCEPTED**.

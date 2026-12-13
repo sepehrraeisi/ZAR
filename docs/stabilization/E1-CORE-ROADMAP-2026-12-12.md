@@ -18,6 +18,6 @@ Preserve accepted P1–P5 and E1-A/E1-B development evidence. Do not rewrite fun
 
 **E1-C1:** **ACCEPTED — DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192; 712 PASS / 2 SKIP).  
 **E1-C2:** **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193; 724 PASS / 2 SKIP; five CI SUCCESS). Not product acceptance. Do not reopen C2 for unrelated requirements.  
-**Current:** E1-C3 on `feature/e1-core-c3-corrections-integrity` @ `d32d7e3` — **NOT ACCEPTED** (local 731 PASS / 2 SKIP). Draft PR targets the C2 branch. ACC-20/21 open. No C4–C5. E1-A `909e659` is not reopened.  
+**Current:** E1-C3 on `feature/e1-core-c3-corrections-integrity` — **NOT ACCEPTED**. Implementation `d32d7e3`; five CI SUCCESS on `1ddca05` (731 PASS / 2 SKIP). Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194) targets the C2 branch. ACC-20/21 open. No C4–C5. E1-A `909e659` is not reopened.  
 Evidence: `E1-CORE-C3-CORRECTIONS-INTEGRITY-EVIDENCE-2026-12-13.md`.
 Evidence: `E1-CORE-C2-COST-INTEGRITY-EVIDENCE-2026-12-12.md` · ECC: `E1-CORE-C2-ECC-FALLBACK-REVIEW-2026-12-12.md` · PR [#193](https://github.com/sepehrraeisi/ZAR/pull/193).

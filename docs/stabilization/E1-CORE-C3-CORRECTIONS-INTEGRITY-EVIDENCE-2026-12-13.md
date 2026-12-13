@@ -3,6 +3,7 @@
 **Status:** **NOT ACCEPTED** — pending independent review (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
 **Implementation SHA:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac`  
+**CI-observed tip:** `1ddca0534ae65700850a91a0124af64e53ebd7b0` — five CI SUCCESS. Local count on that tip: **731 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). This registration commit does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -52,7 +53,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | analyze `--no-fatal-infos` | PASS (25 pre-existing infos) |
 | C3 fixtures A–G | 7 PASS |
 | flutter test | **731 PASS / 2 SKIP** |
-| five CI | pending on the evidence tip that records `d32d7e3` |
+| five CI on `1ddca05` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian) |
 
 ## 5. Limitations kept open
 
