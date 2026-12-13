@@ -3,9 +3,9 @@
 **Status:** **NOT ACCEPTED** — integrity gate implemented; still pending independent acceptance (DEV SCOPE draft only).  
 **Branch:** `feature/e1-core-c3-corrections-integrity`  
 **Prior draft:** `d32d7e3a6454f000d5ef6b3fb747b8717c3f7aac` (local 731 PASS / 2 SKIP; five CI SUCCESS on `dff2dc3f18de4fd625a243bf31db17afa7ef9764`). That draft is superseded by the gate below and was not accepted.  
-**Integrity-gate implementation SHA:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`  
-**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **741 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194).  
-**CI-observed docs tip:** `e28d6b035351235a3f3fd559b959892cd96aecf9` — five CI SUCCESS (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). That commit does not change tests. This registration commit does not change tests either.
+**Prior integrity gate:** `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b` (local 741 PASS / 2 SKIP; five CI SUCCESS on `e28d6b035351235a3f3fd559b959892cd96aecf9` and registration `c424f27a9a63a8386d75f4743e8cc1c1bcb9b855`). That gate still allowed GL-only reversal of opening cash and cash expense.  
+**Residual implementation SHA:** `94c38bc8470b4d200436180a3134c127f09d29dd`  
+**Local verification of that SHA:** `flutter analyze --no-fatal-infos` PASS (25 pre-existing infos, exit 0). `flutter test` **748 PASS / 2 SKIP**. Draft PR [#194](https://github.com/sepehrraeisi/ZAR/pull/194). Five CI on the docs tip that records this SHA follows and does not change tests.
 **Base:** `feature/e1-core-c2-cost-integrity` after C2 **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015`  
 **Primary IDs (remain unclosed):** ACC-09, ACC-10, ACC-11, ACC-18, ACC-19, TX-13  
 **Open policy:** ACC-20, ACC-21  
@@ -55,9 +55,10 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | analyze `--no-fatal-infos` | PASS (25 pre-existing infos) |
 | C3 fixtures A–G | 7 PASS |
 | flutter test on `d32d7e3` | **731 PASS / 2 SKIP** (superseded draft) |
-| flutter test on `2c04b8f` | **741 PASS / 2 SKIP** |
+| flutter test on `2c04b8f` | **741 PASS / 2 SKIP** (superseded by the residual gate) |
+| flutter test on `94c38bc` | **748 PASS / 2 SKIP** |
 | five CI on `dff2dc3` | **SUCCESS** for the superseded draft only |
-| five CI on `e28d6b0` | **SUCCESS** (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian). Tests unchanged from `2c04b8f` |
+| five CI on `e28d6b0` and `c424f27` | **SUCCESS** for the prior gate. Tests at that tip were 741 / 2 |
 
 ## 5. Limitations kept open
 
@@ -69,7 +70,7 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 - Dart/PocketBase parity for the new return commands and `sales_returns` is C5, not this package.
 - No C4 reports, no E2, no production activation, no merge.
 - Accepted P1–P5, E1-A, E1-B, C1, and C2 are not reopened. C2 accepted SHA remains `34acf6c`.
-- Opening-capital and operating-expense journal reversals stay allowed because accepted P1/P3 fixtures pin that journal-only path. That is not a new cashbox policy. Delivered purchase/sale, collection, payment, cashbox, inventory, deposit, advance, and return journals cannot be reversed by a GL mirror alone.
+- Journal-only reversal is limited to an independent manual journal with no movement, obligation, fulfilment, or cost layer. Opening cash and cash expense are rejected. The old P1/P3 expectations that required those reversals are replaced by denial regressions in `zar_accounting_foundation_test.dart`, `zar_accounting_p3b_vertical_slice_test.dart`, and `zar_accounting_parity_runner_test.dart`. No physical refund is invented.
 - A sale return whose original COGS is zero, or whose journal has no positive cost line, is unsupported and fails closed. No zero-cost acquire and no historical WAC reconstruction.
 - A purchase return is accepted only when the live layer still equals that purchase's unreturned quantity and unreturned original cost, and operational reconciliation is clean before and after. The mixed pool (100g/1B + 100g/2B, sell 100g, remaining 100g/1.5B) cannot return the first lot at 1B.
 
@@ -89,4 +90,18 @@ Posted journals were already immutable. Journal reversal already mirrors GL line
 | Zero COGS | `zero COGS sale return is unsupported and leaves the layer` | denied; layer unchanged | PASS |
 | Preserved A–G | section 2 | unchanged | PASS |
 
-Source: `lib/domain/accounting/zar_correction_posting.dart`, `lib/domain/accounting/zar_post_accounting_event.dart`, `test/accounting/zar_e1_core_c3_corrections_integrity_test.dart`. Accepted opening/expense reversal call sites only gained an auditable reason: `zar_accounting_foundation_test.dart`, `zar_accounting_p3b_vertical_slice_test.dart`, `zar_accounting_parity_runner_test.dart`.
+Source: `lib/domain/accounting/zar_correction_posting.dart`, `lib/domain/accounting/zar_post_accounting_event.dart`, `test/accounting/zar_e1_core_c3_corrections_integrity_test.dart`.
+
+## 7. Residual gate (`94c38bc`)
+
+| Case | Test | Expected | Actual |
+|------|------|----------|--------|
+| Cash expense reversal | `journal-only reversal of a cash expense cannot split GL from cashbox` | opening 1B then expense 100M leaves GL and physical cash at 900M; GL-only reversal denied; rehydrate still 900M / 900M | PASS |
+| Clean depleted return | `clean depleted inventory can be returned at the original sale cost` | sell all 10g/100M; layer 0/0; return restores 10g and 100M; rehydrate matches | PASS |
+| Missing layer | `positive inventory with a missing cost layer cannot be returned` | 6g owned and no layer; return denied; durable rows unchanged | PASS |
+| Leftover carrying | `zero quantity with leftover carrying cannot be returned` | qty 0 and carrying 500; return denied; layer unchanged | PASS |
+| Unusable depleted history | `depleted layer with unusable history cannot be returned` | rejected, conflict, and missing status on the acquisition deny the return; durable rows unchanged | PASS |
+| Unexplained AR | `a return refuses an AR whose persisted remaining is unexplained` | same-trade receivable remaining rewritten without a fulfilment; return denied | PASS |
+| Agreement history | `cancellation refuses rejected or unexplained agreement history` | rejected agreement and an executory remaining that history does not explain are denied; obligations stay open | PASS |
+
+Returns and cancellation call `ZarObligationScope.remaining`. A depleted sale return is accepted only when operational reconciliation discloses zero quantity and zero carrying with usable history. Zero-COGS returns stay unsupported.

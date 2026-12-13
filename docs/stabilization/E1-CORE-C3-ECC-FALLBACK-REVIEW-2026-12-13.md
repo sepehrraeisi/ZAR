@@ -26,12 +26,14 @@ Denied returns and journals roll back. The sale-return excess, wrong person, wro
 
 Independent counterexample: buy 100g/1B, buy 100g/2B, sell 100g at WAC, remaining 100g/1.5B. Returning the first lot at 1B would have left 0g and 500M carrying. The gate rejects that before the layer is mutated. Separability requires the live layer to still equal that purchase's unreturned quantity and original cost, plus a clean operational reconciliation.
 
-Journal-only reversal is limited to manual journals, opening capital, and operating expense. Delivered purchase/sale, collection, payment, cashbox, inventory, deposit, advance, and return journals are rejected. A reason is required. Rejected, conflict, and missing original status are rejected. A reversal dated before the original is rejected. No physical movement is invented for a bookkeeping correction.
+Journal-only reversal is limited to an independent manual journal with no movement, obligation, fulfilment, or cost layer. Opening cash and cash expense are rejected because both post physical TOMAN. The old P1/P3 expectations that required those reversals contradicted cashbox integrity and were replaced with denial regressions. Delivered purchase/sale, collection, payment, inventory, deposit, advance, and return journals stay rejected. A reason is required. No physical refund is invented.
 
-Returns apply the C1/C2 status and reconciliation contracts. A rejected, conflict, or missing original, a prior rejected return, a contaminated layer, or a missing trade id fails closed. Another trade's receivable is not consumed. Manual journals are classified by account type as well as role, so `acct-4200` cannot be posted by account id. Cancellation refuses supplier prepayments, customer advances, deposits, and a date before the agreement, and does not erase those obligations.
+Returns and cancellation reuse `ZarObligationScope`. Incomplete history, a rejected or missing agreement, and an unexplained same-trade AR/AP remaining fail closed. Valid partial returns and unfulfilled cancellation stay.
 
-Zero-COGS sale return is explicitly unsupported. Opening and expense GL reversal remains only because accepted fixtures pin it. No historical WAC policy was added.
+A sale return onto a depleted layer is accepted only when owned quantity, layer quantity, and carrying are all zero and asset history is usable. Positive inventory without a layer, zero quantity with leftover carrying, and rejected, conflict, or missing history on a depleted layer are denied. Reconciliation now classifies that history before disclosing a zero layer. No historical WAC or repair was added.
+
+Zero-COGS sale return stays unsupported.
 
 ## Verification
 
-Local analyze PASS (25 pre-existing infos) and **741 PASS / 2 SKIP** on implementation `2c04b8fa9c13833e6becd61dc5910b2a302f0f3b`. Five CI SUCCESS on docs tip `e28d6b035351235a3f3fd559b959892cd96aecf9`. The earlier draft `d32d7e3` / `dff2dc3` (731/2, five CI SUCCESS) is superseded and was not accepted. E1-C3 remains **NOT ACCEPTED**.
+Local analyze PASS (25 pre-existing infos) and **748 PASS / 2 SKIP** on residual implementation `94c38bc8470b4d200436180a3134c127f09d29dd`. The prior gate `2c04b8f` / `c424f27` (741/2, five CI SUCCESS) is superseded on the opening and expense exception and was not accepted. E1-C3 remains **NOT ACCEPTED**.
