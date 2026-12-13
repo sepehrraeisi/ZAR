@@ -1584,4 +1584,296 @@ void main() {
       );
     });
   });
+
+  group('I. sale uses full operational reconciliation (ACC-12–17)', () {
+    test(
+      'equal qty with contaminated carrying 1066666667 blocks the next sale',
+      () async {
+        final gold = ZarAssetIdentity.gold(fineness: '750');
+        final perms = ownerPerms();
+        final cmdsFor = ZarFinancialCommands.new;
+
+        // Clean acknowledged sale still posts. Independent COGS: 1B * 10 / 100.
+        final clean = boot();
+        final cleanLive = ZarCanonicalLiveWriter(clean);
+        final cleanCmds = cmdsFor(writer: cleanLive);
+        cleanLive.postOpeningInventory(
+          asset: gold,
+          quantity: '100',
+          carryingCostToman: BigInt.from(1000000000),
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day,
+          idempotencyKey: 'c2-i-clean-open',
+        );
+        final cleanSell = cleanCmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-i-clean',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(200000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          tradeId: 't-c2-i-clean',
+          idempotencyKey: 'c2-i-clean-s',
+        );
+        expect(cleanSell.allowed, isTrue);
+        final cleanObl = cleanSell.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        expect(
+          cleanCmds
+              .postDelivery(
+                permissions: perms,
+                workspaceId: ws,
+                obligationId: cleanObl.obligationId,
+                quantity: '10',
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 1, minutes: 1)),
+                idempotencyKey: 'c2-i-clean-dlv',
+              )
+              .allowed,
+          isTrue,
+        );
+        final cleanLayer = clean.memoryStore.costLayerForAsset(gold.key)!;
+        expect(cleanLayer.remainingQuantity, '90');
+        expect(cleanLayer.carryingCostToman, BigInt.from(900000000));
+
+        // Provisional purchase still consistent with the layer: sale is allowed.
+        // Independent COGS: 1.6B * 10 / 150 = 106666666; carry 1493333334; qty 140.
+        final prov = boot();
+        final provLive = ZarCanonicalLiveWriter(prov);
+        final provCmds = cmdsFor(writer: provLive);
+        provLive.postOpeningInventory(
+          asset: gold,
+          quantity: '100',
+          carryingCostToman: BigInt.from(1000000000),
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day,
+          idempotencyKey: 'c2-i-prov-open',
+        );
+        final provBuy = provCmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-i-prov',
+          asset: gold,
+          quantity: '50',
+          amountToman: BigInt.from(600000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 2)),
+          tradeId: 't-c2-i-prov-b',
+          idempotencyKey: 'c2-i-prov-b',
+        );
+        expect(provBuy.allowed, isTrue);
+        final provBuyObl = provBuy.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        final provDlv = provCmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: provBuyObl.obligationId,
+          quantity: '50',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 2, minutes: 1)),
+          idempotencyKey: 'c2-i-prov-b-dlv',
+        );
+        expect(provDlv.allowed, isTrue);
+        prov.memoryStore.eventSyncStatus[provDlv.value!.event.eventId] =
+            ZarAccountingLedgerStore.syncProvisional;
+        final beforeProvSale = ZarCostLayerReconciliation.reconcile(
+          store: prov.memoryStore,
+          asset: gold,
+          scope: ZarAccountingEffectScope.operational,
+        );
+        expect(beforeProvSale.contaminated, isFalse);
+        expect(beforeProvSale.scopedQuantity, '150');
+        expect(beforeProvSale.carryingCostToman, BigInt.from(1600000000));
+        final provSell = provCmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-i-prov',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(200000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 3)),
+          tradeId: 't-c2-i-prov-s',
+          idempotencyKey: 'c2-i-prov-s',
+        );
+        expect(provSell.allowed, isTrue);
+        final provSellObl = provSell.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        expect(
+          provCmds
+              .postDelivery(
+                permissions: perms,
+                workspaceId: ws,
+                obligationId: provSellObl.obligationId,
+                quantity: '10',
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 3, minutes: 1)),
+                idempotencyKey: 'c2-i-prov-s-dlv',
+              )
+              .allowed,
+          isTrue,
+        );
+        final provLayer = prov.memoryStore.costLayerForAsset(gold.key)!;
+        expect(provLayer.remainingQuantity, '140');
+        expect(provLayer.carryingCostToman, BigInt.from(1493333334));
+
+        // Confirmed 100g/1B, provisional buy 50g/600M, provisional sell 50g,
+        // then both provisional effects rejected. Operational qty returns to
+        // 100g while the mutable layer still holds 1,066,666,667.
+        // Independent: COGS = 1_600_000_000 * 50 ~/ 150 = 533_333_333;
+        // remaining carrying = 1_066_666_667.
+        final pair = await bootOutbox();
+        final repo = pair.repo;
+        final db = pair.db;
+        final live = ZarCanonicalLiveWriter(repo);
+        final cmds = cmdsFor(writer: live);
+        void stamp(String eventId, String status) {
+          repo.memoryStore.eventSyncStatus[eventId] = status;
+          db.markEventSyncStatus(eventId, status);
+        }
+
+        final opening = live.postOpeningInventory(
+          asset: gold,
+          quantity: '100',
+          carryingCostToman: BigInt.from(1000000000),
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day,
+          idempotencyKey: 'c2-i-open',
+        );
+        stamp(
+          opening.event.eventId,
+          ZarAccountingLedgerStore.syncAcknowledged,
+        );
+
+        final buy = cmds.postPurchaseAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'sup-i',
+          asset: gold,
+          quantity: '50',
+          amountToman: BigInt.from(600000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 4)),
+          tradeId: 't-c2-i-b',
+          idempotencyKey: 'c2-i-b',
+        );
+        expect(buy.allowed, isTrue);
+        final buyObl = buy.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        final buyDlv = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: buyObl.obligationId,
+          quantity: '50',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 4, minutes: 1)),
+          idempotencyKey: 'c2-i-b-dlv',
+        );
+        expect(buyDlv.allowed, isTrue);
+
+        final sell = cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-i',
+          asset: gold,
+          quantity: '50',
+          amountToman: BigInt.from(800000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 5)),
+          tradeId: 't-c2-i-s',
+          idempotencyKey: 'c2-i-s',
+        );
+        expect(sell.allowed, isTrue);
+        final sellObl = sell.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        final sellDlv = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: sellObl.obligationId,
+          quantity: '50',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 5, minutes: 1)),
+          idempotencyKey: 'c2-i-s-dlv',
+        );
+        expect(sellDlv.allowed, isTrue, reason: 'provisional-consistent sale');
+        final contaminated = repo.memoryStore.costLayerForAsset(gold.key)!;
+        expect(contaminated.remainingQuantity, '100');
+        expect(contaminated.carryingCostToman, BigInt.from(1066666667));
+
+        stamp(buy.value!.event.eventId, ZarAccountingLedgerStore.syncRejected);
+        stamp(buyDlv.value!.event.eventId, ZarAccountingLedgerStore.syncRejected);
+        stamp(sell.value!.event.eventId, ZarAccountingLedgerStore.syncRejected);
+        stamp(
+          sellDlv.value!.event.eventId,
+          ZarAccountingLedgerStore.syncRejected,
+        );
+
+        final found = ZarCostLayerReconciliation.reconcile(
+          store: repo.memoryStore,
+          asset: gold,
+          scope: ZarAccountingEffectScope.operational,
+        );
+        expect(found.scopedQuantity, '100');
+        expect(found.contaminated, isTrue);
+        expect(found.carryingCostToman, isNull);
+        expect(
+          ZarCostLayerReconciliation.quantitiesMatch(
+            found.scopedQuantity,
+            contaminated.remainingQuantity,
+          ),
+          isTrue,
+        );
+        expect(contaminated.carryingCostToman, BigInt.from(1066666667));
+
+        final later = cmds.postSaleAgreement(
+          permissions: perms,
+          workspaceId: ws,
+          personId: 'cust-i2',
+          asset: gold,
+          quantity: '10',
+          amountToman: BigInt.from(150000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 6)),
+          tradeId: 't-c2-i-later',
+          idempotencyKey: 'c2-i-later',
+        );
+        expect(later.allowed, isTrue);
+        final laterObl = later.value!.obligationsCreated.firstWhere(
+          (o) => o.assetIdentity.key == gold.key,
+        );
+        final before = durableJson(db);
+        final denied = cmds.postDelivery(
+          permissions: perms,
+          workspaceId: ws,
+          obligationId: laterObl.obligationId,
+          quantity: '10',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 6, minutes: 1)),
+          idempotencyKey: 'c2-i-later-dlv',
+        );
+        expect(denied.allowed, isFalse);
+        expect(denied.denialCode, 'domain_rejected');
+        expect(durableJson(db), before);
+        final still = repo.memoryStore.costLayerForAsset(gold.key)!;
+        expect(still.remainingQuantity, '100');
+        expect(still.carryingCostToman, BigInt.from(1066666667));
+      },
+    );
+  });
 }

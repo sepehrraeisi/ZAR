@@ -1521,19 +1521,21 @@ class ZarPostAccountingEvent {
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
       );
     }
-    // Workspace-wide owned qty must agree with the mutable WAC layer remaining.
-    // Mismatch is unsafe — never substitute market price or invent COGS.
-    final ownedWorkspace = ZarCostLayerReconciliation.ownedWorkspaceQuantity(
+    // Full operational reconciliation — equal quantity is not enough.
+    // Contaminated, mismatched, or unavailable carrying blocks COGS.
+    // Provisional evidence may sell only when this contract still discloses carrying.
+    final reconciled = ZarCostLayerReconciliation.reconcile(
       store: store,
-      identity: assetObl.assetIdentity,
+      asset: assetObl.assetIdentity,
+      scope: ZarAccountingEffectScope.operational,
     );
-    if (!ZarCostLayerReconciliation.quantitiesMatch(
-      ownedWorkspace,
-      layer.remainingQuantity,
-    )) {
+    if (reconciled.contaminated ||
+        !reconciled.quantityMatched ||
+        reconciled.carryingCostToman == null) {
       throw FormatException(
-        'لایه بهای تمام‌شده با موجودی مالکیتی هم‌خوان نیست '
-        '(موجودی: $ownedWorkspace، لایه: ${layer.remainingQuantity}).',
+        'بهای تمام‌شده عملیاتی برای فروش قابل اتکا نیست '
+        '(مقدار: ${reconciled.scopedQuantity}، '
+        'لایه: ${layer.remainingQuantity}).',
       );
     }
 
