@@ -135,7 +135,10 @@ Disposable unified SQLite enqueued an opening of 1,000,000 on `cashbox-a` (`sync
 - `pocketbase_accounting_p2_1_test.py`: PASS, including opening receivable collection and locked-period rejection.
 - `pocketbase_migration_lineage_test.py`: PASS.
 - `pocketbase_authz_test.py`: PASS.
-- Gitleaks, bidi scan, and SBOM were not run locally. `supply_chain.yml` now triggers on `feature/e1-core-c4-reporting-integrity` so the Draft PR base runs them. CI conclusions are not yet observed.
+- Gitleaks was not run locally. On Draft PR #196, HEAD `4e9e8d8bc268fba021129b7c506897f892e8e8b7`, all five checks passed:
+  - `flutter-checks` (run 49281373061): analyze 25 infos; `E1-C5 dartScenarios=32 dartSteps=100 dartMatched=32`; `pbScenarios=32 pbSteps=100 pbMatched=32 crossMatched=32 sync=PASS`; `hydratedSnapshots=32`; **785 tests passed, 1 skipped**. The skip is `zar_backup_v11_live_drain_test.dart`.
+  - `pocketbase-authorization` (same run): existing auth and migration tests, then parity `pbMatched=32`. `crossMatched=None` and `sync=NOT EXECUTED` on this job because it does not have the Dart result file or the live sync flag. That is not a parity PASS for the cross-engine or sync gates. Those gates passed in `flutter-checks`.
+  - `secrets-scan`, `dependency-sbom`, and GitGuardian Security Checks passed.
 
 ## CI wiring
 

@@ -31,7 +31,7 @@ Two hydration defects were fixed without changing amounts: a new cashbox account
 
 ## Verification
 
-See `E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md`. Dart 32/100, PocketBase 32/100, cross-engine 32, hydration 32, sync PASS, Flutter 785 PASS / 1 SKIP. The skip is the v11 live drain without `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Gitleaks was not run locally. CI on this SHA has not been observed.
+See `E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md`. Dart 32/100, PocketBase 32/100, cross-engine 32, hydration 32, sync PASS, Flutter 785 PASS / 1 SKIP. The skip is the v11 live drain without `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Five CI checks passed on evidence HEAD `4e9e8d8bc268fba021129b7c506897f892e8e8b7` (PR #196). The authorization job does not run the cross-engine or sync gates; `flutter-checks` does, and both matched.
 
 ## Not done
 
