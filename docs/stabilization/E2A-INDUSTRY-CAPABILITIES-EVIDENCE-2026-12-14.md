@@ -9,7 +9,7 @@
 **Accepted C5 reviewed HEAD:** 7e68311653c24545f5bea643696b6a63f45f71e7  
 **Prior reviewed E2-A tip (NOT ACCEPTED):** 3cee295f521a7e1a15e82aaba51e618457ef286a  
 **Prior residual implementation:** 20d7c9bb30b0bffd1dafa1bb57f1f28538c473c  
-**Targeted closure tip:** record after push on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)  
+**Targeted closure tip (NOT ACCEPTED):** 516ed481ad9558e34510b4aaf1b08925366faf61  
 **Branch:** eature/e2a-industry-capabilities (base docs/project-memory-sync)
 
 ## Targeted closure (Quick Add + disable authorization)
