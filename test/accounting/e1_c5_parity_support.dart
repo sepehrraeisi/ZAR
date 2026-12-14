@@ -28,25 +28,37 @@ class E1C5ScenarioResult {
   E1C5ScenarioResult({
     required this.id,
     required this.matched,
+    required this.aggregateMatched,
+    required this.semanticMatched,
     required this.steps,
     required this.rejected,
+    required this.rejectionChecks,
     required this.projection,
+    required this.semantic,
     this.error,
   });
 
   final String id;
   final bool matched;
+  final bool aggregateMatched;
+  final bool semanticMatched;
   final int steps;
   final int rejected;
+  final int rejectionChecks;
   final Map<String, Object?> projection;
+  final Map<String, Object?> semantic;
   final String? error;
 
   Map<String, Object?> toJson() => {
     'id': id,
     'matched': matched,
+    'aggregateMatched': aggregateMatched,
+    'semanticMatched': semanticMatched,
     'steps': steps,
     'rejected': rejected,
+    'rejectionChecks': rejectionChecks,
     'projection': projection,
+    'semantic': semantic,
     if (error != null) 'error': error,
   };
 }
@@ -67,11 +79,17 @@ void writeE1C5DartResults(List<E1C5ScenarioResult> results) {
   dir.createSync(recursive: true);
   final steps = results.fold<int>(0, (sum, r) => sum + r.steps);
   final matched = results.where((r) => r.matched).length;
+  final aggregate = results.where((r) => r.aggregateMatched).length;
+  final semantic = results.where((r) => r.semanticMatched).length;
+  final rejectionChecks = results.fold<int>(0, (sum, r) => sum + r.rejectionChecks);
   final body = <String, Object?>{
     'engine': 'dart',
     'dartScenarios': results.length,
     'dartSteps': steps,
     'dartMatched': matched,
+    'dartAggregate': aggregate,
+    'dartSemantic': semantic,
+    'rejectionChecks': rejectionChecks,
     'scenarios': [for (final r in results) r.toJson()],
   };
   File('build/e1-c5/dart-results.json').writeAsStringSync(
@@ -79,9 +97,34 @@ void writeE1C5DartResults(List<E1C5ScenarioResult> results) {
   );
 }
 
+E1C5ScenarioResult _fail(
+  String id,
+  int steps,
+  int rejected,
+  Map<String, Object?> projection,
+  String error,
+) {
+  return E1C5ScenarioResult(
+    id: id,
+    matched: false,
+    aggregateMatched: false,
+    semanticMatched: false,
+    steps: steps,
+    rejected: rejected,
+    rejectionChecks: 0,
+    projection: projection,
+    semantic: const {},
+    error: error,
+  );
+}
+
 E1C5ScenarioResult _runOne(Map<String, Object?> scenario) {
   final id = scenario['id']! as String;
   final db = ZarAccountingSqlite.memory();
+  final needsForeign = (scenario['steps']! as List).any(
+    (raw) => raw is Map && raw['auth'] == 'crossWorkspace',
+  );
+  final foreignDb = needsForeign ? ZarAccountingSqlite.memory() : null;
   try {
     final repo = ZarPersistentAccountingRepository(
       db: db,
@@ -92,6 +135,16 @@ E1C5ScenarioResult _runOne(Map<String, Object?> scenario) {
       cashboxIds: const ['cashbox-a', 'cashbox-b'],
       actorId: e1c5Actor,
     );
+    if (foreignDb != null) {
+      ZarPersistentAccountingRepository(
+        db: foreignDb,
+        workspaceId: 'ws-foreign',
+        enqueueOutbox: false,
+      ).bootstrapLab(
+        cashboxIds: const ['cashbox-a', 'cashbox-b'],
+        actorId: e1c5Actor,
+      );
+    }
     final store = repo.memoryStore;
     final expect = Map<String, Object?>.from(scenario['expect']! as Map);
     final sent = <String, ZarPostAccountingCommand>{};
@@ -101,7 +154,6 @@ E1C5ScenarioResult _runOne(Map<String, Object?> scenario) {
     for (final raw in scenario['steps']! as List) {
       final step = Map<String, Object?>.from(raw as Map);
       steps += 1;
-      final before = _projection(store, expect);
       if (step['action'] == 'lockPeriod') {
         final current = store.openPeriod!;
         store.openPeriod = ZarAccountingOpenPeriod(
@@ -124,40 +176,35 @@ E1C5ScenarioResult _runOne(Map<String, Object?> scenario) {
       if (replayOf != null) {
         final prior = sent[replayOf];
         if (prior == null) {
-          return E1C5ScenarioResult(
-            id: id,
-            matched: false,
-            steps: steps,
-            rejected: rejected,
-            projection: before,
-            error: 'replay target missing: $replayOf',
-          );
+          return _fail(id, steps, rejected, _projection(store, expect), 'replay target missing: $replayOf');
         }
         command = prior;
       } else {
         command = _command(step, store.workspaceId, refs);
       }
       final wantReject = step['expectRejected'] == true;
+      final beforeDurable = wantReject ? e1c5DurableCanonical(db, store.workspaceId) : null;
+      final beforeForeign = wantReject && foreignDb != null
+          ? e1c5DurableCanonical(foreignDb, 'ws-foreign')
+          : null;
       try {
         final receipt = repo.post(command);
         if (wantReject) {
-          return E1C5ScenarioResult(
-            id: id,
-            matched: false,
-            steps: steps,
-            rejected: rejected,
-            projection: _projection(store, expect),
-            error: 'expected rejection for ${command.idempotencyKey}',
+          return _fail(
+            id,
+            steps,
+            rejected,
+            _projection(store, expect),
+            'expected rejection for ${command.idempotencyKey}',
           );
         }
         if (replayOf != null && !receipt.replayed) {
-          return E1C5ScenarioResult(
-            id: id,
-            matched: false,
-            steps: steps,
-            rejected: rejected,
-            projection: _projection(store, expect),
-            error: 'replay was not idempotent: $replayOf',
+          return _fail(
+            id,
+            steps,
+            rejected,
+            _projection(store, expect),
+            'replay was not idempotent: $replayOf',
           );
         }
         if (replayOf == null) {
@@ -166,47 +213,85 @@ E1C5ScenarioResult _runOne(Map<String, Object?> scenario) {
         _index(store, refs);
       } catch (error) {
         if (!wantReject) {
-          return E1C5ScenarioResult(
-            id: id,
-            matched: false,
-            steps: steps,
-            rejected: rejected,
-            projection: _projection(store, expect),
-            error: '$error',
+          return _fail(id, steps, rejected, _projection(store, expect), '$error');
+        }
+        final category = e1c5RejectionCategory(error);
+        final wanted = step['rejectCategory'] as String? ??
+            ((step['auth'] == 'crossWorkspace' || step['auth'] == 'nonMember')
+                ? 'forbidden'
+                : 'business');
+        if (category != wanted) {
+          return _fail(
+            id,
+            steps,
+            rejected,
+            _projection(store, expect),
+            'rejection category $category != $wanted ($error)',
           );
+        }
+        if (category == 'infrastructure') {
+          return _fail(
+            id,
+            steps,
+            rejected,
+            _projection(store, expect),
+            'infrastructure failure is not a business rejection: $error',
+          );
+        }
+        final afterDurable = e1c5DurableCanonical(db, store.workspaceId);
+        if (beforeDurable != afterDurable) {
+          return _fail(
+            id,
+            steps,
+            rejected + 1,
+            _projection(store, expect),
+            'rejected command changed durable rows: $error',
+          );
+        }
+        if (foreignDb != null && step['auth'] == 'crossWorkspace') {
+          final afterForeign = e1c5DurableCanonical(foreignDb, 'ws-foreign');
+          if (beforeForeign != afterForeign) {
+            return _fail(
+              id,
+              steps,
+              rejected + 1,
+              _projection(store, expect),
+              'rejected command changed the target workspace',
+            );
+          }
         }
         rejected += 1;
-        final after = _projection(store, expect);
-        if (jsonEncode(before) != jsonEncode(after)) {
-          return E1C5ScenarioResult(
-            id: id,
-            matched: false,
-            steps: steps,
-            rejected: rejected,
-            projection: after,
-            error: 'rejected command changed state: $error',
-          );
-        }
       }
     }
     final actual = _projection(store, expect);
     final wanted = _expectedProjection(expect);
-    final same = jsonEncode(actual) == jsonEncode(wanted);
+    final aggregateOk = jsonEncode(actual) == jsonEncode(wanted);
+    final reportError = aggregateOk ? _reports(store, expect) : null;
+    final semantic = e1c5SemanticDocument(store, db, store.workspaceId);
+    final invariant = e1c5SemanticInvariant(semantic, scenario);
+    final semanticOk = invariant == null;
     String? error;
-    if (!same) {
+    if (!aggregateOk) {
       error = 'projection mismatch\nactual=$actual\nexpect=$wanted';
-    } else {
-      error = _reports(store, expect);
+    } else if (reportError != null) {
+      error = reportError;
+    } else if (!semanticOk) {
+      error = invariant;
     }
     return E1C5ScenarioResult(
       id: id,
       matched: error == null,
+      aggregateMatched: aggregateOk && reportError == null,
+      semanticMatched: semanticOk,
       steps: steps,
       rejected: rejected,
+      rejectionChecks: rejected,
       projection: actual,
+      semantic: semantic,
       error: error,
     );
   } finally {
+    foreignDb?.close();
     db.close();
   }
 }
@@ -613,3 +698,378 @@ String? reportsE1C5(
   ZarAccountingLedgerStore store,
   Map<String, Object?> expect,
 ) => _reports(store, expect);
+
+String e1c5Iso(DateTime value) {
+  final text = value.toUtc().toIso8601String();
+  if (text.endsWith('Z') && !text.contains('.')) {
+    return text.replaceFirst('Z', '.000Z');
+  }
+  return text;
+}
+
+String e1c5RejectionCategory(Object error) {
+  if (error is! FormatException) return 'infrastructure';
+  final text = error.message;
+  if (text.contains('فضای کاری') ||
+      text.contains('عضو فضای کاری') ||
+      text.contains('مجوز ثبت مالی')) {
+    return 'forbidden';
+  }
+  return 'business';
+}
+
+String e1c5DurableCanonical(ZarAccountingSqlite db, String workspaceId) {
+  return e1c5CanonicalFromBackup(db.exportBackup(workspaceId));
+}
+
+String e1c5CanonicalFromBackup(Map<String, Object?> backup) {
+  const keys = [
+    'events',
+    'journals',
+    'lines',
+    'movements',
+    'obligations',
+    'fulfilments',
+    'costBasis',
+    'receipts',
+    'audits',
+  ];
+  final body = <String, Object?>{};
+  for (final key in keys) {
+    final block = backup[key];
+    final rows = <Object?>[];
+    if (block is Map && block['rows'] is List) {
+      for (final raw in block['rows'] as List) {
+        rows.add(_sortedJson(raw));
+      }
+    }
+    final encoded = [for (final row in rows) jsonEncode(row)]..sort();
+    body[key] = encoded;
+  }
+  final ops = backup['ops'];
+  if (ops is Map && ops['syncOutbox'] != null) {
+    body['syncOutbox'] = _sortedJson(ops['syncOutbox']);
+  }
+  return jsonEncode(body);
+}
+
+Object? _sortedJson(Object? value) {
+  if (value is Map) {
+    final keys = value.keys.map((key) => '$key').toList()..sort();
+    return {for (final key in keys) key: _sortedJson(value[key])};
+  }
+  if (value is List) {
+    return [for (final item in value) _sortedJson(item)];
+  }
+  return value;
+}
+
+Map<String, Object?> e1c5SemanticDocument(
+  ZarAccountingLedgerStore store,
+  ZarAccountingSqlite db,
+  String workspaceId,
+) {
+  final stepOfEvent = <String, String>{
+    for (final event in store.events.values) event.eventId: event.idempotencyKey,
+  };
+  final events = [
+    for (final event in store.events.values)
+      {
+        'step': event.idempotencyKey,
+        'type': event.economicType.name,
+        'effectiveAt': e1c5Iso(event.effectiveAt),
+      },
+  ]..sort((a, b) => '${a['effectiveAt']}|${a['step']}'.compareTo('${b['effectiveAt']}|${b['step']}'));
+
+  final journalStep = <String, String>{};
+  final journals = <Map<String, Object?>>[];
+  final returns = <Map<String, Object?>>[];
+  final reversals = <Map<String, Object?>>[];
+  final orderedJournals = store.journals.values.toList()
+    ..sort((a, b) {
+      final byDate = a.effectiveAt.compareTo(b.effectiveAt);
+      if (byDate != 0) return byDate;
+      return (stepOfEvent[a.eventId] ?? a.eventId).compareTo(stepOfEvent[b.eventId] ?? b.eventId);
+    });
+  for (final journal in orderedJournals) {
+    final step = stepOfEvent[journal.eventId] ?? '';
+    journalStep[journal.journalId] = step;
+    final lines = [
+      for (final line in journal.lines)
+        {
+          'role': _roleFor(store, line.accountId),
+          'debit': line.debitToman.toString(),
+          'credit': line.creditToman.toString(),
+          'person': line.personId ?? '',
+          'cashbox': line.cashboxId ?? '',
+        },
+    ]..sort((a, b) => '${a['role']}|${a['debit']}|${a['credit']}|${a['person']}|${a['cashbox']}'.compareTo(
+        '${b['role']}|${b['debit']}|${b['credit']}|${b['person']}|${b['cashbox']}',
+      ));
+    journals.add({
+      'step': step,
+      'effectiveAt': e1c5Iso(journal.effectiveAt),
+      'status': journal.status.name,
+      'lines': lines,
+    });
+    final memo = journal.memo ?? '';
+    final match = RegExp(r'returnOf=([^;]+)').firstMatch(memo);
+    if (match != null) {
+      returns.add({
+        'step': step,
+        'originalStep': stepOfEvent[match.group(1)!] ?? '',
+      });
+    }
+  }
+  final backup = db.exportBackup(workspaceId);
+  final linkedReturnSteps = {for (final link in returns) link['step'] as String};
+  final eventBlock = backup['events'];
+  if (eventBlock is Map && eventBlock['rows'] is List) {
+    for (final raw in eventBlock['rows'] as List) {
+      if (raw is! Map) continue;
+      final step = '${raw['idempotency_key'] ?? ''}';
+      final type = '${raw['economic_type'] ?? ''}';
+      if (type != 'saleReturn' && type != 'purchaseReturn') continue;
+      if (step.isEmpty || linkedReturnSteps.contains(step)) continue;
+      final payloadRaw = raw['payload_json'];
+      if (payloadRaw is! String || payloadRaw.isEmpty) continue;
+      final payload = jsonDecode(payloadRaw);
+      if (payload is! Map) continue;
+      final original = payload['originalEventId'];
+      if (original is! String || original.isEmpty) continue;
+      returns.add({
+        'step': step,
+        'originalStep': stepOfEvent[original] ?? '',
+      });
+      linkedReturnSteps.add(step);
+    }
+  }
+  for (final journal in orderedJournals) {
+    final target = journal.reversesJournalId;
+    if (target == null || target.isEmpty) continue;
+    reversals.add({
+      'step': stepOfEvent[journal.eventId] ?? '',
+      'originalStep': journalStep[target] ?? '',
+    });
+  }
+  returns.sort((a, b) => '${a['step']}'.compareTo('${b['step']}'));
+  reversals.sort((a, b) => '${a['step']}'.compareTo('${b['step']}'));
+
+  final movements = [
+    for (final movement in store.movements.values)
+      {
+        'step': stepOfEvent[movement.eventId] ?? '',
+        'cashbox': movement.cashboxId,
+        'asset': movement.assetIdentity.key,
+        'quantity': _normQty(movement.quantityDelta),
+        'ownership': movement.ownership.name,
+        'effectiveAt': e1c5Iso(movement.effectiveAt),
+      },
+  ]..sort((a, b) => '${a['effectiveAt']}|${a['step']}|${a['cashbox']}|${a['asset']}|${a['quantity']}'.compareTo(
+      '${b['effectiveAt']}|${b['step']}|${b['cashbox']}|${b['asset']}|${b['quantity']}',
+    ));
+
+  final obligations = <Map<String, Object?>>[];
+  final obligationById = <String, ZarTradeObligation>{};
+  for (final obligation in store.obligations.values) {
+    obligationById[obligation.obligationId] = obligation;
+    obligations.add({
+      'kind': obligation.economicKind.name,
+      'direction': obligation.direction.name,
+      'asset': obligation.assetIdentity.key,
+      'original': _normQty(obligation.originalQuantity),
+      'remaining': _normQty(obligation.remainingQuantity),
+      'person': obligation.personId,
+      'tradeId': obligation.linkedTradeId ?? '',
+      'openedAt': e1c5Iso(obligation.openedAt),
+      'open': _normQty(obligation.remainingQuantity) != '0',
+    });
+  }
+  obligations.sort((a, b) => _semanticObligationKey(a).compareTo(_semanticObligationKey(b)));
+
+  final fulfilments = [
+    for (final fulfilment in store.obligationFulfilments)
+      if (obligationById[fulfilment.obligationId] != null)
+        {
+          'eventStep': stepOfEvent[fulfilment.eventId] ?? '',
+          'kind': obligationById[fulfilment.obligationId]!.economicKind.name,
+          'asset': obligationById[fulfilment.obligationId]!.assetIdentity.key,
+          'tradeId': obligationById[fulfilment.obligationId]!.linkedTradeId ?? '',
+          'openedAt': e1c5Iso(obligationById[fulfilment.obligationId]!.openedAt),
+          'quantity': _normQty(fulfilment.quantity),
+          'effectiveAt': e1c5Iso(fulfilment.at),
+        },
+  ]..sort((a, b) => '${a['effectiveAt']}|${a['eventStep']}|${a['kind']}|${a['asset']}|${a['openedAt']}'.compareTo(
+      '${b['effectiveAt']}|${b['eventStep']}|${b['kind']}|${b['asset']}|${b['openedAt']}',
+    ));
+
+  final layers = [
+    for (final layer in store.costLayers.values)
+      {
+        'asset': layer.assetIdentityKey,
+        'quantity': _normQty(layer.remainingQuantity),
+        'carrying': layer.carryingCostToman.toString(),
+        'acquisitionStep': stepOfEvent[layer.acquisitionEventId] ?? '',
+      },
+  ]..sort((a, b) => '${a['asset']}'.compareTo('${b['asset']}'));
+
+  final receipts = <Map<String, Object?>>[];
+  final receiptBlock = backup['receipts'];
+  if (receiptBlock is Map && receiptBlock['rows'] is List) {
+    for (final raw in receiptBlock['rows'] as List) {
+      if (raw is! Map) continue;
+      final step = '${raw['idempotency_key'] ?? raw['idempotencyKey'] ?? ''}';
+      final replayed = raw['replayed'] == 1 || raw['replayed'] == true;
+      receipts.add({'step': step, 'replayed': replayed});
+    }
+  }
+  receipts.sort((a, b) => '${a['step']}'.compareTo('${b['step']}'));
+
+  return {
+    'events': events,
+    'journals': journals,
+    'movements': movements,
+    'obligations': obligations,
+    'fulfilments': fulfilments,
+    'layers': layers,
+    'receipts': receipts,
+    'links': {'returns': returns, 'reversals': reversals},
+  };
+}
+
+String _semanticObligationKey(Map<String, Object?> row) {
+  return '${row['openedAt']}|${row['kind']}|${row['direction']}|${row['asset']}|${row['person']}|${row['tradeId']}|${row['original']}|${row['remaining']}';
+}
+
+String? e1c5SemanticInvariant(
+  Map<String, Object?> semantic,
+  Map<String, Object?> scenario,
+) {
+  final events = [
+    for (final item in semantic['events']! as List)
+      Map<String, Object?>.from(item as Map),
+  ];
+  final eventSteps = {for (final event in events) event['step'] as String};
+  final successfulKeys = <String>{
+    for (final raw in scenario['steps']! as List)
+      if (raw is Map &&
+          raw['action'] != 'lockPeriod' &&
+          raw['replayOf'] == null &&
+          raw['expectRejected'] != true &&
+          raw['idempotencyKey'] != null)
+        raw['idempotencyKey'] as String,
+  };
+  final expected = <Map<String, Object?>>[];
+  for (final raw in scenario['steps']! as List) {
+    final step = Map<String, Object?>.from(raw as Map);
+    if (step['action'] == 'lockPeriod' || step['replayOf'] != null) continue;
+    final key = step['idempotencyKey'] as String?;
+    if (key == null) continue;
+    if (step['expectRejected'] == true) {
+      if (eventSteps.contains(key) && !successfulKeys.contains(key)) {
+        return 'rejected step $key persisted an economic event';
+      }
+      continue;
+    }
+    expected.add({
+      'step': key,
+      'type': step['economicType'],
+      'effectiveAt': e1c5Iso(DateTime.parse(step['effectiveAt']! as String)),
+    });
+  }
+  expected.sort((a, b) => '${a['effectiveAt']}|${a['step']}'.compareTo('${b['effectiveAt']}|${b['step']}'));
+  if (jsonEncode(events) != jsonEncode(expected)) {
+    return 'semantic events differ from fixture steps';
+  }
+  for (final raw in semantic['journals']! as List) {
+    final journal = Map<String, Object?>.from(raw as Map);
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    for (final lineRaw in journal['lines']! as List) {
+      final line = Map<String, Object?>.from(lineRaw as Map);
+      debit += BigInt.parse('${line['debit']}');
+      credit += BigInt.parse('${line['credit']}');
+    }
+    if (debit != credit) {
+      return 'journal ${journal['step']} does not balance';
+    }
+  }
+  final consumed = <String, ZarExactDecimal>{};
+  for (final raw in semantic['fulfilments']! as List) {
+    final fulfilment = Map<String, Object?>.from(raw as Map);
+    final key = '${fulfilment['kind']}|${fulfilment['asset']}|${fulfilment['tradeId']}|${fulfilment['openedAt']}';
+    final qty = ZarExactDecimal.parse('${fulfilment['quantity']}');
+    consumed[key] = (consumed[key] ?? ZarExactDecimal.parse('0')).add(qty);
+  }
+  final openActual = <Map<String, Object?>>[];
+  for (final raw in semantic['obligations']! as List) {
+    final obligation = Map<String, Object?>.from(raw as Map);
+    final key = '${obligation['kind']}|${obligation['asset']}|${obligation['tradeId']}|${obligation['openedAt']}';
+    final taken = consumed[key] ?? ZarExactDecimal.parse('0');
+    final explained = ZarExactDecimal.parse('${obligation['original']}').add(
+      ZarExactDecimal.parseSigned('-${taken.toString()}'),
+    );
+    if (_normQty(explained.toString()) != '${obligation['remaining']}') {
+      return 'obligation history does not explain ${obligation['kind']} ${obligation['tradeId']}';
+    }
+    if (obligation['open'] == true) {
+      openActual.add({
+        'kind': obligation['kind'],
+        'direction': obligation['direction'],
+        'asset': obligation['asset'],
+        'remaining': obligation['remaining'],
+        'person': obligation['person'],
+        'tradeId': obligation['tradeId'],
+      });
+    }
+  }
+  final expect = Map<String, Object?>.from(scenario['expect']! as Map);
+  final openWanted = [
+    for (final item in (expect['obligations'] as List?) ?? const [])
+      Map<String, Object?>.from(item as Map),
+  ]..sort(_rowSort);
+  openActual.sort(_rowSort);
+  if (jsonEncode(openActual) != jsonEncode(openWanted)) {
+    return 'open semantic obligations differ from the independent aggregate list';
+  }
+  final links = Map<String, Object?>.from(semantic['links']! as Map);
+  final typeOf = {for (final event in events) event['step'] as String: event['type']};
+  for (final raw in links['returns']! as List) {
+    final link = Map<String, Object?>.from(raw as Map);
+    if (typeOf[link['originalStep']] != 'delivery') {
+      return 'return ${link['step']} links to the wrong original event';
+    }
+  }
+  for (final raw in links['reversals']! as List) {
+    final link = Map<String, Object?>.from(raw as Map);
+    if (typeOf[link['originalStep']] != 'manualJournal') {
+      return 'reversal ${link['step']} links to the wrong original event';
+    }
+  }
+  final returnSteps = {
+    for (final event in events)
+      if (event['type'] == 'saleReturn' || event['type'] == 'purchaseReturn')
+        event['step'] as String,
+  };
+  final linkedReturns = {
+    for (final raw in links['returns']! as List)
+      (raw as Map)['step'] as String,
+  };
+  if (!returnSteps.containsAll(linkedReturns) || !linkedReturns.containsAll(returnSteps)) {
+    return 'return events and original-event links do not match';
+  }
+  return null;
+}
+
+int e1c5RoleNet(Map<String, Object?> semantic, String role) {
+  var net = 0;
+  for (final raw in semantic['journals']! as List) {
+    final journal = Map<String, Object?>.from(raw as Map);
+    for (final lineRaw in journal['lines']! as List) {
+      final line = Map<String, Object?>.from(lineRaw as Map);
+      if (line['role'] != role) continue;
+      net += int.parse('${line['debit']}') - int.parse('${line['credit']}');
+    }
+  }
+  return net;
+}

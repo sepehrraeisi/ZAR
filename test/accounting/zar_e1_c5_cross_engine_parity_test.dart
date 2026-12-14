@@ -16,9 +16,14 @@ void main() {
     writeE1C5DartResults(results);
     final steps = results.fold<int>(0, (sum, item) => sum + item.steps);
     final matched = results.where((item) => item.matched).length;
+    final aggregate = results.where((item) => item.aggregateMatched).length;
+    final semantic = results.where((item) => item.semanticMatched).length;
+    final rejectionChecks = results.fold<int>(0, (sum, item) => sum + item.rejectionChecks);
     // ignore: avoid_print
     print(
-      'E1-C5 dartScenarios=${results.length} dartSteps=$steps dartMatched=$matched',
+      'E1-C5 dartScenarios=${results.length} dartSteps=$steps '
+      'dartAggregate=$aggregate dartSemantic=$semantic '
+      'rejectionChecks=$rejectionChecks dartMatched=$matched',
     );
     final failed = results.where((item) => !item.matched).toList();
     expect(

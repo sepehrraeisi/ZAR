@@ -66,6 +66,7 @@ function zarAccountingCorrectionHelpers() {
     acquire: zarAccountingAcquireCostLayerEffect,
     findLayer: zarAccountingFindCostLayer,
     ownedQty: zarAccountingOwnedQuantity,
+    roleToAccountId: zarAccountingRoleToAccountId,
   };
 }
 
@@ -623,7 +624,13 @@ function zarAccountingBuildDeposit(amount, cashboxId, personId) {
       {
         documentNumberPrefix: 'DEP',
         lines: [
-          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          {
+            accountRole: 'cashbox:' + cashboxId,
+            debitToman: n,
+            creditToman: '0',
+            cashboxId: cashboxId,
+            personId: personId,
+          },
           { accountRole: 'customer_deposits', debitToman: '0', creditToman: n, personId: personId },
         ],
       },
@@ -972,7 +979,13 @@ function zarAccountingBuildCollection(
       {
         documentNumberPrefix: 'COL',
         lines: [
-          { accountRole: 'cashbox:' + cashboxId, debitToman: n, creditToman: '0', cashboxId: cashboxId },
+          {
+            accountRole: 'cashbox:' + cashboxId,
+            debitToman: n,
+            creditToman: '0',
+            cashboxId: cashboxId,
+            personId: personId,
+          },
           { accountRole: 'ar_control', debitToman: '0', creditToman: n, personId: personId },
         ],
       },
@@ -1607,6 +1620,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           priorApItems.push({ id: item.row.id, rem: rem });
         }
 
+        const recognizedAp = apRemaining;
         if (payload.settleAmountToman != null) {
           const pay = zarAccountingRequirePositiveToman(
             payload.settleAmountToman,
@@ -1707,14 +1721,18 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           }
         }
 
-        if (apRemaining !== '0') {
+        if (recognizedAp !== '0') {
           obligations.push({
             personId: personId,
             direction: 'deliver',
             assetIdentityKey: 'currency:TOMAN',
-            quantity: apRemaining,
+            quantity: recognizedAp,
             economicKind: 'recognizedPayable',
             linkedTradeId: tradeId,
+            immediateFulfilment: zarAcctMath.zarAcctSubIntString(
+              recognizedAp,
+              apRemaining,
+            ),
           });
         }
 
@@ -1873,6 +1891,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         }
       }
 
+      const recognizedAr = arRemaining;
       if (payload.settleAmountToman != null) {
         const pay = zarAccountingRequirePositiveToman(
           payload.settleAmountToman,
@@ -1942,14 +1961,18 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         }
       }
 
-      if (arRemaining !== '0') {
+      if (recognizedAr !== '0') {
         obligations.push({
           personId: personId,
           direction: 'receive',
           assetIdentityKey: 'currency:TOMAN',
-          quantity: arRemaining,
+          quantity: recognizedAr,
           economicKind: 'recognizedReceivable',
           linkedTradeId: tradeId,
+          immediateFulfilment: zarAcctMath.zarAcctSubIntString(
+            recognizedAr,
+            arRemaining,
+          ),
         });
       }
 
@@ -2390,6 +2413,34 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   });
   rec.set('revision', 1);
   txApp.save(rec);
+  const fulfilled = obl.immediateFulfilment
+    ? zarAcctMath.zarAcctNormalizeIntString(obl.immediateFulfilment, 'immediateFulfilment')
+    : '0';
+  if (fulfilled === '0') return;
+  const rem = zarAcctMath.zarAcctSubIntString(String(obl.quantity), fulfilled);
+  const created = zarAccountingPlainData(rec.get('data'));
+  created.remainingQuantity = rem;
+  created.lastEventId = eventId;
+  rec.set('data', created);
+  txApp.save(rec);
+  const fcol = txApp.findCollectionByNameOrId('zar_accounting_fulfilments');
+  const fid = $security.randomStringWithAlphabet(
+    15,
+    'abcdefghijklmnopqrstuvwxyz0123456789',
+  );
+  const frec = new Record(fcol);
+  frec.set('id', fid);
+  frec.set('workspace', workspaceId);
+  frec.set('data', {
+    obligationId: oid,
+    eventId: eventId,
+    quantity: fulfilled,
+    before: String(obl.quantity),
+    after: rem,
+    at: at,
+  });
+  frec.set('revision', 1);
+  txApp.save(frec);
 }
 
 function post(e) {

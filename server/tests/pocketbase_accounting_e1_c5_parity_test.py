@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -237,6 +238,313 @@ def expected_projection(expect: dict[str, Any]) -> dict[str, Any]:
 
 def same(left: Any, right: Any) -> bool:
     return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
+def iso(value: Any) -> str:
+    text = str(value).strip()
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    moment = datetime.fromisoformat(text).astimezone(timezone.utc)
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}Z"
+
+
+def intended_category(step: dict[str, Any]) -> str:
+    explicit = step.get("rejectCategory")
+    if explicit:
+        return str(explicit)
+    auth = step.get("auth") or "member"
+    if auth in ("crossWorkspace", "nonMember"):
+        return "forbidden"
+    return "business"
+
+
+def observed_category(status: int, body: Any) -> str:
+    if status in (401, 403):
+        return "forbidden"
+    message = ""
+    if isinstance(body, dict):
+        message = str(body.get("message") or body.get("data") or "")
+    if status == 400 or (status == 409 and "idempotency" in message.lower()):
+        return "business"
+    return "infrastructure"
+
+
+FINANCIAL_COLLECTIONS = (
+    "events",
+    "journals",
+    "movements",
+    "obligations",
+    "fulfilments",
+    "costBasis",
+    "receipts",
+    "audits",
+)
+
+
+def durable_canonical(snapshot: dict[str, Any]) -> str:
+    body: dict[str, Any] = {}
+    for key in FINANCIAL_COLLECTIONS:
+        rows = snapshot.get(key) or []
+        if not isinstance(rows, list):
+            rows = []
+        cloned = json.loads(json.dumps(rows))
+        cloned.sort(key=lambda row: str(row.get("id") or ""))
+        body[key] = cloned
+    return json.dumps(body, sort_keys=True)
+
+
+def semantic(snapshot: dict[str, Any], reverse: dict[str, str]) -> dict[str, Any]:
+    step_of: dict[str, str] = {}
+    events = []
+    for row in snapshot.get("events") or []:
+        data = plain(row)
+        step = str(row.get("idempotencyKey") or data.get("idempotencyKey") or "")
+        step_of[str(row.get("id"))] = step
+        events.append(
+            {
+                "step": step,
+                "type": str(data.get("economicType") or ""),
+                "effectiveAt": iso(data.get("effectiveAt")),
+            }
+        )
+    events.sort(key=lambda item: f"{item['effectiveAt']}|{item['step']}")
+
+    journal_step: dict[str, str] = {}
+    ordered = sorted(
+        snapshot.get("journals") or [],
+        key=lambda row: (
+            str(plain(row).get("effectiveAt") or ""),
+            step_of.get(str(plain(row).get("eventId") or ""), ""),
+        ),
+    )
+    journals = []
+    returns = []
+    for row in ordered:
+        data = plain(row)
+        step = step_of.get(str(data.get("eventId") or ""), "")
+        journal_step[str(row.get("id"))] = step
+        lines = []
+        for line in data.get("lines") or []:
+            person = str(line.get("personId") or "")
+            cashbox = str(line.get("cashboxId") or "")
+            lines.append(
+                {
+                    "role": line_role(line, reverse),
+                    "debit": str(int(str(line.get("debitToman") or "0"))),
+                    "credit": str(int(str(line.get("creditToman") or "0"))),
+                    "person": reverse.get(person, person),
+                    "cashbox": reverse.get(cashbox, cashbox),
+                }
+            )
+        lines.sort(key=lambda item: f"{item['role']}|{item['debit']}|{item['credit']}|{item['person']}|{item['cashbox']}")
+        journals.append(
+            {
+                "step": step,
+                "effectiveAt": iso(data.get("effectiveAt")),
+                "status": str(data.get("status") or "posted"),
+                "lines": lines,
+            }
+        )
+        payload = {}
+        event_payload = next(
+            (plain(event).get("payload") or {} for event in snapshot.get("events") or [] if event.get("id") == data.get("eventId")),
+            {},
+        )
+        if isinstance(event_payload, dict):
+            payload = event_payload
+        original = payload.get("originalEventId")
+        event_type = ""
+        for event in snapshot.get("events") or []:
+            if event.get("id") == data.get("eventId"):
+                event_type = str(plain(event).get("economicType") or "")
+        if original and event_type in ("saleReturn", "purchaseReturn"):
+            returns.append({"step": step, "originalStep": step_of.get(str(original), "")})
+    reversals = []
+    for row in ordered:
+        data = plain(row)
+        target = data.get("reversesJournalId")
+        if not target:
+            continue
+        reversals.append(
+            {
+                "step": step_of.get(str(data.get("eventId") or ""), ""),
+                "originalStep": journal_step.get(str(target), ""),
+            }
+        )
+    returns.sort(key=lambda item: str(item["step"]))
+    reversals.sort(key=lambda item: str(item["step"]))
+
+    movements = []
+    for row in snapshot.get("movements") or []:
+        data = plain(row)
+        cashbox = str(data.get("cashboxId") or "")
+        movements.append(
+            {
+                "step": step_of.get(str(data.get("eventId") or ""), ""),
+                "cashbox": reverse.get(cashbox, cashbox),
+                "asset": str(data.get("assetIdentityKey") or ""),
+                "quantity": norm_qty(data.get("quantityDelta") or "0"),
+                "ownership": str(data.get("ownership") or "owned"),
+                "effectiveAt": iso(data.get("effectiveAt")),
+            }
+        )
+    movements.sort(
+        key=lambda item: f"{item['effectiveAt']}|{item['step']}|{item['cashbox']}|{item['asset']}|{item['quantity']}"
+    )
+
+    obligations = []
+    obligation_by_id: dict[str, dict[str, Any]] = {}
+    for row in snapshot.get("obligations") or []:
+        data = plain(row)
+        person = str(data.get("personId") or "")
+        record = {
+            "kind": data.get("economicKind") or "executoryTrade",
+            "direction": data.get("direction"),
+            "asset": data.get("assetIdentityKey"),
+            "original": norm_qty(data.get("openedQuantity") or "0"),
+            "remaining": norm_qty(data.get("remainingQuantity") or "0"),
+            "person": reverse.get(person, person),
+            "tradeId": data.get("linkedTradeId") or "",
+            "openedAt": iso(data.get("openedAt")),
+            "open": norm_qty(data.get("remainingQuantity") or "0") != "0",
+        }
+        obligation_by_id[str(row.get("id"))] = record
+        obligations.append(record)
+    obligations.sort(
+        key=lambda item: "|".join(
+            str(item.get(key) or "")
+            for key in ("openedAt", "kind", "direction", "asset", "person", "tradeId", "original", "remaining")
+        )
+    )
+
+    fulfilments = []
+    for row in snapshot.get("fulfilments") or []:
+        data = plain(row)
+        obligation = obligation_by_id.get(str(data.get("obligationId") or ""))
+        if obligation is None:
+            continue
+        fulfilments.append(
+            {
+                "eventStep": step_of.get(str(data.get("eventId") or ""), ""),
+                "kind": obligation["kind"],
+                "asset": obligation["asset"],
+                "tradeId": obligation["tradeId"],
+                "openedAt": obligation["openedAt"],
+                "quantity": norm_qty(data.get("quantity") or "0"),
+                "effectiveAt": iso(data.get("at")),
+            }
+        )
+    fulfilments.sort(
+        key=lambda item: f"{item['effectiveAt']}|{item['eventStep']}|{item['kind']}|{item['asset']}|{item['openedAt']}"
+    )
+
+    layers = []
+    for row in snapshot.get("costBasis") or []:
+        data = plain(row)
+        layers.append(
+            {
+                "asset": str(row.get("assetIdentityKey") or data.get("assetIdentityKey") or ""),
+                "quantity": norm_qty(data.get("remainingQuantity") or "0"),
+                "carrying": str(data.get("carryingCostToman") or "0"),
+                "acquisitionStep": step_of.get(str(data.get("acquisitionEventId") or ""), ""),
+            }
+        )
+    layers.sort(key=lambda item: str(item["asset"]))
+
+    receipts = []
+    for row in snapshot.get("receipts") or []:
+        data = plain(row)
+        receipts.append(
+            {
+                "step": str(data.get("idempotencyKey") or row.get("idempotencyKey") or ""),
+                "replayed": bool(data.get("replayed")),
+            }
+        )
+    receipts.sort(key=lambda item: str(item["step"]))
+    return {
+        "events": events,
+        "journals": journals,
+        "movements": movements,
+        "obligations": obligations,
+        "fulfilments": fulfilments,
+        "layers": layers,
+        "receipts": receipts,
+        "links": {"returns": returns, "reversals": reversals},
+    }
+
+
+def semantic_invariant(document: dict[str, Any], scenario: dict[str, Any]) -> str | None:
+    events = document["events"]
+    event_steps = {event["step"] for event in events}
+    successful_keys = {
+        step.get("idempotencyKey")
+        for step in scenario["steps"]
+        if step.get("action") != "lockPeriod"
+        and not step.get("replayOf")
+        and not step.get("expectRejected")
+        and step.get("idempotencyKey")
+    }
+    expected = []
+    for step in scenario["steps"]:
+        if step.get("action") == "lockPeriod" or step.get("replayOf"):
+            continue
+        key = step.get("idempotencyKey")
+        if not key:
+            continue
+        if step.get("expectRejected"):
+            if key in event_steps and key not in successful_keys:
+                return f"rejected step {key} persisted an economic event"
+            continue
+        expected.append(
+            {"step": key, "type": step["economicType"], "effectiveAt": iso(step["effectiveAt"])}
+        )
+    expected.sort(key=lambda item: f"{item['effectiveAt']}|{item['step']}")
+    if not same(events, expected):
+        return "semantic events differ from fixture steps"
+    consumed: dict[str, Decimal] = {}
+    for fulfilment in document["fulfilments"]:
+        key = f"{fulfilment['kind']}|{fulfilment['asset']}|{fulfilment['tradeId']}|{fulfilment['openedAt']}"
+        consumed[key] = consumed.get(key, Decimal("0")) + Decimal(str(fulfilment["quantity"]))
+    open_actual = []
+    for obligation in document["obligations"]:
+        key = f"{obligation['kind']}|{obligation['asset']}|{obligation['tradeId']}|{obligation['openedAt']}"
+        taken = consumed.get(key, Decimal("0"))
+        explained = Decimal(str(obligation["original"])) - taken
+        if norm_qty(explained) != str(obligation["remaining"]):
+            return f"obligation history does not explain {obligation['kind']} {obligation['tradeId']}"
+        if obligation["open"]:
+            open_actual.append(
+                {
+                    "kind": obligation["kind"],
+                    "direction": obligation["direction"],
+                    "asset": obligation["asset"],
+                    "remaining": obligation["remaining"],
+                    "person": obligation["person"],
+                    "tradeId": obligation["tradeId"],
+                }
+            )
+    open_wanted = [dict(item) for item in scenario["expect"].get("obligations") or []]
+    open_actual.sort(key=row_sort_key)
+    open_wanted.sort(key=row_sort_key)
+    if not same(open_actual, open_wanted):
+        return "open semantic obligations differ from the independent aggregate list"
+    type_of = {event["step"]: event["type"] for event in events}
+    for link in document["links"]["returns"]:
+        if type_of.get(link["originalStep"]) != "delivery":
+            return f"return {link['step']} links to the wrong original event"
+    for link in document["links"]["reversals"]:
+        if type_of.get(link["originalStep"]) != "manualJournal":
+            return f"reversal {link['step']} links to the wrong original event"
+    return_steps = {event["step"] for event in events if event["type"] in ("saleReturn", "purchaseReturn")}
+    linked = {link["step"] for link in document["links"]["returns"]}
+    if return_steps != linked:
+        return "return events and original-event links do not match"
+    for journal in document["journals"]:
+        debit = sum(int(line["debit"]) for line in journal["lines"])
+        credit = sum(int(line["credit"]) for line in journal["lines"])
+        if debit != credit:
+            return f"journal {journal['step']} does not balance"
+    return None
 
 
 def rewrite_alias(value: Any, aliases: dict[str, str]) -> Any:
@@ -512,7 +820,7 @@ def run(pocketbase: Path) -> int:
                 )
                 peer_email = f"c5-peer-{suffix}@example.test"
                 peer_password = f"Peer-{suffix}-Aa1!"
-                _, _, peer_workspace = bootstrap_member(
+                _, peer_token, peer_workspace = bootstrap_member(
                     base_url, admin_token, peer_email, peer_password, "E1-C5 peer"
                 )
                 steps = 0
@@ -540,11 +848,16 @@ def run(pocketbase: Path) -> int:
                     refs: dict[str, str] = {}
                     error = None
                     rejected = 0
+                    actual: dict[str, Any] = {}
+                    aggregate_flag = False
+                    semantic_flag = False
+                    semantic_doc: dict[str, Any] = {}
                     expect = scenario["expect"]
                     try:
                         for step in scenario["steps"]:
                             steps += 1
-                            before = project(snapshot_of(base_url, token, workspace_id), expect, reverse)
+                            before_snap = snapshot_of(base_url, token, workspace_id)
+                            before = project(before_snap, expect, reverse)
                             if step.get("action") == "lockPeriod":
                                 status, body = _request(
                                     base_url,
@@ -584,6 +897,11 @@ def run(pocketbase: Path) -> int:
                                     "effectiveAt": step["effectiveAt"],
                                     "payload": payload,
                                 }
+                            peer_before = None
+                            if auth == "crossWorkspace":
+                                peer_before = durable_canonical(
+                                    snapshot_of(base_url, peer_token, peer_workspace)
+                                )
                             status, body = _request(
                                 base_url,
                                 "POST",
@@ -597,16 +915,26 @@ def run(pocketbase: Path) -> int:
                                     raise AssertionError(
                                         f"expected rejection for {step.get('idempotencyKey')}: {status} {body}"
                                     )
-                                rejected += 1
-                                after = project(
-                                    snapshot_of(base_url, token, workspace_id),
-                                    expect,
-                                    reverse,
-                                )
-                                if not same(before, after):
+                                category = observed_category(status, body)
+                                wanted = intended_category(step)
+                                if category != wanted:
                                     raise AssertionError(
-                                        f"rejected command changed state: {step.get('idempotencyKey')}"
+                                        f"rejection category {category} != {wanted}: {status} {body}"
                                     )
+                                after_snap = snapshot_of(base_url, token, workspace_id)
+                                if durable_canonical(before_snap) != durable_canonical(after_snap):
+                                    raise AssertionError(
+                                        f"rejected command changed durable rows: {step.get('idempotencyKey')}"
+                                    )
+                                if auth == "crossWorkspace":
+                                    peer_after = durable_canonical(
+                                        snapshot_of(base_url, peer_token, peer_workspace)
+                                    )
+                                    if peer_before != peer_after:
+                                        raise AssertionError(
+                                            "rejected command changed the target workspace"
+                                        )
+                                rejected += 1
                                 continue
                             if status != 200:
                                 raise AssertionError(
@@ -619,14 +947,20 @@ def run(pocketbase: Path) -> int:
                                 sent[step["idempotencyKey"]] = command
                             snap = snapshot_of(base_url, token, workspace_id)
                             refs = index_snapshot(snap)
-                        actual = project(snapshot_of(base_url, token, workspace_id), expect, reverse)
+                        final_snap = snapshot_of(base_url, token, workspace_id)
+                        actual = project(final_snap, expect, reverse)
                         wanted = expected_projection(expect)
+                        semantic_doc = semantic(final_snap, reverse)
+                        invariant = semantic_invariant(semantic_doc, scenario)
                         if not same(actual, wanted):
                             error = f"projection mismatch\nactual={actual}\nexpect={wanted}"
+                        elif invariant:
+                            aggregate_flag = True
+                            error = invariant
                         else:
-                            hydrated = alias_snapshot(
-                                snapshot_of(base_url, token, workspace_id), reverse
-                            )
+                            aggregate_flag = True
+                            semantic_flag = True
+                            hydrated = alias_snapshot(final_snap, reverse)
                             (BUILD / "snapshots" / f"{scenario_id}.json").write_text(
                                 json.dumps(hydrated),
                                 encoding="utf-8",
@@ -643,39 +977,62 @@ def run(pocketbase: Path) -> int:
                         {
                             "id": scenario_id,
                             "matched": ok,
+                            "aggregateMatched": aggregate_flag,
+                            "semanticMatched": semantic_flag,
                             "steps": len(scenario["steps"]),
                             "rejected": rejected,
-                            "projection": actual if ok else {},
+                            "rejectionChecks": rejected if ok else 0,
+                            "projection": actual if aggregate_flag else {},
+                            "semantic": semantic_doc if semantic_flag else {},
                             "error": error,
                         }
                     )
                 sync_note = "NOT EXECUTED"
                 if os.environ.get("ZAR_C5_RUN_DART_SYNC") == "1":
                     sync_note = run_dart_sync(base_url, admin_token, suffix)
-                cross_matched = None
+                cross_aggregate = None
+                cross_semantic = None
                 dart_path = BUILD / "dart-results.json"
                 require_dart = os.environ.get("ZAR_C5_REQUIRE_DART_RESULTS") == "1"
                 if dart_path.is_file():
                     dart = json.loads(dart_path.read_text(encoding="utf-8"))
-                    dart_by_id = {item["id"]: item["projection"] for item in dart["scenarios"]}
-                    cross_matched = 0
+                    dart_by_id = {item["id"]: item for item in dart["scenarios"]}
+                    cross_aggregate = 0
+                    cross_semantic = 0
                     for item in results:
-                        if item["matched"] and same(item["projection"], dart_by_id.get(item["id"])):
-                            cross_matched += 1
+                        dart_item = dart_by_id.get(item["id"]) or {}
+                        if item["matched"] and same(item["projection"], dart_item.get("projection")):
+                            cross_aggregate += 1
                         elif item["matched"]:
                             item["matched"] = False
                             item["error"] = "dart and pocketbase projections differ"
                             matched -= 1
-                            print(f"FAIL cross {item['id']}")
+                            print(f"FAIL cross aggregate {item['id']}")
+                        if item["matched"] and same(item["semantic"], dart_item.get("semantic")):
+                            cross_semantic += 1
+                        elif item["matched"]:
+                            item["matched"] = False
+                            item["semanticMatched"] = False
+                            item["error"] = "dart and pocketbase semantic records differ"
+                            matched -= 1
+                            print(f"FAIL cross semantic {item['id']}")
                 elif require_dart:
                     print("FAIL dart projection file missing; cross-engine comparison not executed")
                     matched = -1
+                aggregate_matched = sum(1 for item in results if item["aggregateMatched"])
+                semantic_matched = sum(1 for item in results if item["semanticMatched"])
+                rejection_checks = sum(int(item["rejectionChecks"]) for item in results)
                 summary = {
                     "engine": "pocketbase",
                     "pbScenarios": len(scenarios),
                     "pbSteps": steps,
                     "pbMatched": matched,
-                    "crossMatched": cross_matched,
+                    "pbAggregate": aggregate_matched,
+                    "pbSemantic": semantic_matched,
+                    "crossAggregate": cross_aggregate,
+                    "crossSemantic": cross_semantic,
+                    "crossMatched": cross_aggregate,
+                    "rejectionChecks": rejection_checks,
                     "sync": sync_note,
                     "policyBlocked": spec.get("policyBlocked"),
                     "scenarios": results,
@@ -686,7 +1043,9 @@ def run(pocketbase: Path) -> int:
                 )
                 print(
                     f"E1-C5 pbScenarios={len(scenarios)} pbSteps={steps} "
-                    f"pbMatched={matched} crossMatched={cross_matched} sync={sync_note}"
+                    f"pbAggregate={aggregate_matched} pbSemantic={semantic_matched} "
+                    f"crossAggregate={cross_aggregate} crossSemantic={cross_semantic} "
+                    f"rejectionChecks={rejection_checks} pbMatched={matched} sync={sync_note}"
                 )
                 for item in spec.get("policyBlocked") or []:
                     print(f"BLOCKED {item['id']}: {item['disposition']}")

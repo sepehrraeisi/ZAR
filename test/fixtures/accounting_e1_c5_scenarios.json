@@ -596,6 +596,48 @@
         {"idempotencyKey": "nm-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "auth": "nonMember", "expectRejected": true, "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}}
       ],
       "expect": {"eventCount": 0, "journalCount": 0, "layers": [], "positions": [], "obligations": [], "roleNets": {}}
+    },
+    {
+      "id": "c3-temporal-return",
+      "note": "Accepted C3 boundary. June 5 is after delivery and before the June 10 collection. June 15 is chronological.",
+      "steps": [
+        {"idempotencyKey": "t3-open", "economicType": "openingInventory", "effectiveAt": "2026-06-01T11:00:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "10", "carryingCostToman": "50000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "t3-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-06-01T12:00:00.000Z", "payload": {"personId": "person-1", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-c3"}},
+        {"idempotencyKey": "t3-dlv", "economicType": "delivery", "effectiveAt": "2026-06-01T13:00:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-c3:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "t3-col", "economicType": "collection", "effectiveAt": "2026-06-10T12:00:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "100000000", "obligationId": {"$ref": "obl:t-c3:recognizedReceivable:currency:TOMAN"}}},
+        {"idempotencyKey": "t3-early", "economicType": "saleReturn", "effectiveAt": "2026-06-05T12:00:00.000Z", "expectRejected": true, "rejectCategory": "business", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:t3-dlv"}, "reason": "return between delivery and later collection"}},
+        {"idempotencyKey": "t3-ret", "economicType": "saleReturn", "effectiveAt": "2026-06-15T12:00:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:t3-dlv"}, "reason": "chronological return"}}
+      ],
+      "expect": {
+        "eventCount": 5,
+        "journalCount": 4,
+        "layers": [{"asset": "gold:750", "quantity": "4", "carrying": "20000000"}],
+        "positions": [
+          {"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "4"},
+          {"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "100000000"}
+        ],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "40000000", "person": "person-1", "tradeId": "t-c3"}
+        ],
+        "roleNets": {"inventory_gold": "20000000", "opening_equity": "-50000000", "cogs": "30000000", "revenue_sales": "-100000000", "sales_returns": "40000000", "ap_control": "-40000000", "cashbox:cashbox-a": "100000000"},
+        "reports": {"netProfit": "30000000", "revenue": "100000000", "netSales": "60000000", "cogs": "30000000", "grossProfit": "30000000", "totalAssets": "120000000", "totalLiabilities": "40000000", "totalEquity": "80000000", "difference": "0", "completeness": "complete"}
+      }
+    },
+    {
+      "id": "manual-role-account-mismatch-rejected",
+      "note": "Caller role expense_operating must not be trusted when the account id is inventory.",
+      "steps": [
+        {"idempotencyKey": "mm-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "mm-bad", "economicType": "manualJournal", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "rejectCategory": "business", "payload": {"reason": "role label disagrees with account", "lines": [{"accountRole": "expense_operating", "accountId": "acct-1400", "debitToman": "10", "creditToman": "0"}, {"accountId": "acct-4900", "debitToman": "0", "creditToman": "10"}]}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "1000"}],
+        "obligations": [],
+        "roleNets": {"capital": "-1000", "cashbox:cashbox-a": "1000"}
+      }
     }
   ]
 }

@@ -64,6 +64,16 @@ void main() {
           reason: id,
         );
         expect(reportsE1C5(repo.memoryStore, expected), isNull, reason: id);
+        final semantic = e1c5SemanticDocument(
+          repo.memoryStore,
+          db,
+          workspaceId,
+        );
+        expect(
+          e1c5SemanticInvariant(semantic, scenario),
+          isNull,
+          reason: id,
+        );
       } finally {
         db.close();
       }
