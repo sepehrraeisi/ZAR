@@ -52,6 +52,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | --- | --- |
 | Accepted C5 engineering branch | `feature/e1-core-c5-cross-engine-parity` @ reviewed HEAD `7e68311…` |
 | Documentation stacked branch | `docs/project-memory-sync` (based on accepted C5 HEAD) |
+| Documentation tip (docs-only; not C5 engineering acceptance) | See Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) head OID — changes after `7e68311…` are documentation/governance only |
 | Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) |
 | Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
