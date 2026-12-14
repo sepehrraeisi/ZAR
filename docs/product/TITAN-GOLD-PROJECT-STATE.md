@@ -75,7 +75,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A residual tip (NOT ACCEPTED) | `3cee295f521a7e1a15e82aaba51e618457ef286a` (impl `f20d7c9…`) |
 | E2-A targeted closure tip (NOT ACCEPTED) | `d8e16207df4a7cefa0db448a1e0042964f8637e6` (impl `516ed48…`) |
 | E2-A compound key-presence tip (NOT ACCEPTED) | `a187c6b13fe898ac9bd1f69398194372b3f7f0d3` (impl `fe2474a…`) — subset false-positive found by independent review |
-| E2-A exact compound identity tip | impl `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED**; evidence HEAD after docs pin |
+| E2-A exact compound identity tip | evidence `975553d3e23d6396981141fe8d6fa6ea825bc4cd` / impl `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
