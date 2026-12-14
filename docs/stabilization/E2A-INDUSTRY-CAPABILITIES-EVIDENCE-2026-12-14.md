@@ -9,7 +9,7 @@
 **Accepted C5 reviewed HEAD:** 7e68311653c24545f5bea643696b6a63f45f71e7  
 **Prior reviewed E2-A tip (NOT ACCEPTED):** d8e16207df4a7cefa0db448a1e0042964f8637e6  
 **Prior targeted closure implementation:** 516ed481ad9558e34510b4aaf1b08925366faf61  
-**Compound replay closure tip:** record after push on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)  
+**Compound replay closure tip (NOT ACCEPTED):** fe2474aad2b6ccc91528fda6ff28369b7d46c6c6  
 **Branch:** eature/e2a-industry-capabilities (base docs/project-memory-sync)
 
 ## Compound Quick Add replay closure
