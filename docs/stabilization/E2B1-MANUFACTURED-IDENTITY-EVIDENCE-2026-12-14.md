@@ -21,8 +21,10 @@
 | Prior reviewed HEAD | `9da0bbfb737fc783134c0e0f8a4503c3b19c1bab` |
 | Prior residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
 | Final-targeted implementation (F1–F3) | `3f019326489c72216109a93adf73e3f905fb7ab8` |
-| Reviewed / CI-verified tip | `7428d01412e59b47fbbd05631bd4a9b30d8d2d07` |
-| Evidence tip (docs-only; records CI for reviewed tip) | `820459d898b566b42d529655930125907d438883` (branch HEAD `f80f836…` is tip-format only) |
+| Prior reviewed / CI tip (F1–F4) | `7428d01412e59b47fbbd05631bd4a9b30d8d2d07` |
+| F1 residual implementation | *(fill after impl commit)* |
+| Reviewed / CI-verified tip | *(fill after CI)* |
+| Evidence tip (docs-only; may differ) | *(single pin after CI; no SHA chase)* |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -31,7 +33,7 @@
 | ID | Result |
 | --- | --- |
 | **B1-R2** Pure-metal arithmetic | **Preserved** — `P = N × F × 0.001` ExactDecimal; not redesigned. |
-| **F1** Catalog read authz | **Closed** — public reads are `loadAuthorizedManufacturedCatalog[Row]`; unchecked loaders removed from the public surface; `diagnosticManufacturedCatalogCanonical` is diagnostic/test-only (raw fingerprint, not typed application read). Actor + workspace + membership + `canViewSensitiveFinancial` enforced. Writes remain authorized. No claim vs raw SQL / external DB tampering. |
+| **F1** Catalog read authz | **Closed** — public reads are `loadAuthorizedManufacturedCatalog[Row]` only. **F1 residual:** removed unauthenticated `diagnosticManufacturedCatalogCanonical` from SQLite IO + stub; durable snapshot lives only as test helper `e2b1TestManufacturedCatalogCanonical` via `rawDatabase`. Authorized write/read unchanged. No claim vs raw SQL / external DB tampering. |
 | **F2** Post-commit create window | **Closed** — `insertAuthorizedManufacturedCatalogRow` validates existing catalog integrity inside the txn before insert, returns the verified record; `ZarManufacturedCatalogRepository.create` does not post-commit re-hydrate the full catalog. Corrupt existing row → fail-closed create + durable equality + reopen absence of attempted piece. |
 | **F3** Prior coverage restored | **Closed** — assertion map in test file header; restored fineness>1000/negative, weight inconsistency, fractional hydrate count, invalid pure, missing location, sealed mutation, SKU parse, workspace/actor mismatch, corrupt identity/payload mismatch. Transfer gated; delivery/return evidenced unreachable without prior manufactured economic events (obligation_not_found / missing original). Outbox-enabled durable harness preserved. |
 | **F4** Evidence accuracy | **Closed here** — records actual reviewed tip + matching CI. Prior Windows background B1 run exit `4294967295` = **interrupted/unsuccessful** (not a pass). Successful local reruns and CI are authoritative. Analyzer: exit **0**, **25 issues** (info); not “clean”. |
@@ -41,12 +43,11 @@
 Identities `mgold:piece:` / `mgold:sku:`; sealed catalog; eligibility isolation; fail-closed financial posting; readiness **undeveloped**.  
 No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness promotion.
 
-## Local verification (final-targeted impl tip)
+## Local verification (F1 residual tip)
 
 | Suite | Result |
 | --- | ---: |
 | Focused B1 suite | **15 PASS** |
-| `test/industry/` | **30 PASS** |
 | `flutter test` full | **832 PASS / 1 SKIP** |
 | `flutter analyze --no-fatal-infos` | exit **0**; **25 info**, 0 warning, 0 error |
 | E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 PASS |
@@ -56,24 +57,17 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 
 `.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
 
-## CI verification (reviewed tip `7428d01…`)
-
-| Suite | Result |
-| --- | ---: |
-| `flutter test` | **832 passed, 1 skipped** |
-| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean) |
-| E1-C5 Dart/PB parity | dartMatched=34; pbMatched=34; rejectionChecks=19; sync=PASS |
-| Web build | SUCCESS (`✓ Built build/web`) |
-
-## Five required CI checks (tip `7428d01…`)
+## Five required CI checks (F1 residual tip — fill after CI)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS | run [49399974959](https://github.com/sepehrraeisi/ZAR/actions/runs/49399974959) / job 152046817006 |
-| pocketbase-authorization | SUCCESS | run [49399974959](https://github.com/sepehrraeisi/ZAR/actions/runs/49399974959) / job 152046817666 |
-| secrets-scan | SUCCESS | run [49399975022](https://github.com/sepehrraeisi/ZAR/actions/runs/49399975022) / job 152046817238 |
-| dependency-sbom | SUCCESS | run [49399975022](https://github.com/sepehrraeisi/ZAR/actions/runs/49399975022) / job 152046816412 |
-| GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com (PR #199) |
+| flutter-checks | pending | |
+| pocketbase-authorization | pending | |
+| secrets-scan | pending | |
+| dependency-sbom | pending | |
+| GitGuardian Security Checks | pending | |
+
+Prior F1–F4 CI tip `7428d01…`: Phase A2 `49399974959`, Supply Chain `49399975022` (five SUCCESS; 832/1; analyze 25; Dart/PB 34/34; sync=PASS).
 
 ## Governance preserved
 

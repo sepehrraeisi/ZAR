@@ -1818,28 +1818,6 @@ WHERE obligation_id = ? AND workspace_id = ?
     return out;
   }
 
-  /// Diagnostic / test-only durable fingerprint — not an application catalog
-  /// read API. Does not authorize; does not hydrate typed records.
-  String diagnosticManufacturedCatalogCanonical(String workspaceId) {
-    final rows = _db.select(
-      '''SELECT workspace_id, identity_key, payload_json, sealed_at, actor_id
-         FROM zar_acct_mgold_catalog
-         WHERE workspace_id = ?
-         ORDER BY identity_key ASC''',
-      [workspaceId],
-    );
-    return jsonEncode([
-      for (final r in rows)
-        {
-          'workspace_id': r['workspace_id'],
-          'identity_key': r['identity_key'],
-          'payload_json': r['payload_json'],
-          'sealed_at': r['sealed_at'],
-          'actor_id': r['actor_id'],
-        },
-    ]);
-  }
-
   void saveUserPrefs(
     String workspaceId,
     String userId,

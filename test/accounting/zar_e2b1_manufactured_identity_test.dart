@@ -24,6 +24,32 @@ import 'e1_c5_parity_support.dart';
 /// - catalog authz / duplicate / reopen / corrupt hydrate → R1 + F1/F2
 /// - durable posting rejection (purchase/sale/QA/engine/writer) → R3/R4 + transfer
 /// - delivery/return: unreachable without prior manufactured economic events
+
+/// Test-only durable catalog snapshot via [ZarAccountingSqlite.rawDatabase].
+/// Not an application API — kept out of `ZarAccountingSqlite` public surface.
+String e2b1TestManufacturedCatalogCanonical(
+  ZarAccountingSqlite db,
+  String workspaceId,
+) {
+  final rows = db.rawDatabase.select(
+    '''SELECT workspace_id, identity_key, payload_json, sealed_at, actor_id
+       FROM zar_acct_mgold_catalog
+       WHERE workspace_id = ?
+       ORDER BY identity_key ASC''',
+    [workspaceId],
+  );
+  return jsonEncode([
+    for (final r in rows)
+      {
+        'workspace_id': r['workspace_id'],
+        'identity_key': r['identity_key'],
+        'payload_json': r['payload_json'],
+        'sealed_at': r['sealed_at'],
+        'actor_id': r['actor_id'],
+      },
+  ]);
+}
+
 void main() {
   setUp(() {
     ZarAccountingFeatureFlags.resetToSafeDefaults();
@@ -309,7 +335,7 @@ void main() {
 
       {
         final db = await ZarAccountingSqlite.openUnifiedFile(path);
-        final before = db.diagnosticManufacturedCatalogCanonical('ws-a');
+        final before = e2b1TestManufacturedCatalogCanonical(db, 'ws-a');
         final repo = ZarManufacturedCatalogRepository(db, workspaceId: 'ws-a');
 
         // Direct unauthorized insert.
@@ -322,7 +348,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
+        expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), before);
 
         // Empty / malformed payload.
         expect(
@@ -370,7 +396,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
+        expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), before);
 
         // F1: direct unauthorized / foreign / non-sensitive reads.
         expect(
@@ -405,7 +431,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
+        expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), before);
 
         // Authorized create + duplicate.
         final saved = repo.create(
@@ -414,7 +440,7 @@ void main() {
           trustedPermissions: owner,
         );
         expect(saved.identity.key, 'mgold:piece:pPersist');
-        final afterOne = db.diagnosticManufacturedCatalogCanonical('ws-a');
+        final afterOne = e2b1TestManufacturedCatalogCanonical(db, 'ws-a');
         expect(
           () => repo.create(
             record: piece,
@@ -423,7 +449,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), afterOne);
+        expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), afterOne);
 
         await db.closeAsync();
       }
@@ -441,7 +467,7 @@ void main() {
         expect(loaded.pureMetalGrams, piece.pureMetalGrams);
 
         // F2: corrupt existing row → create fails closed; durable equality.
-        final beforeCorrupt = db.diagnosticManufacturedCatalogCanonical('ws-a');
+        final beforeCorrupt = e2b1TestManufacturedCatalogCanonical(db, 'ws-a');
         db.rawDatabase.execute(
           '''INSERT INTO zar_acct_mgold_catalog(
                workspace_id, identity_key, payload_json, sealed_at, actor_id
@@ -475,7 +501,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        final frozen = db.diagnosticManufacturedCatalogCanonical('ws-a');
+        final frozen = e2b1TestManufacturedCatalogCanonical(db, 'ws-a');
         expect(
           () => repo.create(
             record: validPiece(pieceId: 'pNewAfterCorrupt'),
@@ -484,7 +510,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), frozen);
+        expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), frozen);
         expect(frozen, isNot(equals(beforeCorrupt)));
         await db.closeAsync();
       }
@@ -560,7 +586,7 @@ void main() {
     ) =>
         {
           'durable': e1c5DurableCanonical(db, 'ws-a'),
-          'catalog': db.diagnosticManufacturedCatalogCanonical('ws-a'),
+          'catalog': e2b1TestManufacturedCatalogCanonical(db, 'ws-a'),
           'outbox': pendingOutboxCount(db),
           'deals': dealCount(db),
           'dealsCanon': dealsCanonical(db),
@@ -579,7 +605,7 @@ void main() {
     }) {
       expect(opsInvoked, isFalse);
       expect(e1c5DurableCanonical(db, 'ws-a'), before['durable']);
-      expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before['catalog']);
+      expect(e2b1TestManufacturedCatalogCanonical(db, 'ws-a'), before['catalog']);
       expect(pendingOutboxCount(db), before['outbox']);
       expect(dealCount(db), before['deals']);
       expect(dealsCanonical(db), before['dealsCanon']);

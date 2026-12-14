@@ -139,10 +139,6 @@ class ZarAccountingSqlite {
   }) =>
       _webUnavailable();
 
-  /// Diagnostic / test-only fingerprint — not an application catalog read.
-  String diagnosticManufacturedCatalogCanonical(String workspaceId) =>
-      _webUnavailable();
-
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();
 
   List<ZarMarketRateQuote> listMarketRateQuotes(String workspaceId) =>
