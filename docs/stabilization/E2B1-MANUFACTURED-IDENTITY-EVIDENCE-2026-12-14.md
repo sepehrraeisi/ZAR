@@ -20,7 +20,7 @@
 | --- | --- |
 | Prior reviewed HEAD | `9da0bbfb737fc783134c0e0f8a4503c3b19c1bab` |
 | Prior residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
-| Final-targeted implementation (F1–F3) | *(fill after impl commit)* |
+| Final-targeted implementation (F1–F3) | `3f019326489c72216109a93adf73e3f905fb7ab8` |
 | Reviewed / CI-verified tip | *(fill after CI on impl tip)* |
 | Evidence tip (docs-only; may differ from reviewed tip) | *(single pin after CI; no self-referential chase)* |
 | Branch | `feature/e2b1-manufactured-identity` |
