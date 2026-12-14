@@ -56,7 +56,7 @@ class ZarQuickAddCanonicalBridge {
       throw const FormatException('legacy financial writers باید خاموش باشند.');
     }
 
-    final root = 'qa:$opsDocumentId';
+    final root = ZarQuickAddCompoundPlanner.rootFor(opsDocumentId);
     final cashbox = cashboxId ?? 'main';
 
     final isBuy = operation == 'خرید';

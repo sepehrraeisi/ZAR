@@ -6,6 +6,7 @@ import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
 import 'package:flutter_app/domain/accounting/zar_accounting.dart';
 import 'package:flutter_app/domain/industry/zar_industry.dart';
+import 'package:flutter_app/domain/zar_id_generator.dart';
 import 'package:flutter_app/features/industry/zar_industry_configuration_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -2183,6 +2184,68 @@ VALUES ('$personId', 'P', 0, 1, 1, '$actor')
         personId: 'sup-c',
         isBuy: true,
       );
+    });
+
+    test('opsDocumentId namespace rejects colon; zarNewId never emits colon', () async {
+      for (var i = 0; i < 32; i++) {
+        expect(zarNewId('n'), isNot(contains(':')));
+        expect(zarNewId('deal'), isNot(contains(':')));
+      }
+      expect(
+        () => ZarQuickAddCompoundPlanner.rootFor('deal:with:colon'),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ZarQuickAddCompoundPlanner.rootFor(''),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => ZarQuickAddCompoundPlanner.persistedKeys(
+          ZarAccountingLedgerStore(workspaceId: 'ws-ns'),
+          'id:bad',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      final db = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(() async => db.closeAsync());
+      const ws = 'ws-ns-gate';
+      const actor = 'owner-ns';
+      final repo = ZarPersistentAccountingRepository(
+        db: db,
+        workspaceId: ws,
+        enqueueOutbox: true,
+      )..bootstrapLab(cashboxIds: const ['main'], actorId: actor);
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
+      final cmds = ZarFinancialCommands(
+        writer: ZarCanonicalLiveWriter(repo),
+        industryAuthority: ZarLocalIndustryTradingAuthority(
+          loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
+        ),
+      );
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: ws,
+      );
+      final denied = cmds.postQuickAdd(
+        permissions: owner,
+        workspaceId: ws,
+        opsDocumentId: 'ops:with:colon',
+        operation: 'فروش',
+        assetLabel: 'ارز',
+        personId: 'p-ns',
+        amount: '1',
+        currencyCode: 'USD',
+        goldFineness: null,
+        totalToman: BigInt.from(1000),
+        cashboxId: 'main',
+        actorId: actor,
+        effectiveAt: DateTime.utc(2026, 12, 14, 20),
+        opsWriter: () {},
+      );
+      expect(denied.allowed, isFalse);
+      expect(denied.denialCode, 'domain_rejected');
+      expect(denied.denialFa, contains('دو نقطه'));
     });
   });
 }

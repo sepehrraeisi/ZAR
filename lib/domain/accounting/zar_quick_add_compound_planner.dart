@@ -166,7 +166,27 @@ class ZarQuickAddCompoundPlan {
 
 /// Shared planner for Quick Add buy/sale compounds.
 abstract final class ZarQuickAddCompoundPlanner {
-  static String rootFor(String opsDocumentId) => 'qa:$opsDocumentId';
+  /// Rejects empty / colon-bearing ids so `persistedKeys` prefix
+  /// `qa:<opsDocumentId>:` cannot span another document's child keys.
+  ///
+  /// Supported production sources (`zarNewId`, Quick Add `operationIdentity`)
+  /// already exclude `:`. This asserts the namespace boundary at the planner.
+  static void assertOpsDocumentIdNamespaceSafe(String opsDocumentId) {
+    final id = opsDocumentId.trim();
+    if (id.isEmpty) {
+      throw const FormatException('شناسه سند عملیات Quick Add خالی است.');
+    }
+    if (id.contains(':')) {
+      throw const FormatException(
+        'شناسه سند عملیات Quick Add نباید شامل جداکنندهٔ دو نقطه باشد.',
+      );
+    }
+  }
+
+  static String rootFor(String opsDocumentId) {
+    assertOpsDocumentIdNamespaceSafe(opsDocumentId);
+    return 'qa:${opsDocumentId.trim()}';
+  }
 
   /// Key-set shape only (no payload). Shared by gate helpers and tests.
   static Set<String> intendedKeysForShape({
