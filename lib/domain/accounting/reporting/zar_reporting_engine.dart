@@ -800,7 +800,9 @@ class ZarReportingEngine {
         return ZarCashFlowSection.financing;
       case ZarSettlementEconomicType.opening:
       case ZarSettlementEconomicType.openingInventory:
-        // Opening cash belongs in opening balance, not period financing.
+      case ZarSettlementEconomicType.openingReceivable:
+      case ZarSettlementEconomicType.openingPayable:
+        // Opening balances belong in the opening position, not period flow.
         return ZarCashFlowSection.openingBalance;
       case ZarSettlementEconomicType.collection:
       case ZarSettlementEconomicType.deposit:

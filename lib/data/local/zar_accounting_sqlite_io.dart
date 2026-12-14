@@ -800,7 +800,7 @@ WHERE account_id IN (
       'payload_json',
       'sync_status',
     ], 'events');
-    insertRows('zar_acct_journals', [
+    final journalCols = [
       'journal_id',
       'workspace_id',
       'event_id',
@@ -814,7 +814,34 @@ WHERE account_id IN (
       'actor_id',
       'reverses_journal_id',
       'memo',
-    ], 'journals');
+    ];
+    final pendingJournals = [
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final insertedJournals = <String>{};
+    while (pendingJournals.isNotEmpty) {
+      final ready = pendingJournals.where((row) {
+        final target = row['reverses_journal_id'];
+        return target == null ||
+            target == '' ||
+            insertedJournals.contains(target);
+      }).toList();
+      if (ready.isEmpty) {
+        throw StateError('journal reversal target missing from snapshot');
+      }
+      for (final row in ready) {
+        final placeholders = List.filled(journalCols.length, '?').join(',');
+        _db.execute(
+          'INSERT INTO zar_acct_journals (${journalCols.join(',')}) VALUES ($placeholders)',
+          [for (final c in journalCols) row[c]],
+        );
+        final id = row['journal_id'];
+        if (id is String && id.isNotEmpty) insertedJournals.add(id);
+        pendingJournals.remove(row);
+      }
+    }
     insertRows('zar_acct_journal_lines', [
       'line_id',
       'journal_id',
@@ -2130,6 +2157,22 @@ WHERE obligation_id = ? AND workspace_id = ?
         if (id is! String || id.isEmpty) continue;
         seeded[id] = Map<String, Object?>.from(raw);
       }
+      final usedCodes = <String>{
+        for (final row in seeded.values)
+          if (row['code'] is String) row['code'] as String,
+      };
+      String uniqueCode(String preferred) {
+        if (usedCodes.add(preferred)) return preferred;
+        for (var n = 1101; n <= 1199; n++) {
+          final candidate = '$n';
+          if (usedCodes.add(candidate)) return candidate;
+        }
+        for (var n = 1; n < 10000; n++) {
+          final candidate = 'cb$n';
+          if (usedCodes.add(candidate)) return candidate;
+        }
+        throw StateError('no free account code for hydration');
+      }
       for (final a in zarBootstrapDefaultChartOfAccounts(
         workspaceId: workspaceId,
         cashboxIds: cashboxIds,
@@ -2138,7 +2181,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           return {
             'account_id': a.accountId,
             'workspace_id': workspaceId,
-            'code': a.code,
+            'code': uniqueCode(a.code),
             'name': a.name,
             'account_type': a.accountType.name,
             'parent_account_id': a.parentAccountId,

@@ -17,6 +17,7 @@ on:
       - feature/e1-core-c1-integrity
       - feature/e1-core-c2-cost-integrity
       - feature/e1-core-c3-corrections-integrity
+      - feature/e1-core-c4-reporting-integrity
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}
