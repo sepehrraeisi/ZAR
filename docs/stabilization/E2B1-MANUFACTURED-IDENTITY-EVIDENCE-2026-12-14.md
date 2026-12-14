@@ -23,7 +23,7 @@
 | Prior CI-verified tip | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
 | Residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
 | Reviewed / CI-verified code tip | `82895cfbb4c2052f84046b6a97e23bb97137fef2` |
-| Evidence tip | `02f5dfd1dfa0ad082ebf3187f3972457f07c410a` |
+| Evidence tip | `24842b6807b405ced0f6de0be9339a273562fc16` |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
