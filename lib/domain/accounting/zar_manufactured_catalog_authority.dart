@@ -79,6 +79,7 @@ class ZarManufacturedCatalogAuthority {
     if (existing.containsKey(record.identity.key)) {
       throw const FormatException('هویت قطعه تکراری است.');
     }
+    // Persistence callback must enforce its own authz + typed write.
     _persistInsert(record, actorId);
     final after = _loadAll()[record.identity.key];
     if (after == null) {

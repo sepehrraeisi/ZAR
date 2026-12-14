@@ -3,8 +3,8 @@
 **Package status:** **NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
 **Not:** product acceptance, GLD-01/02/03/04 completion, readiness promotion, B2–B5, production.
 
-**Primary Requirement IDs (coordination only):** GLD-01, GLD-02 — **incomplete**; B1 does not claim complete acceptance of either ID.  
-**GLD-03 / GLD-04:** remain incomplete / out of B1.
+**Primary Requirement IDs (coordination only):** GLD-01, GLD-02 — **incomplete**.  
+**GLD-03 / GLD-04:** incomplete / out of B1.
 
 ## Design baseline (immutable)
 
@@ -14,54 +14,60 @@
 | Numerical-final content | `ee932d5261339bcc377362507e3ccbf4eb228bbf` |
 | E2-A accepted DEV | `932c8d3484b6e697179c4a04b01a86a583cdc0e0` (PR #198 preserved) |
 
-## Implementation SHAs
+## SHAs (fill after residual closure commit)
 
 | Role | SHA |
 | --- | --- |
-| Implementation content | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
-| Branch HEAD (CI tip) | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
+| Prior reviewed HEAD | `3a573054cc36a17e3928308b7fb231cb0d2e83c7` |
+| Prior implementation | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
+| Prior CI-verified tip | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
+| Residual implementation | *(fill)* |
+| Reviewed code / CI tip | *(fill)* |
+| Evidence tip | *(fill)* |
 | Branch | `feature/e2b1-manufactured-identity` |
-| Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) (base `feature/e2a-industry-capabilities`) |
+| Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
-## Scope delivered
+## Residual closure (B1-R1…R5)
 
-1. **Identities:** `mgold:piece:<pieceId>`, `mgold:sku:<skuId>` — strict parse; reject empty/malformed/colon-bearing; no silent coerce to `gold:*`.
-2. **Piece/SKU sealed contract:** count, G/S/N, fineness, exact pure-metal `P=N×F/1000`, ownership, cashbox, workspace isolation; unique pieces indivisible (`C=1`).
-3. **Eligibility:** melted `gold:` ↔ manufactured `mgold:` isolation; `manufacturedGold` readiness remains **undeveloped**.
-4. **Fail-closed financial posting:** purchase/sale/Quick Add/`ZarAssetPostingValidation` reject mgold until later B3/B4 flag authorization (`manufacturedFinancialPostingEnabled=false`).
-5. **Persistence:** `zar_acct_mgold_catalog` (DDL schema 5); authorized create/read; SQLite reopen round-trip; duplicate/cross-workspace/unauthorized denial without partial write.
+| ID | Result |
+| --- | --- |
+| **B1-R1** Catalog auth bypass | **Closed** — removed unconstrained `insertManufacturedCatalogRow`; public write is `insertAuthorizedManufacturedCatalogRow` (trusted actor + owner + typed mgold record + workspace/identity match + txn verify/rollback). Raw SQL injection is out of app threat model. |
+| **B1-R2** Pure-metal arithmetic | **Closed** — `P = N × F × 0.001` ExactDecimal multiply only (no divide `decimalPlaces:12`). Literals: 4×750→3; 10×740→7.4; fractional F; `1e-12×1→1e-15`. |
+| **B1-R3** Durable rejection | **Closed** — outbox-enabled unified SQLite; `e1c5DurableCanonical` + catalog + pending outbox + `zar_deals` + ledger counts; opsWriter not invoked. |
+| **B1-R4** Entry-point rejection | **Closed** — actual `postPurchaseAgreement`, `postSaleAgreement`, `postQuickAdd` (manufactured label), live writer opening/trade, engine `repo.post`, contradictory `assetType=manufactured` + `gold:750`; no silent melted fallback. |
+| **B1-R5** Evidence accuracy | **Closed here** — analyzer exit **0**; **25 info / 0 warning / 0 error** (not described as “clean”). CI allowlist add for `feature/e2a-industry-capabilities` base does **not** weaken required checks. |
 
-## Explicit non-claims / known limitations
+## Scope / non-claims
 
-- No B2 pricing / tax invoice settlement.
-- No B3 purchase/receive/cost layers.
-- No B4 sale/COGS/settlement/returns financial flows.
-- No B5 reporting reconciliation package.
-- No SKU-WAC; no historical reclassification; no PB shared industry config (E3).
-- No `manufacturedGold` readiness promotion.
-- GLD-01/02 not complete from B1 alone.
+Identities `mgold:piece:` / `mgold:sku:`; sealed catalog; eligibility isolation; fail-closed financial posting; readiness **undeveloped**.  
+No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness promotion.
 
-## Local verification
+## Local verification (residual tip)
 
 | Suite | Result |
 | --- | ---: |
-| `test/accounting/zar_e2b1_manufactured_identity_test.dart` | 17 PASS |
-| `test/industry/` (E2-A exact replay regressions) | 30 PASS |
-| `flutter test` (full) | 834 PASS / 1 SKIP |
-| `flutter analyze --no-fatal-infos` | clean |
+| B1 residual suite | 9 PASS |
+| `test/industry/` | 30 PASS |
+| `flutter test` full | 826 PASS / 1 SKIP |
+| `flutter analyze --no-fatal-infos` | exit **0**; **25 info**, 0 warning, 0 error |
+| E1-C5 Dart/PB parity | *(fill)* |
 
-## Five required CI checks @ branch HEAD `73d83dd…`
+## CI workflow note (PR #199)
 
-| Check name | Conclusion | Job / check-run ID | Workflow run ID |
-| --- | --- | ---: | ---: |
-| `flutter-checks` | SUCCESS | `151997457747` | Phase A2 `49386099915` |
-| `pocketbase-authorization` | SUCCESS | `151997457162` | Phase A2 `49386099915` |
-| `secrets-scan` | SUCCESS | `151997454242` | Supply Chain `49386099694` |
-| `dependency-sbom` | SUCCESS | `151997454739` | Supply Chain `49386099694` |
-| `GitGuardian Security Checks` | SUCCESS | `151997417410` | (app check-run) |
+`.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
+
+## Five required CI checks
+
+| Check | Conclusion | IDs |
+| --- | --- | --- |
+| flutter-checks | pending tip | |
+| pocketbase-authorization | pending tip | |
+| secrets-scan | pending tip | |
+| dependency-sbom | pending tip | |
+| GitGuardian Security Checks | pending tip | |
 
 ## Governance preserved
 
-InitialStatus ×153 · REQUIREMENTS.csv byte-stable · E2-A/E1 DEV acceptances · one engine · ACC-20/21 OPEN · GATE-05/06 OPEN · P6-I1 OPEN · ECC FALLBACK · PB industry E3 · no merge/force/prod · PR #198 preserved.
+InitialStatus ×153 · REQUIREMENTS.csv byte-stable · E2-A/E1 DEV · E2-B design accepted bounded · one engine · ACC-20/21 OPEN · GATE-05/06 OPEN · P6-I1 OPEN · ECC FALLBACK · PB E3 · no merge/force/prod · PR #199 Draft.
 
-**Final disposition for this package tip:** **E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
+**Final disposition:** **E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**

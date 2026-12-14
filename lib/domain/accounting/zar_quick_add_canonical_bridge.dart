@@ -424,11 +424,36 @@ class ZarQuickAddCanonicalBridge {
     if (assetLabel == 'نقره') {
       return ZarAssetIdentity.silver(fineness: goldFineness);
     }
+    // Manufactured intent must never fall through to melted `gold:<fineness>`.
+    if (assetLabel == 'طلای ساخته‌شده' ||
+        assetLabel.startsWith('mgold:piece:') ||
+        assetLabel.startsWith('mgold:sku:')) {
+      if (assetLabel.startsWith('mgold:')) {
+        return ZarAssetIdentity.parse(assetLabel);
+      }
+      final pieceId = goldFineness?.trim();
+      if (pieceId == null || pieceId.isEmpty) {
+        throw const FormatException(
+          'شناسه قطعه طلای ساخته‌شده الزامی است.',
+        );
+      }
+      if (pieceId.startsWith('gold:')) {
+        throw const FormatException(
+          'نیت طلای ساخته‌شده با هویت آب‌شده هم‌خوان نیست.',
+        );
+      }
+      return ZarAssetIdentity.manufacturedPiece(pieceId);
+    }
     if (assetLabel == 'طلا' || assetLabel == 'طلای آب‌شده') {
       final fineness = goldFineness?.trim();
       if (fineness == null || fineness.isEmpty) {
         throw const FormatException(
           'عیار طلا الزامی است؛ هویت ساختگی ایجاد نمی‌شود.',
+        );
+      }
+      if (fineness.startsWith('mgold:') || fineness.startsWith('gold:')) {
+        throw const FormatException(
+          'نیت طلای ساخته‌شده نمی‌تواند به مسیر آب‌شده سقوط کند.',
         );
       }
       return ZarAssetIdentity.gold(fineness: fineness);

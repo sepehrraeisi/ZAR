@@ -3,7 +3,7 @@ import '../../domain/accounting/zar_manufactured_piece.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import 'zar_accounting_sqlite.dart';
 
-/// SQLite-backed manufactured catalog — no direct bypass of [authority].
+/// SQLite-backed manufactured catalog — authorized entry points only.
 class ZarManufacturedCatalogRepository {
   ZarManufacturedCatalogRepository(this.db, {required this.workspaceId});
 
@@ -14,15 +14,8 @@ class ZarManufacturedCatalogRepository {
         workspaceId: workspaceId,
         loadAll: _loadAllValidated,
         persistInsert: (record, actorId) {
-          if (record.workspaceId.trim() != workspaceId.trim()) {
-            throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
-          }
-          db.insertManufacturedCatalogRow(
-            workspaceId: workspaceId,
-            identityKey: record.identity.key,
-            payload: record.toMap(),
-            actorId: actorId,
-            sealedAt: record.sealedAt,
+          throw StateError(
+            'persistInsert must not be used; create() calls authorized SQLite write',
           );
         },
       );
@@ -47,12 +40,24 @@ class ZarManufacturedCatalogRepository {
     required ZarManufacturedPieceRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      authority().createSealedPiece(
-        record: record,
-        actorId: actorId,
-        trustedPermissions: trustedPermissions,
-      );
+  }) {
+    // Authz + typed write at the SQLite boundary (no unconstrained payload API).
+    db.insertAuthorizedManufacturedCatalogRow(
+      record: record,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+      boundWorkspaceId: workspaceId,
+    );
+    final after = read(
+      identityKey: record.identity.key,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    if (after == null) {
+      throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+    }
+    return after;
+  }
 
   ZarManufacturedPieceRecord? read({
     required String identityKey,

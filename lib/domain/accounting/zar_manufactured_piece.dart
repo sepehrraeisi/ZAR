@@ -199,17 +199,28 @@ abstract final class ZarManufacturedPieceContract {
     }
   }
 
+  /// Exact pure-metal grams: `P = N × F × 0.001` (ExactDecimal multiply only).
+  ///
+  /// No divide-with-decimalPlaces rounding. Silent rounding to zero is rejected
+  /// when N>0 and F>0 would imply P>0.
   static String computePureMetalGrams({
     required String netAlloyGrams,
     required String fineness,
   }) {
     final n = ZarExactDecimal.parse(netAlloyGrams.trim());
     final f = ZarExactDecimal.parse(fineness.trim());
-    // P = N × F / 1000 exact rational via ExactDecimal divide.
-    return n
+    if (n.unscaled <= BigInt.zero || f.unscaled <= BigInt.zero) {
+      throw const FormatException('وزن خالص و عیار باید مثبت باشند.');
+    }
+    final p = n
         .multiply(f)
-        .divide(ZarExactDecimal.parse('1000'), decimalPlaces: 12)
-        .toString();
+        .multiply(ZarExactDecimal.parse('0.001'));
+    if (p.unscaled <= BigInt.zero) {
+      throw const FormatException(
+        'معادل فلز خالص پس از محاسبه دقیق صفر شد؛ ورودی رد شد.',
+      );
+    }
+    return p.toString();
   }
 
   static ZarExactDecimal _requireNonNegativeWeight(String raw, String label) {

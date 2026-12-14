@@ -1,4 +1,5 @@
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_security_permissions.dart';
 import 'zar_accounting_ddl.dart';
 import 'zar_local_database.dart';
 
@@ -115,13 +116,15 @@ class ZarAccountingSqlite {
   Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
       _webUnavailable();
 
-  void insertManufacturedCatalogRow({
-    required String workspaceId,
-    required String identityKey,
-    required Map<String, Object?> payload,
+  void insertAuthorizedManufacturedCatalogRow({
+    required ZarManufacturedPieceRecord record,
     required String actorId,
-    required DateTime sealedAt,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
   }) =>
+      _webUnavailable();
+
+  String manufacturedCatalogCanonical(String workspaceId) =>
       _webUnavailable();
 
   Map<String, Object?>? loadManufacturedCatalogRow({

@@ -2075,16 +2075,33 @@ class ZarPostAccountingEvent {
 }
 
 ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
+  final type = (payload['assetType'] as String?)?.toLowerCase();
+  final manufacturedIntent = type == 'manufactured' ||
+      type == 'manufacturedgold' ||
+      type == 'mgold';
   final key = payload['assetIdentityKey'] as String?;
   if (key != null && key.trim().isNotEmpty) {
     final parsed = ZarAssetIdentity.parse(key);
+    if (manufacturedIntent && !parsed.isManufacturedGold) {
+      throw const FormatException(
+        'نیت طلای ساخته‌شده با هویت آب‌شده/غیر mgold هم‌خوان نیست.',
+      );
+    }
+    if (!manufacturedIntent &&
+        type != null &&
+        type.isNotEmpty &&
+        type != 'gold' &&
+        parsed.isManufacturedGold) {
+      throw const FormatException(
+        'هویت mgold با نوع دارایی غیرساخته‌شده هم‌خوان نیست.',
+      );
+    }
     ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
       parsed,
       actionFa: 'شناسه دارایی',
     );
     return parsed;
   }
-  final type = (payload['assetType'] as String?)?.toLowerCase();
   if (type == 'currency' || type == 'usd' || type == 'fx') {
     final code = (payload['currencyCode'] as String?) ?? 'USD';
     return ZarAssetIdentity.currency(code);
@@ -2092,9 +2109,7 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   if (type == 'silver') {
     return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
   }
-  if (type == 'manufactured' ||
-      type == 'manufacturedgold' ||
-      type == 'mgold') {
+  if (manufacturedIntent) {
     throw const FormatException(
       'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
     );
@@ -2102,6 +2117,11 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   // Default / melted gold path (also accepts legacy goldGrams+fineness payloads).
   // Never silently coerce manufactured → gold:<fineness>.
   final fineness = (payload['fineness'] as String?) ?? '750';
+  if (fineness.startsWith('mgold:')) {
+    throw const FormatException(
+      'نیت طلای ساخته‌شده نمی‌تواند به مسیر آب‌شده سقوط کند.',
+    );
+  }
   return ZarAssetIdentity.gold(fineness: fineness);
 }
 

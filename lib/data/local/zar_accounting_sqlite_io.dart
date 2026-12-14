@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_security_permissions.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
@@ -1617,14 +1618,24 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
   }
 
-  /// E2-B1: insert sealed manufactured catalog row (fail on duplicate).
-  void insertManufacturedCatalogRow({
-    required String workspaceId,
-    required String identityKey,
-    required Map<String, Object?> payload,
+  /// E2-B1 authorized catalog write — only typed mgold records after authz.
+  ///
+  /// The previous unconstrained `(workspaceId, identityKey, payload)` insert is
+  /// removed so unauthorized callers cannot reach durable storage.
+  void insertAuthorizedManufacturedCatalogRow({
+    required ZarManufacturedPieceRecord record,
     required String actorId,
-    required DateTime sealedAt,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
   }) {
+    _requireManufacturedCatalogOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+      record: record,
+    );
+    final identityKey = record.identity.key;
+    final workspaceId = boundWorkspaceId.trim();
     final existing = _db.select(
       'SELECT 1 AS x FROM zar_acct_mgold_catalog WHERE workspace_id = ? AND identity_key = ? LIMIT 1',
       [workspaceId, identityKey],
@@ -1632,35 +1643,143 @@ WHERE obligation_id = ? AND workspace_id = ?
     if (existing.isNotEmpty) {
       throw const FormatException('هویت قطعه تکراری است.');
     }
-    // Reject malformed identity before any write.
-    ZarAssetIdentity.parse(identityKey);
-    _db.execute(
-      '''INSERT INTO zar_acct_mgold_catalog(
-           workspace_id, identity_key, payload_json, sealed_at, actor_id
-         ) VALUES (?,?,?,?,?)''',
-      [
-        workspaceId,
-        identityKey,
-        jsonEncode(payload),
-        sealedAt.toUtc().toIso8601String(),
-        actorId,
-      ],
+    final payload = record.toMap();
+    if (payload['workspaceId'] != workspaceId ||
+        payload['identityKey'] != identityKey) {
+      throw const FormatException(
+        'کلید هویت/فضای کاری با payload هم‌خوان نیست.',
+      );
+    }
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _db.execute(
+        '''INSERT INTO zar_acct_mgold_catalog(
+             workspace_id, identity_key, payload_json, sealed_at, actor_id
+           ) VALUES (?,?,?,?,?)''',
+        [
+          workspaceId,
+          identityKey,
+          jsonEncode(payload),
+          record.sealedAt.toUtc().toIso8601String(),
+          actorId,
+        ],
+      );
+      // Post-insert typed re-read — rollback if hydration would fail.
+      final verify = _db.select(
+        '''SELECT payload_json FROM zar_acct_mgold_catalog
+           WHERE workspace_id = ? AND identity_key = ?''',
+        [workspaceId, identityKey],
+      );
+      if (verify.isEmpty) {
+        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+      }
+      final roundTrip = ZarManufacturedPieceRecord.fromMap(
+        Map<String, Object?>.from(
+          jsonDecode(verify.first['payload_json'] as String) as Map,
+        ),
+      );
+      if (roundTrip.identity.key != identityKey ||
+          roundTrip.workspaceId != workspaceId) {
+        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore rollback errors
+      }
+      rethrow;
+    }
+  }
+
+  void _requireManufacturedCatalogOwnerWrite({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required ZarManufacturedPieceRecord record,
+  }) {
+    final ws = boundWorkspaceId.trim();
+    if (ws.isEmpty) {
+      throw const FormatException('شناسه فضای کاری نامعتبر است.');
+    }
+    if (actorId.trim().isEmpty) {
+      throw const FormatException('شناسهٔ عامل الزامی است.');
+    }
+    final bound = trustedPermissions.workspaceId;
+    if (bound == null || bound.trim().isEmpty) {
+      throw const FormatException('مجوز بدون workspace معتبر رد شد.');
+    }
+    if (bound.trim() != ws) {
+      throw const FormatException('دسترسی بین workspace مجاز نیست.');
+    }
+    if (trustedPermissions.userId.trim() != actorId.trim()) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    if (trustedPermissions.role != 'owner' ||
+        !trustedPermissions.canPostManualJournal) {
+      throw const FormatException(
+        'ایجاد کاتالوگ طلای ساخته‌شده فقط برای مالک مجاز است.',
+      );
+    }
+    if (!record.identity.isManufacturedGold) {
+      throw const FormatException(
+        'رکورد قطعه فقط برای هویت mgold مجاز است.',
+      );
+    }
+    if (record.workspaceId.trim() != ws) {
+      throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
+    }
+  }
+
+  /// Durable catalog fingerprint for equality asserts (workspace-scoped).
+  String manufacturedCatalogCanonical(String workspaceId) {
+    final rows = _db.select(
+      '''SELECT workspace_id, identity_key, payload_json, sealed_at, actor_id
+         FROM zar_acct_mgold_catalog
+         WHERE workspace_id = ?
+         ORDER BY identity_key ASC''',
+      [workspaceId],
     );
+    return jsonEncode([
+      for (final r in rows)
+        {
+          'workspace_id': r['workspace_id'],
+          'identity_key': r['identity_key'],
+          'payload_json': r['payload_json'],
+          'sealed_at': r['sealed_at'],
+          'actor_id': r['actor_id'],
+        },
+    ]);
   }
 
   Map<String, Object?>? loadManufacturedCatalogRow({
     required String workspaceId,
     required String identityKey,
   }) {
+    final id = ZarAssetIdentity.parse(identityKey);
+    if (!id.isManufacturedGold) {
+      throw const FormatException(
+        'کلید کاتالوگ باید هویت mgold باشد.',
+      );
+    }
     final rows = _db.select(
       '''SELECT payload_json FROM zar_acct_mgold_catalog
          WHERE workspace_id = ? AND identity_key = ?''',
       [workspaceId, identityKey],
     );
     if (rows.isEmpty) return null;
-    return Map<String, Object?>.from(
+    final map = Map<String, Object?>.from(
       jsonDecode(rows.first['payload_json'] as String) as Map,
     );
+    final record = ZarManufacturedPieceRecord.fromMap(map);
+    if (record.identity.key != identityKey ||
+        record.workspaceId.trim() != workspaceId.trim()) {
+      throw const FormatException(
+        'هیدریشن کاتالوگ با کلید/workspace ناسازگار است.',
+      );
+    }
+    return map;
   }
 
   Map<String, Map<String, Object?>> loadManufacturedCatalog(String workspaceId) {
@@ -1672,11 +1791,24 @@ WHERE obligation_id = ? AND workspace_id = ?
     final out = <String, Map<String, Object?>>{};
     for (final r in rows) {
       final key = r['identity_key'] as String;
-      // Hydration rejects unknown/malformed identities.
-      ZarAssetIdentity.parse(key);
-      out[key] = Map<String, Object?>.from(
+      final id = ZarAssetIdentity.parse(key);
+      if (!id.isManufacturedGold) {
+        throw const FormatException(
+          'کلید کاتالوگ باید هویت mgold باشد.',
+        );
+      }
+      final map = Map<String, Object?>.from(
         jsonDecode(r['payload_json'] as String) as Map,
       );
+      // Fail-closed: corrupt / mismatched payload rejects the whole load.
+      final record = ZarManufacturedPieceRecord.fromMap(map);
+      if (record.identity.key != key ||
+          record.workspaceId.trim() != workspaceId.trim()) {
+        throw const FormatException(
+          'هیدریشن کاتالوگ با کلید/workspace ناسازگار است.',
+        );
+      }
+      out[key] = map;
     }
     return out;
   }
