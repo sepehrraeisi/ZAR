@@ -2,8 +2,9 @@
 
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
-**Documentation gate status:** NOT ACCEPTED pending independent review of this documentation PR.  
-**Last independent engineering decision recorded here:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).
+**Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
+**Last independent engineering decision recorded here:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
+**Current authorized engineering package:** E2-A (industry profiles / capabilities / enabled assets) — **NOT ACCEPTED** until independent review.
 
 ---
 
@@ -24,7 +25,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 1. Preserve P6-I1 checkpoint — **OPEN / NOT ACCEPTED** (not product UI acceptance).
 2. E0 corrected audit — **accepted as planning baseline only** (not product coverage complete).
 3. E1-A → E1-B → E1-C1 → E1-C2 → E1-C3 → E1-C4 → **E1-C5** — each **ACCEPTED — DEV SCOPE ONLY**.
-4. Next **proposed** (not authorized by this doc alone): **E2** six-industry specialization.
+4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
+5. **E2-A** authorized next (industry profiles / capabilities / enabled asset integrity) — separate stacked branch; **NOT ACCEPTED** pending review. E2-B…H remain proposal-only.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -61,10 +63,12 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | --- | --- |
 | Accepted C5 engineering branch | `feature/e1-core-c5-cross-engine-parity` @ reviewed HEAD `7e68311…` |
 | Documentation stacked branch | `docs/project-memory-sync` (based on accepted C5 HEAD) |
-| Documentation tip (docs-only; not C5 engineering acceptance) | See Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) head OID — changes after `7e68311…` are documentation/governance only |
-| Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) — **Draft, unmerged**; body may lag status — authoritative C5 decision is **ACCEPTED — DEV SCOPE ONLY** at SHAs above |
-| Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; Documentation Gate **NOT ACCEPTED** until independent review |
+| Immutable reviewed documentation HEAD | `628df8c9ca78d9f638781d7fc09c72ee6891db1b` — **ACCEPTED — GOVERNANCE SCOPE ONLY** (not C5 engineering acceptance; not product) |
+| Documentation tip after governance closure | May advance with docs-only closure commits; record tip separately from immutable reviewed HEAD above |
+| Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) — **Draft, unmerged**; **ACCEPTED — DEV SCOPE ONLY** at SHAs above |
+| Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; **ACCEPTED — GOVERNANCE SCOPE ONLY** |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
+| E2-A stacked branch | `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`) — NOT ACCEPTED |
 
 ### CI trigger limitation and disposition
 
@@ -131,13 +135,20 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 ---
 
+## Documentation Gate remaining limitations (governance acceptance)
+
+- Historical evidence remains in some matrix rows and still requires package-specific verification.
+- Thirteen pre-existing short CSV rows remain documented (schema-quality only; meanings not rewritten).
+- Governance-baseline acceptance ≠ independent exhaustive verification of every product requirement.
+- Immutable reviewed documentation HEAD remains `628df8c…` even if later docs-only tip advances.
+
 ## Current authorized task
 
-**Documentation Gate — Evidence Traceability and Governance Closure** on Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) (this branch) — documentation/governance only, plus a **separately identifiable CI-trigger-only** allowlist correction for C5 + docs bases.
+**E2-A — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 
-**Not authorized here:** E2 implementation, accounting-engine changes, UI implementation, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes.
+**Not authorized here:** E2-B…H implementation, accounting-engine rewrite, final UI redesign, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes.
 
 ---
 
