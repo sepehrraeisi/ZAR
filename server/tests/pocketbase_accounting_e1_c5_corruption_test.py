@@ -494,7 +494,7 @@ def seed_sale_with_partial_collection(
             break
     if not fulfilment_id:
         raise RuntimeError("collection fulfilment missing")
-    return delivery_id, fulfilment_id
+    return delivery_id, fulfilment_id, str(receivable_id)
 
 
 def case_dangling_fulfilment_event(
@@ -504,7 +504,7 @@ def case_dangling_fulfilment_event(
     workspace_id: str,
     aliases: dict[str, str],
 ) -> None:
-    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+    delivery_id, fulfilment_id, _receivable_id = seed_sale_with_partial_collection(
         base_url, token, workspace_id, aliases
     )
     inject_corruption(
@@ -550,7 +550,7 @@ def case_foreign_workspace_fulfilment_event(
     workspace_id: str,
     aliases: dict[str, str],
 ) -> None:
-    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+    delivery_id, fulfilment_id, _receivable_id = seed_sale_with_partial_collection(
         base_url, token, workspace_id, aliases
     )
     peer_email = f"peer-{secrets.token_hex(3)}@example.test"
@@ -627,7 +627,7 @@ def case_invalid_fulfilment_effective_date(
     workspace_id: str,
     aliases: dict[str, str],
 ) -> None:
-    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+    delivery_id, fulfilment_id, _receivable_id = seed_sale_with_partial_collection(
         base_url, token, workspace_id, aliases
     )
     inject_corruption(
@@ -659,6 +659,214 @@ def case_invalid_fulfilment_effective_date(
     after = durable_canonical(snapshot_of(base_url, token, workspace_id))
     assert_rejected_unchanged(
         label="invalid fulfilment effective date return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_malformed_fulfilment_quantity_return(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    """Multi-dot fulfilment qty must not normalize into a plausible history."""
+    delivery_id, fulfilment_id, _receivable_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "fulfilment",
+            "fulfilmentId": fulfilment_id,
+            "quantity": "100000000.0.0",
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "malformed-qty-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "malformed multi-dot fulfilment quantity",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="malformed fulfilment quantity return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_malformed_opened_quantity_return(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    delivery_id, _fulfilment_id, receivable_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "obligation",
+            "obligationId": receivable_id,
+            "openedQuantity": "300000000.0.0",
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "malformed-opened-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "malformed original obligation quantity",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="malformed opened quantity return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_malformed_remaining_quantity_return(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    delivery_id, _fulfilment_id, receivable_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "obligation",
+            "obligationId": receivable_id,
+            "remainingQuantity": "200000000.1.0",
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "malformed-rem-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "malformed persisted remaining quantity",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="malformed remaining quantity return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_malformed_cost_layer_quantity_sale(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    seed_owned_inventory(base_url, token, workspace_id, aliases)
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "costLayer",
+            "assetIdentityKey": "gold:750",
+            "remainingQuantity": "100.0.0",
+        },
+    )
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "malformed-layer-agr",
+        "tradeAgreement",
+        {
+            "personId": aliases["person-1"],
+            "side": "sell",
+            "assetIdentityKey": "gold:750",
+            "quantity": "10",
+            "amountToman": "100000000",
+            "tradeId": "t-mal-layer",
+        },
+        "2026-06-01T12:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"agreement failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    asset_obl = None
+    for row in snap.get("obligations") or []:
+        data = plain(row)
+        if data.get("linkedTradeId") == "t-mal-layer" and data.get("assetIdentityKey") == "gold:750":
+            asset_obl = row["id"]
+            break
+    if not asset_obl:
+        raise RuntimeError("asset obligation missing")
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "malformed-layer-dlv",
+        "delivery",
+        {
+            "obligationId": asset_obl,
+            "quantity": "10",
+            "cashboxId": aliases["cashbox-a"],
+        },
+        "2026-06-01T13:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="malformed cost-layer quantity sale",
         before=before,
         status=status,
         body=body,
@@ -842,6 +1050,10 @@ def run(pocketbase: Path) -> int:
         ("dangling-fulfilment-event-return", case_dangling_fulfilment_event),
         ("foreign-workspace-fulfilment-event-return", case_foreign_workspace_fulfilment_event),
         ("invalid-fulfilment-effective-date-return", case_invalid_fulfilment_effective_date),
+        ("malformed-fulfilment-quantity-return", case_malformed_fulfilment_quantity_return),
+        ("malformed-opened-quantity-return", case_malformed_opened_quantity_return),
+        ("malformed-remaining-quantity-return", case_malformed_remaining_quantity_return),
+        ("malformed-cost-layer-quantity-sale", case_malformed_cost_layer_quantity_sale),
         ("missing-carrying-cost-sale", case_missing_carrying_cost_sale),
         ("explicit-zero-carrying-sale", case_explicit_zero_carrying_sale),
     )

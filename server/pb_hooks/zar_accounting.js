@@ -3063,14 +3063,23 @@ function injectCorruption(e) {
       throw new BadRequestError('obligation not found in workspace.');
     }
     const data = zarAccountingPlainData(row.get('data'));
-    if (
-      body.remainingQuantity === undefined ||
-      body.remainingQuantity === null ||
-      body.remainingQuantity === ''
-    ) {
-      throw new BadRequestError('remainingQuantity required.');
+    const hasRemaining =
+      body.remainingQuantity !== undefined &&
+      body.remainingQuantity !== null &&
+      body.remainingQuantity !== '';
+    const hasOpened =
+      body.openedQuantity !== undefined &&
+      body.openedQuantity !== null &&
+      body.openedQuantity !== '';
+    if (!hasRemaining && !hasOpened) {
+      throw new BadRequestError('remainingQuantity or openedQuantity required.');
     }
-    data.remainingQuantity = String(body.remainingQuantity);
+    if (hasRemaining) {
+      data.remainingQuantity = String(body.remainingQuantity);
+    }
+    if (hasOpened) {
+      data.openedQuantity = String(body.openedQuantity);
+    }
     row.set('data', data);
     const rev = Number(row.get('revision') || 1);
     row.set('revision', rev + 1);

@@ -174,6 +174,239 @@ void main() {
   );
 
   test(
+    'CORRUPTION-INJECTION malformed multi-dot fulfilment quantity rejects return',
+    () {
+      final harness = _saleWithPartialCollection();
+      try {
+        final store = harness.repo.memoryStore;
+        final before = e1c5DurableCanonical(harness.db, store.workspaceId);
+        final receivable = store.obligations.values.firstWhere(
+          (item) => item.economicKind.name == 'recognizedReceivable',
+        );
+        final index = store.obligationFulfilments.indexWhere(
+          (item) => item.obligationId == receivable.obligationId,
+        );
+        final fulfilment = store.obligationFulfilments[index];
+        store.obligationFulfilments[index] = ZarObligationFulfilment(
+          fulfilmentId: fulfilment.fulfilmentId,
+          obligationId: fulfilment.obligationId,
+          workspaceId: fulfilment.workspaceId,
+          eventId: fulfilment.eventId,
+          quantity: '100000000.0.0',
+          at: fulfilment.at,
+        );
+        expect(
+          () => ZarExactDecimal.parse('100000000.0.0'),
+          throwsFormatException,
+        );
+        expect(
+          () => harness.repo.post(
+            ZarPostAccountingCommand(
+              workspaceId: store.workspaceId,
+              idempotencyKey: 'res-malformed-qty-ret',
+              actorId: e1c5Actor,
+              economicType: ZarSettlementEconomicType.saleReturn,
+              effectiveAt: DateTime.utc(2026, 6, 15, 12),
+              payload: {
+                'personId': 'person-1',
+                'cashboxId': 'cashbox-a',
+                'quantity': '4',
+                'originalEventId': store.events.values
+                    .firstWhere((event) => event.idempotencyKey == 'res-dlv')
+                    .eventId,
+                'reason': 'malformed fulfilment quantity',
+              },
+            ),
+          ),
+          throwsFormatException,
+        );
+        expect(e1c5DurableCanonical(harness.db, store.workspaceId), before);
+      } finally {
+        harness.db.close();
+      }
+    },
+  );
+
+  test(
+    'CORRUPTION-INJECTION malformed original and remaining quantities reject return',
+    () {
+      final harness = _saleWithPartialCollection();
+      try {
+        final store = harness.repo.memoryStore;
+        final before = e1c5DurableCanonical(harness.db, store.workspaceId);
+        final receivable = store.obligations.values.firstWhere(
+          (item) => item.economicKind.name == 'recognizedReceivable',
+        );
+        store.obligations[receivable.obligationId] = ZarTradeObligation(
+          obligationId: receivable.obligationId,
+          workspaceId: receivable.workspaceId,
+          eventId: receivable.eventId,
+          personId: receivable.personId,
+          direction: receivable.direction,
+          assetIdentity: receivable.assetIdentity,
+          originalQuantity: '300000000.0.0',
+          remainingQuantity: receivable.remainingQuantity,
+          openedAt: receivable.openedAt,
+          unitLabel: receivable.unitLabel,
+          closedAt: receivable.closedAt,
+          sourceDealId: receivable.sourceDealId,
+          economicKind: receivable.economicKind,
+          linkedTradeId: receivable.linkedTradeId,
+          counterpartObligationId: receivable.counterpartObligationId,
+          totalConsiderationToman: receivable.totalConsiderationToman,
+          totalAssetQuantity: receivable.totalAssetQuantity,
+          allocatedConsiderationToman: receivable.allocatedConsiderationToman,
+        );
+        expect(
+          () => harness.repo.post(
+            ZarPostAccountingCommand(
+              workspaceId: store.workspaceId,
+              idempotencyKey: 'res-malformed-opened-ret',
+              actorId: e1c5Actor,
+              economicType: ZarSettlementEconomicType.saleReturn,
+              effectiveAt: DateTime.utc(2026, 6, 15, 12),
+              payload: {
+                'personId': 'person-1',
+                'cashboxId': 'cashbox-a',
+                'quantity': '4',
+                'originalEventId': store.events.values
+                    .firstWhere((event) => event.idempotencyKey == 'res-dlv')
+                    .eventId,
+                'reason': 'malformed original quantity',
+              },
+            ),
+          ),
+          throwsFormatException,
+        );
+        expect(e1c5DurableCanonical(harness.db, store.workspaceId), before);
+
+        store.obligations[receivable.obligationId] = ZarTradeObligation(
+          obligationId: receivable.obligationId,
+          workspaceId: receivable.workspaceId,
+          eventId: receivable.eventId,
+          personId: receivable.personId,
+          direction: receivable.direction,
+          assetIdentity: receivable.assetIdentity,
+          originalQuantity: '300000000',
+          remainingQuantity: '200000000.1.0',
+          openedAt: receivable.openedAt,
+          unitLabel: receivable.unitLabel,
+          closedAt: receivable.closedAt,
+          sourceDealId: receivable.sourceDealId,
+          economicKind: receivable.economicKind,
+          linkedTradeId: receivable.linkedTradeId,
+          counterpartObligationId: receivable.counterpartObligationId,
+          totalConsiderationToman: receivable.totalConsiderationToman,
+          totalAssetQuantity: receivable.totalAssetQuantity,
+          allocatedConsiderationToman: receivable.allocatedConsiderationToman,
+        );
+        expect(
+          () => harness.repo.post(
+            ZarPostAccountingCommand(
+              workspaceId: store.workspaceId,
+              idempotencyKey: 'res-malformed-rem-ret',
+              actorId: e1c5Actor,
+              economicType: ZarSettlementEconomicType.saleReturn,
+              effectiveAt: DateTime.utc(2026, 6, 15, 12),
+              payload: {
+                'personId': 'person-1',
+                'cashboxId': 'cashbox-a',
+                'quantity': '4',
+                'originalEventId': store.events.values
+                    .firstWhere((event) => event.idempotencyKey == 'res-dlv')
+                    .eventId,
+                'reason': 'malformed remaining quantity',
+              },
+            ),
+          ),
+          throwsFormatException,
+        );
+        expect(e1c5DurableCanonical(harness.db, store.workspaceId), before);
+      } finally {
+        harness.db.close();
+      }
+    },
+  );
+
+  test(
+    'CORRUPTION-INJECTION malformed cost-layer remaining rejects sale; exact decimals preserved',
+    () {
+      expect(normalizeDecimal('0'), '0');
+      expect(normalizeDecimal('10.50'), '10.5');
+      expect(() => normalizeDecimal('1.2.3'), throwsFormatException);
+      expect(() => ZarExactDecimal.parse('100.0.0'), throwsFormatException);
+
+      final harness = _open();
+      try {
+        harness.repo.post(
+          ZarPostAccountingCommand(
+            workspaceId: harness.repo.workspaceId,
+            idempotencyKey: 'mal-layer-open',
+            actorId: e1c5Actor,
+            economicType: ZarSettlementEconomicType.openingInventory,
+            effectiveAt: DateTime.utc(2026, 6, 1, 11),
+            payload: {
+              'assetIdentityKey': 'gold:750',
+              'quantity': '100',
+              'carryingCostToman': '1000',
+              'cashboxId': 'cashbox-a',
+            },
+          ),
+        );
+        harness.repo.memoryStore.costLayerForAsset('gold:750')!.remainingQuantity =
+            '100.0.0';
+        harness.repo.post(
+          ZarPostAccountingCommand(
+            workspaceId: harness.repo.workspaceId,
+            idempotencyKey: 'mal-layer-agr',
+            actorId: e1c5Actor,
+            economicType: ZarSettlementEconomicType.tradeAgreement,
+            effectiveAt: DateTime.utc(2026, 6, 1, 12),
+            payload: {
+              'personId': 'person-1',
+              'side': 'sell',
+              'assetIdentityKey': 'gold:750',
+              'quantity': '10',
+              'amountToman': '100000000',
+              'tradeId': 't-mal-layer',
+            },
+          ),
+        );
+        final obligationId = harness.repo.memoryStore.obligations.values
+            .firstWhere((item) => item.assetIdentity.key == 'gold:750')
+            .obligationId;
+        final before = e1c5DurableCanonical(
+          harness.db,
+          harness.repo.workspaceId,
+        );
+        expect(
+          () => harness.repo.post(
+            ZarPostAccountingCommand(
+              workspaceId: harness.repo.workspaceId,
+              idempotencyKey: 'mal-layer-dlv',
+              actorId: e1c5Actor,
+              economicType: ZarSettlementEconomicType.delivery,
+              effectiveAt: DateTime.utc(2026, 6, 1, 13),
+              payload: {
+                'obligationId': obligationId,
+                'quantity': '10',
+                'cashboxId': 'cashbox-a',
+              },
+            ),
+          ),
+          throwsFormatException,
+        );
+        expect(
+          e1c5DurableCanonical(harness.db, harness.repo.workspaceId),
+          before,
+        );
+      } finally {
+        harness.db.close();
+      }
+    },
+  );
+
+  test(
     'typed cost-layer ingestion rejects missing carryingCostToman',
     () {
       // Dart's ZarCostBasisLayer stores BigInt, so a missing field cannot be

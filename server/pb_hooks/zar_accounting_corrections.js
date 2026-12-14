@@ -52,19 +52,31 @@ function zarCorrData(h, row) {
 }
 
 function zarCorrAbsDecimal(math, raw) {
-  const text = String(raw == null ? '' : raw).trim();
-  return text.startsWith('-') ? text.slice(1) : text;
+  let text = String(raw == null ? '' : raw).trim();
+  if (text.startsWith('-') || text.startsWith('+')) text = text.slice(1);
+  // Validate magnitude with the same exact contract before any repair.
+  return zarCorrNormDecimal(text);
 }
 
+/// Canonicalize only after the existing exact decimal contract accepts the
+/// persisted string. Multi-dot / malformed values must fail closed — never
+/// silently join fractional fragments (e.g. "100000000.0.0" → "100000000").
 function zarCorrNormDecimal(raw) {
-  let text = String(raw == null ? '0' : raw).trim();
+  let text = String(raw == null ? '' : raw).trim();
+  if (!text) {
+    throw new BadRequestError('persisted decimal quantity is missing or empty.');
+  }
   const negative = text.startsWith('-');
   if (text.startsWith('+') || text.startsWith('-')) text = text.slice(1);
+  // Same magnitude contract as zarAcctRequirePositiveDecimal / zarAcctMulDecimal.
+  if (!/^(0|[1-9]\d*)(\.\d+)?$/.test(text)) {
+    throw new BadRequestError('persisted decimal quantity is malformed.');
+  }
   if (text.indexOf('.') >= 0) {
     const parts = text.split('.');
     let whole = parts[0].replace(/^0+(?=\d)/, '');
     if (!whole) whole = '0';
-    const frac = parts.slice(1).join('').replace(/0+$/, '');
+    const frac = (parts[1] || '').replace(/0+$/, '');
     text = frac ? whole + '.' + frac : whole;
   } else {
     text = text.replace(/^0+(?=\d)/, '') || '0';
@@ -208,7 +220,14 @@ function zarCorrRequireLayerReconciled(math, h, app, workspaceId, assetKey) {
     }
     return;
   }
-  const remaining = zarCorrNormDecimal(layer.data.remainingQuantity || '0');
+  if (
+    layer.data.remainingQuantity === undefined ||
+    layer.data.remainingQuantity === null ||
+    layer.data.remainingQuantity === ''
+  ) {
+    throw new BadRequestError('cost layer remaining quantity is missing.');
+  }
+  const remaining = zarCorrNormDecimal(layer.data.remainingQuantity);
   const carrying = zarCorrRequireCarryingCost(math, layer.data.carryingCostToman);
   if (remaining !== owned) {
     throw new BadRequestError('cost layer quantity does not reconcile to owned quantity.');
