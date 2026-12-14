@@ -1,7 +1,7 @@
 import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_business_profile.dart';
-import '../../domain/industry/zar_operational_capability_query.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import '../industry/zar_local_industry_trading_authority.dart';
 import 'zar_financial_permission_gate.dart';
 
 /// Denial / success envelope for gated financial commands.
@@ -40,10 +40,16 @@ class ZarFinancialCommands {
   ZarFinancialCommands({
     required this.writer,
     ZarQuickAddCanonicalBridge? quickAdd,
+    this.industryAuthority,
   }) : quickAdd = quickAdd ?? ZarQuickAddCanonicalBridge(writer);
 
   final ZarCanonicalLiveWriter writer;
   final ZarQuickAddCanonicalBridge quickAdd;
+
+  /// Local industry authority for configured workspaces. When null, buy/sale
+  /// skip industry gating (E1 parity / unconfigured harness). When non-null,
+  /// authoritative repository state decides — caller profiles are not trusted.
+  final ZarLocalIndustryTradingAuthority? industryAuthority;
 
   static ZarFinancialCommandResult<void> assertWorkspaceAccess({
     required ZarUserPermissionSnapshot permissions,
@@ -285,26 +291,30 @@ class ZarFinancialCommands {
     }
   }
 
+  /// Authoritative local industry gate. [industryProfileHint] is ignored for
+  /// operational permission (may be stale/foreign/omitted).
   ZarFinancialCommandResult<void> _denyIfIndustryNewTradingBlocked({
+    required String workspaceId,
     required ZarAssetIdentity asset,
-    ZarBusinessProfile? industryProfile,
+    String? idempotencyKey,
   }) {
-    if (industryProfile == null) {
-      // Application shell must supply profile for operational enforcement.
-      // Raw canonical writer remains available for accepted accounting fixtures.
+    if (industryAuthority == null) {
+      // No bound authority → treat as unconfigured harness / E1 fixture path.
       return ZarFinancialCommandResult.ok(null);
     }
-    final snap = ZarOperationalCapabilityQuery.resolve(
-      industryProfile,
-      ledger: writer.repo.memoryStore,
-    );
-    if (!snap.allowsNewTradingFor(asset)) {
-      return ZarFinancialCommandResult.denied(
-        denialCode: 'industry_asset_unavailable',
-        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
-      );
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      // Already-accepted identical replay is not a new economic transaction.
+      return ZarFinancialCommandResult.ok(null);
     }
-    return ZarFinancialCommandResult.ok(null);
+    return industryAuthority!.denyNewTradingIfRestricted(
+      workspaceId: workspaceId,
+      asset: asset,
+      ledger: writer.repo.isReady ? writer.repo.memoryStore : null,
+    );
   }
 
   ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
@@ -318,6 +328,7 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
     final gate = _gateWrite(
@@ -333,8 +344,9 @@ class ZarFinancialCommands {
       );
     }
     final industryGate = _denyIfIndustryNewTradingBlocked(
+      workspaceId: workspaceId,
       asset: asset,
-      industryProfile: industryProfile,
+      idempotencyKey: idempotencyKey,
     );
     if (!industryGate.allowed) {
       return ZarFinancialCommandResult.denied(
@@ -368,6 +380,7 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
     final gate = _gateWrite(
@@ -383,8 +396,9 @@ class ZarFinancialCommands {
       );
     }
     final industryGate = _denyIfIndustryNewTradingBlocked(
+      workspaceId: workspaceId,
       asset: asset,
-      industryProfile: industryProfile,
+      idempotencyKey: idempotencyKey,
     );
     if (!industryGate.allowed) {
       return ZarFinancialCommandResult.denied(

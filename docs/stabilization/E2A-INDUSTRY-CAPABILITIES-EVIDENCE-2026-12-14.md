@@ -7,59 +7,37 @@
 **Baseline (governance tip):** `26d98b400d633ec4c19608af7661372ce32b273b`  
 **Immutable reviewed documentation HEAD:** `628df8c9ca78d9f638781d7fc09c72ee6891db1b`  
 **Accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
-**Prior reviewed E2-A tip (NOT ACCEPTED):** `28bf6edc21fde9fab11bececbb5ffd56f45448bb`  
-**Residual implementation HEAD (NOT ACCEPTED):** `4e13998e555c207f8659a17f8bb0baa38836f4a3`  
-**Residual tip with five CI SUCCESS (NOT ACCEPTED):** `395a300ae5b2d4ead3f30aa37be816b603bb483e`  
-**CI:** Phase A2 `49343843426`; Supply Chain `49343843469` (flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian)  
-**Branch:** `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`)  
-**Draft PR:** [#198](https://github.com/sepehrraeisi/ZAR/pull/198)
+**Prior reviewed E2-A tip (NOT ACCEPTED):** `12da84cb97870f5600ce6f404695ebd189835d03`  
+**Prior residual implementation:** `4e13998e555c207f8659a17f8bb0baa38836f4a3`  
+**Final residual tip:** record after push on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)  
+**Branch:** `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`)
 
-## Residual corrections (this revision)
+## Final residual corrections
 
-1. **Durable persistence:** `ZarSqliteIndustryConfigurationRepository` reuses existing `zar_acct_industry_config` / `zar_acct_user_prefs` SQLite tables. Real file open → close → reopen verified. Mock SharedPreferences retained as **unit-only** (`ZarMockSharedPreferencesIndustryConfigurationRepository`).
-2. **Application command gating:** `ZarFinancialCommands.postPurchaseAgreement` / `postSaleAgreement` honor `industryProfile` via `ZarOperationalCapabilityQuery` (Fixture B attempts real denied trades).
-3. **Authority:** trusted membership snapshot required; prefs bound to `boundUserId`; member/foreign/revoked/wrong-user denied.
-4. **Forms/query consistency:** eligible candidates drive prefill/picker/fields; unimplemented industries → `unavailable` form.
-5. **Validation/history:** strict fromMap; display-order scrub on disable; historical visibility merges accounting-observed asset keys.
-6. **Fixtures A/B strengthened** with durable fingerprints + inventory valuation / P&L literals.
+1. **Non-bypassable local authority:** `ZarLocalIndustryTradingAuthority` resolves authoritative SQLite config for the command workspace. Caller-supplied `industryProfile` is ignored for trading permission. Omitted/stale/foreign profiles cannot bypass. Unconfigured workspaces remain legacy-compatible; malformed config fails closed. Wired into `repository_phase_a2_app_v2` financial commands.
+2. **Authorized mutation path:** `ZarIndustryConfigurationCommands` binds trusted membership → validation → persistence. Direct repository saves remain data-layer only.
+3. **Strict validation:** `ZarEnabledTradingAssets` rejects duplicate identities, duplicate/unknown display-order keys, invalid defaults/identifiers at construct/fromMap.
+4. **Durable evidence:** Fixtures A/B use file-backed SQLite + `e1c5DurableCanonical` (events/journals/lines/movements/obligations/fulfilments/costBasis/receipts/audits/outbox). Memory fingerprint retained as semantic aid only — not claimed as complete DB-row evidence. Storage-write failure after closed DB returns `false`.
+5. **Fixture B numbers:** owned EUR 450 / carrying 27M / revenue 3.5M / COGS 3M / gross+net profit 500k / AR 3.5M / assets+equity 30.5M / liabilities 0; nonempty sister workspace unchanged.
 
-## Shared workspace configuration (E3 follow-up — incomplete)
+## Shared workspace configuration (E3 — incomplete)
 
-**Missing server contract:** no PocketBase CAS/versioned industry-profile field on `zar_workspaces` and no authenticated write route for shared industry config.
+Missing PocketBase CAS/versioned industry-profile field + authenticated write route. No multi-device parity claim. User prefs remain separate.
 
-**Acceptance criteria for later E3 (not authorized here):**
-- Owner-authorized workspace industry config upsert with CAS/revision.
-- Multi-device read of the same authoritative config without device-local divergence.
-- Fail-closed unauthorized mutation.
-- No accounting policy / financial mutation via config sync.
+## Test inventory
 
-Until then: **no claim of server-side industry enforcement or shared multi-device parity.** User prefs remain separate from workspace settings.
-
-## Independent expected vs observed
-
-### Fixture A
-EUR 1000/60M + USD 200/12M + Gold750 10g/50M → book 122M; L/Rev/COGS/Profit 0. Config churn + SQLite save leave durable fingerprint and inventory valuation unchanged; EUR remains in inventory report while disabled.
-
-### Fixture B
-Open EUR 500/30M; sale 50/3.5M; deliver 20 → rem 30; disable; **application** buy/sell denied (no mutation); deliver rem 30 (no cash settle). Observed: owned 450, carrying 27M, revenue 3.5M, COGS 3M, gross profit 500k, obligation rem 0. Delivery ≠ payment without explicit settle.
-
-## Architecture reused
-
-Existing SQLite industry tables (P2), `ZarFinancialCommands`, permission gate, registry readiness, opening inventory / trade / delivery paths. No second accounting engine.
-
-## Local verification (residual; pre-CI tip)
-
-| Suite | Result | Evidence class |
+| Suite | Result | Class |
 | --- | ---: | --- |
-| `test/industry/` | 23 PASS | unit + real-disk SQLite reopen + fixtures |
-| Full `flutter test` | 810 PASS / 1 SKIP | client regression (SKIP ≠ PASS) |
-| `flutter analyze --no-fatal-infos` | exit 0 / 25 infos | pre-existing infos only |
-| C5 Dart parity (`zar_e1_c5_cross_engine_parity_test`) | scenarios 34, aggregate 34, semantic 34, matched 34, rejection 19 | disposable SQLite |
-| Shared PB industry config | incomplete | E3 follow-up |
-| Device/OS process restart | not executed | distinguish from disk reopen |
+| `test/industry/` (9 consolidated) | 9 PASS | unit mock + real-disk + authz + bypass + Fixtures A/B |
+| Full `flutter test` | 811 PASS / 1 SKIP | client regression (SKIP ≠ PASS) |
+| Analyze | exit 0 / 25 infos | pre-existing |
+| C5 Dart aggregate/semantic/hydration | 34 / 34 / 34 | disposable SQLite |
+| Durable rejection | 19 | C5 |
+| Shared PB industry config | incomplete | E3 |
+| Device/OS process restart | not claimed | disk reopen ≠ process QA |
 
-CI five required checks on tip `395a300…`: **SUCCESS** (Draft PR #198; base `docs/project-memory-sync` allowlisted).
+**Replaced prior ~23 industry cases:** coverage folded into 9 focused tests (mock unit; strict validation+63 combos; authorized mutation+isolation; disk reopen+semantics; storage-write failure; non-bypassable purchase/sale matrix; Fixture A durable; Fixture B durable+AR+isolation). Equivalent behaviors retained.
 
 ## Non-claims
 
-InitialStatus unchanged (153 IDs). ACC-20/21 open. GATE-05 product open. GATE-06 open. P6-I1 OPEN. C5 `at`/`effectiveAt` for E3/E5. ECC FALLBACK. Device process-restart acceptance not claimed (disk reopen ≠ OS process QA). No server-side industry enforcement. No product / production acceptance.
+InitialStatus unchanged (153). ACC-20/21 open. GATE-05 product open. GATE-06 open. P6-I1 OPEN. C5 `at`/`effectiveAt` → E3/E5. ECC FALLBACK. No server-side industry enforcement. No product/production acceptance.

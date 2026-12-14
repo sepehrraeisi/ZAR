@@ -11,6 +11,19 @@ class ZarEnabledTradingAssets {
     List<String>? displayOrderKeys,
   }) : identities = List.unmodifiable(identities ?? const []),
        displayOrderKeys = List.unmodifiable(displayOrderKeys ?? const []) {
+    final keys = this.identities.map((a) => a.key).toList(growable: false);
+    if (keys.toSet().length != keys.length) {
+      throw const FormatException('هویت دارایی تکراری مجاز نیست.');
+    }
+    final order = this.displayOrderKeys;
+    if (order.toSet().length != order.length) {
+      throw const FormatException('کلید ترتیب نمایش تکراری مجاز نیست.');
+    }
+    for (final orderKey in order) {
+      if (!keys.contains(orderKey)) {
+        throw FormatException('کلید ترتیب نمایش نامعتبر است: $orderKey');
+      }
+    }
     if (defaultTradingAssetKey != null &&
         defaultTradingAssetKey!.trim().isNotEmpty &&
         !_containsKey(defaultTradingAssetKey!)) {
@@ -95,12 +108,21 @@ class ZarEnabledTradingAssets {
   };
 
   factory ZarEnabledTradingAssets.fromMap(Map<String, Object?> map) {
-    final raw = (map['identities'] as List? ?? const [])
-        .map((e) => ZarAssetIdentity.parse(e as String))
-        .toList();
-    final order = (map['displayOrderKeys'] as List? ?? const [])
-        .map((e) => e as String)
-        .toList();
+    final raw = <ZarAssetIdentity>[];
+    for (final e in (map['identities'] as List? ?? const [])) {
+      if (e is! String) {
+        throw const FormatException('شناسه دارایی معاملاتی نامعتبر است.');
+      }
+      raw.add(ZarAssetIdentity.parse(e));
+    }
+    final order = <String>[];
+    for (final e in (map['displayOrderKeys'] as List? ?? const [])) {
+      if (e is! String) {
+        throw const FormatException('کلید ترتیب نمایش نامعتبر است.');
+      }
+      order.add(e);
+    }
+    // Constructor enforces duplicates / order / default invariants.
     return ZarEnabledTradingAssets(
       identities: raw,
       defaultTradingAssetKey: map['defaultTradingAssetKey'] as String?,

@@ -5,6 +5,46 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/local/zar_accounting_sqlite.dart';
 import '../../domain/industry/zar_industry.dart';
 
+/// Complete configuration semantics for persist success (not mere set containment).
+bool industryCapabilitiesSemanticallyEqual(
+  ZarWorkspaceCapabilities a,
+  ZarWorkspaceCapabilities b,
+) {
+  if (a.configuredActivities.length != b.configuredActivities.length ||
+      !a.configuredActivities.containsAll(b.configuredActivities)) {
+    return false;
+  }
+  final aKeys = a.tradingAssets.identities.map((e) => e.key).toList();
+  final bKeys = b.tradingAssets.identities.map((e) => e.key).toList();
+  if (aKeys.length != bKeys.length || !aKeys.toSet().containsAll(bKeys)) {
+    return false;
+  }
+  if (a.tradingAssets.defaultTradingAssetKey !=
+      b.tradingAssets.defaultTradingAssetKey) {
+    return false;
+  }
+  if (!_listEquals(
+    a.tradingAssets.displayOrderKeys,
+    b.tradingAssets.displayOrderKeys,
+  )) {
+    return false;
+  }
+  if (a.historicallySeenAssetKeys.length !=
+          b.historicallySeenAssetKeys.length ||
+      !a.historicallySeenAssetKeys.containsAll(b.historicallySeenAssetKeys)) {
+    return false;
+  }
+  return true;
+}
+
+bool _listEquals(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 /// Durable industry configuration persistence (workspace + user scoped).
 ///
 /// Production path: [ZarSqliteIndustryConfigurationRepository] using the
@@ -41,10 +81,8 @@ class ZarSqliteIndustryConfigurationRepository
 
   final ZarAccountingSqlite db;
 
-  @override
-  Future<ZarWorkspaceCapabilities?> loadWorkspaceCapabilities(
-    String workspaceId,
-  ) async {
+  /// Sync authoritative load for application trading gates.
+  ZarWorkspaceCapabilities? loadWorkspaceCapabilitiesSync(String workspaceId) {
     final id = workspaceId.trim();
     if (id.isEmpty) {
       throw const FormatException('شناسه فضای کاری نامعتبر است.');
@@ -63,6 +101,12 @@ class ZarSqliteIndustryConfigurationRepository
   }
 
   @override
+  Future<ZarWorkspaceCapabilities?> loadWorkspaceCapabilities(
+    String workspaceId,
+  ) async =>
+      loadWorkspaceCapabilitiesSync(workspaceId);
+
+  @override
   Future<bool> saveWorkspaceCapabilities(
     String workspaceId,
     ZarWorkspaceCapabilities capabilities,
@@ -76,18 +120,7 @@ class ZarSqliteIndustryConfigurationRepository
       final loaded = db.loadIndustryConfig(id);
       if (loaded == null) return false;
       final roundtrip = ZarWorkspaceCapabilities.fromMap(loaded);
-      // Semantic equality (set/map key order may differ in JSON encoding).
-      return roundtrip.configuredActivities.length ==
-              capabilities.configuredActivities.length &&
-          roundtrip.configuredActivities.containsAll(
-            capabilities.configuredActivities,
-          ) &&
-          roundtrip.tradingAssets.identities.map((a) => a.key).toSet().containsAll(
-                capabilities.tradingAssets.identities.map((a) => a.key),
-              ) &&
-          roundtrip.historicallySeenAssetKeys.containsAll(
-            capabilities.historicallySeenAssetKeys,
-          );
+      return industryCapabilitiesSemanticallyEqual(roundtrip, capabilities);
     } catch (_) {
       return false;
     }

@@ -83,6 +83,17 @@ class ZarIndustryConfigurationAuthority {
     }
   }
 
+  /// Owner gate for persisting an already-validated capabilities snapshot.
+  void assertWorkspaceOwnerMutation({
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
+    );
+  }
+
   void setConfiguredActivities(
     Set<ZarBusinessActivity> activities, {
     required String actorId,

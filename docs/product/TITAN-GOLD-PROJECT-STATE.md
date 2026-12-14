@@ -69,10 +69,10 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; **ACCEPTED — GOVERNANCE SCOPE ONLY** |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
 | E2-A stacked branch | `feature/e2a-industry-capabilities` — base `docs/project-memory-sync` @ `26d98b4…` — **NOT ACCEPTED** |
-| E2-A prior reviewed tip (still NOT ACCEPTED) | `28bf6edc21fde9fab11bececbb5ffd56f45448bb` (impl `5e9db91…`) |
-| E2-A residual implementation | `4e13998e555c207f8659a17f8bb0baa38836f4a3` — **NOT ACCEPTED** |
-| E2-A residual tip (five CI SUCCESS) | `395a300ae5b2d4ead3f30aa37be816b603bb483e` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
-| E2-A CI runs @ tip | Phase A2 `49343843426`; Supply Chain `49343843469` |
+| E2-A early tip (NOT ACCEPTED) | `28bf6ed…` / impl `5e9db91…` |
+| E2-A mid residual impl (NOT ACCEPTED) | `4e13998e555c207f8659a17f8bb0baa38836f4a3` |
+| E2-A prior reviewed tip (NOT ACCEPTED) | `12da84cb97870f5600ce6f404695ebd189835d03` |
+| E2-A final residual tip | Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — fill after push — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
@@ -149,21 +149,21 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 ## Current authorized task
 
-**E2-A residual — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
+**E2-A final residual — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
 
-Residual local verification (pre-push; tip SHA filled after commit):
+Final residual local verification (pre-push; tip SHA after commit):
 
 | Measure | Result |
 | --- | ---: |
-| Industry focused suite | 23 PASS |
-| Flutter full | 810 PASS / 1 SKIP |
+| Industry focused suite | 9 PASS (consolidated; covers prior 23 behaviors) |
+| Flutter full | 811 PASS / 1 SKIP |
 | Analyze | exit 0, 25 pre-existing infos |
 | Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 |
 | Durable rejection checks | 19 |
-| Shared PB industry config | **incomplete** (E3 follow-up; device-local SQLite only) |
-| Device/OS process restart | **not claimed** (disk file reopen ≠ process QA) |
+| Shared PB industry config | **incomplete** (E3; device-local SQLite only) |
+| Device/OS process restart | **not claimed** |
 
-Residual scope delivered in code (still NOT ACCEPTED): real SQLite config persistence reopen; app-command trade gating; trusted membership / bound-user prefs; form↔capability consistency; strict validation + ledger-grounded history; Fixtures A/B durable financial asserts.
+Final residual scope (still NOT ACCEPTED): non-bypassable local industry authority; authorized config mutation path; strict asset validation; file-backed durable DB canonical for Fixtures A/B; bypass matrix; AR/P&L literals.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 
