@@ -8,6 +8,8 @@
 **Immutable reviewed documentation HEAD:** `628df8c9ca78d9f638781d7fc09c72ee6891db1b`  
 **Accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
 **Prior reviewed E2-A tip (NOT ACCEPTED):** `28bf6edc21fde9fab11bececbb5ffd56f45448bb`  
+**Residual implementation HEAD (NOT ACCEPTED):** `4e13998e555c207f8659a17f8bb0baa38836f4a3`  
+**Residual evidence/docs tip (NOT ACCEPTED):** `5cc17831943990900390aa6902ec927721e2baef`  
 **Branch:** `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`)  
 **Draft PR:** [#198](https://github.com/sepehrraeisi/ZAR/pull/198)
 

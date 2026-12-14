@@ -70,7 +70,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
 | E2-A stacked branch | `feature/e2a-industry-capabilities` — base `docs/project-memory-sync` @ `26d98b4…` — **NOT ACCEPTED** |
 | E2-A prior reviewed tip (still NOT ACCEPTED) | `28bf6edc21fde9fab11bececbb5ffd56f45448bb` (impl `5e9db91…`) |
-| E2-A residual tip | `4e13998e555c207f8659a17f8bb0baa38836f4a3` — **NOT ACCEPTED** until independent review (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)) |
+| E2-A residual implementation | `4e13998e555c207f8659a17f8bb0baa38836f4a3` — **NOT ACCEPTED** |
+| E2-A residual tip (docs) | `5cc17831943990900390aa6902ec927721e2baef` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
