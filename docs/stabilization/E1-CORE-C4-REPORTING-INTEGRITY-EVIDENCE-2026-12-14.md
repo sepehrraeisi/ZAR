@@ -17,7 +17,9 @@
 **CI on the residual evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 779/2 stays the local `flutter test` of `be48edb` and is not a CI log quote.  
 **Residual registration SHA:** `754155ee8dc7876d2409ce1469aab9b524d80649`. Five CI SUCCESS on that HEAD (check-run conclusions). The owner read the Actions logs as 779 PASS / 2 SKIP. That HEAD was not accepted pending the temporal gate below. The verified residual corrections are not reopened.  
 **Temporal-gate implementation SHA:** `c390256b96a657c7f50251b466c0d3f3440cfa8f`  
-**Local verification of the temporal gate:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **781 PASS / 2 SKIP**. Five CI on this gate is not claimed in this commit.  
+**Local verification of the temporal gate:** `flutter analyze --no-fatal-infos` exit 0 (25 pre-existing infos). `flutter test` **781 PASS / 2 SKIP**.  
+**Temporal evidence SHA:** `dd69dd3af560343ecd09f5578dbd2b0445298703`  
+**CI on the temporal evidence SHA:** five SUCCESS — flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks. Public check-run conclusions only. Actions job logs were not read, so 781/2 stays the local `flutter test` of `c390256` and is not a CI log quote. This registration does not claim CI on itself.  
 **Primary IDs (remain unclosed):** RPT-01, RPT-02, RPT-03, RPT-04, RPT-05, RPT-06, RPT-07, RPT-08, RPT-09, RPT-10, RPT-11, RPT-12, RPT-13, RPT-14, CAP-01, CAP-02, CAP-03, CAP-04, CAP-05, CAP-06, ACC-24 (historical honesty only)  
 **Open policy:** ACC-20, ACC-21. No formal FX, inflation, NRV, or historical WAC policy.  
 **ECC:** FALLBACK — `docs/stabilization/E1-CORE-C4-ECC-FALLBACK-REVIEW-2026-12-14.md`
@@ -217,4 +219,4 @@ Temporal tests in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart`
 - `conflicting asOf and period end are rejected` — opening 1,000,000,000 on 2026-06-01, expense 20,000,000 on 2026-06-10; asOf 2026-06-05 with period ending 2026-06-30 is unavailable. Cutoff-only keeps cash and closing cash flow at 1,000,000,000. Period-only through June 30 shows equity/cash 980,000,000 and net profit −20,000,000. CSV metadata carries the dates actually used
 - `incomplete cash flow cannot label CSV definitive` — operational cash flow incompleteness forces definitive false and `قطعی,خیر` on P&L / balance-sheet / cash-flow CSV
 
-The frozen-snapshot residual test and the P5 / C3 / prior C4 fixtures remain and passed in the 781 / 2 run. Local analyze: exit 0, 25 pre-existing infos. Five CI on `c390256` is not claimed here.
+The frozen-snapshot residual test and the P5 / C3 / prior C4 fixtures remain and passed in the 781 / 2 run. Local analyze: exit 0, 25 pre-existing infos. Five CI SUCCESS was observed on temporal evidence `dd69dd3af560343ecd09f5578dbd2b0445298703` (check-run conclusions only). E1-C4 stays **NOT ACCEPTED**.

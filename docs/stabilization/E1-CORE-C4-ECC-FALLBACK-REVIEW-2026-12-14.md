@@ -35,7 +35,7 @@ The bounded gate `339f5dc6f57261a51bc44399beff2752e12a8553` compares inventory c
 
 The residual `be48edb2cdb91834209f286b4a6205ecb3d11f56` withholds market net worth unless carrying is attributed and inventory control accounts reconcile, and it materializes the authorized report instead of leaving a live store reader. Local `flutter test`: 779 PASS / 2 SKIP. Analyze exit 0, 25 pre-existing infos. Five CI SUCCESS was later observed on residual evidence `61e0e476d3707bc431577013e7779048f0e23ee0` and registration `754155ee8dc7876d2409ce1469aab9b524d80649` (public check-run conclusions only; Actions job logs were not read by this fallback). The owner verified the Actions logs on `754155e` as 779 PASS / 2 SKIP. That HEAD was not accepted.
 
-The temporal gate `c390256b96a657c7f50251b466c0d3f3440cfa8f` rejects conflicting `asOf` and period ends, resolves one closing date for the whole snapshot, and includes cash-flow completeness in the definitive flag. Local `flutter test`: 781 PASS / 2 SKIP. Analyze exit 0, 25 pre-existing infos. Five CI on this gate is not claimed. E1-C4 remains **NOT ACCEPTED**.
+The temporal gate `c390256b96a657c7f50251b466c0d3f3440cfa8f` rejects conflicting `asOf` and period ends, resolves one closing date for the whole snapshot, and includes cash-flow completeness in the definitive flag. Local `flutter test`: 781 PASS / 2 SKIP. Analyze exit 0, 25 pre-existing infos. Five CI SUCCESS was later observed on temporal evidence `dd69dd3af560343ecd09f5578dbd2b0445298703` (public check-run conclusions only; Actions job logs were not read). This note does not claim CI on the registration commit. E1-C4 remains **NOT ACCEPTED**.
 
 ## Not done by this fallback
 
