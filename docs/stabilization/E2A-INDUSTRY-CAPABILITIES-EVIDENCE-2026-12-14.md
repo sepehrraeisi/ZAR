@@ -7,31 +7,35 @@
 **Baseline (governance tip):** 26d98b400d633ec4c19608af7661372ce32b273b  
 **Immutable reviewed documentation HEAD:** 628df8c9ca78d9f638781d7fc09c72ee6891db1b  
 **Accepted C5 reviewed HEAD:** 7e68311653c24545f5bea643696b6a63f45f71e7  
-**Prior reviewed E2-A tip (NOT ACCEPTED):** 3cee295f521a7e1a15e82aaba51e618457ef286a  
-**Prior residual implementation:** 20d7c9bb30b0bffd1dafa1bb57f1f28538c473c  
-**Targeted closure tip (NOT ACCEPTED):** 516ed481ad9558e34510b4aaf1b08925366faf61  
+**Prior reviewed E2-A tip (NOT ACCEPTED):** d8e16207df4a7cefa0db448a1e0042964f8637e6  
+**Prior targeted closure implementation:** 516ed481ad9558e34510b4aaf1b08925366faf61  
+**Compound replay closure tip:** record after push on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)  
 **Branch:** eature/e2a-industry-capabilities (base docs/project-memory-sync)
 
-## Targeted closure (Quick Add + disable authorization)
+## Compound Quick Add replay closure
 
-1. **postQuickAdd industry gate:** Buy/sale Quick Add resolves asset via ZarQuickAddCanonicalBridge.assetFromDraft (shared parser) and applies ZarLocalIndustryTradingAuthority **before** bridge mutation / opsWriter. Receive/deliver/settlement of existing obligations are not gated as new trading. Exact qa:<opsId>:trade idempotency key used for replay (not unrelated prior keys).
-2. **disableAssetForNewTrading:** Authorizes actor first; loads authoritative SQLite config (ignores stale caller current); absent asset = authorized no-op without inventing history keys; stale snapshot cannot restore disabled assets.
+1. Quick Add buy/sale evaluates the full intended idempotency key set (	rade plus delivery / prepay / dvance as shaped by the request).
+2. An existing 	rade key alone does not authorize new child commands under a restricted asset (industry_compound_conflict).
+3. Complete identical compound replay is allowed without new economic mutations; opsWriter is suppressed (also skipped in 
+unAtomic when every receipt is 
+eplayed).
+4. Outbox-enabled unified fixture asserts pending outbox counts and durable canonical equality on reject/replay.
 
-## Preserved residual work
+## Preserved work
 
-Real SQLite reopen; storage-write failure; authoritative purchase/sale gates; omitted/stale/foreign profile non-bypass; strict asset validation; ZarIndustryConfigurationCommands; durable e1c5DurableCanonical; Fixtures A/B numericals; sister-workspace isolation.
+Quick Add industry gate; shared ssetFromDraft; disableAsset authoritative authz; Fixtures A/B; SQLite durable comparisons; C5 parity.
 
 ## Shared PB industry config (E3 — incomplete)
 
-No PocketBase CAS/versioned industry field. No multi-device enforcement claim. Device/process restart unclaimed.
+No multi-device enforcement. Device/process restart unclaimed.
 
 ## Verification (local; tip after push)
 
 | Suite | Result | Notes |
 | --- | ---: | --- |
-| zar_e2a_industry_capabilities_test.dart | 12 PASS | focused E2-A cases |
-| 	est/industry/ directory | 27 PASS | includes adaptive suite — not only the 12 |
-| Full lutter test | 814 PASS / 1 SKIP | SKIP ≠ PASS |
+| zar_e2a_industry_capabilities_test.dart | 13 PASS | focused E2-A cases |
+| 	est/industry/ directory | 28 PASS | includes adaptive — not only the 13 |
+| Full lutter test | 815 PASS / 1 SKIP | SKIP != PASS |
 | Analyze | exit 0 / 25 infos | pre-existing |
 | C5 Dart agg/sem/hydrate | 34 / 34 / 34 | rejection 19 |
 | Shared PB industry config | incomplete | E3 |
@@ -39,4 +43,4 @@ No PocketBase CAS/versioned industry field. No multi-device enforcement claim. D
 
 ## Non-claims
 
-InitialStatus unchanged (153). ACC-20/21 open. GATE-05 product open. GATE-06 open. P6-I1 OPEN. C5 t/effectiveAt → E3/E5. ECC FALLBACK. No server-side industry enforcement. No product/production acceptance.
+InitialStatus unchanged (153). ACC-20/21 open. GATE-05 product open. GATE-06 open. P6-I1 OPEN. C5 at/effectiveAt → E3/E5. ECC FALLBACK. No server-side industry enforcement. No product/production acceptance.

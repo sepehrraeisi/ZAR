@@ -1301,9 +1301,21 @@ void main() {
       );
       expect(dlv.allowed, isTrue);
 
-      // Replay accepted USD Quick Add trade key must not be blocked after re-disable.
+      // Disable USD then exact agreement-only replay of prior USD sale succeeds
+      // without opsWriter (complete identical replay under restriction).
+      expect(
+        (await cfgCmds.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          assetKey: 'currency:USD',
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      final beforeUsdReplay = durableDbCanonical(db, ws);
       opsInvoked = false;
-      final replay = cmds.postQuickAdd(
+      final replayUsd = cmds.postQuickAdd(
         permissions: owner,
         workspaceId: ws,
         opsDocumentId: 'qa-sell-usd',
@@ -1319,7 +1331,9 @@ void main() {
         effectiveAt: at.add(const Duration(minutes: 5)),
         opsWriter: () => opsInvoked = true,
       );
-      expect(replay.allowed, isTrue);
+      expect(replayUsd.allowed, isTrue);
+      expect(opsInvoked, isFalse);
+      expect(durableDbCanonical(db, ws), beforeUsdReplay);
 
       expect(
         (await cfgCmds.saveWorkspaceCapabilities(
@@ -1512,6 +1526,264 @@ void main() {
 
       db.close();
       dir.deleteSync(recursive: true);
+    });
+  });
+
+  group('compound Quick Add replay integrity', () {
+    int pendingOutboxCount(ZarAccountingSqlite db) {
+      final rows = db.rawDatabase.select(
+        "SELECT COUNT(*) AS c FROM zar_sync_outbox_entries WHERE status = 'pending'",
+      );
+      return rows.first['c'] as int;
+    }
+
+    test('agreement-only vs extended compound after disable; exact compound replay',
+        () async {
+      // Outbox-enabled unified store — empty-outbox equality alone is not evidence.
+      final db = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(() async => db.closeAsync());
+      const ws = 'ws-compound';
+      const actor = 'owner-c';
+      const cash = 'main';
+      final at = DateTime.utc(2026, 12, 14, 18);
+      final repo = ZarPersistentAccountingRepository(
+        db: db,
+        workspaceId: ws,
+        enqueueOutbox: true,
+      );
+      repo.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
+      final cmds = ZarFinancialCommands(
+        writer: ZarCanonicalLiveWriter(repo),
+        industryAuthority: ZarLocalIndustryTradingAuthority(
+          loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
+        ),
+      );
+      final writer = ZarCanonicalLiveWriter(repo);
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: ws,
+      );
+      final cfg = ZarIndustryConfigurationCommands(repository: conf);
+
+      writer.postOpeningInventory(
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '200',
+        carryingCostToman: BigInt.from(12000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at,
+        idempotencyKey: 'cmp-open',
+      );
+
+      final enabled = ZarWorkspaceCapabilities(
+        enabledActivities: {ZarBusinessActivity.currencyFx},
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: [ZarAssetIdentity.currency('EUR')],
+          defaultTradingAssetKey: 'currency:EUR',
+          displayOrderKeys: const ['currency:EUR'],
+        ),
+      ).withAccountingHistory(const ['currency:EUR']);
+      expect(
+        (await cfg.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: enabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+
+      ZarFinancialCommandResult<ZarQuickAddPostingSummary> qaEur({
+        required String opsId,
+        String delivered = '',
+        BigInt? settled,
+        required void Function() onOps,
+      }) =>
+          cmds.postQuickAdd(
+            permissions: owner,
+            workspaceId: ws,
+            opsDocumentId: opsId,
+            operation: 'فروش',
+            assetLabel: 'ارز',
+            personId: 'cust-c',
+            amount: '10',
+            currencyCode: 'EUR',
+            goldFineness: null,
+            totalToman: BigInt.from(700000),
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: at.add(const Duration(minutes: 1)),
+            deliveredQuantity: delivered,
+            settledToman: settled,
+            opsWriter: onOps,
+          );
+
+      // 1) Agreement-only while enabled.
+      var ops = false;
+      final agree = qaEur(opsId: 'cmp-agree', onOps: () => ops = true);
+      expect(agree.allowed, isTrue);
+      expect(ops, isTrue);
+      expect(agree.value!.receipts, hasLength(1));
+      expect(agree.value!.receipts.single.replayed, isFalse);
+      final tradeObl = agree.value!.receipts.single.obligationsCreated
+          .firstWhere((o) => o.direction == ZarObligationDirection.deliver);
+      final outboxAfterAgree = pendingOutboxCount(db);
+      expect(outboxAfterAgree, greaterThan(0));
+
+      // 2) Disable EUR.
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          assetKey: 'currency:EUR',
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      final durableAfterDisable = durableDbCanonical(db, ws);
+      final outboxAfterDisable = pendingOutboxCount(db);
+
+      // 3) Identical agreement-only replay: succeeds, no mutation, no opsWriter.
+      ops = false;
+      final replayAgree = qaEur(opsId: 'cmp-agree', onOps: () => ops = true);
+      expect(replayAgree.allowed, isTrue);
+      expect(ops, isFalse);
+      expect(replayAgree.value!.receipts.single.replayed, isTrue);
+      expect(durableDbCanonical(db, ws), durableAfterDisable);
+      expect(pendingOutboxCount(db), outboxAfterDisable);
+
+      // 4–6) Extensions under disabled EUR are not identical replay.
+      for (final case_ in <({String id, String d, BigInt? s})>[
+        (id: 'cmp-agree', d: '10', s: null),
+        (id: 'cmp-agree', d: '', s: BigInt.from(100000)),
+        (id: 'cmp-agree', d: '10', s: BigInt.from(100000)),
+      ]) {
+        ops = false;
+        final ext = qaEur(
+          opsId: case_.id,
+          delivered: case_.d,
+          settled: case_.s,
+          onOps: () => ops = true,
+        );
+        expect(ext.allowed, isFalse, reason: 'ext ${case_.d}/${case_.s}');
+        expect(ext.denialCode, 'industry_compound_conflict');
+        expect(ops, isFalse);
+        expect(durableDbCanonical(db, ws), durableAfterDisable);
+        expect(pendingOutboxCount(db), outboxAfterDisable);
+      }
+
+      // 7) Previously completed compound + exact replay after disable.
+      expect(
+        (await cfg.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: enabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      ops = false;
+      final compound = qaEur(
+        opsId: 'cmp-full',
+        delivered: '10',
+        settled: BigInt.from(700000),
+        onOps: () => ops = true,
+      );
+      expect(compound.allowed, isTrue);
+      expect(ops, isTrue);
+      expect(compound.value!.receipts.length, greaterThan(1));
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          assetKey: 'currency:EUR',
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      final afterCompoundDisable = durableDbCanonical(db, ws);
+      final outboxCompound = pendingOutboxCount(db);
+      ops = false;
+      final replayCompound = qaEur(
+        opsId: 'cmp-full',
+        delivered: '10',
+        settled: BigInt.from(700000),
+        onOps: () => ops = true,
+      );
+      expect(replayCompound.allowed, isTrue);
+      expect(ops, isFalse);
+      expect(replayCompound.value!.receipts.every((r) => r.replayed), isTrue);
+      expect(durableDbCanonical(db, ws), afterCompoundDisable);
+      expect(pendingOutboxCount(db), outboxCompound);
+
+      // 8) Conflicting root payload (same ops id, different amount) under disable.
+      ops = false;
+      final conflict = cmds.postQuickAdd(
+        permissions: owner,
+        workspaceId: ws,
+        opsDocumentId: 'cmp-agree',
+        operation: 'فروش',
+        assetLabel: 'ارز',
+        personId: 'cust-c',
+        amount: '10',
+        currencyCode: 'EUR',
+        goldFineness: null,
+        totalToman: BigInt.from(999999),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 1)),
+        opsWriter: () => ops = true,
+      );
+      // Identical key set (trade only) → allowed into domain; fingerprint conflict.
+      expect(conflict.allowed, isFalse);
+      expect(conflict.denialCode, 'domain_rejected');
+      expect(ops, isFalse);
+      expect(durableDbCanonical(db, ws), afterCompoundDisable);
+
+      // 9) Explicit delivery of the agreement-only obligation remains permitted.
+      final rem = repo.memoryStore.obligations[tradeObl.obligationId]!;
+      expect(rem.remainingQuantity, '10');
+      final dlv = cmds.postDelivery(
+        permissions: owner,
+        workspaceId: ws,
+        obligationId: tradeObl.obligationId,
+        quantity: '10',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 20)),
+        transferControl: true,
+        settleAmountToman: BigInt.from(700000),
+        settleCashboxId: cash,
+        idempotencyKey: 'cmp-explicit-dlv',
+      );
+      expect(dlv.allowed, isTrue);
+      expect(
+        repo.memoryStore.obligations[tradeObl.obligationId]!.remainingQuantity,
+        '0',
+      );
+
+      // 10) Re-enable → new Quick Add succeeds.
+      expect(
+        (await cfg.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: enabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      ops = false;
+      final fresh = qaEur(opsId: 'cmp-fresh', onOps: () => ops = true);
+      expect(fresh.allowed, isTrue);
+      expect(ops, isTrue);
+      expect(fresh.value!.receipts.single.replayed, isFalse);
+      expect(pendingOutboxCount(db), greaterThan(outboxCompound));
     });
   });
 }

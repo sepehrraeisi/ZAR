@@ -630,6 +630,7 @@ class ZarFinancialCommands {
     // existing obligations are not gated as new trading.
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
+    var suppressOpsWriterForCompleteReplay = false;
     if (isBuy || isSell) {
       late final ZarAssetIdentity asset;
       try {
@@ -644,20 +645,21 @@ class ZarFinancialCommands {
           denialFa: e.message,
         );
       }
-      // Exact trade idempotency key — do not treat unrelated prior keys as
-      // authorization for a new unmatched economic effect.
-      final tradeIdempotencyKey = 'qa:$opsDocumentId:trade';
-      final industryGate = _denyIfIndustryNewTradingBlocked(
+      final compound = _evaluateQuickAddCompoundIndustryGate(
         workspaceId: workspaceId,
         asset: asset,
-        idempotencyKey: tradeIdempotencyKey,
+        opsDocumentId: opsDocumentId,
+        operation: operation,
+        deliveredQuantity: deliveredQuantity,
+        settledToman: settledToman,
       );
-      if (!industryGate.allowed) {
+      if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
-          denialCode: industryGate.denialCode!,
-          denialFa: industryGate.denialFa!,
+          denialCode: compound.denial!.denialCode!,
+          denialFa: compound.denial!.denialFa!,
         );
       }
+      suppressOpsWriterForCompleteReplay = compound.completeIdenticalReplay;
     }
 
     return _captureDomainWrite(
@@ -675,9 +677,95 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
-        opsWriter: opsWriter,
+        opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
       ),
     );
+  }
+
+  /// Intended Quick Add buy/sell idempotency keys for this request shape.
+  static List<String> quickAddBuySellIdempotencyKeys({
+    required String opsDocumentId,
+    required String operation,
+    required String deliveredQuantity,
+    BigInt? settledToman,
+  }) {
+    final root = 'qa:$opsDocumentId';
+    final keys = <String>['$root:trade'];
+    final settled = settledToman ?? BigInt.zero;
+    if (deliveredQuantity.trim().isNotEmpty) {
+      keys.add('$root:delivery');
+    } else if (settled > BigInt.zero) {
+      keys.add(operation == 'خرید' ? '$root:prepay' : '$root:advance');
+    }
+    return keys;
+  }
+
+  /// Compound-aware industry decision for Quick Add buy/sale.
+  ///
+  /// An existing `…:trade` key alone must not authorize new child commands
+  /// (`…:delivery` / `…:prepay` / `…:advance`). Complete identical replay is
+  /// allowed without treating it as new trading; extensions are denied.
+  ({
+    ZarFinancialCommandResult<void>? denial,
+    bool completeIdenticalReplay,
+  }) _evaluateQuickAddCompoundIndustryGate({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    required String opsDocumentId,
+    required String operation,
+    required String deliveredQuantity,
+    BigInt? settledToman,
+  }) {
+    if (industryAuthority == null) {
+      return (denial: null, completeIdenticalReplay: false);
+    }
+    if (!writer.repo.isReady) {
+      final industry = industryAuthority!.denyNewTradingIfRestricted(
+        workspaceId: workspaceId,
+        asset: asset,
+        ledger: null,
+      );
+      return (
+        denial: industry.allowed ? null : industry,
+        completeIdenticalReplay: false,
+      );
+    }
+    final store = writer.repo.memoryStore;
+    final intended = quickAddBuySellIdempotencyKeys(
+      opsDocumentId: opsDocumentId,
+      operation: operation,
+      deliveredQuantity: deliveredQuantity,
+      settledToman: settledToman,
+    );
+    final presentCount = intended
+        .where(store.idempotencyToEventId.containsKey)
+        .length;
+    final allPresent = presentCount == intended.length;
+    final anyPresent = presentCount > 0;
+
+    if (allPresent) {
+      return (denial: null, completeIdenticalReplay: true);
+    }
+
+    final industry = industryAuthority!.denyNewTradingIfRestricted(
+      workspaceId: workspaceId,
+      asset: asset,
+      ledger: store,
+    );
+    if (industry.allowed) {
+      return (denial: null, completeIdenticalReplay: false);
+    }
+    if (anyPresent) {
+      return (
+        denial: ZarFinancialCommandResult.denied(
+          denialCode: 'industry_compound_conflict',
+          denialFa:
+              'درخواست مرکب با معاملهٔ قبلی یکسان نیست؛ تحویل/تسویهٔ جدید تحت محدودیت صنفی مجاز نیست.',
+        ),
+        completeIdenticalReplay: false,
+      );
+    }
+    return (denial: industry, completeIdenticalReplay: false);
   }
 
   ZarFinancialCommandResult<ZarPostingReceipt> postSaleReturn({

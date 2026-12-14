@@ -150,7 +150,11 @@ class ZarPersistentAccountingRepository {
       if (debugFailAt == 'before_ops') {
         throw const FormatException('injected failure before ops');
       }
-      opsWriter?.call();
+      // Complete identical replay must not re-execute operational writers.
+      final anyFresh = receipts.any((r) => !r.replayed);
+      if (anyFresh) {
+        opsWriter?.call();
+      }
       if (debugFailAt == 'after_ops') {
         throw const FormatException('injected failure after ops');
       }

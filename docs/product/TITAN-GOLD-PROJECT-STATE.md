@@ -72,8 +72,9 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A early tip (NOT ACCEPTED) | `28bf6ed…` / impl `5e9db91…` |
 | E2-A mid residual impl (NOT ACCEPTED) | `4e13998e555c207f8659a17f8bb0baa38836f4a3` |
 | E2-A prior reviewed tip (NOT ACCEPTED) | `12da84cb97870f5600ce6f404695ebd189835d03` |
-| E2-A prior exact tip (NOT ACCEPTED) | `3cee295f521a7e1a15e82aaba51e618457ef286a` (impl `f20d7c9…`) |
-| E2-A targeted closure tip | 516ed481ad9558e34510b4aaf1b08925366faf61 — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
+| E2-A residual tip (NOT ACCEPTED) | `3cee295f521a7e1a15e82aaba51e618457ef286a` (impl `f20d7c9…`) |
+| E2-A targeted closure tip (NOT ACCEPTED) | `d8e16207df4a7cefa0db448a1e0042964f8637e6` (impl `516ed48…`) |
+| E2-A compound replay tip | Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — fill after push — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
@@ -156,16 +157,16 @@ Final residual local verification (pre-push; tip SHA after commit):
 
 | Measure | Result |
 | --- | ---: |
-| Focused E2-A file | 12 PASS |
-| `test/industry/` directory | 27 PASS (includes adaptive — not only the 12) |
-| Flutter full | 814 PASS / 1 SKIP |
+| Focused E2-A file | 13 PASS |
+| `test/industry/` directory | 28 PASS (includes adaptive — not only the 13) |
+| Flutter full | 815 PASS / 1 SKIP |
 | Analyze | exit 0, 25 pre-existing infos |
 | Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 |
 | Durable rejection checks | 19 |
 | Shared PB industry config | **incomplete** (E3; device-local SQLite only) |
 | Device/OS process restart | **not claimed** |
 
-Targeted closure (still NOT ACCEPTED): Quick Add buy/sale uses local industry authority before mutation; disableAsset authorizes first and mutates authoritative SQLite config (stale caller snapshot ignored).
+Compound replay closure (still NOT ACCEPTED): Quick Add compound idempotency distinguishes identical replay from extended child commands; opsWriter skipped on complete replay.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 
