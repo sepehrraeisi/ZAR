@@ -7,8 +7,10 @@
 
 | File | Role |
 | --- | --- |
+| [TITAN-GOLD-PROJECT-STATE.md](./TITAN-GOLD-PROJECT-STATE.md) | **Canonical current-state / resume entry** (does not replace Master Handoff or CSV) |
 | [TITAN-GOLD-MASTER-HANDOFF.md](./TITAN-GOLD-MASTER-HANDOFF.md) | Master product, accounting, design, and delivery handoff |
 | [TITAN-GOLD-REQUIREMENTS.csv](./TITAN-GOLD-REQUIREMENTS.csv) | Stable Requirement ID register (153 IDs) with acceptance criteria and evidence columns |
+| Current coverage matrix | `docs/stabilization/TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.md` (+ CSV); E0 matrix preserved as historical audit |
 
 ## Agent / PR contract (GATE-04)
 
@@ -59,4 +61,4 @@
 - E1-C2 exact arithmetic & cost: **ACCEPTED — DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (724 PASS / 2 SKIP, five CI SUCCESS). Not product acceptance. PR [#193](https://github.com/sepehrraeisi/ZAR/pull/193). Catalog lifecycle, historical WAC reconstruction, cost repair, Dart/PB parity, and ACC-20/21 stay open. Evidence `docs/stabilization/E1-CORE-C2-COST-INTEGRITY-EVIDENCE-2026-12-12.md`.
 - E1-C3 reversals, returns, corrections, period integrity: **ACCEPTED — DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25` (751 PASS / 2 SKIP, five CI SUCCESS). Not product acceptance. Evidence `docs/stabilization/E1-CORE-C3-CORRECTIONS-INTEGRITY-EVIDENCE-2026-12-13.md`.
 - E1-C4 financial reporting and capital integrity: **ACCEPTED — DEV SCOPE ONLY** @ `ecca8618ebbda74f801200e620cd4edb5476e4e6` (independent review: five CI SUCCESS and Actions logs 781 PASS / 2 SKIP on that HEAD). Temporal implementation `c390256b96a657c7f50251b466c0d3f3440cfa8f`. Not product acceptance. Prior HEAD `754155ee8dc7876d2409ce1469aab9b524d80649` was not accepted. Draft PR [#195](https://github.com/sepehrraeisi/ZAR/pull/195). RPT-14 stays DESIGN. Evidence `docs/stabilization/E1-CORE-C4-REPORTING-INTEGRITY-EVIDENCE-2026-12-14.md`.
-- E1-C5 Dart ↔ PocketBase parity: **NOT ACCEPTED** @ `8d7b6deb6b5fbe35a88f9417476d29cbc50defef`. Dart 34 scenarios / 108 steps, aggregate 34, semantic 34. PocketBase the same. Cross-engine aggregate 34 and semantic 34. Not production activation. Evidence `docs/stabilization/E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md`.
+- E1-C5 Dart ↔ PocketBase parity: **ACCEPTED — DEV SCOPE ONLY** (independent review 2026-12-14). Reviewed HEAD `7e68311653c24545f5bea643696b6a63f45f71e7`; implementation `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`; Draft PR [#196](https://github.com/sepehrraeisi/ZAR/pull/196). Flutter 802 PASS / 1 SKIP; Dart/PB 34/108; aggregate/semantic 34; hydration 34; rejection 19; corruption 13/13; flutter-checks `sync=PASS`; pocketbase-authorization `sync=NOT EXECUTED`; five CI SUCCESS (Phase A2 `49324160996`, Supply `49324160879`). **Not** product/commercial/production acceptance. GATE-05 product acceptance remains open. ACC-20/21 open. RPT-14 DESIGN. Evidence under `docs/stabilization/E1-CORE-C5-*` (parity, residual, referential, strict-decimal). Resume: `TITAN-GOLD-PROJECT-STATE.md`.

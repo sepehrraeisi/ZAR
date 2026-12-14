@@ -1,5 +1,9 @@
 # ZAR+ — Programmer Handoff and Safe Resume Guide
 
+> **HISTORICAL SNAPSHOT (dated 2026-11-06).** Not current development authority.  
+> Resume from: `docs/product/TITAN-GOLD-PROJECT-STATE.md`.  
+> Production status remains dated and separate — do not treat this file as live prod truth.
+
 آخرین بازبینی: 2026-11-06 (Asia/Tehran)
 
 مخاطب: برنامه‌نویس، اپراتور سرور، بازبین امنیت و مالک محصول بعدی

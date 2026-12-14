@@ -1,5 +1,7 @@
 # E0 CORRECTED unresolved blockers
 
+> **Historical planning snapshot (2026-12-10).** Current consolidated register: `TITAN-GOLD-CURRENT-BLOCKERS-AND-DECISIONS-2026-12-14.md`. This file is preserved; do not delete.
+
 Prior blocker doc mixed **wrong Requirement IDs**. This list uses register semantics.
 
 | Blocker | Correct IDs | Evidence | Package |

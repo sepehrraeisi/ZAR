@@ -1,5 +1,9 @@
 ﻿# ZAR+ Stabilization Handoff
 
+> **HISTORICAL / OPS SNAPSHOT (last narrative update 2026-12-03).** Not the canonical current engineering-state entry.  
+> Resume engineering from: `docs/product/TITAN-GOLD-PROJECT-STATE.md`.  
+> Keep using this file for dated post-handoff ops log and production-adjacent notes — never substitute branch results for production without dated evidence.
+
 Last updated: 2026-12-03 (Asia/Tehran)
 Status: **v1.0.0 shipped. RC2 Pass. Melipayamak OTP on prod + phone-first login on master via #180 (APK ≥20116). Public advertise still owner-post. Soft: invite-token, cashbox create UI, Android polish, PWA. See NEXT-CHAT-HANDOFF-2026-12-03.md.**
 Release/update loop: `RELEASE-RUNBOOK.md`. Large product slices: ADR → CI → evidence → APK QA.
