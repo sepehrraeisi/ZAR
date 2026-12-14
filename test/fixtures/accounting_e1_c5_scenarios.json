@@ -1,0 +1,601 @@
+{
+  "schemaVersion": "e1-c5-scenarios-v1",
+  "note": "Independent expected state. Opening cash of 300000000 in A funds the supplier advance; it is not revenue. Historical WAC, mixed-cost returns, zero-COGS returns, formal FX, inflation, NRV and ACC-20/21 stay blocked.",
+  "policyBlocked": [
+    {"id": "historical-wac", "disposition": "rejected", "evidence": "backdated-return-rejected"},
+    {"id": "mixed-cost-purchase-return", "disposition": "rejected", "evidence": "purchase-return-mixed-rejected"},
+    {"id": "zero-cogs-return", "disposition": "unsupported"},
+    {"id": "formal-fx", "disposition": "unsupported"},
+    {"id": "inflation", "disposition": "unsupported"},
+    {"id": "nrv", "disposition": "unsupported"},
+    {"id": "ACC-20", "disposition": "open-policy"},
+    {"id": "ACC-21", "disposition": "open-policy"},
+    {"id": "server-report-engine", "disposition": "not-invented", "evidence": "Dart hydration of persisted PocketBase evidence"}
+  ],
+  "scenarios": [
+    {
+      "id": "A-partial-purchase-advance",
+      "note": "Agreement 100g/1B. Advance 300M is funded by opening cash 300M. Receive 40g carrying 400M.",
+      "steps": [
+        {"idempotencyKey": "a-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "300000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "a-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "100", "amountToman": "1000000000", "tradeId": "t-a"}},
+        {"idempotencyKey": "a-adv", "economicType": "supplierPrepayment", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "300000000", "tradeId": "t-a"}},
+        {"idempotencyKey": "a-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:15:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-a:executoryTrade:gold:750"}, "quantity": "40", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 4,
+        "journalCount": 3,
+        "openDeliverToman": "700000000",
+        "layers": [{"asset": "gold:750", "quantity": "40", "carrying": "400000000"}],
+        "positions": [
+          {"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "40"}
+        ],
+        "obligations": [
+          {"kind": "executoryTrade", "direction": "receive", "asset": "gold:750", "remaining": "60", "person": "person-1", "tradeId": "t-a"},
+          {"kind": "executoryTrade", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "600000000", "person": "person-1", "tradeId": "t-a"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "100000000", "person": "person-1", "tradeId": "t-a"}
+        ],
+        "roleNets": {"capital": "-300000000", "inventory_gold": "400000000", "ap_control": "-100000000"},
+        "reports": {"netProfit": "0", "revenue": "0", "cogs": "0", "grossProfit": "0", "totalAssets": "400000000", "totalLiabilities": "100000000", "totalEquity": "300000000", "difference": "0", "completeness": "complete"}
+      }
+    },
+    {
+      "id": "B-wac",
+      "steps": [
+        {"idempotencyKey": "b-agr1", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "100", "amountToman": "1000000000", "tradeId": "t-b1"}},
+        {"idempotencyKey": "b-dlv1", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-b1:executoryTrade:gold:750"}, "quantity": "100", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "b-agr2", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "50", "amountToman": "600000000", "tradeId": "t-b2"}},
+        {"idempotencyKey": "b-dlv2", "economicType": "delivery", "effectiveAt": "2026-08-01T08:15:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-b2:executoryTrade:gold:750"}, "quantity": "50", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "b-agr3", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:20:00.000Z", "payload": {"personId": "person-2", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "30", "amountToman": "390000000", "tradeId": "t-bs"}},
+        {"idempotencyKey": "b-dlv3", "economicType": "delivery", "effectiveAt": "2026-08-01T08:25:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-bs:executoryTrade:gold:750"}, "quantity": "30", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 6,
+        "journalCount": 3,
+        "layers": [{"asset": "gold:750", "quantity": "120", "carrying": "1280000000"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "120"}],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "1000000000", "person": "person-1", "tradeId": "t-b1"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "600000000", "person": "person-1", "tradeId": "t-b2"},
+          {"kind": "recognizedReceivable", "direction": "receive", "asset": "currency:TOMAN", "remaining": "390000000", "person": "person-2", "tradeId": "t-bs"}
+        ],
+        "roleNets": {"inventory_gold": "1280000000", "ap_control": "-1600000000", "cogs": "320000000", "ar_control": "390000000", "revenue_sales": "-390000000"},
+        "reports": {"netProfit": "70000000", "revenue": "390000000", "netSales": "390000000", "cogs": "320000000", "grossProfit": "70000000", "totalAssets": "1670000000", "totalLiabilities": "1600000000", "totalEquity": "70000000", "difference": "0", "completeness": "complete"}
+      }
+    },
+    {
+      "id": "C-return-after-collection",
+      "steps": [
+        {"idempotencyKey": "c-open", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "10", "carryingCostToman": "50000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "c-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-c"}},
+        {"idempotencyKey": "c-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-c:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "c-col", "economicType": "collection", "effectiveAt": "2026-08-01T08:15:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "100000000", "obligationId": {"$ref": "obl:t-c:recognizedReceivable:currency:TOMAN"}}},
+        {"idempotencyKey": "c-ret", "economicType": "saleReturn", "effectiveAt": "2026-08-01T08:20:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:c-dlv"}, "reason": "return without cash refund"}}
+      ],
+      "expect": {
+        "eventCount": 5,
+        "journalCount": 4,
+        "layers": [{"asset": "gold:750", "quantity": "4", "carrying": "20000000"}],
+        "positions": [
+          {"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "4"},
+          {"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "100000000"}
+        ],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "40000000", "person": "person-1", "tradeId": "t-c"}
+        ],
+        "roleNets": {"inventory_gold": "20000000", "opening_equity": "-50000000", "cogs": "30000000", "revenue_sales": "-100000000", "sales_returns": "40000000", "ap_control": "-40000000", "cashbox:cashbox-a": "100000000"},
+        "reports": {"netProfit": "30000000", "revenue": "100000000", "netSales": "60000000", "cogs": "30000000", "grossProfit": "30000000", "totalAssets": "120000000", "totalLiabilities": "40000000", "totalEquity": "80000000", "difference": "0", "completeness": "complete"}
+      }
+    },
+    {
+      "id": "D-multi-cashbox",
+      "steps": [
+        {"idempotencyKey": "d-cash", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "100000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "d-gold", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "10", "carryingCostToman": "50000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "d-toman", "economicType": "transfer", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"fromCashboxId": "cashbox-a", "toCashboxId": "cashbox-b", "amountToman": "40000000"}},
+        {"idempotencyKey": "d-metal", "economicType": "transfer", "effectiveAt": "2026-08-01T08:15:00.000Z", "payload": {"fromCashboxId": "cashbox-a", "toCashboxId": "cashbox-b", "assetIdentityKey": "gold:750", "quantity": "4"}}
+      ],
+      "expect": {
+        "eventCount": 4,
+        "journalCount": 3,
+        "layers": [{"asset": "gold:750", "quantity": "10", "carrying": "50000000"}],
+        "positions": [
+          {"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "60000000"},
+          {"cashbox": "cashbox-b", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "40000000"},
+          {"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "6"},
+          {"cashbox": "cashbox-b", "asset": "gold:750", "ownership": "owned", "quantity": "4"}
+        ],
+        "obligations": [],
+        "roleNets": {"capital": "-100000000", "opening_equity": "-50000000", "inventory_gold": "50000000", "cashbox:cashbox-a": "60000000", "cashbox:cashbox-b": "40000000"},
+        "reports": {"netProfit": "0", "revenue": "0", "cogs": "0", "totalAssets": "150000000", "totalLiabilities": "0", "totalEquity": "150000000", "difference": "0", "completeness": "complete"}
+      }
+    },
+    {
+      "id": "E-p5-report",
+      "steps": [
+        {"idempotencyKey": "e-open-cash", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "e-open-gold", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:01:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "100", "carryingCostToman": "1000000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "e-buy", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T10:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "50", "amountToman": "600000000", "tradeId": "t-buy"}},
+        {"idempotencyKey": "e-buy-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T10:01:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-buy:executoryTrade:gold:750"}, "quantity": "50", "cashboxId": "cashbox-a", "settleAmountToman": "600000000"}},
+        {"idempotencyKey": "e-sell", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T11:00:00.000Z", "payload": {"personId": "person-2", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "30", "amountToman": "390000000", "tradeId": "t-sell"}},
+        {"idempotencyKey": "e-sell-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T11:01:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-sell:executoryTrade:gold:750"}, "quantity": "30", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "e-col", "economicType": "collection", "effectiveAt": "2026-08-01T12:00:00.000Z", "payload": {"personId": "person-2", "cashboxId": "cashbox-a", "amountToman": "150000000", "obligationId": {"$ref": "obl:t-sell:recognizedReceivable:currency:TOMAN"}}},
+        {"idempotencyKey": "e-exp", "economicType": "expense", "effectiveAt": "2026-08-01T13:00:00.000Z", "payload": {"cashboxId": "cashbox-a", "amountToman": "20000000"}},
+        {"idempotencyKey": "e-draw", "economicType": "withdrawal", "effectiveAt": "2026-08-01T14:00:00.000Z", "payload": {"cashboxId": "cashbox-a", "amountToman": "10000000"}},
+        {"idempotencyKey": "e-dep", "economicType": "deposit", "effectiveAt": "2026-08-01T15:00:00.000Z", "payload": {"personId": "person-3", "cashboxId": "cashbox-a", "amountToman": "50000000"}},
+        {"idempotencyKey": "e-xfer", "economicType": "transfer", "effectiveAt": "2026-08-01T16:00:00.000Z", "payload": {"fromCashboxId": "cashbox-a", "toCashboxId": "cashbox-b", "amountToman": "50000000"}}
+      ],
+      "expect": {
+        "eventCount": 11,
+        "journalCount": 9,
+        "layers": [{"asset": "gold:750", "quantity": "120", "carrying": "1280000000"}],
+        "positions": [
+          {"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "520000000"},
+          {"cashbox": "cashbox-b", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "50000000"},
+          {"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "120"}
+        ],
+        "obligations": [
+          {"kind": "recognizedReceivable", "direction": "receive", "asset": "currency:TOMAN", "remaining": "240000000", "person": "person-2", "tradeId": "t-sell"},
+          {"kind": "customerDeposit", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "50000000", "person": "person-3", "tradeId": ""}
+        ],
+        "roleNets": {
+          "capital": "-1000000000",
+          "opening_equity": "-1000000000",
+          "inventory_gold": "1280000000",
+          "cogs": "320000000",
+          "revenue_sales": "-390000000",
+          "ar_control": "240000000",
+          "expense_operating": "20000000",
+          "drawings": "10000000",
+          "customer_deposits": "-50000000",
+          "cashbox:cashbox-a": "520000000",
+          "cashbox:cashbox-b": "50000000"
+        },
+        "reports": {
+          "netProfit": "50000000",
+          "revenue": "390000000",
+          "netSales": "390000000",
+          "cogs": "320000000",
+          "grossProfit": "70000000",
+          "operatingExpenses": "20000000",
+          "totalAssets": "2090000000",
+          "totalLiabilities": "50000000",
+          "totalEquity": "2040000000",
+          "difference": "0",
+          "ownerCapital": "1990000000",
+          "bookEquity": "2040000000",
+          "recognizedAr": "240000000",
+          "depositLiability": "50000000",
+          "completeness": "complete",
+          "reportPeriod": {"from": "2026-08-01T10:00:00.000Z", "to": "2026-08-02T10:00:00.000Z"},
+          "cashFlow": {"operating": "-420000000", "investing": "0", "financing": "-10000000", "netMovement": "-430000000", "openingCash": "1000000000", "closingCash": "570000000", "transferEliminated": "50000000"},
+          "market": {"quoteTomanPerGram": "12000000", "fineness": "750", "marketNetWorth": "2200000000", "unrealized": "160000000", "officialNetProfit": "50000000"}
+        }
+      }
+    },
+    {
+      "id": "rounding-residual",
+      "steps": [
+        {"idempotencyKey": "r-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "3", "amountToman": "100", "tradeId": "t-r"}},
+        {"idempotencyKey": "r-d1", "economicType": "delivery", "effectiveAt": "2026-08-01T08:01:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-r:executoryTrade:gold:750"}, "quantity": "1", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "r-d2", "economicType": "delivery", "effectiveAt": "2026-08-01T08:02:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-r:executoryTrade:gold:750"}, "quantity": "1", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "r-d3", "economicType": "delivery", "effectiveAt": "2026-08-01T08:03:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-r:executoryTrade:gold:750"}, "quantity": "1", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "r-sell", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:04:00.000Z", "payload": {"personId": "person-2", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "3", "amountToman": "300", "tradeId": "t-rs"}},
+        {"idempotencyKey": "r-sdl", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-rs:executoryTrade:gold:750"}, "quantity": "3", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 6,
+        "journalCount": 4,
+        "orderedInventoryDebits": ["33", "33", "34"],
+        "layers": [],
+        "positions": [],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "33", "person": "person-1", "tradeId": "t-r"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "33", "person": "person-1", "tradeId": "t-r"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "34", "person": "person-1", "tradeId": "t-r"},
+          {"kind": "recognizedReceivable", "direction": "receive", "asset": "currency:TOMAN", "remaining": "300", "person": "person-2", "tradeId": "t-rs"}
+        ],
+        "roleNets": {"cogs": "100", "revenue_sales": "-300", "ar_control": "300", "ap_control": "-100"}
+      }
+    },
+    {
+      "id": "mithqal-canonical",
+      "steps": [
+        {"idempotencyKey": "m-open", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "1", "unit": "mithqal", "carryingCostToman": "1000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [{"asset": "gold:750", "quantity": "4.6083", "carrying": "1000"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "4.6083"}],
+        "obligations": [],
+        "roleNets": {"inventory_gold": "1000", "opening_equity": "-1000"}
+      }
+    },
+    {
+      "id": "usd-scale",
+      "steps": [
+        {"idempotencyKey": "u-open", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"assetIdentityKey": "currency:USD", "quantity": "1.20", "unit": "USD", "carryingCostToman": "1000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "u-bad", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "payload": {"assetIdentityKey": "currency:USD", "quantity": "1.234", "unit": "USD", "carryingCostToman": "1000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [{"asset": "currency:USD", "quantity": "1.2", "carrying": "1000"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:USD", "ownership": "owned", "quantity": "1.2"}],
+        "obligations": [],
+        "roleNets": {"inventory_fx": "1000", "opening_equity": "-1000"}
+      }
+    },
+    {
+      "id": "custody-without-ownership",
+      "steps": [
+        {"idempotencyKey": "k-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-k"}},
+        {"idempotencyKey": "k-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-k:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a", "transferControl": false}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 0,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "consignment", "quantity": "10"}],
+        "obligations": [
+          {"kind": "executoryTrade", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "100000000", "person": "person-1", "tradeId": "t-k"}
+        ],
+        "roleNets": {}
+      }
+    },
+    {
+      "id": "opening-receivable-collection",
+      "steps": [
+        {"idempotencyKey": "ar-open", "economicType": "openingReceivable", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "amountToman": "100"}},
+        {"idempotencyKey": "ar-col", "economicType": "collection", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "100", "obligationId": {"$ref": "obl::recognizedReceivable:currency:TOMAN"}}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "100"}],
+        "obligations": [],
+        "roleNets": {"opening_equity": "-100", "cashbox:cashbox-a": "100"}
+      }
+    },
+    {
+      "id": "opening-payable-payment",
+      "steps": [
+        {"idempotencyKey": "ap-cash", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "80", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "ap-open", "economicType": "openingPayable", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "amountToman": "80"}},
+        {"idempotencyKey": "ap-pay", "economicType": "payablePayment", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "80", "obligationId": {"$ref": "obl::recognizedPayable:currency:TOMAN"}}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 3,
+        "layers": [],
+        "positions": [],
+        "obligations": [],
+        "roleNets": {"capital": "-80", "opening_equity": "80"}
+      }
+    },
+    {
+      "id": "contribution-withdrawal",
+      "steps": [
+        {"idempotencyKey": "cw-in", "economicType": "contribution", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "50", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "cw-out", "economicType": "withdrawal", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"amountToman": "20", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "30"}],
+        "obligations": [],
+        "roleNets": {"capital": "-50", "drawings": "20", "cashbox:cashbox-a": "30"}
+      }
+    },
+    {
+      "id": "customer-advance",
+      "steps": [
+        {"idempotencyKey": "adv-1", "economicType": "customerAdvance", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "40", "tradeId": "t-adv"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "40"}],
+        "obligations": [
+          {"kind": "customerAdvance", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "40", "person": "person-1", "tradeId": "t-adv"}
+        ],
+        "roleNets": {"cashbox:cashbox-a": "40", "customer_advances": "-40"},
+        "reports": {"netProfit": "0", "totalAssets": "40", "totalLiabilities": "40", "totalEquity": "0", "difference": "0"}
+      }
+    },
+    {
+      "id": "deposit-and-refund",
+      "steps": [
+        {"idempotencyKey": "dep-1", "economicType": "deposit", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "25"}},
+        {"idempotencyKey": "dep-2", "economicType": "depositRefund", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "25", "obligationId": {"$ref": "obl::customerDeposit:currency:TOMAN"}}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [],
+        "obligations": [],
+        "roleNets": {}
+      }
+    },
+    {
+      "id": "purchase-return-separable",
+      "steps": [
+        {"idempotencyKey": "pr-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000", "tradeId": "t-pr"}},
+        {"idempotencyKey": "pr-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-pr:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "pr-ret", "economicType": "purchaseReturn", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:pr-dlv"}, "reason": "separable purchase return"}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 2,
+        "layers": [{"asset": "gold:750", "quantity": "6", "carrying": "60000"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "6"}],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "60000", "person": "person-1", "tradeId": "t-pr"}
+        ],
+        "roleNets": {"inventory_gold": "60000", "ap_control": "-60000"}
+      }
+    },
+    {
+      "id": "purchase-return-mixed-rejected",
+      "steps": [
+        {"idempotencyKey": "mx-a1", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000", "tradeId": "t-mx1"}},
+        {"idempotencyKey": "mx-d1", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-mx1:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "mx-a2", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "5", "amountToman": "80000", "tradeId": "t-mx2"}},
+        {"idempotencyKey": "mx-d2", "economicType": "delivery", "effectiveAt": "2026-08-01T08:15:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-mx2:executoryTrade:gold:750"}, "quantity": "5", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "mx-ret", "economicType": "purchaseReturn", "effectiveAt": "2026-08-01T08:20:00.000Z", "expectRejected": true, "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:mx-d1"}, "reason": "mixed layer"}}
+      ],
+      "expect": {
+        "eventCount": 4,
+        "journalCount": 2,
+        "layers": [{"asset": "gold:750", "quantity": "15", "carrying": "180000"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "15"}],
+        "obligations": [
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "100000", "person": "person-1", "tradeId": "t-mx1"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "80000", "person": "person-1", "tradeId": "t-mx2"}
+        ],
+        "roleNets": {"inventory_gold": "180000", "ap_control": "-180000"}
+      }
+    },
+    {
+      "id": "agreement-cancellation",
+      "steps": [
+        {"idempotencyKey": "cx-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000", "tradeId": "t-cx"}},
+        {"idempotencyKey": "cx-can", "economicType": "agreementCancellation", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"tradeId": "t-cx", "reason": "unfulfilled agreement cancelled"}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 0,
+        "layers": [],
+        "positions": [],
+        "obligations": [],
+        "roleNets": {}
+      }
+    },
+    {
+      "id": "agreement-cancel-after-delivery-rejected",
+      "steps": [
+        {"idempotencyKey": "cd-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "2", "amountToman": "200", "tradeId": "t-cd"}},
+        {"idempotencyKey": "cd-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-cd:executoryTrade:gold:750"}, "quantity": "1", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "cd-can", "economicType": "agreementCancellation", "effectiveAt": "2026-08-01T08:10:00.000Z", "expectRejected": true, "payload": {"tradeId": "t-cd", "reason": "too late"}}
+      ],
+      "expect": {
+        "eventCount": 2,
+        "journalCount": 1,
+        "layers": [{"asset": "gold:750", "quantity": "1", "carrying": "100"}],
+        "positions": [{"cashbox": "cashbox-a", "asset": "gold:750", "ownership": "owned", "quantity": "1"}],
+        "obligations": [
+          {"kind": "executoryTrade", "direction": "receive", "asset": "gold:750", "remaining": "1", "person": "person-1", "tradeId": "t-cd"},
+          {"kind": "executoryTrade", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "100", "person": "person-1", "tradeId": "t-cd"},
+          {"kind": "recognizedPayable", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "100", "person": "person-1", "tradeId": "t-cd"}
+        ],
+        "roleNets": {"inventory_gold": "100", "ap_control": "-100"}
+      }
+    },
+    {
+      "id": "manual-reversal-and-period-lock",
+      "steps": [
+        {"idempotencyKey": "man-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "man-1", "economicType": "manualJournal", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"reason": "controlled memo", "lines": [{"accountRole": "expense_operating", "debitToman": "100", "creditToman": "0"}, {"accountId": "acct-4900", "debitToman": "0", "creditToman": "100"}]}},
+        {"idempotencyKey": "man-rev", "economicType": "adjustment", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"kind": "journal_reversal", "reversesJournalId": {"$ref": "journal:man-1"}, "reason": "eligible reversal"}},
+        {"replayOf": "man-rev"},
+        {"idempotencyKey": "man-rev2", "economicType": "adjustment", "effectiveAt": "2026-08-01T08:15:00.000Z", "expectRejected": true, "payload": {"kind": "journal_reversal", "reversesJournalId": {"$ref": "journal:man-1"}, "reason": "second reversal"}},
+        {"action": "lockPeriod"},
+        {"replayOf": "man-open"},
+        {"idempotencyKey": "man-late", "economicType": "expense", "effectiveAt": "2026-08-01T08:20:00.000Z", "expectRejected": true, "payload": {"cashboxId": "cashbox-a", "amountToman": "10"}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 3,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "1000"}],
+        "obligations": [],
+        "roleNets": {"capital": "-1000", "cashbox:cashbox-a": "1000"}
+      }
+    },
+    {
+      "id": "operational-reversal-rejected",
+      "steps": [
+        {"idempotencyKey": "op-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "op-rev", "economicType": "adjustment", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "payload": {"kind": "journal_reversal", "reversesJournalId": {"$ref": "journal:op-open"}, "reason": "opening is not a manual journal"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "1000"}],
+        "obligations": [],
+        "roleNets": {"capital": "-1000", "cashbox:cashbox-a": "1000"}
+      }
+    },
+    {
+      "id": "sale-without-cost-rejected",
+      "steps": [
+        {"idempotencyKey": "sc-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"personId": "person-1", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-sc"}},
+        {"idempotencyKey": "sc-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "payload": {"obligationId": {"$ref": "obl:t-sc:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 0,
+        "layers": [],
+        "positions": [],
+        "obligations": [
+          {"kind": "executoryTrade", "direction": "deliver", "asset": "gold:750", "remaining": "10", "person": "person-1", "tradeId": "t-sc"},
+          {"kind": "executoryTrade", "direction": "receive", "asset": "currency:TOMAN", "remaining": "100000000", "person": "person-1", "tradeId": "t-sc"}
+        ],
+        "roleNets": {}
+      }
+    },
+    {
+      "id": "excessive-return-rejected",
+      "steps": [
+        {"idempotencyKey": "ex-open", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "10", "carryingCostToman": "50000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "ex-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-ex"}},
+        {"idempotencyKey": "ex-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T08:10:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-ex:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "ex-ret", "economicType": "saleReturn", "effectiveAt": "2026-08-01T08:15:00.000Z", "expectRejected": true, "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "11", "originalEventId": {"$ref": "event:ex-dlv"}, "reason": "too much"}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [],
+        "obligations": [
+          {"kind": "recognizedReceivable", "direction": "receive", "asset": "currency:TOMAN", "remaining": "100000000", "person": "person-1", "tradeId": "t-ex"}
+        ],
+        "roleNets": {"cogs": "50000000", "revenue_sales": "-100000000", "ar_control": "100000000", "opening_equity": "-50000000"}
+      }
+    },
+    {
+      "id": "backdated-return-rejected",
+      "steps": [
+        {"idempotencyKey": "bd-open", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"assetIdentityKey": "gold:750", "quantity": "10", "carryingCostToman": "50000000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "bd-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T09:00:00.000Z", "payload": {"personId": "person-1", "side": "sell", "assetIdentityKey": "gold:750", "quantity": "10", "amountToman": "100000000", "tradeId": "t-bd"}},
+        {"idempotencyKey": "bd-dlv", "economicType": "delivery", "effectiveAt": "2026-08-01T10:00:00.000Z", "payload": {"obligationId": {"$ref": "obl:t-bd:executoryTrade:gold:750"}, "quantity": "10", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "bd-ret", "economicType": "saleReturn", "effectiveAt": "2026-08-01T09:30:00.000Z", "expectRejected": true, "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "quantity": "4", "originalEventId": {"$ref": "event:bd-dlv"}, "reason": "historical WAC blocked"}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [],
+        "obligations": [
+          {"kind": "recognizedReceivable", "direction": "receive", "asset": "currency:TOMAN", "remaining": "100000000", "person": "person-1", "tradeId": "t-bd"}
+        ],
+        "roleNets": {"cogs": "50000000", "revenue_sales": "-100000000", "ar_control": "100000000", "opening_equity": "-50000000"}
+      }
+    },
+    {
+      "id": "fractional-toman-rejected",
+      "steps": [
+        {"idempotencyKey": "ft-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "expectRejected": true, "payload": {"amountToman": "100.5", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {"eventCount": 0, "journalCount": 0, "layers": [], "positions": [], "obligations": [], "roleNets": {}}
+    },
+    {
+      "id": "unsupported-currency-rejected",
+      "steps": [
+        {"idempotencyKey": "uc-1", "economicType": "openingInventory", "effectiveAt": "2026-08-01T08:00:00.000Z", "expectRejected": true, "payload": {"assetIdentityKey": "currency:XYZ", "quantity": "1", "carryingCostToman": "1000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {"eventCount": 0, "journalCount": 0, "layers": [], "positions": [], "obligations": [], "roleNets": {}}
+    },
+    {
+      "id": "insufficient-transfer-rejected",
+      "steps": [
+        {"idempotencyKey": "it-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "100", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "it-xfer", "economicType": "transfer", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "payload": {"fromCashboxId": "cashbox-a", "toCashboxId": "cashbox-b", "amountToman": "200"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "100"}],
+        "obligations": [],
+        "roleNets": {"capital": "-100", "cashbox:cashbox-a": "100"}
+      }
+    },
+    {
+      "id": "unsafe-collection-target-rejected",
+      "steps": [
+        {"idempotencyKey": "ucol-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "100", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "ucol-agr", "economicType": "tradeAgreement", "effectiveAt": "2026-08-01T08:02:00.000Z", "payload": {"personId": "person-1", "side": "buy", "assetIdentityKey": "gold:750", "quantity": "1", "amountToman": "1000", "tradeId": "t-pre"}},
+        {"idempotencyKey": "ucol-adv", "economicType": "supplierPrepayment", "effectiveAt": "2026-08-01T08:05:00.000Z", "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "100", "tradeId": "t-pre"}},
+        {"idempotencyKey": "ucol-bad", "economicType": "collection", "effectiveAt": "2026-08-01T08:10:00.000Z", "expectRejected": true, "payload": {"personId": "person-1", "cashboxId": "cashbox-a", "amountToman": "50", "obligationId": {"$ref": "obl:t-pre:supplierPrepayment:currency:TOMAN"}}}
+      ],
+      "expect": {
+        "eventCount": 3,
+        "journalCount": 2,
+        "layers": [],
+        "positions": [],
+        "obligations": [
+          {"kind": "executoryTrade", "direction": "deliver", "asset": "currency:TOMAN", "remaining": "1000", "person": "person-1", "tradeId": "t-pre"},
+          {"kind": "executoryTrade", "direction": "receive", "asset": "gold:750", "remaining": "1", "person": "person-1", "tradeId": "t-pre"},
+          {"kind": "supplierPrepayment", "direction": "receive", "asset": "currency:TOMAN", "remaining": "100", "person": "person-1", "tradeId": "t-pre"}
+        ],
+        "roleNets": {"capital": "-100", "supplier_advances": "100"}
+      }
+    },
+    {
+      "id": "manual-controlled-account-rejected",
+      "steps": [
+        {"idempotencyKey": "mc-open", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}},
+        {"idempotencyKey": "mc-bad", "economicType": "manualJournal", "effectiveAt": "2026-08-01T08:05:00.000Z", "expectRejected": true, "payload": {"reason": "bypass attempt", "lines": [{"accountRole": "cashbox:cashbox-a", "debitToman": "10", "creditToman": "0"}, {"accountRole": "expense_operating", "debitToman": "0", "creditToman": "10"}]}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "1000"}],
+        "obligations": [],
+        "roleNets": {"capital": "-1000", "cashbox:cashbox-a": "1000"}
+      }
+    },
+    {
+      "id": "idempotency-conflict",
+      "steps": [
+        {"idempotencyKey": "id-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}},
+        {"replayOf": "id-1"},
+        {"idempotencyKey": "id-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "expectRejected": true, "payload": {"amountToman": "2000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "1000"}],
+        "obligations": [],
+        "roleNets": {"capital": "-1000", "cashbox:cashbox-a": "1000"}
+      }
+    },
+    {
+      "id": "permission-flag-ignored",
+      "steps": [
+        {"idempotencyKey": "pf-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "payload": {"amountToman": "500", "cashboxId": "cashbox-a", "canPost": false}}
+      ],
+      "expect": {
+        "eventCount": 1,
+        "journalCount": 1,
+        "layers": [],
+        "positions": [{"cashbox": "cashbox-a", "asset": "currency:TOMAN", "ownership": "owned", "quantity": "500"}],
+        "obligations": [],
+        "roleNets": {"capital": "-500", "cashbox:cashbox-a": "500"}
+      }
+    },
+    {
+      "id": "cross-workspace-rejected",
+      "steps": [
+        {"idempotencyKey": "xw-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "auth": "crossWorkspace", "expectRejected": true, "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {"eventCount": 0, "journalCount": 0, "layers": [], "positions": [], "obligations": [], "roleNets": {}}
+    },
+    {
+      "id": "non-member-rejected",
+      "steps": [
+        {"idempotencyKey": "nm-1", "economicType": "opening", "effectiveAt": "2026-08-01T08:00:00.000Z", "auth": "nonMember", "expectRejected": true, "payload": {"amountToman": "1000", "cashboxId": "cashbox-a"}}
+      ],
+      "expect": {"eventCount": 0, "journalCount": 0, "layers": [], "positions": [], "obligations": [], "roleNets": {}}
+    }
+  ]
+}

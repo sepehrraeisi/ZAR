@@ -147,6 +147,22 @@ function zarAcctAddDecimal(a, b) {
   return zarAcctFormatUnscaled(pair.aU + pair.bU, pair.scale);
 }
 
+/// Exact product of two non-negative decimal strings. No binary float.
+function zarAcctMulDecimal(a, b) {
+  const sa = String(a == null ? '' : a).trim();
+  const sb = String(b == null ? '' : b).trim();
+  if (!/^(0|[1-9]\d*)(\.\d+)?$/.test(sa) || !/^(0|[1-9]\d*)(\.\d+)?$/.test(sb)) {
+    throw new BadRequestError('decimal multiply invalid.');
+  }
+  const aParts = sa.split('.');
+  const bParts = sb.split('.');
+  const aScale = aParts[1] ? aParts[1].length : 0;
+  const bScale = bParts[1] ? bParts[1].length : 0;
+  const ai = BigInt(aParts[0] + (aParts[1] || ''));
+  const bi = BigInt(bParts[0] + (bParts[1] || ''));
+  return zarAcctFormatUnscaled(ai * bi, aScale + bScale);
+}
+
 function zarAcctSubDecimal(a, b) {
   const pair = zarAcctDecimalPairUnscaled(a, b);
   if (pair.aU < pair.bU) {
@@ -233,6 +249,7 @@ module.exports = {
   zarAcctRequirePositiveDecimal,
   zarAcctIsZeroDecimal,
   zarAcctAddDecimal,
+  zarAcctMulDecimal,
   zarAcctSubDecimal,
   zarAcctCmpDecimal,
   zarAcctAllocateCogs,

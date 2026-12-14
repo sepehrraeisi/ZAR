@@ -1,0 +1,540 @@
+/// C3 correction commands on the existing PocketBase accounting engine.
+/// Called from zar_accounting.js. Does not start a second engine.
+
+const BLOCKED_MANUAL_ROLES = {
+  inventory_gold: true,
+  inventory_fx: true,
+  ar_control: true,
+  ap_control: true,
+  cogs: true,
+  cash_control: true,
+  customer_deposits: true,
+  customer_advances: true,
+  supplier_advances: true,
+  sales_returns: true,
+  revenue_sales: true,
+};
+
+const BLOCKED_MANUAL_IDS = {
+  'acct-1100': true,
+  'acct-1300': true,
+  'acct-1400': true,
+  'acct-1500': true,
+  'acct-1600': true,
+  'acct-2100': true,
+  'acct-2200': true,
+  'acct-2300': true,
+  'acct-4100': true,
+  'acct-4190': true,
+  'acct-5000': true,
+};
+
+const BLOCKED_CANCEL_KINDS = {
+  recognizedReceivable: true,
+  recognizedPayable: true,
+  customerAdvance: true,
+  supplierPrepayment: true,
+  customerDeposit: true,
+};
+
+function zarCorrText(value, field) {
+  const text = String(value == null ? '' : value).trim();
+  if (!text) throw new BadRequestError(field + ' required.');
+  return text;
+}
+
+function zarCorrRows(h, app, workspaceId, name) {
+  return h.list(app, name, workspaceId).rows || [];
+}
+
+function zarCorrData(h, row) {
+  return h.plain(row && row.data);
+}
+
+function zarCorrAbsDecimal(math, raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  return text.startsWith('-') ? text.slice(1) : text;
+}
+
+function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, sale) {
+  const math = h.math;
+  const reason = zarCorrText(payload.reason, 'reason');
+  const personId = zarCorrText(payload.personId, 'personId');
+  const cashboxId = zarCorrText(payload.cashboxId, 'cashboxId');
+  const originalId = zarCorrText(payload.originalEventId, 'originalEventId');
+  const events = zarCorrRows(h, app, workspaceId, 'zar_accounting_events');
+  let original = null;
+  for (const row of events) {
+    if (row.id === originalId) original = row;
+  }
+  if (!original) throw new BadRequestError('original event not in workspace.');
+  const originalData = zarCorrData(h, original);
+  if (originalData.economicType !== 'delivery') {
+    throw new BadRequestError('return attaches only to a recognized delivery.');
+  }
+  const originalMs = new Date(originalData.effectiveAt).getTime();
+  const returnMs = new Date(effectiveAt).getTime();
+  if (isNaN(originalMs) || isNaN(returnMs) || returnMs < originalMs) {
+    throw new BadRequestError(
+      'return before the original effective date requires historical WAC and is rejected.',
+    );
+  }
+
+  const movements = zarCorrRows(h, app, workspaceId, 'zar_accounting_movements');
+  let movement = null;
+  for (const row of movements) {
+    const data = zarCorrData(h, row);
+    if (data.eventId !== originalId || data.ownership !== 'owned') continue;
+    const key = String(data.assetIdentityKey || '');
+    if (!key || key === 'currency:TOMAN') continue;
+    const inbound = !String(data.quantityDelta || '').startsWith('-');
+    if (sale === inbound) continue;
+    movement = data;
+    break;
+  }
+  if (!movement) throw new BadRequestError('original owned asset movement not found.');
+  const assetKey = String(movement.assetIdentityKey);
+  if (payload.assetIdentityKey && String(payload.assetIdentityKey) !== assetKey) {
+    throw new BadRequestError('return asset does not match the original.');
+  }
+  const originalQty = zarCorrAbsDecimal(math, movement.quantityDelta);
+
+  const fulfilments = zarCorrRows(h, app, workspaceId, 'zar_accounting_fulfilments');
+  const obligationRows = zarCorrRows(h, app, workspaceId, 'zar_accounting_obligations');
+  const obligationById = {};
+  for (const row of obligationRows) obligationById[row.id] = row;
+  let assetObligation = null;
+  let assetFulfilmentCount = 0;
+  for (const row of fulfilments) {
+    const data = zarCorrData(h, row);
+    if (data.eventId !== originalId) continue;
+    const obligation = obligationById[data.obligationId];
+    if (!obligation) continue;
+    const obligationData = zarCorrData(h, obligation);
+    if (obligationData.assetIdentityKey !== assetKey) continue;
+    assetObligation = obligation;
+    assetFulfilmentCount += 1;
+  }
+  if (!assetObligation || assetFulfilmentCount !== 1) {
+    throw new BadRequestError('original asset fulfilment is not identifiable.');
+  }
+  const assetData = zarCorrData(h, assetObligation);
+  if (assetData.personId !== personId) {
+    throw new BadRequestError('return person does not match the original.');
+  }
+  const tradeId = assetData.linkedTradeId;
+  if (!tradeId) throw new BadRequestError('return without a trade link is rejected.');
+
+  const journals = zarCorrRows(h, app, workspaceId, 'zar_accounting_journals');
+  const originalJournalIds = {};
+  let originalCost = '0';
+  let originalConsideration = '0';
+  let sawCost = false;
+  for (const row of journals) {
+    const data = zarCorrData(h, row);
+    if (data.eventId !== originalId) continue;
+    originalJournalIds[row.id] = true;
+    for (const line of data.lines || []) {
+      const role = line.accountRole;
+      const debit = math.zarAcctNormalizeIntString(line.debitToman || '0', 'debit');
+      const credit = math.zarAcctNormalizeIntString(line.creditToman || '0', 'credit');
+      if (role === 'cogs' && debit !== '0') {
+        originalCost = math.zarAcctAddIntString(originalCost, debit);
+        sawCost = true;
+      }
+      if ((role === 'inventory_gold' || role === 'inventory_fx') && debit !== '0') {
+        originalCost = math.zarAcctAddIntString(originalCost, debit);
+        sawCost = true;
+      }
+      if (sale && role === 'revenue_sales' && credit !== '0') {
+        originalConsideration = math.zarAcctAddIntString(originalConsideration, credit);
+      }
+    }
+  }
+  for (const row of journals) {
+    const data = zarCorrData(h, row);
+    if (data.reversesJournalId && originalJournalIds[data.reversesJournalId]) {
+      throw new BadRequestError(
+        'original journal was reversed; a separate physical return is rejected.',
+      );
+    }
+  }
+  if (!sawCost || originalCost === '0') {
+    throw new BadRequestError(
+      'original delivery cost is unavailable; a zero-COGS return is not supported.',
+    );
+  }
+  if (sale && originalConsideration === '0') {
+    throw new BadRequestError('original sale consideration is unavailable.');
+  }
+  if (!sale) originalConsideration = originalCost;
+
+  const returnType = sale ? 'saleReturn' : 'purchaseReturn';
+  let priorQty = '0';
+  let priorCost = '0';
+  let priorMoney = '0';
+  const returnEventIds = {};
+  for (const row of events) {
+    const data = zarCorrData(h, row);
+    if (data.economicType !== returnType) continue;
+    const body = data.payload || {};
+    if (body.originalEventId !== originalId) continue;
+    returnEventIds[row.id] = true;
+    priorQty = math.zarAcctAddDecimal(priorQty, String(body.quantity));
+  }
+  for (const row of journals) {
+    const data = zarCorrData(h, row);
+    if (!returnEventIds[data.eventId]) continue;
+    for (const line of data.lines || []) {
+      const debit = math.zarAcctNormalizeIntString(line.debitToman || '0', 'debit');
+      const credit = math.zarAcctNormalizeIntString(line.creditToman || '0', 'credit');
+      if (
+        sale &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx') &&
+        debit !== '0'
+      ) {
+        priorCost = math.zarAcctAddIntString(priorCost, debit);
+      }
+      if (
+        !sale &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx') &&
+        credit !== '0'
+      ) {
+        priorCost = math.zarAcctAddIntString(priorCost, credit);
+      }
+      if (sale && line.accountRole === 'sales_returns' && debit !== '0') {
+        priorMoney = math.zarAcctAddIntString(priorMoney, debit);
+      }
+    }
+  }
+  if (!sale) priorMoney = priorCost;
+
+  const take = math.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+  const unreturnedQty = math.zarAcctSubDecimal(originalQty, priorQty);
+  let afterQty;
+  try {
+    afterQty = math.zarAcctSubDecimal(unreturnedQty, take);
+  } catch (_) {
+    throw new BadRequestError('return quantity exceeds the original delivery.');
+  }
+  const costPortion = math.zarAcctProportionalConsideration(
+    originalQty,
+    take,
+    originalCost,
+    priorCost,
+    afterQty,
+  );
+  const moneyPortion = math.zarAcctProportionalConsideration(
+    originalQty,
+    take,
+    originalConsideration,
+    priorMoney,
+    afterQty,
+  );
+  if (
+    math.zarAcctCmpIntString(
+      math.zarAcctAddIntString(priorCost, costPortion),
+      originalCost,
+    ) > 0 ||
+    math.zarAcctCmpIntString(
+      math.zarAcctAddIntString(priorMoney, moneyPortion),
+      originalConsideration,
+    ) > 0
+  ) {
+    throw new BadRequestError('return allocations exceed the original cost or amount.');
+  }
+
+  const invRole = assetKey.indexOf('currency:') === 0 ? 'inventory_fx' : 'inventory_gold';
+  let costLayers;
+  if (sale) {
+    costLayers = [
+      h.acquire(app, workspaceId, assetKey, take, costPortion, null, effectiveAt),
+    ];
+  } else {
+    const layer = h.findLayer(app, workspaceId, assetKey);
+    if (!layer) throw new BadRequestError('purchase cost layer is unavailable.');
+    const held = h.ownedQty(app, workspaceId, cashboxId, assetKey);
+    try {
+      math.zarAcctSubDecimal(held, take);
+    } catch (_) {
+      throw new BadRequestError('physical quantity is insufficient for the purchase return.');
+    }
+    const unreturnedCost = math.zarAcctSubIntString(originalCost, priorCost);
+    const layerQty = String(layer.data.remainingQuantity || '0');
+    const layerCost = math.zarAcctNormalizeIntString(
+      layer.data.carryingCostToman || '0',
+      'carrying',
+    );
+    if (layerQty !== unreturnedQty || layerCost !== unreturnedCost) {
+      throw new BadRequestError(
+        'purchase cost is no longer separable on the layer; mixed-cost return is rejected.',
+      );
+    }
+    const nextQty = math.zarAcctSubDecimal(layerQty, take);
+    const nextCost = math.zarAcctSubIntString(layerCost, costPortion);
+    if (math.zarAcctIsZeroDecimal(nextQty) && nextCost !== '0') {
+      throw new BadRequestError('purchase return would leave cost without quantity.');
+    }
+    costLayers = [
+      {
+        assetIdentityKey: assetKey,
+        layerId: layer.row.id,
+        create: false,
+        data: {
+          remainingQuantity: nextQty,
+          carryingCostToman: nextCost,
+          lastEffectiveAt: effectiveAt,
+        },
+      },
+    ];
+  }
+
+  const lines = [];
+  const obligations = [];
+  if (sale) {
+    lines.push({ accountRole: invRole, debitToman: costPortion, creditToman: '0' });
+    lines.push({ accountRole: 'cogs', debitToman: '0', creditToman: costPortion });
+    lines.push({
+      accountRole: 'sales_returns',
+      debitToman: moneyPortion,
+      creditToman: '0',
+      personId: personId,
+    });
+  } else {
+    lines.push({ accountRole: invRole, debitToman: '0', creditToman: costPortion });
+  }
+  zarCorrSettleReturnMoney(
+    math,
+    obligationRows,
+    h,
+    sale,
+    personId,
+    tradeId,
+    moneyPortion,
+    lines,
+    obligations,
+  );
+
+  return {
+    journals: [
+      {
+        documentNumberPrefix: sale ? 'SRET' : 'PRET',
+        lines: lines,
+        memo: 'returnOf=' + originalId + ';qty=' + take + ';reason=' + reason,
+      },
+    ],
+    movements: [
+      {
+        cashboxId: cashboxId,
+        assetIdentityKey: assetKey,
+        quantityDelta: sale ? take : '-' + take,
+        ownership: 'owned',
+      },
+    ],
+    obligations: obligations,
+    costLayers: costLayers,
+  };
+}
+
+function zarCorrSettleReturnMoney(
+  math,
+  obligationRows,
+  h,
+  sale,
+  personId,
+  tradeId,
+  amount,
+  lines,
+  obligations,
+) {
+  const wanted = sale ? 'recognizedReceivable' : 'recognizedPayable';
+  let left = amount;
+  for (const row of obligationRows) {
+    if (left === '0') break;
+    const data = h.plain(row.data);
+    if (data.personId !== personId || data.linkedTradeId !== tradeId) continue;
+    if (data.economicKind !== wanted || data.assetIdentityKey !== 'currency:TOMAN') continue;
+    const remaining = math.zarAcctNormalizeIntString(data.remainingQuantity || '0', 'remaining');
+    if (remaining === '0') continue;
+    const cut = math.zarAcctCmpIntString(remaining, left) < 0 ? remaining : left;
+    obligations.push({ obligationId: row.id, quantityDelta: '-' + cut });
+    if (sale) {
+      lines.push({
+        accountRole: 'ar_control',
+        debitToman: '0',
+        creditToman: cut,
+        personId: personId,
+      });
+    } else {
+      lines.push({
+        accountRole: 'ap_control',
+        debitToman: cut,
+        creditToman: '0',
+        personId: personId,
+      });
+    }
+    left = math.zarAcctSubIntString(left, cut);
+  }
+  if (left === '0') return;
+  if (sale) {
+    lines.push({
+      accountRole: 'ap_control',
+      debitToman: '0',
+      creditToman: left,
+      personId: personId,
+    });
+    obligations.push({
+      personId: personId,
+      direction: 'deliver',
+      assetIdentityKey: 'currency:TOMAN',
+      quantity: left,
+      economicKind: 'recognizedPayable',
+      linkedTradeId: tradeId,
+    });
+    return;
+  }
+  lines.push({
+    accountRole: 'ar_control',
+    debitToman: left,
+    creditToman: '0',
+    personId: personId,
+  });
+  obligations.push({
+    personId: personId,
+    direction: 'receive',
+    assetIdentityKey: 'currency:TOMAN',
+    quantity: left,
+    economicKind: 'recognizedReceivable',
+    linkedTradeId: tradeId,
+  });
+}
+
+function zarCorrBuildAgreementCancellation(h, app, workspaceId, payload, effectiveAt) {
+  const math = h.math;
+  const tradeId = zarCorrText(payload.tradeId, 'tradeId');
+  zarCorrText(payload.reason, 'reason');
+  const events = zarCorrRows(h, app, workspaceId, 'zar_accounting_events');
+  const obligationRows = zarCorrRows(h, app, workspaceId, 'zar_accounting_obligations');
+  const fulfilments = zarCorrRows(h, app, workspaceId, 'zar_accounting_fulfilments');
+  const fulfilled = {};
+  for (const row of fulfilments) {
+    const data = zarCorrData(h, row);
+    if (data.obligationId) fulfilled[data.obligationId] = true;
+  }
+  const trade = [];
+  for (const row of obligationRows) {
+    const data = zarCorrData(h, row);
+    if (data.linkedTradeId === tradeId) trade.push({ row: row, data: data });
+  }
+  const openExec = trade.filter((item) => {
+    if (item.data.economicKind !== 'executoryTrade') return false;
+    return !math.zarAcctIsZeroDecimal(String(item.data.remainingQuantity || '0'));
+  });
+  if (openExec.length === 0) {
+    throw new BadRequestError('no open unfulfilled agreement to cancel.');
+  }
+  const agreementIds = {};
+  for (const item of openExec) agreementIds[item.data.eventId] = true;
+  const ids = Object.keys(agreementIds);
+  if (ids.length !== 1) throw new BadRequestError('agreement history is ambiguous.');
+  let agreement = null;
+  for (const row of events) {
+    if (row.id === ids[0]) agreement = row;
+  }
+  const agreementData = agreement ? zarCorrData(h, agreement) : null;
+  if (!agreementData || agreementData.economicType !== 'tradeAgreement') {
+    throw new BadRequestError('original agreement event was not found.');
+  }
+  const agreementMs = new Date(agreementData.effectiveAt).getTime();
+  const cancelMs = new Date(effectiveAt).getTime();
+  if (isNaN(agreementMs) || isNaN(cancelMs) || cancelMs < agreementMs) {
+    throw new BadRequestError('cancellation cannot precede the agreement.');
+  }
+  for (const item of trade) {
+    if (fulfilled[item.row.id] || BLOCKED_CANCEL_KINDS[item.data.economicKind]) {
+      throw new BadRequestError(
+        'an agreement with delivery, recognition, prepayment, or deposit is not cancelled by this command.',
+      );
+    }
+  }
+  return {
+    journals: [],
+    movements: [],
+    obligations: openExec.map((item) => ({
+      obligationId: item.row.id,
+      quantityDelta:
+        '-' + math.zarAcctRequirePositiveDecimal(item.data.remainingQuantity, 'remaining'),
+    })),
+    costLayers: [],
+  };
+}
+
+function zarCorrBuildManualJournal(h, payload) {
+  const math = h.math;
+  const reason = zarCorrText(payload.reason, 'reason');
+  const rawLines = payload.lines;
+  if (!Array.isArray(rawLines) || rawLines.length < 2) {
+    throw new BadRequestError('manual journal requires at least two lines.');
+  }
+  const lines = [];
+  let debit = '0';
+  let credit = '0';
+  for (const raw of rawLines) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new BadRequestError('manual journal line is invalid.');
+    }
+    if (raw.personId || raw.cashboxId) {
+      throw new BadRequestError('manual journal cannot address a person or cashbox subledger.');
+    }
+    const role = raw.accountRole ? String(raw.accountRole).trim() : '';
+    const accountId = raw.accountId ? String(raw.accountId).trim() : '';
+    if (role && (BLOCKED_MANUAL_ROLES[role] || role.indexOf('cashbox:') === 0)) {
+      throw new BadRequestError('manual journal cannot post a controlled account.');
+    }
+    if (!role && accountId && (BLOCKED_MANUAL_IDS[accountId] || accountId.indexOf('acct-cashbox-') === 0)) {
+      throw new BadRequestError('manual journal cannot post a controlled account.');
+    }
+    if (!role && !accountId) throw new BadRequestError('manual journal line has no account.');
+    const lineDebit = math.zarAcctNormalizeIntString(raw.debitToman || '0', 'debitToman');
+    const lineCredit = math.zarAcctNormalizeIntString(raw.creditToman || '0', 'creditToman');
+    if ((lineDebit !== '0' && lineCredit !== '0') || (lineDebit === '0' && lineCredit === '0')) {
+      throw new BadRequestError('each manual journal line is debit or credit, not both.');
+    }
+    debit = math.zarAcctAddIntString(debit, lineDebit);
+    credit = math.zarAcctAddIntString(credit, lineCredit);
+    const line = {
+      debitToman: lineDebit,
+      creditToman: lineCredit,
+      memo: reason,
+    };
+    if (role) line.accountRole = role;
+    if (accountId) line.accountId = accountId;
+    lines.push(line);
+  }
+  if (debit !== credit || debit === '0') {
+    throw new BadRequestError('manual journal is not balanced.');
+  }
+  return {
+    journals: [
+      {
+        documentNumberPrefix: 'MAN',
+        lines: lines,
+        memo: 'manual;reason=' + reason,
+      },
+    ],
+    movements: [],
+    obligations: [],
+    costLayers: [],
+  };
+}
+
+module.exports = {
+  buildSaleReturn: function (h, app, workspaceId, payload, effectiveAt) {
+    return zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, true);
+  },
+  buildPurchaseReturn: function (h, app, workspaceId, payload, effectiveAt) {
+    return zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, false);
+  },
+  buildAgreementCancellation: zarCorrBuildAgreementCancellation,
+  buildManualJournal: zarCorrBuildManualJournal,
+};

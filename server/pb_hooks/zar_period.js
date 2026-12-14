@@ -285,7 +285,30 @@ function zarPeriodLock(e) {
       if (existing.getString('workspace') !== workspaceId) {
         throw new ForbiddenError('Period belongs to another workspace.');
       }
-      throw new BadRequestError('Period id already exists.');
+      const prior = zarPeriodPlainData(existing.get('data')) || {};
+      if (
+        !wantLocked ||
+        prior.startsAt !== startsAt ||
+        prior.endsAt !== endsAt
+      ) {
+        throw new BadRequestError('Period id already exists.');
+      }
+      const next = Object.assign({}, prior, data);
+      existing.set('data', next);
+      const revision = Number(existing.get('revision') || 1) + 1;
+      existing.set('revision', revision);
+      txApp.save(existing);
+      const epoch = write.bumpWorkspaceEpoch(txApp, workspaceId);
+      response = {
+        period: {
+          id: id,
+          workspace: workspaceId,
+          data: next,
+          revision: revision,
+        },
+        epoch: epoch,
+      };
+      return;
     }
 
     const collection = txApp.findCollectionByNameOrId('zar_periods');

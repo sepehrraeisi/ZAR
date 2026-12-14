@@ -9,6 +9,66 @@ try {
   zarAcctMath = require('./zar_accounting_math.js');
 }
 
+let zarAcctCorrections;
+try {
+  zarAcctCorrections = require(`${__hooks}/zar_accounting_corrections.js`);
+} catch (_) {
+  zarAcctCorrections = require('./zar_accounting_corrections.js');
+}
+
+const ZAR_TRUSTED_CURRENCY_SCALE = {
+  TOMAN: 0,
+  IRR: 0,
+  USD: 2,
+  EUR: 2,
+  AED: 2,
+  TRY: 2,
+  GBP: 2,
+  CAD: 2,
+};
+
+function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
+  let qty = String(quantity == null ? '' : quantity).trim();
+  const unitName = String(unit == null ? '' : unit).trim().toLowerCase();
+  if (unitName === 'mithqal' || unitName === 'mesghal' || unitName === 'مثقال') {
+    qty = zarAcctMath.zarAcctMulDecimal(qty, '4.6083');
+  }
+  const key = String(assetKey || '');
+  if (key.indexOf('currency:') === 0) {
+    const code = key.substring('currency:'.length).trim().toUpperCase();
+    if (!Object.prototype.hasOwnProperty.call(ZAR_TRUSTED_CURRENCY_SCALE, code)) {
+      throw new BadRequestError('unsupported currency identity: ' + code);
+    }
+    const scale = ZAR_TRUSTED_CURRENCY_SCALE[code];
+    const fraction = qty.indexOf('.') === -1 ? '' : qty.split('.')[1];
+    if (fraction.length > scale && /[1-9]/.test(fraction.substring(scale))) {
+      throw new BadRequestError(code + ' exceeds trusted minor-unit scale ' + scale + '.');
+    }
+  }
+  if (key.indexOf('gold:') === 0 || key.indexOf('silver:') === 0) {
+    const fineness = key.split(':')[1] || '';
+    if (!/^\d{3,4}$/.test(fineness)) {
+      throw new BadRequestError('metal fineness is invalid.');
+    }
+    const finenessValue = Number(fineness);
+    if (finenessValue < 1 || finenessValue > 1000) {
+      throw new BadRequestError('metal fineness is out of range.');
+    }
+  }
+  return zarAcctMath.zarAcctRequirePositiveDecimal(qty, 'quantity');
+}
+
+function zarAccountingCorrectionHelpers() {
+  return {
+    plain: zarAccountingPlainData,
+    list: zarAccountingListCollection,
+    math: zarAcctMath,
+    acquire: zarAccountingAcquireCostLayerEffect,
+    findLayer: zarAccountingFindCostLayer,
+    ownedQty: zarAccountingOwnedQuantity,
+  };
+}
+
 function zarAccountingIsObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
@@ -509,6 +569,19 @@ function zarAccountingBuildTransfer(app, workspaceId, payload) {
     payload.amountToman,
     'amountToman',
   );
+  const availableToman = zarAccountingOwnedQuantity(
+    app,
+    workspaceId,
+    fromId,
+    'currency:TOMAN',
+  );
+  try {
+    zarAcctMath.zarAcctSubDecimal(availableToman, n);
+  } catch (_) {
+    throw new BadRequestError(
+      'insufficient owned TOMAN in source cashbox (' + availableToman + ').',
+    );
+  }
   return {
     journals: [
       {
@@ -569,6 +642,7 @@ function zarAccountingBuildDeposit(amount, cashboxId, personId) {
         direction: 'deliver',
         assetIdentityKey: 'currency:TOMAN',
         quantity: n,
+        economicKind: 'customerDeposit',
       },
     ],
   };
@@ -594,6 +668,7 @@ function zarAccountingBuildOpeningReceivable(amount, personId) {
         direction: 'receive',
         assetIdentityKey: 'currency:TOMAN',
         quantity: n,
+        economicKind: 'recognizedReceivable',
       },
     ],
   };
@@ -810,6 +885,9 @@ function zarAccountingAssertCollectionTarget(data, workspaceId, personId, effect
   if (data.assetIdentityKey !== 'currency:TOMAN') {
     throw new BadRequestError('obligation asset identity mismatch.');
   }
+  if (data.economicKind !== 'recognizedReceivable') {
+    throw new BadRequestError('collection requires recognizedReceivable.');
+  }
   const rem = zarAcctMath.zarAcctNormalizeIntString(
     data.remainingQuantity || 0,
     'remaining',
@@ -866,6 +944,7 @@ function zarAccountingBuildCollection(
       (item) =>
         item.data.direction === 'receive' &&
         item.data.assetIdentityKey === 'currency:TOMAN' &&
+        item.data.economicKind === 'recognizedReceivable' &&
         zarAcctMath.zarAcctNormalizeIntString(
           item.data.remainingQuantity || 0,
           'remaining',
@@ -998,9 +1077,10 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         if (fineness) assetKey = 'gold:' + fineness;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
-      const qty = zarAcctMath.zarAcctRequirePositiveDecimal(
+      const qty = zarAccountingCanonicalQuantity(
+        assetKey,
         payload.quantity,
-        'quantity',
+        payload.unit || payload.unitLabel,
       );
       const cost = zarAccountingRequirePositiveToman(
         payload.carryingCostToman,
@@ -1078,15 +1158,11 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         if (fineness) assetKey = 'gold:' + fineness;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
-      if (!/^(0|[1-9]\d*)(\.\d+)?$/.test(qty) || qty === '0' || qty === '0.0') {
-        throw new BadRequestError('quantity must be a positive decimal string.');
-      }
-      if (assetKey.indexOf('gold:') === 0) {
-        const fineness = assetKey.substring('gold:'.length);
-        if (!/^(750|875|900|916|999)(\.\d+)?$/.test(fineness)) {
-          throw new BadRequestError('fineness invalid.');
-        }
-      }
+      qty = zarAccountingCanonicalQuantity(
+        assetKey,
+        qty,
+        payload.unit || payload.unitLabel,
+      );
       const consideration = zarAccountingRequirePositiveToman(
         payload.amountToman,
         'amountToman',
@@ -1163,6 +1239,31 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const n = zarAccountingRequirePositiveToman(payload.amountToman, 'amountToman');
       if (!payload.personId || !payload.cashboxId) {
         throw new BadRequestError('personId and cashboxId required.');
+      }
+      if (payload.tradeId) {
+        const linked = zarAccountingListCollection(
+          app,
+          'zar_accounting_obligations',
+          workspaceId,
+        ).rows;
+        let foundTrade = false;
+        for (const row of linked) {
+          const data = zarAccountingPlainData(row.data);
+          const remaining = String(data.remainingQuantity || '0');
+          if (
+            data.linkedTradeId === payload.tradeId &&
+            data.personId === payload.personId &&
+            remaining !== '0'
+          ) {
+            foundTrade = true;
+            break;
+          }
+        }
+        if (!foundTrade) {
+          throw new BadRequestError(
+            'supplier prepayment requires an open trade for that person.',
+          );
+        }
       }
       return {
         journals: [
@@ -1872,6 +1973,35 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         ],
       };
     }
+    case 'saleReturn':
+      return zarAcctCorrections.buildSaleReturn(
+        zarAccountingCorrectionHelpers(),
+        app,
+        workspaceId,
+        payload,
+        effectiveAt,
+      );
+    case 'purchaseReturn':
+      return zarAcctCorrections.buildPurchaseReturn(
+        zarAccountingCorrectionHelpers(),
+        app,
+        workspaceId,
+        payload,
+        effectiveAt,
+      );
+    case 'agreementCancellation':
+      return zarAcctCorrections.buildAgreementCancellation(
+        zarAccountingCorrectionHelpers(),
+        app,
+        workspaceId,
+        payload,
+        effectiveAt,
+      );
+    case 'manualJournal':
+      return zarAcctCorrections.buildManualJournal(
+        zarAccountingCorrectionHelpers(),
+        payload,
+      );
     case 'reversal':
     case 'adjustment': {
       if (payload.kind !== 'journal_reversal') {
@@ -1892,6 +2022,75 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const olines = Array.isArray(odata.lines) ? odata.lines : [];
       if (olines.length < 2) {
         throw new BadRequestError('original journal has no lines.');
+      }
+      if (payload.lines) {
+        throw new BadRequestError(
+          'reversal lines must be derived from the original journal.',
+        );
+      }
+      const reversalReason = String(payload.reason || '').trim();
+      if (!reversalReason) throw new BadRequestError('reversal reason required.');
+      const sourceEventId = odata.eventId;
+      if (!sourceEventId) throw new BadRequestError('original journal has no event.');
+      let sourceEvent = null;
+      try {
+        sourceEvent = app.findRecordById('zar_accounting_events', sourceEventId);
+      } catch (_) {
+        sourceEvent = null;
+      }
+      if (!sourceEvent || sourceEvent.get('workspace') !== workspaceId) {
+        throw new BadRequestError('original event not found.');
+      }
+      const sourceData = zarAccountingPlainData(sourceEvent.get('data'));
+      const sourceMs = new Date(sourceData.effectiveAt).getTime();
+      const reversalMs = new Date(effectiveAt).getTime();
+      if (!isNaN(sourceMs) && !isNaN(reversalMs) && reversalMs < sourceMs) {
+        throw new BadRequestError('reversal cannot precede the original effective date.');
+      }
+      if (sourceData.economicType !== 'manualJournal') {
+        throw new BadRequestError(
+          'operational journal-only reversal is rejected; use the economic return or correction.',
+        );
+      }
+      const reversalTouches = [
+        'zar_accounting_movements',
+        'zar_accounting_obligations',
+        'zar_accounting_fulfilments',
+      ];
+      for (const collectionName of reversalTouches) {
+        const rows = zarAccountingListCollection(app, collectionName, workspaceId).rows;
+        for (const row of rows) {
+          const rowData = zarAccountingPlainData(row.data);
+          if (rowData.eventId === sourceEventId) {
+            throw new BadRequestError(
+              'manual journal with subledger effects cannot be reversed by journal alone.',
+            );
+          }
+        }
+      }
+      const costRows = zarAccountingListCollection(
+        app,
+        'zar_accounting_cost_basis',
+        workspaceId,
+      ).rows;
+      for (const row of costRows) {
+        const rowData = zarAccountingPlainData(row.data);
+        if (rowData.acquisitionEventId === sourceEventId) {
+          throw new BadRequestError(
+            'manual journal with cost evidence cannot be reversed by journal alone.',
+          );
+        }
+      }
+      const priorReversals = zarAccountingListCollection(
+        app,
+        'zar_accounting_journals',
+        workspaceId,
+      ).rows;
+      for (const row of priorReversals) {
+        const rowData = zarAccountingPlainData(row.data);
+        if (rowData.reversesJournalId === reversesId) {
+          throw new BadRequestError('journal was already reversed.');
+        }
       }
       const revLines = [];
       for (const line of olines) {
@@ -2006,6 +2205,10 @@ function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
     economicType === 'openingPayable' ||
     economicType === 'tradeAgreement'
   ) {
+    zarAccountingRequirePerson(app, workspaceId, payload.personId);
+  }
+  if (economicType === 'saleReturn' || economicType === 'purchaseReturn') {
+    zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
     zarAccountingRequirePerson(app, workspaceId, payload.personId);
   }
 }
@@ -2431,6 +2634,7 @@ function zarAccountingRoleToAccountId(role) {
     retained_earnings: 'acct-3300',
     opening_equity: 'acct-3400',
     revenue_sales: 'acct-4100',
+    sales_returns: 'acct-4190',
     cogs: 'acct-5000',
     expense_operating: 'acct-6100',
   };

@@ -313,6 +313,10 @@ class ZarPostAccountingEvent {
         return _depositRefund(event, command);
       case ZarSettlementEconomicType.openingInventory:
         return _openingInventory(event, command);
+      case ZarSettlementEconomicType.openingReceivable:
+        return _openingReceivable(event, command);
+      case ZarSettlementEconomicType.openingPayable:
+        return _openingPayable(event, command);
       case ZarSettlementEconomicType.adjustment:
         return _journalReversalAdjustment(event, command);
       case ZarSettlementEconomicType.saleReturn:
@@ -1247,6 +1251,86 @@ class ZarPostAccountingEvent {
       obligationsCreated: const [],
       obligationsUpdated: const [],
       costLayersUpserted: [layer],
+    );
+  }
+
+  _BuiltEffects _openingReceivable(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final personId = command.payload['personId']! as String;
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'OAR-${event.eventId}',
+          lines: [
+            _debit(ar.accountId, amount, personId: personId),
+            _credit(opening.accountId, amount),
+          ],
+          memo: 'افتتاحیه طلب اشخاص',
+        ),
+      ],
+      movements: const [],
+      obligationsCreated: [
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: personId,
+          direction: ZarObligationDirection.receive,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: amount.toString(),
+          remainingQuantity: amount.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.recognizedReceivable,
+        ),
+      ],
+      obligationsUpdated: const [],
+    );
+  }
+
+  _BuiltEffects _openingPayable(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    final amount = _requirePositiveToman(command.payload['amountToman']);
+    final personId = command.payload['personId']! as String;
+    final ap = store.requireRole(ZarAccountSystemRole.apControl);
+    final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
+    return _BuiltEffects(
+      journals: [
+        _journal(
+          event: event,
+          documentNumber: 'OAP-${event.eventId}',
+          lines: [
+            _debit(opening.accountId, amount),
+            _credit(ap.accountId, amount, personId: personId),
+          ],
+          memo: 'افتتاحیه بدهی اشخاص',
+        ),
+      ],
+      movements: const [],
+      obligationsCreated: [
+        ZarTradeObligation(
+          obligationId: zarNewId('tob'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          personId: personId,
+          direction: ZarObligationDirection.deliver,
+          assetIdentity: ZarAssetIdentity.currency('TOMAN'),
+          originalQuantity: amount.toString(),
+          remainingQuantity: amount.toString(),
+          unitLabel: 'TOMAN',
+          openedAt: event.effectiveAt,
+          economicKind: ZarObligationEconomicKind.recognizedPayable,
+        ),
+      ],
+      obligationsUpdated: const [],
     );
   }
 

@@ -48,6 +48,10 @@ enum ZarSettlementEconomicType {
   /// Authorized non-subledger journal. Cannot move inventory, cash, or persons.
   manualJournal,
   other,
+  /// Opening recognized receivable. Not revenue.
+  openingReceivable,
+  /// Opening recognized payable. Not expense.
+  openingPayable,
 }
 
 /// Economic origin of an obligation — drives offset accounts (never client bool).

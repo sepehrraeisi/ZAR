@@ -17,6 +17,7 @@ on:
       - feature/e1-core-c1-integrity
       - feature/e1-core-c2-cost-integrity
       - feature/e1-core-c3-corrections-integrity
+      - feature/e1-core-c4-reporting-integrity
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}
@@ -25,7 +26,7 @@ concurrency:
 jobs:
   pocketbase-authorization:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     permissions:
       contents: read
     env:
@@ -73,6 +74,7 @@ jobs:
           python3 server/tests/pocketbase_domain_write_invariants_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_migration_lineage_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_transactional_restore_test.py --pocketbase "$PWD/pocketbase"
+          python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
 
   flutter-checks:
     runs-on: ubuntu-latest
@@ -111,7 +113,32 @@ jobs:
           test -f android/app/src/main/res/xml/network_security_config.xml
           grep -q 'cleartextTrafficPermitted="false"' android/app/src/main/res/xml/network_security_config.xml
 
+      - name: Download verified PocketBase for parity
+        env:
+          POCKETBASE_VERSION: 0.40.4
+          POCKETBASE_LINUX_AMD64_SHA256: 9042ec818570e79c3628dadcd0a756c1496d9e1173918ec409d133c02f82e5fa
+        run: |
+          curl --fail --silent --show-error --location \
+            --output pocketbase.zip \
+            "https://github.com/pocketbase/pocketbase/releases/download/v${POCKETBASE_VERSION}/pocketbase_${POCKETBASE_VERSION}_linux_amd64.zip"
+          echo "${POCKETBASE_LINUX_AMD64_SHA256}  pocketbase.zip" | sha256sum --check --strict
+          unzip -q pocketbase.zip pocketbase
+          chmod +x pocketbase
+          ./pocketbase --version
+
+      - name: Run Dart parity fixtures
+        run: flutter test test/accounting/zar_e1_c5_cross_engine_parity_test.dart
+
+      - name: Run PocketBase parity, hydration source, and sync round trip
+        env:
+          ZAR_C5_REQUIRE_DART_RESULTS: "1"
+          ZAR_C5_RUN_DART_SYNC: "1"
+        run: python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
+
       - name: Run tests
+        env:
+          ZAR_C5_REQUIRE_SERVER_SNAPSHOT: "1"
+          ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE: build/e1-c5/snapshots/E-p5-report.json
         run: flutter test
 
       - name: Build default ZAR+ web preview
