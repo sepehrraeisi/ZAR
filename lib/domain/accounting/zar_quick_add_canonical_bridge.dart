@@ -427,6 +427,18 @@ class ZarQuickAddCanonicalBridge {
     required String assetLabel,
     required String? currencyCode,
     required String? goldFineness,
+  }) =>
+      assetFromDraft(
+        assetLabel: assetLabel,
+        currencyCode: currencyCode,
+        goldFineness: goldFineness,
+      );
+
+  /// Canonical Quick Add draft → [ZarAssetIdentity] (single shared parser).
+  static ZarAssetIdentity assetFromDraft({
+    required String assetLabel,
+    required String? currencyCode,
+    required String? goldFineness,
   }) {
     if (assetLabel == 'ارز' || assetLabel == 'وجه نقد') {
       final code = currencyCode?.trim();

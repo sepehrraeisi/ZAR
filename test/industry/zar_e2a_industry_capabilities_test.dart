@@ -1137,4 +1137,381 @@ void main() {
       dir.deleteSync(recursive: true);
     });
   });
+
+  group('Quick Add industry enforcement (actual postQuickAdd path)', () {
+    test('disabled EUR Quick Add denied; opsWriter skipped; USD ok; delivery ok; re-enable',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('e2a-qa');
+      final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+      final db = ZarAccountingSqlite.openFile(path);
+      const ws = 'ws-qa';
+      const actor = 'owner-qa';
+      const cash = 'cash-a';
+      final at = DateTime.utc(2026, 12, 14, 15);
+      final repo = bootLedger(db: db, workspaceId: ws, actorId: actor);
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
+      final cmds = cmdsFor(repo, conf);
+      final writer = ZarCanonicalLiveWriter(repo);
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: ws,
+      );
+      final cfgCmds = ZarIndustryConfigurationCommands(repository: conf);
+
+      writer.postOpeningInventory(
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '100',
+        carryingCostToman: BigInt.from(6000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at,
+        idempotencyKey: 'qa-open-eur',
+      );
+      writer.postOpeningInventory(
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '50',
+        carryingCostToman: BigInt.from(3000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at.add(const Duration(seconds: 1)),
+        idempotencyKey: 'qa-open-usd',
+      );
+
+      final enabled = ZarWorkspaceCapabilities(
+        enabledActivities: {ZarBusinessActivity.currencyFx},
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: [
+            ZarAssetIdentity.currency('EUR'),
+            ZarAssetIdentity.currency('USD'),
+          ],
+          defaultTradingAssetKey: 'currency:EUR',
+          displayOrderKeys: const ['currency:EUR', 'currency:USD'],
+        ),
+      ).withAccountingHistory(
+        ZarIndustryTradingEligibility.accountingObservedAssetKeys(
+          repo.memoryStore,
+        ),
+      );
+      expect(
+        (await cfgCmds.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: enabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+
+      // Seed a sale+partial delivery while EUR enabled so later obligation settle works.
+      final seedSale = cmds.postSaleAgreement(
+        permissions: owner,
+        workspaceId: ws,
+        personId: 'cust-qa',
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '10',
+        amountToman: BigInt.from(700000),
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 1)),
+        tradeId: 'qa-seed-sell',
+        idempotencyKey: 'qa-seed-sell',
+      );
+      expect(seedSale.allowed, isTrue);
+      final seedObl = seedSale.value!.obligationsCreated.firstWhere(
+        (o) => o.direction == ZarObligationDirection.deliver,
+      );
+
+      final disabled = enabled.disableNewTradingButKeepHistory('currency:EUR');
+      expect(
+        (await cfgCmds.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: disabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      final before = durableDbCanonical(db, ws);
+      var opsInvoked = false;
+
+      ZarFinancialCommandResult<ZarQuickAddPostingSummary> qa({
+        required String op,
+        required String code,
+        required String opsId,
+        String delivered = '',
+        BigInt? settled,
+      }) =>
+          cmds.postQuickAdd(
+            permissions: owner,
+            workspaceId: ws,
+            opsDocumentId: opsId,
+            operation: op,
+            assetLabel: 'ارز',
+            personId: 'p-qa',
+            amount: '1',
+            currencyCode: code,
+            goldFineness: null,
+            totalToman: BigInt.from(100000),
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: at.add(const Duration(minutes: 5)),
+            deliveredQuantity: delivered,
+            settledToman: settled,
+            opsWriter: () => opsInvoked = true,
+          );
+
+      final buyDenied = qa(op: 'خرید', code: 'EUR', opsId: 'qa-buy-eur');
+      expect(buyDenied.allowed, isFalse);
+      expect(buyDenied.denialCode, 'industry_asset_unavailable');
+      expect(opsInvoked, isFalse);
+
+      final sellDenied = qa(op: 'فروش', code: 'EUR', opsId: 'qa-sell-eur');
+      expect(sellDenied.allowed, isFalse);
+      expect(opsInvoked, isFalse);
+
+      final combinedDenied = qa(
+        op: 'فروش',
+        code: 'EUR',
+        opsId: 'qa-combo-eur',
+        delivered: '1',
+        settled: BigInt.from(100000),
+      );
+      expect(combinedDenied.allowed, isFalse);
+      expect(opsInvoked, isFalse);
+      expect(durableDbCanonical(db, ws), before);
+
+      final usdOk = qa(op: 'فروش', code: 'USD', opsId: 'qa-sell-usd');
+      expect(usdOk.allowed, isTrue);
+      expect(opsInvoked, isTrue);
+
+      final afterUsd = durableDbCanonical(db, ws);
+      expect(afterUsd != before, isTrue);
+
+      final dlv = cmds.postDelivery(
+        permissions: owner,
+        workspaceId: ws,
+        obligationId: seedObl.obligationId,
+        quantity: seedObl.remainingQuantity,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 10)),
+        transferControl: true,
+        idempotencyKey: 'qa-dlv-existing',
+      );
+      expect(dlv.allowed, isTrue);
+
+      // Replay accepted USD Quick Add trade key must not be blocked after re-disable.
+      opsInvoked = false;
+      final replay = cmds.postQuickAdd(
+        permissions: owner,
+        workspaceId: ws,
+        opsDocumentId: 'qa-sell-usd',
+        operation: 'فروش',
+        assetLabel: 'ارز',
+        personId: 'p-qa',
+        amount: '1',
+        currencyCode: 'USD',
+        goldFineness: null,
+        totalToman: BigInt.from(100000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 5)),
+        opsWriter: () => opsInvoked = true,
+      );
+      expect(replay.allowed, isTrue);
+
+      expect(
+        (await cfgCmds.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: enabled,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+      opsInvoked = false;
+      final reBuy = qa(op: 'خرید', code: 'EUR', opsId: 'qa-rebuy-eur');
+      expect(reBuy.allowed, isTrue);
+      expect(opsInvoked, isTrue);
+
+      db.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    test('shell source keeps cmds.postQuickAdd as Quick Add boundary', () {
+      final src = File('lib/repository_phase_a2_app_v2.dart').readAsStringSync();
+      expect(src.contains('cmds.postQuickAdd'), isTrue);
+      expect(src.contains('industryAuthority: _localIndustryTradingAuthority()'), isTrue);
+      expect(src.contains('!posted.allowed'), isTrue);
+    });
+  });
+
+  group('disableAsset authorization + authoritative config', () {
+    test('owner disable; member/revoked/foreign/unsupported denied; stale cannot restore',
+        () async {
+      final dir = Directory.systemTemp.createTempSync('e2a-dis');
+      final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+      final db = ZarAccountingSqlite.openFile(path);
+      const ws = 'ws-dis';
+      const actor = 'owner-dis';
+      final repo = bootLedger(db: db, workspaceId: ws, actorId: actor);
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
+      final cfg = ZarIndustryConfigurationCommands(repository: conf);
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: ws,
+      );
+      ZarCanonicalLiveWriter(repo).postOpeningInventory(
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '1',
+        carryingCostToman: BigInt.from(10),
+        cashboxId: 'cash-a',
+        actorId: actor,
+        effectiveAt: DateTime.utc(2026, 12, 14),
+        idempotencyKey: 'dis-open',
+      );
+      final financeBefore = durableDbCanonical(db, ws);
+
+      final both = ZarWorkspaceCapabilities(
+        enabledActivities: {ZarBusinessActivity.currencyFx},
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: [
+            ZarAssetIdentity.currency('EUR'),
+            ZarAssetIdentity.currency('USD'),
+          ],
+          defaultTradingAssetKey: 'currency:EUR',
+          displayOrderKeys: const ['currency:EUR', 'currency:USD'],
+        ),
+      );
+      expect(
+        (await cfg.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: owner,
+          capabilities: both,
+          boundUserId: actor,
+        )).allowed,
+        isTrue,
+      );
+
+      // 1) Owner disables active EUR.
+      final disabled = await cfg.disableAssetForNewTrading(
+        workspaceId: ws,
+        actorId: actor,
+        trustedPermissions: owner,
+        assetKey: 'currency:EUR',
+        boundUserId: actor,
+      );
+      expect(disabled.allowed, isTrue);
+      expect(
+        disabled.value!.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')),
+        isFalse,
+      );
+      final restricted = disabled.value!;
+      final configBefore = jsonEncode(restricted.toMap());
+
+      // 2–5) Denied actors — including absent-asset branch.
+      final member = ZarUserPermissionSnapshot.fromMembership(
+        userId: 'member-1',
+        workspaceId: ws,
+        expectedWorkspaceId: ws,
+        role: 'member',
+        isActiveMember: true,
+      );
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: 'member-1',
+          trustedPermissions: member,
+          assetKey: 'currency:GBP',
+          boundUserId: actor,
+          current: both,
+        )).allowed,
+        isFalse,
+      );
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: ZarUserPermissionSnapshot.denied(actor),
+          assetKey: 'currency:GBP',
+          boundUserId: actor,
+        )).allowed,
+        isFalse,
+      );
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: ZarUserPermissionSnapshot.localOwner(
+            userId: actor,
+            workspaceId: 'ws-other',
+          ),
+          assetKey: 'currency:GBP',
+          boundUserId: actor,
+        )).allowed,
+        isFalse,
+      );
+      expect(
+        (await cfg.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: 'viewer-1',
+          trustedPermissions: ZarUserPermissionSnapshot.fromMembership(
+            userId: 'viewer-1',
+            workspaceId: ws,
+            expectedWorkspaceId: ws,
+            role: 'viewer',
+            isActiveMember: true,
+          ),
+          assetKey: 'currency:GBP',
+          boundUserId: actor,
+        )).allowed,
+        isFalse,
+      );
+
+      expect(
+        jsonEncode((await conf.loadWorkspaceCapabilities(ws))!.toMap()),
+        configBefore,
+      );
+      expect(durableDbCanonical(db, ws), financeBefore);
+
+      // 6) Stale caller snapshot must not restore EUR while disabling USD.
+      final staleBoth = both;
+      final afterStale = await cfg.disableAssetForNewTrading(
+        workspaceId: ws,
+        actorId: actor,
+        trustedPermissions: owner,
+        assetKey: 'currency:USD',
+        boundUserId: actor,
+        current: staleBoth,
+      );
+      expect(afterStale.allowed, isTrue);
+      expect(
+        afterStale.value!.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')),
+        isFalse,
+      );
+      expect(
+        afterStale.value!.tradingAssets.isEnabled(ZarAssetIdentity.currency('USD')),
+        isFalse,
+      );
+
+      // Authorized absent-asset no-op does not invent history keys.
+      final histBefore = afterStale.value!.historicallySeenAssetKeys;
+      final noop = await cfg.disableAssetForNewTrading(
+        workspaceId: ws,
+        actorId: actor,
+        trustedPermissions: owner,
+        assetKey: 'currency:JPY',
+        boundUserId: actor,
+      );
+      expect(noop.allowed, isTrue);
+      expect(noop.value!.historicallySeenAssetKeys, histBefore);
+      expect(durableDbCanonical(db, ws), financeBefore);
+
+      db.close();
+      dir.deleteSync(recursive: true);
+    });
+  });
 }

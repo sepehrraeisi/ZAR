@@ -624,8 +624,44 @@ class ZarFinancialCommands {
         );
       }
     }
-    return ZarFinancialCommandResult.ok(
-      quickAdd.postFromQuickAddDraft(
+
+    // New buy/sale Quick Add must honor the same local industry authority as
+    // postPurchaseAgreement / postSaleAgreement. Receive/deliver/settlement of
+    // existing obligations are not gated as new trading.
+    final isBuy = operation == 'خرید';
+    final isSell = operation == 'فروش';
+    if (isBuy || isSell) {
+      late final ZarAssetIdentity asset;
+      try {
+        asset = ZarQuickAddCanonicalBridge.assetFromDraft(
+          assetLabel: assetLabel,
+          currencyCode: currencyCode,
+          goldFineness: goldFineness,
+        );
+      } on FormatException catch (e) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: 'domain_rejected',
+          denialFa: e.message,
+        );
+      }
+      // Exact trade idempotency key — do not treat unrelated prior keys as
+      // authorization for a new unmatched economic effect.
+      final tradeIdempotencyKey = 'qa:$opsDocumentId:trade';
+      final industryGate = _denyIfIndustryNewTradingBlocked(
+        workspaceId: workspaceId,
+        asset: asset,
+        idempotencyKey: tradeIdempotencyKey,
+      );
+      if (!industryGate.allowed) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: industryGate.denialCode!,
+          denialFa: industryGate.denialFa!,
+        );
+      }
+    }
+
+    return _captureDomainWrite(
+      () => quickAdd.postFromQuickAddDraft(
         opsDocumentId: opsDocumentId,
         operation: operation,
         assetLabel: assetLabel,

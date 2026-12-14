@@ -32,7 +32,7 @@
 - **TX-13** — C3 returns/corrections bounded; historical policies open.
 - **ACC-14/15/16** — C2 exact/WAC/COGS boundaries (retain C2 PR/SHA); C5 parity support only; historical/zero-COGS policies open.
 - **GATE-05** — sole C5 primary accepted ID (DEV); product GATE still open.
-- **PRD-04 / 08 / 09 / 10 / 11 / MIX-01** — E2-A final residual Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198): non-bypassable local authority, authorized mutation path, durable DB fixtures — **NOT ACCEPTED**; shared PB industry config deferred to E3; no product acceptance.
+- **PRD-04 / 08 / 09 / 10 / 11 / MIX-01** — E2-A targeted closure Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198): non-bypassable local authority, authorized mutation path, durable DB fixtures — **NOT ACCEPTED**; shared PB industry config deferred to E3; no product acceptance.
 
 CSV: [`TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv`](./TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv).
 

@@ -114,34 +114,65 @@ class ZarIndustryConfigurationCommands {
   }
 
   /// Disable an asset for new trading and persist when authorized.
+  ///
+  /// Always authorizes the actor first, then mutates the **authoritative**
+  /// persisted configuration (never a caller-supplied stale snapshot).
+  /// Absent enabled assets are an authorized no-op — no invented history keys.
   Future<ZarFinancialCommandResult<ZarWorkspaceCapabilities>>
       disableAssetForNewTrading({
     required String workspaceId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-    required ZarWorkspaceCapabilities current,
     required String assetKey,
     required String boundUserId,
+    @Deprecated('Ignored — authoritative SQLite config is loaded instead')
+    ZarWorkspaceCapabilities? current,
   }) async {
     try {
-      final auth = ZarIndustryConfigurationAuthority(
-        workspaceId: workspaceId,
-        boundUserId: boundUserId,
-        capabilities: current,
-        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
-      );
-      final match = current.tradingAssets.identities
-          .where((a) => a.key == assetKey)
-          .toList();
-      if (match.isEmpty) {
-        auth.mergeAccountingHistory([assetKey]);
-      } else {
-        auth.disableAssetForNewTrading(
-          match.single,
+      final authoritative =
+          await repository.loadWorkspaceCapabilities(workspaceId);
+      if (authoritative == null) {
+        // Still enforce owner gate before reporting missing config.
+        ZarIndustryConfigurationAuthority(
+          workspaceId: workspaceId,
+          boundUserId: boundUserId,
+          capabilities: ZarWorkspaceCapabilities.currencyUsdOnly(),
+          userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+        ).assertWorkspaceOwnerMutation(
           actorId: actorId,
           trustedPermissions: trustedPermissions,
         );
+        return ZarFinancialCommandResult.denied(
+          denialCode: 'industry_config_unavailable',
+          denialFa: 'پیکربندی صنفی فضای کاری برای تغییر موجود نیست.',
+        );
       }
+
+      final auth = ZarIndustryConfigurationAuthority(
+        workspaceId: workspaceId,
+        boundUserId: boundUserId,
+        capabilities: authoritative,
+        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+      );
+      // Authorize before either present/absent branch and before any persist.
+      auth.assertWorkspaceOwnerMutation(
+        actorId: actorId,
+        trustedPermissions: trustedPermissions,
+      );
+
+      final match = authoritative.tradingAssets.identities
+          .where((a) => a.key == assetKey.trim())
+          .toList();
+      if (match.isEmpty) {
+        // Authorized no-op: do not inject arbitrary history keys or rewrite.
+        return ZarFinancialCommandResult.ok(authoritative);
+      }
+
+      auth.disableAssetForNewTrading(
+        match.single,
+        actorId: actorId,
+        trustedPermissions: trustedPermissions,
+      );
       final ok = await repository.saveWorkspaceCapabilities(
         workspaceId,
         auth.capabilities,
