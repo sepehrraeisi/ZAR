@@ -6,6 +6,7 @@ export 'zar_business_profile.dart';
 export 'zar_enabled_trading_assets.dart';
 export 'zar_feature_registry.dart';
 export 'zar_industry_configuration_authority.dart';
+export 'zar_industry_trading_eligibility.dart';
 export 'zar_industry_types.dart';
 export 'zar_onboarding_draft.dart';
 export 'zar_operational_capability_query.dart';

@@ -112,6 +112,17 @@ class ZarWorkspaceCapabilities {
     );
   }
 
+  /// Merge asset keys observed in authoritative accounting data.
+  ZarWorkspaceCapabilities withAccountingHistory(Iterable<String> assetKeys) {
+    final next = {...historicallySeenAssetKeys};
+    for (final raw in assetKeys) {
+      final key = raw.trim();
+      if (key.isNotEmpty) next.add(key);
+    }
+    if (next.length == historicallySeenAssetKeys.length) return this;
+    return copyWith(historicallySeenAssetKeys: next);
+  }
+
   factory ZarWorkspaceCapabilities.currencyUsdOnly() => ZarWorkspaceCapabilities(
     enabledActivities: {ZarBusinessActivity.currencyFx},
     tradingAssets: ZarEnabledTradingAssets(
@@ -155,19 +166,36 @@ class ZarWorkspaceCapabilities {
   };
 
   factory ZarWorkspaceCapabilities.fromMap(Map<String, Object?> map) {
-    final activities = (map['enabledActivities'] as List? ?? const [])
-        .map(
-          (e) => ZarBusinessActivity.values.firstWhere(
-            (a) => a.name == e,
-            orElse: () => ZarBusinessActivity.custom,
-          ),
-        )
-        .toSet();
+    if (!map.containsKey('enabledActivities') ||
+        !map.containsKey('tradingAssets')) {
+      throw const FormatException('فیلدهای الزامی پیکربندی صنفی موجود نیست.');
+    }
+    final activities = <ZarBusinessActivity>{};
+    for (final e in (map['enabledActivities'] as List? ?? const [])) {
+      if (e is! String) {
+        throw const FormatException('شناسه فعالیت نامعتبر است.');
+      }
+      final match = ZarBusinessActivity.values.where((a) => a.name == e);
+      if (match.isEmpty) {
+        throw FormatException('شناسه فعالیت ناشناخته: $e');
+      }
+      activities.add(match.first);
+    }
+    final tradingRaw = map['tradingAssets'];
+    if (tradingRaw is! Map) {
+      throw const FormatException('فهرست دارایی معاملاتی نامعتبر است.');
+    }
+    final trading = ZarEnabledTradingAssets.fromMap(
+      Map<String, Object?>.from(tradingRaw),
+    );
+    for (final orderKey in trading.displayOrderKeys) {
+      if (!trading.identities.any((a) => a.key == orderKey)) {
+        throw FormatException('کلید ترتیب نمایش نامعتبر است: $orderKey');
+      }
+    }
     return ZarWorkspaceCapabilities(
       enabledActivities: activities,
-      tradingAssets: ZarEnabledTradingAssets.fromMap(
-        Map<String, Object?>.from(map['tradingAssets']! as Map),
-      ),
+      tradingAssets: trading,
       historicallySeenAssetKeys: {
         for (final e in (map['historicallySeenAssetKeys'] as List? ?? const []))
           e as String,

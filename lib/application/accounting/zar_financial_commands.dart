@@ -1,5 +1,6 @@
 import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_business_profile.dart';
+import '../../domain/industry/zar_operational_capability_query.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import 'zar_financial_permission_gate.dart';
 
@@ -284,6 +285,28 @@ class ZarFinancialCommands {
     }
   }
 
+  ZarFinancialCommandResult<void> _denyIfIndustryNewTradingBlocked({
+    required ZarAssetIdentity asset,
+    ZarBusinessProfile? industryProfile,
+  }) {
+    if (industryProfile == null) {
+      // Application shell must supply profile for operational enforcement.
+      // Raw canonical writer remains available for accepted accounting fixtures.
+      return ZarFinancialCommandResult.ok(null);
+    }
+    final snap = ZarOperationalCapabilityQuery.resolve(
+      industryProfile,
+      ledger: writer.repo.memoryStore,
+    );
+    if (!snap.allowsNewTradingFor(asset)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+    return ZarFinancialCommandResult.ok(null);
+  }
+
   ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
@@ -295,16 +318,28 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    ZarBusinessProfile? industryProfile,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
+      profile: industryProfile,
     );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
+      );
+    }
+    final industryGate = _denyIfIndustryNewTradingBlocked(
+      asset: asset,
+      industryProfile: industryProfile,
+    );
+    if (!industryGate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: industryGate.denialCode!,
+        denialFa: industryGate.denialFa!,
       );
     }
     return _captureDomainWrite(
@@ -333,16 +368,28 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    ZarBusinessProfile? industryProfile,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
       workspaceId: workspaceId,
       actorId: actorId,
+      profile: industryProfile,
     );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
+      );
+    }
+    final industryGate = _denyIfIndustryNewTradingBlocked(
+      asset: asset,
+      industryProfile: industryProfile,
+    );
+    if (!industryGate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: industryGate.denialCode!,
+        denialFa: industryGate.denialFa!,
       );
     }
     return _captureDomainWrite(

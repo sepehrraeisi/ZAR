@@ -9,32 +9,32 @@ import 'zar_workspace_capabilities.dart';
 
 /// Single typed authority for industry configuration mutations.
 ///
-/// Profile/asset/UX changes must never grant permissions, change accounting
-/// policy, or create/delete financial transactions.
+/// Caller must supply a **trusted** [ZarUserPermissionSnapshot] resolved from
+/// membership (or localOwner). Cached/persisted permission maps are never
+/// treated as an alternative security authority.
 class ZarIndustryConfigurationAuthority {
   ZarIndustryConfigurationAuthority({
     required this.workspaceId,
+    required this.boundUserId,
     required ZarWorkspaceCapabilities capabilities,
     required ZarUserExperiencePreferences userPreferences,
-    required ZarUserPermissionSnapshot permissions,
     ZarAccountingPolicy? accountingPolicy,
   }) : _capabilities = capabilities,
        _userPreferences = userPreferences,
-       _permissions = permissions.copy(),
        _policyVersion =
-           (accountingPolicy ?? ZarAccountingPolicy.bootstrapV1).version,
-       _permissionFingerprint = _fingerprint(permissions);
+           (accountingPolicy ?? ZarAccountingPolicy.bootstrapV1).version;
 
   final String workspaceId;
+
+  /// User whose experience preferences this authority may mutate.
+  final String boundUserId;
+
   ZarWorkspaceCapabilities _capabilities;
   ZarUserExperiencePreferences _userPreferences;
-  final ZarUserPermissionSnapshot _permissions;
   final String _policyVersion;
-  final String _permissionFingerprint;
 
   ZarWorkspaceCapabilities get capabilities => _capabilities;
   ZarUserExperiencePreferences get userPreferences => _userPreferences;
-  ZarUserPermissionSnapshot get permissions => _permissions;
   String get accountingPolicyVersion => _policyVersion;
 
   ZarBusinessProfile get profile => ZarBusinessProfile(
@@ -44,25 +44,39 @@ class ZarIndustryConfigurationAuthority {
     accountingPolicyRef: ZarAccountingPolicy(version: _policyVersion),
   );
 
-  /// Unauthorized workspace configuration mutation — fail closed.
-  void assertAuthorizedForWorkspace({
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+  void _requireTrustedActor({
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String actorId,
   }) {
-    if (actorWorkspaceId.trim() != workspaceId.trim()) {
-      throw const FormatException(
-        'تغییر پیکربندی فضای کاری دیگر مجاز نیست.',
-      );
+    if (actorId.trim().isEmpty) {
+      throw const FormatException('شناسهٔ عامل الزامی است.');
     }
-    if (actorPermissions.workspaceId != null &&
-        actorPermissions.workspaceId!.trim() != workspaceId.trim()) {
-      throw const FormatException(
-        'مجوز متعلق به فضای کاری دیگری است.',
-      );
+    final bound = trustedPermissions.workspaceId;
+    if (bound == null || bound.trim().isEmpty) {
+      throw const FormatException('مجوز بدون workspace معتبر رد شد.');
     }
-    if (!actorPermissions.canManageMembers &&
-        actorPermissions.role != 'owner') {
-      // localOwner sets role owner + canManageMembers true; revoked → false.
+    if (bound.trim() != workspaceId.trim()) {
+      throw const FormatException('دسترسی بین workspace مجاز نیست.');
+    }
+    if (trustedPermissions.userId.trim() != actorId.trim()) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    final role = trustedPermissions.role?.trim();
+    if (role == null || role.isEmpty) {
+      throw const FormatException('عضویت workspace معتبر نیست.');
+    }
+  }
+
+  void _requireWorkspaceOwner({
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String actorId,
+  }) {
+    _requireTrustedActor(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
+    );
+    if (!trustedPermissions.canManageMembers ||
+        trustedPermissions.role != 'owner') {
       throw const FormatException(
         'تغییر پیکربندی صنفی فقط برای مالک مجاز است.',
       );
@@ -71,43 +85,54 @@ class ZarIndustryConfigurationAuthority {
 
   void setConfiguredActivities(
     Set<ZarBusinessActivity> activities, {
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    assertAuthorizedForWorkspace(
-      actorWorkspaceId: actorWorkspaceId,
-      actorPermissions: actorPermissions,
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
     );
     _capabilities = _capabilities.copyWith(enabledActivities: activities);
-    _assertInvariantsUnchanged(actorPermissions);
   }
 
   void setTradingAssets(
     ZarEnabledTradingAssets assets, {
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    assertAuthorizedForWorkspace(
-      actorWorkspaceId: actorWorkspaceId,
-      actorPermissions: actorPermissions,
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
     );
-    // Reject duplicate keys / invalid default via ZarEnabledTradingAssets ctor.
-    final keys = assets.identities.map((a) => a.key).toSet();
-    if (keys.length != assets.identities.length) {
+    final keys = assets.identities.map((a) => a.key).toList();
+    if (keys.toSet().length != keys.length) {
       throw const FormatException('هویت دارایی تکراری مجاز نیست.');
     }
-    _capabilities = _capabilities.copyWith(tradingAssets: assets);
-    _assertInvariantsUnchanged(actorPermissions);
+    for (final orderKey in assets.displayOrderKeys) {
+      if (!keys.contains(orderKey)) {
+        throw FormatException(
+          'کلید ترتیب نمایش نامعتبر است: $orderKey',
+        );
+      }
+    }
+    final previousKeys = _capabilities.tradingAssets.identities.map((a) => a.key);
+    _capabilities = _capabilities.copyWith(
+      tradingAssets: assets,
+      historicallySeenAssetKeys: {
+        ..._capabilities.historicallySeenAssetKeys,
+        ...previousKeys,
+      },
+    );
   }
 
   void enableAsset(
     ZarAssetIdentity identity, {
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    assertAuthorizedForWorkspace(
-      actorWorkspaceId: actorWorkspaceId,
-      actorPermissions: actorPermissions,
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
     );
     _capabilities = _capabilities.copyWith(
       tradingAssets: _capabilities.tradingAssets.enable(identity),
@@ -116,69 +141,68 @@ class ZarIndustryConfigurationAuthority {
         identity.key,
       },
     );
-    _assertInvariantsUnchanged(actorPermissions);
   }
 
   void disableAssetForNewTrading(
     ZarAssetIdentity identity, {
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    assertAuthorizedForWorkspace(
-      actorWorkspaceId: actorWorkspaceId,
-      actorPermissions: actorPermissions,
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
     );
     _capabilities = _capabilities.disableNewTradingButKeepHistory(identity.key);
-    _assertInvariantsUnchanged(actorPermissions);
   }
 
   void setDisplayOrder(
     List<String> orderKeys, {
-    required String actorWorkspaceId,
-    required ZarUserPermissionSnapshot actorPermissions,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    assertAuthorizedForWorkspace(
-      actorWorkspaceId: actorWorkspaceId,
-      actorPermissions: actorPermissions,
+    _requireWorkspaceOwner(
+      trustedPermissions: trustedPermissions,
+      actorId: actorId,
     );
+    final enabled = _capabilities.tradingAssets.identities.map((a) => a.key).toSet();
+    for (final k in orderKeys) {
+      if (!enabled.contains(k)) {
+        throw FormatException('کلید ترتیب نمایش نامعتبر است: $k');
+      }
+    }
     _capabilities = _capabilities.copyWith(
       tradingAssets: _capabilities.tradingAssets.copyWith(
         displayOrderKeys: orderKeys,
       ),
     );
-    _assertInvariantsUnchanged(actorPermissions);
   }
 
+  /// Preference mutations bind to [boundUserId] + trusted actor match.
   void setUserExperience(
     ZarUserExperiencePreferences prefs, {
     required String actorUserId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    if (actorUserId.trim().isEmpty) {
-      throw const FormatException('شناسه کاربر نامعتبر است.');
-    }
-    // Experience prefs are per-user; do not require workspace owner.
-    _userPreferences = prefs;
-    _assertInvariantsUnchanged(_permissions);
-  }
-
-  void _assertInvariantsUnchanged(ZarUserPermissionSnapshot _) {
-    if (_fingerprint(_permissions) != _permissionFingerprint) {
+    if (actorUserId.trim().isEmpty ||
+        trustedPermissions.userId.trim() != actorUserId.trim()) {
       throw const FormatException(
-        'اسنپ‌شات مجوز پس از تغییر پروفایل تغییر کرده است.',
+        'تغییر ترجیحات فقط برای خود کاربر مجاز است.',
       );
     }
-    if (_policyVersion.isEmpty) {
-      throw const FormatException('نسخه سیاست حسابداری نامعتبر است.');
+    if (actorUserId.trim() != boundUserId.trim()) {
+      throw const FormatException(
+        'ترجیحات کاربر دیگر قابل تغییر نیست.',
+      );
     }
+    _requireTrustedActor(
+      trustedPermissions: trustedPermissions,
+      actorId: actorUserId,
+    );
+    _userPreferences = prefs;
   }
 
-  static String _fingerprint(ZarUserPermissionSnapshot p) => [
-    p.userId,
-    p.workspaceId ?? '',
-    p.role ?? '',
-    p.canPostManualJournal,
-    p.canManageMembers,
-    p.canViewSensitiveFinancial,
-    p.canViewProfessionalReports,
-  ].join('|');
+  /// Merge asset keys observed in authoritative accounting data.
+  void mergeAccountingHistory(Iterable<String> assetKeys) {
+    _capabilities = _capabilities.withAccountingHistory(assetKeys);
+  }
 }

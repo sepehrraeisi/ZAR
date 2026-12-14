@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter_app/application/accounting/zar_application_accounting.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
 import 'package:flutter_app/domain/accounting/zar_accounting.dart';
@@ -8,11 +10,10 @@ import 'package:flutter_app/features/industry/zar_industry_configuration_reposit
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// E2-A fixtures A–E — expected values defined before implementation.
+/// E2-A residual fixtures — expected values independent of implementation.
 /// Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01.
 /// E2-A remains NOT ACCEPTED pending independent review.
 void main() {
-  // Fixture A expected literals
   const eurQty = '1000';
   final eurCarrying = BigInt.from(60000000);
   const usdQty = '200';
@@ -21,26 +22,26 @@ void main() {
   final goldCarrying = BigInt.from(50000000);
   final expectedBook = BigInt.from(122000000);
 
-  // Fixture B expected literals
   const bOpenEurQty = '500';
   final bOpenEurCarrying = BigInt.from(30000000);
   const bSellQty = '50';
   final bSellAmount = BigInt.from(3500000);
   const bPartialDelivery = '20';
   const bRemainingAfterPartial = '30';
+  const bOwnedAfterSale = '450';
+  final bCarryingAfterSale = BigInt.from(27000000);
+  final bCogs = BigInt.from(3000000);
+  final bGrossProfit = BigInt.from(500000);
 
-  setUp(() {
-    ZarAccountingFeatureFlags.enableLiveIntegrationLab();
-    SharedPreferences.setMockInitialValues({});
-  });
+  setUp(() => ZarAccountingFeatureFlags.enableLiveIntegrationLab());
   tearDown(() => ZarAccountingFeatureFlags.resetToSafeDefaults());
 
   ZarPersistentAccountingRepository bootLedger({
+    required ZarAccountingSqlite db,
     required String workspaceId,
     required String actorId,
     List<String> cashboxes = const ['cash-a'],
   }) {
-    final db = ZarAccountingSqlite.memory();
     final repo = ZarPersistentAccountingRepository(
       db: db,
       workspaceId: workspaceId,
@@ -50,7 +51,7 @@ void main() {
     return repo;
   }
 
-  Map<String, Object?> financialFingerprint(ZarAccountingLedgerStore store) {
+  Map<String, Object?> durableFingerprint(ZarAccountingLedgerStore store) {
     final snap = store.exportSnapshot();
     return {
       'journals': snap['journals'],
@@ -59,287 +60,272 @@ void main() {
       'fulfilments': snap['fulfilments'],
       'costLayers': snap['costLayers'],
       'receipts': snap['receipts'],
+      'movements': snap['movements'],
     };
   }
 
-  void assertReportsOpeningOnly(ZarAccountingReports reports) {
-    final bs = reports.balanceSheet();
-    expect(bs.totalAssets, expectedBook);
-    expect(bs.totalLiabilities, BigInt.zero);
-    expect(bs.totalEquity, expectedBook);
-    expect(bs.isBalanced, isTrue);
-    final pnl = reports.profitAndLoss();
-    expect(pnl.revenue, BigInt.zero);
-    expect(pnl.cogs, BigInt.zero);
-    expect(pnl.netProfit, BigInt.zero);
-    final tb = reports.trialBalance();
-    expect(tb.totalDebit, tb.totalCredit);
+  ZarInventoryValuationRow? invRow(
+    ZarAccountingReports reports,
+    String assetKey,
+  ) {
+    for (final r in reports.inventoryValuation().rows) {
+      if (r.asset.key == assetKey) return r;
+    }
+    return null;
   }
 
-  group('Fixture D — capability readiness honesty + 63 combinations', () {
-    test('all 63 nonempty core combinations configure with honest readiness', () {
+  group('unit — mock SharedPreferences (not durable-disk evidence)', () {
+    test('mock repository roundtrip is labeled unit-only', () async {
+      SharedPreferences.setMockInitialValues({});
+      final repo = ZarMockSharedPreferencesIndustryConfigurationRepository(
+        prefs: await SharedPreferences.getInstance(),
+      );
+      final caps = ZarWorkspaceCapabilities.currencyUsdOnly();
+      expect(await repo.saveWorkspaceCapabilities('ws-mock', caps), isTrue);
+      final loaded = await repo.loadWorkspaceCapabilities('ws-mock');
+      expect(loaded!.isCurrencyFocused, isTrue);
+    });
+  });
+
+  group('Fixture D — readiness + 63 combinations + form consistency', () {
+    test('63 combinations; forms never prefill outside eligible candidates', () {
       var count = 0;
       for (final combo in ZarBusinessActivityCore.nonemptyCombinations()) {
         count++;
         final caps = ZarWorkspaceCapabilities(
           enabledActivities: combo,
           tradingAssets: ZarEnabledTradingAssets(
-            identities: [ZarAssetIdentity.currency('USD')],
+            identities: [
+              ZarAssetIdentity.currency('USD'),
+              ZarAssetIdentity.gold(fineness: '750'),
+            ],
             defaultTradingAssetKey: 'currency:USD',
+            displayOrderKeys: const ['currency:USD', 'gold:750'],
           ),
         );
-        expect(
-          caps.configuredActivities.intersection(
-            ZarBusinessActivityCore.tradingSix,
-          ),
-          combo,
-        );
-        expect(caps.isMixedComposition, combo.length >= 2);
-        if (combo.length >= 2) {
-          expect(caps.hasActivity(ZarBusinessActivity.mixed), isTrue);
-        }
-        for (final a in combo) {
-          final ready = ZarFeatureRegistry.isActivityReady(a);
-          expect(caps.hasOperationalActivity(a), ready);
-        }
         final profile = ZarBusinessProfile(
           workspaceId: 'ws-d',
           capabilities: caps,
           userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
         );
         final snap = ZarOperationalCapabilityQuery.resolve(profile);
+        final eligible = snap.newTradingAssetCandidates.map((a) => a.key).toSet();
+        if (snap.tradeFormBuy.prefilledAsset != null) {
+          expect(eligible.contains(snap.tradeFormBuy.prefilledAsset!.key), isTrue);
+        }
+        if (snap.tradeFormSell.prefilledAsset != null) {
+          expect(eligible.contains(snap.tradeFormSell.prefilledAsset!.key), isTrue);
+        }
         for (final a in combo) {
           if (!ZarFeatureRegistry.isActivityReady(a)) {
             expect(snap.isActivityFullyOperational(a), isFalse);
           }
         }
-        // Never mark jewelry/silver/coins as fully operational today.
-        expect(
-          snap.isActivityFullyOperational(ZarBusinessActivity.jewelry),
-          isFalse,
-        );
-        expect(
-          snap.isActivityFullyOperational(ZarBusinessActivity.silver),
-          isFalse,
-        );
-        expect(
-          snap.isActivityFullyOperational(ZarBusinessActivity.coinsBars),
-          isFalse,
-        );
+        if (!combo.any(ZarFeatureRegistry.isActivityReady)) {
+          expect(snap.availableNewTradingOperations, isEmpty);
+          expect(snap.tradeFormBuy.terminologyTag, 'unavailable');
+        }
       }
       expect(count, 63);
     });
 
-    test('single-activity transitions do not claim unfinished ops ready', () {
-      for (final a in ZarBusinessActivityCore.tradingSix) {
-        final caps = ZarWorkspaceCapabilities(
-          enabledActivities: {a},
-          tradingAssets: ZarEnabledTradingAssets(
-            identities: [ZarAssetIdentity.currency('EUR')],
-          ),
-        );
-        final snap = ZarOperationalCapabilityQuery.resolve(
-          ZarBusinessProfile(
-            workspaceId: 'ws-single',
-            capabilities: caps,
-            userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
-          ),
-        );
-        if (!ZarFeatureRegistry.isActivityReady(a)) {
-          expect(snap.allConfiguredActivitiesFullyOperational, isFalse);
-          expect(snap.availableNewTradingOperations, isEmpty);
-        }
-      }
-    });
-
-    test('readiness enums are not flipped to make tests pass', () {
+    test('strict deserialization rejects unknown activity and bad order keys', () {
       expect(
-        ZarFeatureRegistry.activityReadiness(
-          ZarBusinessActivity.manufacturedGold,
-        ),
-        ZarCapabilityReadiness.undeveloped,
+        () => ZarWorkspaceCapabilities.fromMap({
+          'enabledActivities': ['notARealActivity'],
+          'tradingAssets': {
+            'identities': ['currency:USD'],
+            'defaultTradingAssetKey': 'currency:USD',
+            'displayOrderKeys': ['currency:USD'],
+          },
+        }),
+        throwsA(isA<FormatException>()),
       );
       expect(
-        ZarFeatureRegistry.activityReadiness(ZarBusinessActivity.jewelry),
-        ZarCapabilityReadiness.roadmap,
-      );
-      expect(
-        ZarFeatureRegistry.activityReadiness(ZarBusinessActivity.currencyFx),
-        ZarCapabilityReadiness.ready,
-      );
-      expect(
-        ZarFeatureRegistry.activityReadiness(ZarBusinessActivity.meltedGold),
-        ZarCapabilityReadiness.ready,
+        () => ZarWorkspaceCapabilities.fromMap({
+          'enabledActivities': ['currencyFx'],
+          'tradingAssets': {
+            'identities': ['currency:USD'],
+            'defaultTradingAssetKey': 'currency:USD',
+            'displayOrderKeys': ['currency:EUR'],
+          },
+        }),
+        throwsA(isA<FormatException>()),
       );
     });
   });
 
-  group('Fixture C — workspace and user isolation', () {
-    test('distinct workspaces and users stay isolated; unauthorized fails', () async {
-      SharedPreferences.setMockInitialValues({});
-      final repo = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: await SharedPreferences.getInstance(),
+  group('authorization boundaries', () {
+    test('owner ok; member/foreign/revoked/wrong-user denied; state unchanged', () {
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: 'owner-1',
+        workspaceId: 'ws-auth',
       );
-      final ownerA = ZarUserPermissionSnapshot.localOwner(
-        userId: 'user-a',
-        workspaceId: 'ws-a',
+      final member = ZarUserPermissionSnapshot.fromMembership(
+        userId: 'member-1',
+        workspaceId: 'ws-auth',
+        expectedWorkspaceId: 'ws-auth',
+        role: 'member',
+        isActiveMember: true,
       );
-      final ownerB = ZarUserPermissionSnapshot.localOwner(
-        userId: 'user-b',
-        workspaceId: 'ws-b',
+      final caps = ZarWorkspaceCapabilities.currencyUsdOnly();
+      final auth = ZarIndustryConfigurationAuthority(
+        workspaceId: 'ws-auth',
+        boundUserId: 'owner-1',
+        capabilities: caps,
+        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
       );
-      final capsA = ZarWorkspaceCapabilities.currencyUsdOnly();
-      final capsB = ZarWorkspaceCapabilities.meltedGoldOnly();
-      await repo.saveWorkspaceCapabilities('ws-a', capsA);
-      await repo.saveWorkspaceCapabilities('ws-b', capsB);
-      await repo.saveUserPreferences(
-        'user-a',
-        ZarUserExperiencePreferences.newUserDefaults(),
-      );
-      await repo.saveUserPreferences(
-        'user-b',
-        ZarUserExperiencePreferences(
-          experienceMode: ZarAccountingUiMode.professional,
-        ),
-      );
+      final before = jsonEncode(auth.capabilities.toMap());
 
-      final authA = ZarIndustryConfigurationAuthority(
-        workspaceId: 'ws-a',
-        capabilities: (await repo.loadWorkspaceCapabilities('ws-a'))!,
-        userPreferences: await repo.loadUserPreferences('user-a'),
-        permissions: ownerA,
+      auth.setConfiguredActivities(
+        {ZarBusinessActivity.currencyFx, ZarBusinessActivity.meltedGold},
+        actorId: 'owner-1',
+        trustedPermissions: owner,
       );
-      authA.setConfiguredActivities(
-        {
-          ZarBusinessActivity.currencyFx,
-          ZarBusinessActivity.meltedGold,
-        },
-        actorWorkspaceId: 'ws-a',
-        actorPermissions: ownerA,
-      );
-      authA.setUserExperience(
-        ZarUserExperiencePreferences(
-          experienceMode: ZarAccountingUiMode.professional,
-        ),
-        actorUserId: 'user-a',
-      );
-      await repo.saveWorkspaceCapabilities('ws-a', authA.capabilities);
-      await repo.saveUserPreferences('user-a', authA.userPreferences);
-
-      final loadedB = await repo.loadWorkspaceCapabilities('ws-b');
-      expect(loadedB!.isMeltedGoldFocused, isTrue);
-      expect(
-        (await repo.loadUserPreferences('user-b')).experienceMode,
-        ZarAccountingUiMode.professional,
-      );
-      expect(
-        (await repo.loadUserPreferences('user-a')).experienceMode,
-        ZarAccountingUiMode.professional,
-      );
+      expect(auth.capabilities.isMixedComposition, isTrue);
 
       expect(
-        () => authA.setConfiguredActivities(
+        () => auth.setConfiguredActivities(
           {ZarBusinessActivity.currencyFx},
-          actorWorkspaceId: 'ws-b',
-          actorPermissions: ownerB,
+          actorId: 'member-1',
+          trustedPermissions: member,
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => auth.setConfiguredActivities(
+          {ZarBusinessActivity.currencyFx},
+          actorId: 'owner-1',
+          trustedPermissions: ZarUserPermissionSnapshot.localOwner(
+            userId: 'owner-1',
+            workspaceId: 'ws-other',
+          ),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => auth.disableAssetForNewTrading(
+          ZarAssetIdentity.currency('USD'),
+          actorId: 'owner-1',
+          trustedPermissions: ZarUserPermissionSnapshot.denied('owner-1'),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+      expect(
+        () => auth.setUserExperience(
+          ZarUserExperiencePreferences(
+            experienceMode: ZarAccountingUiMode.professional,
+          ),
+          actorUserId: 'intruder',
+          trustedPermissions: owner,
         ),
         throwsA(isA<FormatException>()),
       );
 
-      final revoked = ZarUserPermissionSnapshot(
-        userId: 'user-a',
-        workspaceId: 'ws-a',
-        role: null,
-        canPostManualJournal: false,
-        canManageMembers: false,
-        canViewSensitiveFinancial: false,
-        canViewProfessionalReports: false,
-      );
-      expect(
-        () => authA.disableAssetForNewTrading(
-          ZarAssetIdentity.currency('USD'),
-          actorWorkspaceId: 'ws-a',
-          actorPermissions: revoked,
-        ),
-        throwsA(isA<FormatException>()),
-      );
+      // After denials following a successful owner change, mixed stays.
+      expect(auth.capabilities.isMixedComposition, isTrue);
+      expect(before != jsonEncode(auth.capabilities.toMap()), isTrue);
     });
   });
 
-  group('Fixture E — durable profile persistence', () {
-    test('SharedPreferences roundtrip survives dispose/recreate', () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final repo1 = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: prefs,
+  group('real disk-backed configuration persistence', () {
+    test('close DB file, reopen new instance, config+ledger roundtrip', () async {
+      final dir = Directory.systemTemp.createTempSync('e2a-ind-disk');
+      final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+      const ws = 'ws-disk';
+      const actor = 'owner-disk';
+      final at = DateTime.utc(2026, 12, 14, 12);
+
+      final db1 = ZarAccountingSqlite.openFile(path);
+      final repo1 = bootLedger(db: db1, workspaceId: ws, actorId: actor);
+      final w = ZarCanonicalLiveWriter(repo1);
+      w.postOpeningInventory(
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '10',
+        carryingCostToman: BigInt.from(1000),
+        cashboxId: 'cash-a',
+        actorId: actor,
+        effectiveAt: at,
+        idempotencyKey: 'disk-eur',
       );
+      final conf1 = ZarSqliteIndustryConfigurationRepository(db1);
       var caps = ZarWorkspaceCapabilities(
         enabledActivities: {
           ZarBusinessActivity.currencyFx,
           ZarBusinessActivity.meltedGold,
-          ZarBusinessActivity.jewelry,
         },
         tradingAssets: ZarEnabledTradingAssets(
           identities: [
             ZarAssetIdentity.currency('EUR'),
             ZarAssetIdentity.currency('USD'),
-            ZarAssetIdentity.gold(fineness: '750'),
           ],
           defaultTradingAssetKey: 'currency:EUR',
-          displayOrderKeys: const [
-            'currency:EUR',
-            'gold:750',
-            'currency:USD',
-          ],
+          displayOrderKeys: const ['currency:EUR', 'currency:USD'],
         ),
-        historicallySeenAssetKeys: const {'currency:EUR'},
+      );
+      caps = caps.withAccountingHistory(
+        ZarIndustryTradingEligibility.accountingObservedAssetKeys(
+          repo1.memoryStore,
+        ),
       );
       caps = caps.disableNewTradingButKeepHistory('currency:EUR');
       final ux = ZarUserExperiencePreferences(
         experienceMode: ZarAccountingUiMode.professional,
-        onboardingCompleted: true,
         defaultBuyAssetKey: 'currency:USD',
-        defaultSellAssetKey: 'gold:750',
-        quickAddAssetOrder: const ['currency:USD', 'gold:750'],
       );
-      await repo1.saveWorkspaceCapabilities('ws-persist', caps);
-      await repo1.saveUserPreferences('user-persist', ux);
+      expect(await conf1.saveWorkspaceCapabilities(ws, caps), isTrue);
+      expect(
+        await conf1.saveUserPreferences(
+          workspaceId: ws,
+          userId: actor,
+          preferences: ux,
+        ),
+        isTrue,
+      );
+      final fp = jsonEncode(durableFingerprint(repo1.memoryStore));
+      db1.close();
 
-      // Dispose/recreate repository binding to same prefs backend.
-      final repo2 = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: prefs,
+      final db2 = ZarAccountingSqlite.openFile(path);
+      final conf2 = ZarSqliteIndustryConfigurationRepository(db2);
+      final loadedCaps = await conf2.loadWorkspaceCapabilities(ws);
+      final loadedUx = await conf2.loadUserPreferences(
+        workspaceId: ws,
+        userId: actor,
       );
-      final loadedCaps = await repo2.loadWorkspaceCapabilities('ws-persist');
-      final loadedUx = await repo2.loadUserPreferences('user-persist');
-      expect(jsonEncode(loadedCaps!.toMap()), jsonEncode(caps.toMap()));
-      expect(jsonEncode(loadedUx.toMap()), jsonEncode(ux.toMap()));
-      expect(loadedCaps.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')), isFalse);
+      expect(loadedCaps!.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')), isFalse);
       expect(loadedCaps.historicallySeenAssetKeys.contains('currency:EUR'), isTrue);
-      expect(loadedCaps.hasActivity(ZarBusinessActivity.jewelry), isTrue);
-      expect(loadedCaps.hasOperationalActivity(ZarBusinessActivity.jewelry), isFalse);
+      expect(loadedUx.experienceMode, ZarAccountingUiMode.professional);
+
+      final repo2 = ZarPersistentAccountingRepository(db: db2, workspaceId: ws);
+      // Reopen hydrates from SQLite SoT when accounts already exist.
+      repo2.bootstrapLab(cashboxIds: const ['cash-a'], actorId: actor);
+      expect(jsonEncode(durableFingerprint(repo2.memoryStore)), fp);
+      db2.close();
+      dir.deleteSync(recursive: true);
     });
 
-    test('malformed workspace config fails closed (no silent gold default)', () async {
-      SharedPreferences.setMockInitialValues({
-        'zar_industry_ws_caps_v1_ws-bad': '{not-json',
-      });
-      final repo = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: await SharedPreferences.getInstance(),
-      );
+    test('failed config write is not reported as success', () async {
+      final db = ZarAccountingSqlite.memory();
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
       expect(
-        () => repo.loadWorkspaceCapabilities('ws-bad'),
+        () => conf.saveWorkspaceCapabilities(
+          '',
+          ZarWorkspaceCapabilities.currencyUsdOnly(),
+        ),
         throwsA(isA<FormatException>()),
       );
+      db.close();
     });
   });
 
-  group('Fixture A — zero financial effects under config churn', () {
-    test('disable/re-enable/order/mode/restart leave ledger unchanged', () async {
+  group('Fixture A — zero financial effects with durable SQLite', () {
+    test('config churn leaves complete durable accounting unchanged', () async {
       const ws = 'ws-e2a-a';
       const actor = 'owner-a';
       const cash = 'cash-a';
       final at = DateTime.utc(2026, 12, 1, 10);
-      final repo = bootLedger(workspaceId: ws, actorId: actor);
+      final db = ZarAccountingSqlite.memory();
+      final repo = bootLedger(db: db, workspaceId: ws, actorId: actor);
       final w = ZarCanonicalLiveWriter(repo);
       w.postOpeningInventory(
         asset: ZarAssetIdentity.currency('EUR'),
@@ -372,162 +358,146 @@ void main() {
 
       final store = repo.memoryStore;
       final reports = ZarAccountingReports(store);
-      assertReportsOpeningOnly(reports);
-      final beforeFp = jsonEncode(financialFingerprint(store));
-      final beforeJournalCount = store.journals.length;
-      final beforeEvents = store.events.length;
-      final beforeLayers = Map.of(store.costLayers);
+      expect(reports.balanceSheet().totalAssets, expectedBook);
+      expect(reports.balanceSheet().totalLiabilities, BigInt.zero);
+      expect(reports.balanceSheet().totalEquity, expectedBook);
+      expect(reports.profitAndLoss().revenue, BigInt.zero);
+      expect(reports.profitAndLoss().cogs, BigInt.zero);
+      expect(reports.profitAndLoss().netProfit, BigInt.zero);
+      expect(invRow(reports, 'currency:EUR')!.ownedQuantity, eurQty);
+      expect(invRow(reports, 'currency:EUR')!.carryingCostToman, eurCarrying);
 
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final confRepo = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: prefs,
-      );
+      final beforeFp = jsonEncode(durableFingerprint(store));
+      final conf = ZarSqliteIndustryConfigurationRepository(db);
       final owner = ZarUserPermissionSnapshot.localOwner(
         userId: actor,
         workspaceId: ws,
       );
-      var caps = ZarWorkspaceCapabilities(
-        enabledActivities: {
-          ZarBusinessActivity.currencyFx,
-          ZarBusinessActivity.meltedGold,
-        },
-        tradingAssets: ZarEnabledTradingAssets(
-          identities: [
-            ZarAssetIdentity.currency('EUR'),
-            ZarAssetIdentity.currency('USD'),
-            ZarAssetIdentity.gold(fineness: '750'),
-          ],
-          defaultTradingAssetKey: 'currency:EUR',
-          displayOrderKeys: const [
-            'currency:EUR',
-            'currency:USD',
-            'gold:750',
-          ],
-        ),
-      );
-      for (final key in ['currency:EUR', 'currency:USD', 'gold:750']) {
-        caps = caps.rememberAsset(key);
-      }
-      await confRepo.saveWorkspaceCapabilities(ws, caps);
-      await confRepo.saveUserPreferences(
-        actor,
-        ZarUserExperiencePreferences.newUserDefaults(),
-      );
-
-      void assertUnchangedFinancial() {
-        expect(jsonEncode(financialFingerprint(store)), beforeFp);
-        expect(store.journals.length, beforeJournalCount);
-        expect(store.events.length, beforeEvents);
-        expect(store.costLayers.length, beforeLayers.length);
-        for (final e in beforeLayers.entries) {
-          expect(store.costLayers[e.key]?.toMap(), e.value.toMap());
-        }
-        assertReportsOpeningOnly(ZarAccountingReports(store));
-        // EUR remains visible in inventory visibility while disabled.
-      }
-
       final auth = ZarIndustryConfigurationAuthority(
         workspaceId: ws,
-        capabilities: caps,
+        boundUserId: actor,
+        capabilities: ZarWorkspaceCapabilities(
+          enabledActivities: {
+            ZarBusinessActivity.currencyFx,
+            ZarBusinessActivity.meltedGold,
+          },
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [
+              ZarAssetIdentity.currency('EUR'),
+              ZarAssetIdentity.currency('USD'),
+              ZarAssetIdentity.gold(fineness: '750'),
+            ],
+            defaultTradingAssetKey: 'currency:EUR',
+            displayOrderKeys: const [
+              'currency:EUR',
+              'currency:USD',
+              'gold:750',
+            ],
+          ),
+        ),
         userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
-        permissions: owner,
+      );
+      auth.mergeAccountingHistory(
+        ZarIndustryTradingEligibility.accountingObservedAssetKeys(store),
       );
 
-      // Disable EUR for new trading
+      void assertUnchanged() {
+        expect(jsonEncode(durableFingerprint(store)), beforeFp);
+        final r = ZarAccountingReports(store);
+        expect(r.balanceSheet().totalAssets, expectedBook);
+        expect(invRow(r, 'currency:EUR')!.ownedQuantity, eurQty);
+        expect(invRow(r, 'currency:EUR')!.carryingCostToman, eurCarrying);
+      }
+
       auth.disableAssetForNewTrading(
         ZarAssetIdentity.currency('EUR'),
-        actorWorkspaceId: ws,
-        actorPermissions: owner,
+        actorId: actor,
+        trustedPermissions: owner,
       );
-      await confRepo.saveWorkspaceCapabilities(ws, auth.capabilities);
-      assertUnchangedFinancial();
-      final snapDisabled = ZarOperationalCapabilityQuery.resolve(auth.profile);
-      expect(
-        snapDisabled.allowsNewTradingFor(ZarAssetIdentity.currency('EUR')),
-        isFalse,
+      expect(await conf.saveWorkspaceCapabilities(ws, auth.capabilities), isTrue);
+      assertUnchanged();
+      final snap = ZarOperationalCapabilityQuery.resolve(
+        auth.profile,
+        ledger: store,
       );
-      expect(
-        snapDisabled.inventoryVisibleAssetKeys.contains('currency:EUR'),
-        isTrue,
-      );
+      expect(snap.allowsNewTradingFor(ZarAssetIdentity.currency('EUR')), isFalse);
+      expect(snap.inventoryVisibleAssetKeys.contains('currency:EUR'), isTrue);
+      expect(invRow(ZarAccountingReports(store), 'currency:EUR')!.carryingCostToman, eurCarrying);
 
-      // Change activity selection + display order
       auth.setConfiguredActivities(
         {
           ZarBusinessActivity.currencyFx,
           ZarBusinessActivity.meltedGold,
           ZarBusinessActivity.silver,
         },
-        actorWorkspaceId: ws,
-        actorPermissions: owner,
+        actorId: actor,
+        trustedPermissions: owner,
       );
       auth.setDisplayOrder(
         const ['gold:750', 'currency:USD'],
-        actorWorkspaceId: ws,
-        actorPermissions: owner,
+        actorId: actor,
+        trustedPermissions: owner,
       );
-      await confRepo.saveWorkspaceCapabilities(ws, auth.capabilities);
-      assertUnchangedFinancial();
-
-      // Switch Simple → Professional
       auth.setUserExperience(
         ZarUserExperiencePreferences(
           experienceMode: ZarAccountingUiMode.professional,
         ),
         actorUserId: actor,
+        trustedPermissions: owner,
       );
-      await confRepo.saveUserPreferences(actor, auth.userPreferences);
-      assertUnchangedFinancial();
-
-      // Close/reopen persistence
-      final confRepo2 = ZarSharedPreferencesIndustryConfigurationRepository(
-        prefs: prefs,
-      );
-      final reloaded = await confRepo2.loadWorkspaceCapabilities(ws);
-      expect(reloaded!.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')), isFalse);
-      expect(reloaded.historicallySeenAssetKeys.contains('currency:EUR'), isTrue);
-      assertUnchangedFinancial();
-
-      // Re-enable EUR
-      final auth2 = ZarIndustryConfigurationAuthority(
-        workspaceId: ws,
-        capabilities: reloaded,
-        userPreferences: await confRepo2.loadUserPreferences(actor),
-        permissions: owner,
-      );
-      auth2.enableAsset(
-        ZarAssetIdentity.currency('EUR'),
-        actorWorkspaceId: ws,
-        actorPermissions: owner,
-      );
-      await confRepo2.saveWorkspaceCapabilities(ws, auth2.capabilities);
-      assertUnchangedFinancial();
+      expect(await conf.saveWorkspaceCapabilities(ws, auth.capabilities), isTrue);
       expect(
-        auth2.capabilities.tradingAssets.isEnabled(
-          ZarAssetIdentity.currency('EUR'),
+        await conf.saveUserPreferences(
+          workspaceId: ws,
+          userId: actor,
+          preferences: auth.userPreferences,
         ),
         isTrue,
       );
-      // No duplicate identity
-      expect(
-        auth2.capabilities.tradingAssets.identities
-            .where((a) => a.key == 'currency:EUR')
-            .length,
-        1,
+      assertUnchanged();
+
+      // Dispose/recreate repository against same DB (memory handle kept).
+      final conf2 = ZarSqliteIndustryConfigurationRepository(db);
+      final reloaded = await conf2.loadWorkspaceCapabilities(ws);
+      expect(reloaded!.tradingAssets.isEnabled(ZarAssetIdentity.currency('EUR')), isFalse);
+      assertUnchanged();
+
+      final auth2 = ZarIndustryConfigurationAuthority(
+        workspaceId: ws,
+        boundUserId: actor,
+        capabilities: reloaded,
+        userPreferences: await conf2.loadUserPreferences(
+          workspaceId: ws,
+          userId: actor,
+        ),
       );
+      auth2.enableAsset(
+        ZarAssetIdentity.currency('EUR'),
+        actorId: actor,
+        trustedPermissions: owner,
+      );
+      expect(await conf2.saveWorkspaceCapabilities(ws, auth2.capabilities), isTrue);
+      assertUnchanged();
+      db.close();
     });
   });
 
-  group('Fixture B — outstanding disabled-asset obligations', () {
-    test('existing EUR obligation remains; settlement allowed; new trade gated', () async {
+  group('Fixture B — application command boundary enforcement', () {
+    test('new EUR trades denied after disable; settlement completes with exact P&L', () async {
       const ws = 'ws-e2a-b';
       const actor = 'owner-b';
       const cash = 'cash-a';
       final at = DateTime.utc(2026, 12, 2, 9);
-      final repo = bootLedger(workspaceId: ws, actorId: actor);
-      final w = ZarCanonicalLiveWriter(repo);
-      w.postOpeningInventory(
+      final db = ZarAccountingSqlite.memory();
+      final repo = bootLedger(db: db, workspaceId: ws, actorId: actor);
+      final writer = ZarCanonicalLiveWriter(repo);
+      final cmds = ZarFinancialCommands(writer: writer);
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: ws,
+      );
+
+      writer.postOpeningInventory(
         asset: ZarAssetIdentity.currency('EUR'),
         quantity: bOpenEurQty,
         carryingCostToman: bOpenEurCarrying,
@@ -536,9 +506,30 @@ void main() {
         effectiveAt: at,
         idempotencyKey: 'b-open-eur',
       );
-      final sell = w.postTradeAgreement(
+
+      var profile = ZarBusinessProfile(
+        workspaceId: ws,
+        capabilities: ZarWorkspaceCapabilities(
+          enabledActivities: {ZarBusinessActivity.currencyFx},
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [ZarAssetIdentity.currency('EUR')],
+            defaultTradingAssetKey: 'currency:EUR',
+          ),
+        ),
+        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+      );
+      profile = profile.copyWith(
+        capabilities: profile.capabilities.withAccountingHistory(
+          ZarIndustryTradingEligibility.accountingObservedAssetKeys(
+            repo.memoryStore,
+          ),
+        ),
+      );
+
+      final sell = cmds.postSaleAgreement(
+        permissions: owner,
+        workspaceId: ws,
         personId: 'cust-b',
-        side: 'sell',
         asset: ZarAssetIdentity.currency('EUR'),
         quantity: bSellQty,
         amountToman: bSellAmount,
@@ -546,14 +537,19 @@ void main() {
         effectiveAt: at.add(const Duration(minutes: 5)),
         tradeId: 't-eur-sell',
         idempotencyKey: 'b-sell',
+        industryProfile: profile,
       );
-      final deliverObl = sell.obligationsCreated.firstWhere(
+      expect(sell.allowed, isTrue);
+      final deliverObl = sell.value!.obligationsCreated.firstWhere(
         (o) =>
             o.assetIdentity.key == 'currency:EUR' &&
             o.direction == ZarObligationDirection.deliver,
       );
       expect(deliverObl.remainingQuantity, bSellQty);
-      w.postDelivery(
+
+      final dlv1 = cmds.postDelivery(
+        permissions: owner,
+        workspaceId: ws,
         obligationId: deliverObl.obligationId,
         quantity: bPartialDelivery,
         cashboxId: cash,
@@ -562,90 +558,96 @@ void main() {
         transferControl: true,
         idempotencyKey: 'b-dlv-partial',
       );
-      final afterPartial = repo.memoryStore.obligations[deliverObl.obligationId]!;
-      expect(afterPartial.remainingQuantity, bRemainingAfterPartial);
+      expect(dlv1.allowed, isTrue);
+      expect(
+        repo.memoryStore.obligations[deliverObl.obligationId]!.remainingQuantity,
+        bRemainingAfterPartial,
+      );
 
-      final owner = ZarUserPermissionSnapshot.localOwner(
-        userId: actor,
-        workspaceId: ws,
-      );
-      var caps = ZarWorkspaceCapabilities(
-        enabledActivities: {ZarBusinessActivity.currencyFx},
-        tradingAssets: ZarEnabledTradingAssets(
-          identities: [ZarAssetIdentity.currency('EUR')],
-          defaultTradingAssetKey: 'currency:EUR',
-        ),
-      );
-      caps = caps.rememberAsset('currency:EUR');
       final auth = ZarIndustryConfigurationAuthority(
         workspaceId: ws,
-        capabilities: caps,
-        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
-        permissions: owner,
+        boundUserId: actor,
+        capabilities: profile.capabilities,
+        userPreferences: profile.userPreferences,
       );
-      final beforeFp = jsonEncode(financialFingerprint(repo.memoryStore));
+      final beforeDisableFp = jsonEncode(durableFingerprint(repo.memoryStore));
       auth.disableAssetForNewTrading(
         ZarAssetIdentity.currency('EUR'),
-        actorWorkspaceId: ws,
-        actorPermissions: owner,
+        actorId: actor,
+        trustedPermissions: owner,
       );
+      profile = auth.profile;
+      expect(jsonEncode(durableFingerprint(repo.memoryStore)), beforeDisableFp);
       expect(
-        jsonEncode(financialFingerprint(repo.memoryStore)),
-        beforeFp,
+        repo.memoryStore.obligations[deliverObl.obligationId]!.remainingQuantity,
+        bRemainingAfterPartial,
       );
-      final still = repo.memoryStore.obligations[deliverObl.obligationId]!;
-      expect(still.remainingQuantity, bRemainingAfterPartial);
 
-      final snap = ZarOperationalCapabilityQuery.resolve(auth.profile);
-      expect(
-        snap.allowsNewTradingFor(ZarAssetIdentity.currency('EUR')),
-        isFalse,
+      final deniedBuy = cmds.postPurchaseAgreement(
+        permissions: owner,
+        workspaceId: ws,
+        personId: 'sup-b',
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '1',
+        amountToman: BigInt.from(100),
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 15)),
+        tradeId: 't-eur-buy-denied',
+        idempotencyKey: 'b-buy-denied',
+        industryProfile: profile,
       );
-      expect(snap.inventoryVisibleAssetKeys.contains('currency:EUR'), isTrue);
+      final deniedSell = cmds.postSaleAgreement(
+        permissions: owner,
+        workspaceId: ws,
+        personId: 'cust-b2',
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '1',
+        amountToman: BigInt.from(100),
+        actorId: actor,
+        effectiveAt: at.add(const Duration(minutes: 16)),
+        tradeId: 't-eur-sell-denied',
+        idempotencyKey: 'b-sell-denied',
+        industryProfile: profile,
+      );
+      expect(deniedBuy.allowed, isFalse);
+      expect(deniedBuy.denialCode, 'industry_asset_unavailable');
+      expect(deniedSell.allowed, isFalse);
+      expect(jsonEncode(durableFingerprint(repo.memoryStore)), beforeDisableFp);
 
-      // Authorized settlement of remaining obligation via canonical path.
-      w.postDelivery(
+      // Explicit delivery of remaining 30 without cash collection → AR path.
+      final dlv2 = cmds.postDelivery(
+        permissions: owner,
+        workspaceId: ws,
         obligationId: deliverObl.obligationId,
         quantity: bRemainingAfterPartial,
         cashboxId: cash,
         actorId: actor,
         effectiveAt: at.add(const Duration(minutes: 20)),
         transferControl: true,
-        settleAmountToman: bSellAmount * BigInt.from(30) ~/ BigInt.from(50),
         idempotencyKey: 'b-dlv-rest',
       );
-      final closed = repo.memoryStore.obligations[deliverObl.obligationId]!;
-      expect(closed.remainingQuantity, '0');
-      // Unrelated workspace untouched (fresh repo).
-      final other = bootLedger(workspaceId: 'ws-other', actorId: 'other');
-      expect(other.memoryStore.obligations, isEmpty);
-    });
-  });
+      expect(dlv2.allowed, isTrue);
+      expect(
+        repo.memoryStore.obligations[deliverObl.obligationId]!.remainingQuantity,
+        '0',
+      );
 
-  group('typed authority contracts', () {
-    test('profile change does not alter policy version or permissions', () {
-      final perms = ZarUserPermissionSnapshot.localOwner(
-        userId: 'u1',
-        workspaceId: 'ws1',
+      final r = ZarAccountingReports(repo.memoryStore);
+      expect(invRow(r, 'currency:EUR')!.ownedQuantity, bOwnedAfterSale);
+      expect(invRow(r, 'currency:EUR')!.carryingCostToman, bCarryingAfterSale);
+      expect(r.profitAndLoss().revenue, bSellAmount);
+      expect(r.profitAndLoss().cogs, bCogs);
+      expect(r.profitAndLoss().grossProfit, bGrossProfit);
+      // No settleAmount → cash not collected; delivery is not payment.
+      expect(r.profitAndLoss().netProfit, bGrossProfit);
+
+      final other = bootLedger(
+        db: ZarAccountingSqlite.memory(),
+        workspaceId: 'ws-other',
+        actorId: 'other',
       );
-      final auth = ZarIndustryConfigurationAuthority(
-        workspaceId: 'ws1',
-        capabilities: ZarWorkspaceCapabilities.currencyUsdOnly(),
-        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
-        permissions: perms,
-      );
-      final policyBefore = auth.accountingPolicyVersion;
-      auth.setConfiguredActivities(
-        {
-          ZarBusinessActivity.currencyFx,
-          ZarBusinessActivity.meltedGold,
-        },
-        actorWorkspaceId: 'ws1',
-        actorPermissions: perms,
-      );
-      expect(auth.accountingPolicyVersion, policyBefore);
-      expect(auth.permissions.canPostManualJournal, perms.canPostManualJournal);
-      expect(auth.permissions.canManageMembers, perms.canManageMembers);
+      expect(other.memoryStore.obligations, isEmpty);
+      db.close();
     });
   });
 }

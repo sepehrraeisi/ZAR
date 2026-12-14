@@ -1,10 +1,13 @@
+import '../accounting/zar_accounting_ledger_store.dart';
 import '../accounting/zar_asset_identity.dart';
+import 'zar_adaptive_experience.dart';
 import 'zar_business_profile.dart';
+import 'zar_enabled_trading_assets.dart';
 import 'zar_feature_registry.dart';
+import 'zar_industry_trading_eligibility.dart';
 import 'zar_industry_types.dart';
 import 'zar_report_configuration.dart';
 import 'zar_trade_form_configuration.dart';
-import 'zar_adaptive_experience.dart';
 import 'zar_workspace_capabilities.dart';
 
 /// New-trading operation kinds exposed to later industry packages / UI.
@@ -52,7 +55,6 @@ class ZarOperationalCapabilitySnapshot {
   bool allowsNewTradingFor(ZarAssetIdentity asset) =>
       newTradingAssetCandidates.any((a) => a.key == asset.key);
 
-  /// True only when every configured core activity is ready (mixed of ready FX+melted ok).
   bool get allConfiguredActivitiesFullyOperational {
     final core = configuredActivities.intersection(
       ZarBusinessActivityCore.tradingSix,
@@ -67,27 +69,24 @@ class ZarOperationalCapabilitySnapshot {
 }
 
 /// Resolves operational capability contracts from a [ZarBusinessProfile].
-///
-/// Never posts accounting events and never elevates permissions.
 abstract final class ZarOperationalCapabilityQuery {
-  static ZarOperationalCapabilitySnapshot resolve(ZarBusinessProfile profile) {
-    final caps = profile.capabilities;
-    final reports = ZarReportConfiguration.resolve(caps);
+  static ZarOperationalCapabilitySnapshot resolve(
+    ZarBusinessProfile profile, {
+    ZarAccountingLedgerStore? ledger,
+  }) {
+    final ledgerKeys = ledger == null
+        ? const <String>{}
+        : ZarIndustryTradingEligibility.accountingObservedAssetKeys(ledger);
+    final caps = profile.capabilities.withAccountingHistory(ledgerKeys);
+    final reports = ZarReportConfiguration.resolve(
+      caps,
+      ledgerAssetKeys: ledgerKeys,
+    );
     final operational = caps.operationalActivities;
-    final hasOperationalTrading = operational
-        .intersection(ZarBusinessActivityCore.tradingSix)
-        .isNotEmpty;
-
-    // New trading candidates: enabled assets only when some operational activity exists.
-    // Do not substitute generic gold for jewelry/silver/coin workflows.
-    final candidates = <ZarAssetIdentity>[];
-    if (hasOperationalTrading) {
-      for (final asset in caps.tradingAssets.orderedForUi()) {
-        if (_assetCompatibleWithOperational(asset, operational)) {
-          candidates.add(asset);
-        }
-      }
-    }
+    final candidates = ZarIndustryTradingEligibility.eligibleNewTradingAssets(
+      capabilities: caps,
+      operationalActivities: operational,
+    );
 
     final ops = <ZarNewTradingOperation>{};
     if (candidates.isNotEmpty) {
@@ -99,44 +98,44 @@ abstract final class ZarOperationalCapabilityQuery {
         a: ZarFeatureRegistry.activityReadiness(a),
     };
 
+    final filteredProfile = ZarBusinessProfile(
+      workspaceId: profile.workspaceId,
+      capabilities: caps.copyWith(
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: candidates,
+          defaultTradingAssetKey:
+              candidates.any((a) => a.key == caps.tradingAssets.defaultTradingAssetKey)
+                  ? caps.tradingAssets.defaultTradingAssetKey
+                  : (candidates.length == 1 ? candidates.single.key : null),
+          displayOrderKeys: [
+            for (final k in caps.tradingAssets.displayOrderKeys)
+              if (candidates.any((a) => a.key == k)) k,
+          ],
+        ),
+      ),
+      userPreferences: profile.userPreferences,
+    );
+
     return ZarOperationalCapabilitySnapshot(
       configuredActivities: caps.configuredActivities,
       operationalActivities: operational,
       isMixedComposition: caps.isMixedComposition,
       newTradingAssetCandidates: candidates,
       availableNewTradingOperations: ops,
-      tradeFormBuy: ZarAdaptiveExperience.tradeFormForBuy(profile),
-      tradeFormSell: ZarAdaptiveExperience.tradeFormForSell(profile),
+      tradeFormBuy: ZarAdaptiveExperience.tradeFormForBuy(
+        filteredProfile,
+        eligibleAssets: candidates,
+        operationalActivities: operational,
+      ),
+      tradeFormSell: ZarAdaptiveExperience.tradeFormForSell(
+        filteredProfile,
+        eligibleAssets: candidates,
+        operationalActivities: operational,
+      ),
       availableReports: reports.offeredReadyReports,
       inventoryVisibleAssetKeys: reports.assetKeysVisibleInFinancialReports,
       historicalFullLedgerAvailable: reports.includeAllLedgerRegardlessOfProfile,
       activityReadiness: readiness,
     );
-  }
-
-  static bool _assetCompatibleWithOperational(
-    ZarAssetIdentity asset,
-    Set<ZarBusinessActivity> operational,
-  ) {
-    final key = asset.key;
-    if (key.startsWith('currency:')) {
-      return operational.contains(ZarBusinessActivity.currencyFx);
-    }
-    if (key.startsWith('gold:')) {
-      // Melted-gold ready path only — never stand in for jewelry/silver/coin.
-      return operational.contains(ZarBusinessActivity.meltedGold) ||
-          operational.contains(ZarBusinessActivity.manufacturedGold);
-    }
-    if (key.startsWith('silver:')) {
-      return operational.contains(ZarBusinessActivity.silver);
-    }
-    if (key.startsWith('coin:')) {
-      return operational.contains(ZarBusinessActivity.coinsBars);
-    }
-    if (key.startsWith('jewelry:')) {
-      return operational.contains(ZarBusinessActivity.jewelry);
-    }
-    // Unknown identity: fail closed for new trading.
-    return false;
   }
 }

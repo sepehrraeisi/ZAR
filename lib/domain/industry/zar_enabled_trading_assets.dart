@@ -76,10 +76,15 @@ class ZarEnabledTradingAssets {
   ZarEnabledTradingAssets disableTrading(ZarAssetIdentity identity) {
     final next = identities.where((a) => a.key != identity.key).toList();
     final clearDefault = defaultTradingAssetKey == identity.key;
+    final nextKeys = next.map((a) => a.key).toSet();
     return copyWith(
       identities: next,
       clearDefault: clearDefault,
       defaultTradingAssetKey: clearDefault ? null : defaultTradingAssetKey,
+      displayOrderKeys: [
+        for (final k in displayOrderKeys)
+          if (nextKeys.contains(k)) k,
+      ],
     );
   }
 

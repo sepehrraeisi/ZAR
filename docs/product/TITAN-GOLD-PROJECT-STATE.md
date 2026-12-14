@@ -68,7 +68,9 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) — **Draft, unmerged**; **ACCEPTED — DEV SCOPE ONLY** at SHAs above |
 | Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; **ACCEPTED — GOVERNANCE SCOPE ONLY** |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
-| E2-A stacked branch | `feature/e2a-industry-capabilities` @ tip see Draft PR — base `docs/project-memory-sync` @ `26d98b4…` — **NOT ACCEPTED** |
+| E2-A stacked branch | `feature/e2a-industry-capabilities` — base `docs/project-memory-sync` @ `26d98b4…` — **NOT ACCEPTED** |
+| E2-A prior reviewed tip (still NOT ACCEPTED) | `28bf6edc21fde9fab11bececbb5ffd56f45448bb` (impl `5e9db91…`) |
+| E2-A residual tip | Record after residual commit on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** until independent review |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
@@ -145,11 +147,25 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 ## Current authorized task
 
-**E2-A — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
+**E2-A residual — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
+
+Residual local verification (pre-push; tip SHA filled after commit):
+
+| Measure | Result |
+| --- | ---: |
+| Industry focused suite | 23 PASS |
+| Flutter full | 810 PASS / 1 SKIP |
+| Analyze | exit 0, 25 pre-existing infos |
+| Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 |
+| Durable rejection checks | 19 |
+| Shared PB industry config | **incomplete** (E3 follow-up; device-local SQLite only) |
+| Device/OS process restart | **not claimed** (disk file reopen ≠ process QA) |
+
+Residual scope delivered in code (still NOT ACCEPTED): real SQLite config persistence reopen; app-command trade gating; trusted membership / bound-user prefs; form↔capability consistency; strict validation + ledger-grounded history; Fixtures A/B durable financial asserts.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 
-**Not authorized here:** E2-B…H implementation, accounting-engine rewrite, final UI redesign, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes.
+**Not authorized here:** E2-B…H implementation, accounting-engine rewrite, final UI redesign, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes, claiming server-side industry enforcement.
 
 ---
 
