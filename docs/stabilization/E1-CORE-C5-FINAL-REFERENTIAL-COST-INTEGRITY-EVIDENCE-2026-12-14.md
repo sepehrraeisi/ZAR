@@ -62,17 +62,17 @@ Local verification on implementation `171b075` (docs tip `9bbe061`):
 | Analyze | exit 0, 25 pre-existing infos |
 | Policy-blocked | 9, not PASS |
 
-GitHub Actions on exact tip `9bbe061`:
+GitHub Actions on tip `76424df` (docs pin of this package):
 
 | Check | Result | Run |
 |---|---|---|
-| flutter-checks | SUCCESS — 799 passed, 1 skipped | [49316655631](https://github.com/sepehrraeisi/ZAR/actions/runs/49316655631) |
-| pocketbase-authorization | SUCCESS — pb 34/108; agg/sem 34; rejection 19; corruption **9/9**; sync=NOT EXECUTED in CI | same run |
-| secrets-scan | SUCCESS | [49316655719](https://github.com/sepehrraeisi/ZAR/actions/runs/49316655719) |
+| flutter-checks | SUCCESS — 799 passed, 1 skipped; **sync=PASS** (job `151753654862`) | [49318139727](https://github.com/sepehrraeisi/ZAR/actions/runs/49318139727) |
+| pocketbase-authorization | SUCCESS — pb 34/108; agg/sem 34; rejection 19; corruption **9/9**; sync=NOT EXECUTED *(this job does not run Dart round trip)* | same run |
+| secrets-scan | SUCCESS | [49318140087](https://github.com/sepehrraeisi/ZAR/actions/runs/49318140087) |
 | dependency-sbom | SUCCESS | same run |
 | GitGuardian Security Checks | SUCCESS | dashboard |
 
-Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials. Live outbox round-trip is local evidence only; CI does not execute sync.
+Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials. CI live sync is PASS in flutter-checks; pocketbase-authorization correctly reports sync=NOT EXECUTED for its own invocation. Later strict-decimal package: `docs/stabilization/E1-CORE-C5-STRICT-DECIMAL-VALIDATION-EVIDENCE-2026-12-14.md`.
 
 ## Source paths
 
