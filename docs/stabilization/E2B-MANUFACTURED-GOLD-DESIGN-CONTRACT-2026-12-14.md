@@ -4,7 +4,7 @@
 **Independent disposition:** DESIGN NOT ACCEPTED (numerical final closure docs submitted for review — not auto-accepted).  
 **Prior reviewed docs HEAD:** `46358bd03ade0093b9dde5cde7118af995563741`  
 **Prior residual content:** `b071c73ddad640b45b4a0920c96bfe7e7de45a09`  
-**This numerical-final docs tip:** *(record after commit)*  
+**This numerical-final docs tip:** `ee932d5261339bcc377362507e3ccbf4eb228bbf`  
 **Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-A…E1-C5 DEV accepted.  
 **Draft PR #198:** Draft / unmerged.  
 **Primary IDs:** GLD-01…04 (TX-14 coordinated; acceptance not expanded).
