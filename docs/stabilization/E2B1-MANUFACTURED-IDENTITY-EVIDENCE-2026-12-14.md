@@ -21,8 +21,8 @@
 | Prior reviewed HEAD | `9da0bbfb737fc783134c0e0f8a4503c3b19c1bab` |
 | Prior residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
 | Final-targeted implementation (F1–F3) | `3f019326489c72216109a93adf73e3f905fb7ab8` |
-| Reviewed / CI-verified tip | *(fill after CI on impl tip)* |
-| Evidence tip (docs-only; may differ from reviewed tip) | *(single pin after CI; no self-referential chase)* |
+| Reviewed / CI-verified tip | `7428d01412e59b47fbbd05631bd4a9b30d8d2d07` |
+| Evidence tip (docs-only; records CI for reviewed tip) | `EVIDENCE_DOCS_TIP` |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -56,15 +56,24 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 
 `.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
 
-## Five required CI checks
+## CI verification (reviewed tip `7428d01…`)
+
+| Suite | Result |
+| --- | ---: |
+| `flutter test` | **832 passed, 1 skipped** |
+| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean) |
+| E1-C5 Dart/PB parity | dartMatched=34; pbMatched=34; rejectionChecks=19; sync=PASS |
+| Web build | SUCCESS (`✓ Built build/web`) |
+
+## Five required CI checks (tip `7428d01…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | pending tip | |
-| pocketbase-authorization | pending tip | |
-| secrets-scan | pending tip | |
-| dependency-sbom | pending tip | |
-| GitGuardian Security Checks | pending tip | |
+| flutter-checks | SUCCESS | run [49399974959](https://github.com/sepehrraeisi/ZAR/actions/runs/49399974959) / job 152046817006 |
+| pocketbase-authorization | SUCCESS | run [49399974959](https://github.com/sepehrraeisi/ZAR/actions/runs/49399974959) / job 152046817666 |
+| secrets-scan | SUCCESS | run [49399975022](https://github.com/sepehrraeisi/ZAR/actions/runs/49399975022) / job 152046817238 |
+| dependency-sbom | SUCCESS | run [49399975022](https://github.com/sepehrraeisi/ZAR/actions/runs/49399975022) / job 152046816412 |
+| GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com (PR #199) |
 
 ## Governance preserved
 
