@@ -23,8 +23,8 @@
 | Final-targeted implementation (F1–F3) | `3f019326489c72216109a93adf73e3f905fb7ab8` |
 | Prior reviewed / CI tip (F1–F4) | `7428d01412e59b47fbbd05631bd4a9b30d8d2d07` |
 | F1 residual implementation | `deb39f9cabd0157a91235fe0b6b6702fab4e49cd` |
-| Reviewed / CI-verified tip | *(fill after CI)* |
-| Evidence tip (docs-only; may differ) | *(single pin after CI; no SHA chase)* |
+| Reviewed / CI-verified tip | `c6c5c27ef14d5876d5b524af33d620ce2d2761ec` |
+| Evidence tip (docs-only; records CI for reviewed tip) | see branch HEAD after this docs commit |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -57,17 +57,26 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 
 `.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
 
-## Five required CI checks (F1 residual tip — fill after CI)
+## CI verification (reviewed tip `c6c5c27…`)
+
+| Suite | Result |
+| --- | ---: |
+| `flutter test` | **832 passed, 1 skipped** |
+| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean) |
+| E1-C5 Dart/PB parity | dartMatched=34; pbMatched=34; rejectionChecks=19; sync=PASS |
+| Web build | SUCCESS |
+
+## Five required CI checks (tip `c6c5c27…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | pending | |
-| pocketbase-authorization | pending | |
-| secrets-scan | pending | |
-| dependency-sbom | pending | |
-| GitGuardian Security Checks | pending | |
+| flutter-checks | SUCCESS | run [49404659858](https://github.com/sepehrraeisi/ZAR/actions/runs/49404659858) |
+| pocketbase-authorization | SUCCESS | run [49404659858](https://github.com/sepehrraeisi/ZAR/actions/runs/49404659858) |
+| secrets-scan | SUCCESS | run [49404659925](https://github.com/sepehrraeisi/ZAR/actions/runs/49404659925) |
+| dependency-sbom | SUCCESS | run [49404659925](https://github.com/sepehrraeisi/ZAR/actions/runs/49404659925) |
+| GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com (PR #199) |
 
-Prior F1–F4 CI tip `7428d01…`: Phase A2 `49399974959`, Supply Chain `49399975022` (five SUCCESS; 832/1; analyze 25; Dart/PB 34/34; sync=PASS).
+Prior F1–F4 CI tip `7428d01…`: Phase A2 `49399974959`, Supply Chain `49399975022`.
 
 ## Governance preserved
 
