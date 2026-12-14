@@ -1,27 +1,40 @@
-# Documentation & Project Memory Synchronization Gate — evidence
+# Documentation Gate — Evidence Traceability and Governance Closure
 
 **Gate status:** NOT ACCEPTED pending independent review.  
-**Scope:** Documentation / governance only.  
-**Baseline accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
-**Baseline C5 implementation:** `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`  
+**Scope:** Documentation / governance only (+ separately identifiable CI-trigger-only allowlist correction).  
+**Baseline documentation HEAD (pre-correction):** `71c64d592302b9a234902057a7591b2a8acedd49`  
+**Accepted immutable C5 engineering HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
+**Accepted C5 implementation:** `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`  
 **Branch:** `docs/project-memory-sync` (stacked on accepted C5 HEAD)  
-**Base for Draft PR:** `feature/e1-core-c5-cross-engine-parity`  
-**Requirement IDs in scope (documentation):** GATE-04 (process/memory), GATE-05 (record C5 DEV acceptance without product closure), plus cross-cutting pointers. **InitialStatus unchanged for all 153 IDs.**
+**Draft PR:** [#197](https://github.com/sepehrraeisi/ZAR/pull/197) base = `feature/e1-core-c5-cross-engine-parity`  
+**Requirement IDs:** all **153** preserved; InitialStatus unchanged. GATE-04 (process/memory); GATE-05 recorded as **DEV SCOPE ONLY** (product GATE open).
 
-## Checks actually executed
+## Corrections in this closure
 
-1. Confirmed worktree at accepted C5 HEAD before branch create.
-2. Created `docs/project-memory-sync` from `7e68311…`.
-3. Generated inventory + current coverage matrix via `tools/_gen_project_memory_sync.py`.
-4. Ran read-only consistency verifier `tools/_verify_project_memory_sync.py` → **OK** (153 IDs; InitialStatus preserved; ACC-20/21 BLOCKED_POLICY; RPT-14/GATE-06 DESIGN_ONLY; no owner product acceptance claimed).
-5. `git diff` reviewed for absence of accounting/runtime source changes (docs/rules/tools generators only).
-6. Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) base = `feature/e1-core-c5-cross-engine-parity` (as required).
-7. GitHub Actions on docs HEAD: **GitGuardian Security Checks SUCCESS**. Phase A2 Flutter CI + Supply Chain (`flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`) **did not schedule** because `.github/workflows/phase_a2_ci.yml` and `supply_chain.yml` `pull_request.branches` allowlists stop at `feature/e1-core-c4-reporting-integrity` and do **not** yet include `feature/e1-core-c5-cross-engine-parity`. This gate **did not** modify CI workflow definitions (explicit exclusion). Accepted C5 engineering HEAD `7e68311…` already has all five checks SUCCESS on PR #196 (base C4 allowlisted). Adding C5 (and docs bases) to the allowlist is a **separate** authorized ops change.
+1. Regenerated 153-ID matrix with semantic attention rows (SYS-10/11/12, ACC-11/14/15/16, TX-13, GATE-05); package membership ≠ complete requirement verification.
+2. VerifiedPR/VerifiedSHA: only `#N` / 40-char SHA or empty; 0 non-PR VerifiedPR values.
+3. Inventory: `git ls-files docs` (**384**) + root governance (`AGENTS.md`, `DESIGN.md`, `.cursor/rules`) → scoped **387**; binary/design dirs indexed.
+4. Project State + blocker reconciliation statuses preserved/extended.
+5. Verifier strengthened (IDs, InitialStatus, PR/SHA, path existence, SYS-10/12 rules, inventory counts, no unauthorized runtime diffs).
+6. E2 proposal refined only (TX-14…18 allocated; E2-A architecture inspected) — **not implemented**.
+7. **Separate CI-trigger-only commit:** add `feature/e1-core-c5-cross-engine-parity` and `docs/project-memory-sync` to Phase A2 + Supply Chain `pull_request.branches` allowlists — no job/step/permission/pin/required-check changes.
 
-## Final documentation HEAD (immutable reviewed docs tip after PR link)
+## Checks executed
 
-Record after push: see Draft PR #197 head OID (docs-only commits atop `7e68311…`).
+1. `python tools/_gen_project_memory_sync.py`
+2. `python tools/_verify_project_memory_sync.py` → **OK**
+3. Matrix attention samples reviewed (SYS-10 incomplete device; SYS-12 SKIP; ACC-11 PARTIAL UI gap; GATE-05 C5 primary; ACC-16 VerifiedPR=#193 C2).
+4. `git diff` vs C5 HEAD: docs/tools/workflows only (no `lib/` / `server/` accounting mutation in docs commits).
+5. Five required CI checks on **final documentation HEAD** (not C5 HEAD): record after push — `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, GitGuardian.
+
+## Bucket counts (not product completion %)
+
+Recalculated after reconciliation — see matrix MD. Do not treat as product %.
 
 ## Non-actions
 
-No accounting engine rewrite, no test mutation for product claims, no CI workflow edits, no UI implementation, no production access, no merge/force-push/deploy, no E2 implementation, no secrets.
+No accounting-engine changes, no UI implementation, no E2 implementation, no merge, force-push, production activation, deployment, or branch-protection changes. E1-C5 remains **ACCEPTED — DEV SCOPE ONLY**. Documentation Gate remains **NOT ACCEPTED**. ACC-20/21 open. RPT-14 DESIGN. GATE-05 product open. GATE-06 open. ECC FALLBACK.
+
+## Final documentation HEAD
+
+Record after push on Draft PR #197 tip (docs + CI-trigger commits atop `7e68311…`).

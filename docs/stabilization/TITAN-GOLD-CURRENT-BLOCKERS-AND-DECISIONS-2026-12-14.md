@@ -1,36 +1,55 @@
 # TITAN GOLD — Current blockers and decision register (2026-12-14)
 
-**Authority:** Current consolidated blocker / open-decision register for the documentation gate.  
+**Authority:** Current consolidated blocker / open-decision register (documentation gate correction).  
 **Preserves:** `E0-CORRECTED-BLOCKERS-2026-12-10.md` as historical planning snapshot (not deleted).  
 **Not:** authorization to implement follow-ups listed here.
 
 Severity: **P0** production/integrity stop · **P1** blocks next package quality · **P2** product completeness · **P3** polish/commercial.
 
-| Item | Requirement IDs | Severity | Evidence / note | Dependency | Intended package | Owner/accountant decision? |
-| --- | --- | --- | --- | --- | --- | --- |
-| Historical WAC reconstruction | ACC-15, ACC-16, ACC-18 | P1 | Policy-blocked in C5 suite; C2/C3 leave historical reconstruction open | Accountant policy | E1 residual / POLICY then E3 | **Yes** |
-| Backdated correction policies | ACC-18, ACC-19 | P1 | C3 rejects unsafe backdating; full historical correction policy open | Historical WAC | POLICY / E3 | **Yes** |
-| Mixed-cost purchase returns | ACC-09, ACC-16 | P1 | Policy-blocked scenario in C5 | Cost policy | POLICY | **Yes** |
-| Zero-COGS return policy | ACC-09, ACC-16 | P1 | Policy-blocked; explicit zero carrying is a different accepted control | Cost policy | POLICY | **Yes** |
-| Formal FX / accounting policy | FX-04, ACC-20 domain overlap | P1 | Policy-blocked; managerial FX ≠ formal books | Specialist | POLICY / R | **Yes** |
-| Inflation / NRV | ACC-21 area, CAP valuation | P1 | Policy-blocked; RPT/CAP honesty incomplete without policy | Specialist | POLICY / R | **Yes** |
-| ACC-20 open | ACC-20 | P0/P1 | Register DECISION; unchanged InitialStatus | Legal/accountant | POLICY / R | **Yes** |
-| ACC-21 open | ACC-21 | P0/P1 | Register DECISION; unchanged InitialStatus | Legal/accountant | POLICY / R | **Yes** |
-| RPT-14 professional report pages | RPT-14 | P2 | Remains **DESIGN** | GATE-06 / design | D then E4 | Design + owner |
-| Live backup v11 lab SKIP | SYS-07, SYS-12 | P2 | Flutter 1 SKIP without lab credentials — **not PASS** | Lab credentials | E3 | Ops owner for lab |
-| Biometric / workspace auth blockers | UX-16, SYS-16, SYS-13 | P1 | E0 blockers: unit/widget only; workspace resolve 404 history | Auth design | E3 | Owner for auth modes |
-| Full device + Windows acceptance | UX-*, GATE-*, SYS-* | P2 | P6-I1 OPEN; Windows design blocked/incomplete | GATE-06 | D / E3 / E5 | Owner |
-| Security, upgrade, migration, cutover, rollback | SYS-14, SYS-15, GATE-02… | P0 | Lineage tests ≠ full product cutover proof | Ops | E3 / E5 | Owner before prod |
-| Six-industry specialization | PRD-04, GLD/MLT/FX/COIN/SLV/JWL/MIX | P1 | Lab defaults ≠ five paths each | E1 core accepted | **E2 (proposed)** | Owner for UAT |
-| Remaining design acceptance | UX-01, GATE-06 | P1 | P6.2 REJECTED; GATE-06 open | Design process | D | **Yes** |
-| ECC FALLBACK / independent review limits | GATE-04 process | P2 | ECC FALLBACK; no invented agent execution | ECC pilot | Process | Review when changing |
-| **C5 integrity follow-up: fulfilment `at` vs event `effectiveAt`** | ACC-07, ACC-18, GATE-05 integrity, SYS-05/06 | P1 | Synthetic corrupted fulfilment may keep a **valid same-workspace** `eventId` while `at` ≠ authoritative event `effectiveAt`. Normal posting uses authoritative effective dates. Current guards check event existence, workspace, and temporal bounds vs obligation/cutoff — **complete corruption-case timestamp equality coverage is not established**. Do **not** claim arbitrary corrupted historical evidence is fully covered. | C5 accepted; needs focused verification design | **E3/E5 integrity** (not authorized by docs gate) | Possibly accountant if policy expands |
+Reconciliation legend vs E0 historical list:
+
+| Status | Meaning |
+| --- | --- |
+| Still open | No bounded resolution |
+| Partially resolved | Some DEV evidence; acceptance criteria incomplete |
+| Resolved in bounded development scope | Package DEV accepted for scoped behaviors; product still open |
+| Deferred | Explicitly postponed |
+| Awaiting policy decision | Owner/accountant |
+| Awaiting device/production readiness | Needs real device/prod verification |
+
+| Item | Requirement IDs | Severity | Reconciliation | Evidence / note | Dependency | Intended package | Owner/accountant decision? |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Dual legacy vs canonical authority | PRD-03, ACC-22, TX-19, UX-22 | P1 | Partially resolved | E1-A DEV authority contracts; `foundationEnabled=false` remains default | Foundation prod decision | E1-A done; prod enable separate | **Yes** for prod foundation |
+| Journal-without-lines hydrate fail-closed | SYS-02, ACC-01/02 | P1 | Partially resolved | Fail-closed behavior exists; full product hydrate matrix open | E1-C1/C5 hydrate evidence | E3 | No |
+| Snapshot-gated skipped flutter tests | SYS-08, SYS-03 | P2 | Partially resolved | C5/CI use snapshot gates; residual lab SKIP paths remain | Lab/CI env | E3 | No |
+| Live outbox drain skip without lab creds | SYS-07, SYS-12 | P2 | Still open | Remaining Flutter SKIP — **not PASS** | Lab credentials | E3 | Ops owner for lab |
+| WAC / sale COGS live path | ACC-15, ACC-16 | P1 | Resolved in bounded development scope | E1-C2/C5 DEV cost integrity; historical WAC / zero-COGS return policies still open | Policy | POLICY / E3 | **Yes** for historical/zero-COGS |
+| Period lock dual / replay | ACC-19 | P1 | Partially resolved | E1-C3 period integrity DEV; dual-lock product proof open | Ops/accountant | E1-C3 + E3 | **Yes** |
+| Controlled manual JE UI/audit | ACC-11 | P1 | Partially resolved | Guards/posting DEV accepted; Pro account-management UI incomplete | UX | E4 / D | Owner for UI |
+| Bank/POS / check instruments | TX-17, TX-18 | P2 | Still open / Deferred | MISSING in E0; deferred relative to E2-A…G unless authorized | Design+policy | E2-H optional | **Yes** |
+| Industry product readiness | GLD/MLT/FX/COIN/SLV/JWL/MIX, PRD-04 | P1 | Still open | Lab defaults ≠ five paths; **E2 proposed only** | E1 core | **E2** | Owner UAT |
+| Accountant/policy decisions | ACC-20, ACC-21, FX-04, SYS-17, BIZ-06 | P0/P1 | Awaiting policy decision | Register DECISION / open | Specialist | POLICY / R | **Yes** |
+| Final visual / design gate | UX-01, GATE-06 | P1 | Still open | P6.2 REJECTED; GATE-06 OPEN | Design process | D | **Yes** |
+| Migration cutover/rollback product proof | SYS-15 | P0 | Still open | Lineage tests ≠ full cutover | Ops | E3 / E5 | Owner before prod |
+| Biometric E2E + disposable PB auth | UX-16, SYS-16 | P1 | Still open | Unit/widget only historically | Auth design | E3 | Owner |
+| Cloud workspace resolve 404 | UX-16, SYS-13 | P1 | Still open / Partially resolved historically | Track in E3; do not claim closed without current evidence | Auth/cloud | E3 | No |
+| Historical WAC reconstruction | ACC-15, ACC-16, ACC-18 | P1 | Awaiting policy decision | Policy-blocked in C5 suite | Accountant | POLICY | **Yes** |
+| Backdated correction policies | ACC-18, ACC-19 | P1 | Awaiting policy decision | C3 rejects unsafe backdating; full policy open | Historical WAC | POLICY / E3 | **Yes** |
+| Mixed-cost purchase returns | ACC-09, ACC-16 | P1 | Awaiting policy decision | Policy-blocked | Cost policy | POLICY | **Yes** |
+| Zero-COGS return policy | ACC-09, ACC-16 | P1 | Awaiting policy decision | Distinct from explicit-zero carrying control | Cost policy | POLICY | **Yes** |
+| Formal FX / inflation / NRV | FX-04, ACC-20/21 area | P1 | Awaiting policy decision | Policy-blocked scenarios | Specialist | POLICY / R | **Yes** |
+| RPT-14 professional report pages | RPT-14 | P2 | Deferred / DESIGN | Remains DESIGN | GATE-06 | D then E4 | Design + owner |
+| Full device + Windows acceptance | SYS-10, UX-*, GATE-* | P2 | Awaiting device/production readiness | Historical soak ≠ current acceptance | GATE-06 / E3 | E3 / E5 | Owner |
+| Security/upgrade/cutover/rollback | SYS-14, SYS-15, GATE-02… | P0 | Awaiting device/production readiness | | Ops | E3 / E5 | Owner |
+| ECC FALLBACK / review limits | GATE-04 process | P2 | Still open (process) | ECC FALLBACK; no invented agent execution | ECC pilot | Process | Review when changing |
+| **C5 integrity follow-up: fulfilment `at` vs event `effectiveAt`** | ACC-07, ACC-18, GATE-05 integrity, SYS-05/06 | P1 | Still open | Valid same-workspace `eventId` with `at` ≠ authoritative `effectiveAt` not fully covered by corruption equality cases. Track for **E3/E5**. **Not authorized** here. | C5 accepted | E3/E5 integrity | Possibly accountant if policy expands |
 
 ## Explicit non-claims
 
 - Policy-blocked and SKIP tests are **not** PASS.
 - E1-C5 DEV acceptance does **not** close GATE-05 product acceptance.
 - Development-branch evidence ≠ production status.
+- Historical E0 blocker rows are preserved above with reconciliation — not deleted.
 
 ## Pointers
 

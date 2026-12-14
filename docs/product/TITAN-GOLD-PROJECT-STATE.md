@@ -30,7 +30,16 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 
 ---
 
-## Accepted packages and immutable reviewed SHAs
+## Prior accepted development baselines (immutable)
+
+| Layer | Scope | Notes |
+| --- | --- | --- |
+| P1–P4 foundation | ACCEPTED — DEV SCOPE ONLY (historical) | Engineering-first ADR cites `de83806cfa562537fcf538e68ea476c6258cfbf4` — not product/release |
+| P5 reporting/corrections baseline | ACCEPTED — DEV SCOPE ONLY (historical) | ADR cites `232c2612032b87f8ff94447dd5a7acf70a16ee14`; GATE-05 product still open |
+| E0 corrected audit | **Planning baseline only** | `docs/stabilization/E0-CORRECTED-*` — **not** completed product coverage |
+| P6-I1 | **OPEN / NOT ACCEPTED** | Lab vertical slice; not design/product UI acceptance; Android lab evidence ≠ full device matrix; Windows acceptance incomplete |
+
+## Accepted E1 packages and immutable reviewed SHAs
 
 | Package | Scope label | Reviewed / accepted SHA | Implementation note | Draft PR | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -53,9 +62,21 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | Accepted C5 engineering branch | `feature/e1-core-c5-cross-engine-parity` @ reviewed HEAD `7e68311…` |
 | Documentation stacked branch | `docs/project-memory-sync` (based on accepted C5 HEAD) |
 | Documentation tip (docs-only; not C5 engineering acceptance) | See Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) head OID — changes after `7e68311…` are documentation/governance only |
-| Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) |
-| Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) |
+| Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) — **Draft, unmerged**; body may lag status — authoritative C5 decision is **ACCEPTED — DEV SCOPE ONLY** at SHAs above |
+| Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; Documentation Gate **NOT ACCEPTED** until independent review |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
+
+### CI trigger limitation and disposition
+
+- Pre-existing: Phase A2 + Supply Chain `pull_request.branches` allowlists stopped at E1-C4, so PR #197 initially ran **GitGuardian only**.
+- **Disposition (this gate):** separately identifiable **CI-trigger-only** commit adds `feature/e1-core-c5-cross-engine-parity` and `docs/project-memory-sync` to both allowlists — no job/step/permission/pin changes.
+- Checks on C5 HEAD `7e68311…` remain the engineering evidence; documentation HEAD must obtain its own five required checks after the trigger correction.
+
+### Android / Windows acceptance limitations
+
+- Android lab/device shots and historical multi-device soak are **not** full SYS-10 product acceptance.
+- Windows second-device / desktop acceptance remains incomplete.
+- Live backup drain SKIP (SYS-12) is **not** PASS.
 
 ---
 
@@ -112,9 +133,11 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 ## Current authorized task
 
-**Documentation & Project Memory Synchronization Gate** (this branch) — documentation-only.
+**Documentation Gate — Evidence Traceability and Governance Closure** on Draft PR [#197](https://github.com/sepehrraeisi/ZAR/pull/197) (this branch) — documentation/governance only, plus a **separately identifiable CI-trigger-only** allowlist correction for C5 + docs bases.
 
-**Not authorized here:** E2 implementation, accounting-engine changes, UI implementation, production activation, merge, force-push, deployment.
+**Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
+
+**Not authorized here:** E2 implementation, accounting-engine changes, UI implementation, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes.
 
 ---
 

@@ -1,8 +1,7 @@
-# E2 — Six-industry specialization (PROPOSAL ONLY)
+# E2 — Six-industry specialization (PROPOSAL ONLY — refined)
 
 **Status:** Proposal for separate review and authorization.  
-**Not authorized** by the Documentation & Project Memory Synchronization Gate.  
-**Do not implement** from this document alone.
+**Not authorized** by the Documentation Gate. **Do not implement** from this document alone.
 
 **Depends on:** Accepted E1-A…E1-C5 DEV SCOPE ONLY; E0 planning baseline; open GATE-06 for visual specialization (functional industry engines may proceed under engineering-first ADR only if separately authorized).
 
@@ -12,65 +11,58 @@
 
 Deliver bounded, testable specialization for **all six industries** plus **mixed-industry workspaces**, without a second accounting engine and without claiming product acceptance from green CI.
 
-Industries (preserve all):
+Industries (preserve all): manufactured gold, melted gold, FX, coins/bars, silver, jewelry, mixed.
 
-1. Manufactured gold (GLD-*)
-2. Melted gold (MLT-*)
-3. FX (FX-*)
-4. Coins and bars (COIN-*)
-5. Silver (SLV-*)
-6. Jewelry (JWL-*)
-7. Mixed workspaces (MIX-*, PRD-04)
-
-Also related ops IDs often packed with E2: TX-14…TX-18 (discount/melt/conversion/bank/check) — may split if policy-blocked.
+Specialization must change **real** functional workflows, validation, asset identity, reporting and inventory behavior where required — **not merely labels**.
 
 ---
 
-## Proposed subpackages
+## Existing architecture inspected (proposal inputs — not acceptance)
 
-| Subpackage | Focus | Primary Requirement IDs | Dependencies |
-| --- | --- | --- | --- |
-| **E2-A** | Industry profile registry, enable/disable assets, mixed workspace selection without ledger fork | PRD-04, PRD-08…PRD-11 (as applicable), MIX-* | E1-A authority; no foundation prod enable |
-| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-* | E2-A; ACC cost/obligation from E1-C* |
-| **E2-C** | Melted gold identity, purity provenance, weight quotes | MLT-* | E2-A; ACC-13/14 |
-| **E2-D** | FX multi-currency catalogs, separate cost pools, reject missing currency | FX-01…FX-03 (FX-04 POLICY remains open) | E1-C2; ACC-20/FX-04 **not** closed by E2-D |
-| **E2-E** | Coins/bars counts, types, no silent gold default | COIN-* | E2-A |
-| **E2-F** | Silver ≠ gold, independent cost pool | SLV-* | E1-C2 |
-| **E2-G** | Jewelry piece catalog, stone/metal split, no fabricated average | JWL-* | E2-A; ACC cost rules |
-| **E2-H** (optional later) | Bank/POS/check instruments | TX-17, TX-18 | Design + policy; may defer |
+Current lab/adaptive surfaces (incomplete product readiness):
+
+- `lib/domain/industry/zar_industry_types.dart` — `ZarBusinessActivity`, `ZarCapabilityReadiness`, adaptive trade/report kinds.
+- `lib/domain/industry/zar_feature_registry.dart` — activity/report readiness map (many industries still `undeveloped`/`roadmap`).
+- `lib/domain/industry/zar_workspace_capabilities.dart` — enabled activities, FX/gold focus helpers, `mixedCurrencyAndGold` factory.
+- `lib/domain/industry/zar_adaptive_experience.dart` — adaptive terminology/fields from capabilities (label-level today).
+- `lib/domain/industry/zar_business_profile.dart` / `zar_onboarding_draft.dart` — profile + selectable activities (mixed auto-derived).
+- `lib/features/industry/zar_industry_prefs_store.dart` — preference persistence for lab profile.
+- Tests: `test/industry/zar_industry_adaptive_test.dart`, P6-I1 lab industry profile tests.
+
+**Implication for E2-A:** extend capability registry, readiness gating, enabled asset catalog and mixed-workspace selection **without** forking the ledger. Change real validation/workflows/inventory/reporting where required — not terminology alone. Undeveloped/roadmap capabilities must not present as finished product surfaces (PRD-08/PRD-11 semantics).
+
+---
+
+## Proposed subpackages (exact IDs)
+
+| Subpackage | Focus | Primary Requirement IDs | Explicit dependencies | Notes |
+| --- | --- | --- | --- | --- |
+| **E2-A** | Industry profile registry, capability readiness, enabled asset catalog, mixed workspace selection **without** ledger fork | PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 (and related MIX-* as register lists) | E1-A authority; no foundation prod enable | Inspect/extend existing `ZarBusinessActivity` / readiness — no label-only ship |
+| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-* (all manufactured-gold register IDs) | E2-A; ACC cost/obligation from E1-C* | Real buy/sell/inventory/report paths |
+| **E2-C** | Melted gold identity, purity provenance, weight quotes | MLT-* | E2-A; ACC-13/14 | Exact conversion; no silent identity change |
+| **E2-D** | FX multi-currency catalogs, separate cost pools, reject missing currency | FX-01, FX-02, FX-03 | E1-C2 | **FX-04 remains POLICY open** — not closed by E2-D |
+| **E2-E** | Coins/bars counts, types, no silent gold default | COIN-* | E2-A | Count identity ≠ weight-gold path |
+| **E2-F** | Silver ≠ gold, independent cost pool | SLV-* | E1-C2 | Fail closed on cross-asset merge |
+| **E2-G** | Jewelry piece catalog, stone/metal split, no fabricated average | JWL-* | E2-A; ACC cost rules | Piece-cost trace |
+| **E2-TX-core** | Discount / melt / purity conversion ops | **TX-14**, **TX-15**, **TX-16** | E2-B/C + ACC cost/movement rules | Allocate explicitly to E2 wave; may ship after E2-A |
+| **E2-H** (deferred track) | Bank/POS/check instruments | **TX-17**, **TX-18** | Design + policy | Tracked even if deferred; not dropped |
 
 Each subpackage requires its own TDD fixtures, Draft PR, ECC FALLBACK honesty, and independent review. Do not reopen E1-C* for unrelated industry UI.
 
 ---
 
-## Independent numerical fixtures (examples — to be finalized per subpackage)
+## Independent numerical fixtures
 
-| Industry | Fixture sketch | Expected |
-| --- | --- | --- |
-| Manufactured gold | Buy 100g @ known cost; sell 40g; remainder carrying exact | COGS/residual match E1-C2 rules; industry UI labels only |
-| Melted | 100g @ 740 → pure/equivalent750 exact strings | No silent identity change |
-| FX | USD 100.25 buy; separate EUR pool; missing code rejected | Pools isolated; no raw float |
-| Coin | 10× type A ≠ weight-gold path | Count exact; type identity preserved |
-| Silver | Silver qty/cost never merges into gold:750 layer | Fail closed on cross-asset |
-| Jewelry | Piece cost trace on sale/return | No invented moving average across pieces |
-| Mixed | Melted + USD + coin workspace | Dashboard/quick-add composition changes; **ledger engine unchanged** |
-
-Exact expected values must be written **before** implementation in each package’s evidence plan.
+Exact expected values are **finalized in each separately authorized implementation package** (not invented here). Fixture sketches remain directional only (see prior proposal revision).
 
 ---
 
 ## Acceptance criteria (package-level, still ≠ product acceptance)
 
-1. All six industries selectable independently and in combination (PRD-04 semantics).
-2. No second financial engine; canonical writer remains sole authority when foundation path is used in lab.
-3. Shared Dart ↔ PocketBase parity preserved for overlapping accounting commands (do not regress E1-C5 counts).
-4. Requirement Coverage Matrix updated per ID with SHA/tests/runtime — InitialStatus unchanged.
+1. All six industries selectable independently and in combination (PRD-04).
+2. No second financial engine; one canonical accounting engine.
+3. Do not regress E1-C5 parity counts for overlapping accounting commands.
+4. Coverage matrix updated per ID with SHA/tests/runtime — InitialStatus unchanged.
 5. Policy IDs (ACC-20/21, FX-04, etc.) remain open unless owner ADR says otherwise.
 6. GATE-06 / UX-01 not claimed closed by industry functional work.
-7. Separate authorization task before coding; documentation gate does not start E2.
-
----
-
-## Why not E3 first?
-
-E3 (auth, sync lab SKIP, cutover, fulfilment `at`↔`effectiveAt` integrity follow-up) remains important. Unless a verified security/infra dependency blocks E2 lab work, **E2 is the expected next engineering package**. If biometric/workspace or integrity follow-up becomes a hard blocker for industry UAT, a **narrow E3 slice** may be authorized earlier — only via a separate decision record.
+7. Separate authorization task before coding.
