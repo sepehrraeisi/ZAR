@@ -3,7 +3,7 @@
 **Status:** **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**  
 **Independent design disposition (prior):** DESIGN NOT ACCEPTED — residuals R1–R7 addressed in this revision (documentation only).  
 **Reviewed design commits (prior not-accepted tip):** `25a061676ed40d861bdd563c2cebf6e10c6778d1`, `6f3034d7ea16e9bbc257b0da57f5a8329ece8458`  
-**This residual-closure docs tip:** *(record after commit)*  
+**This residual-closure docs tip:** `b071c73ddad640b45b4a0920c96bfe7e7de45a09`  
 **Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-A…E1-C5 DEV accepted.  
 **Draft PR #198:** Draft / unmerged.  
 **Primary IDs:** GLD-01, GLD-02, GLD-03, GLD-04 (coordinate TX-14; do not expand TX-14 / ACC-* acceptance).  
