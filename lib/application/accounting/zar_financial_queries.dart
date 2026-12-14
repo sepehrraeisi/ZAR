@@ -781,25 +781,39 @@ class ZarFinancialQueries {
       );
     }
 
+    final window = _resolveAuthoritativeReportingWindow(
+      asOf: asOf,
+      period: period,
+    );
+    if (window == null) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa:
+            'بازه و مقطع گزارش با هم سازگار نیستند؛ '
+            'تاریخ پایان جریان نقد و تاریخ تراز باید یکی باشند.',
+        scope: scope,
+      );
+    }
+    final effectiveAsOf = window.asOf;
+    final effectivePeriod = window.period;
+
     final reports = ZarAccountingReports(store, scope: scope);
-    final profit = reports.profitAndLoss(period: period, asOf: asOf);
-    final sheet = reports.balanceSheet(asOf: asOf);
-    final book = reports.bookEquity(asOf: asOf);
-    final capital = reports.ownerCapitalStatement(asOf: asOf);
-    final cash = reports.cashOnHandToman(asOf: asOf);
-    final reconciliation = reports.controlReconciliation(asOf: asOf);
-    final flowPeriod = period ??
-        ZarReportPeriod.custom(
-          fromInclusive: DateTime.utc(1970, 1, 1),
-          toInclusive: asOf ?? DateTime.now().toUtc(),
-          label: asOf == null ? 'جاری' : 'تا مقطع',
-        );
-    final cashFlow = reports.cashFlow(period: flowPeriod);
-    final market = reports.marketNetWorth(asOf: asOf, quotes: marketQuotes);
-    final quoteAsOf = asOf ?? DateTime.now().toUtc();
+    final profit = reports.profitAndLoss(
+      period: effectivePeriod,
+      asOf: effectiveAsOf,
+    );
+    final sheet = reports.balanceSheet(asOf: effectiveAsOf);
+    final book = reports.bookEquity(asOf: effectiveAsOf);
+    final capital = reports.ownerCapitalStatement(asOf: effectiveAsOf);
+    final cash = reports.cashOnHandToman(asOf: effectiveAsOf);
+    final reconciliation = reports.controlReconciliation(asOf: effectiveAsOf);
+    final cashFlow = reports.cashFlow(period: effectivePeriod);
+    final market = reports.marketNetWorth(
+      asOf: effectiveAsOf,
+      quotes: marketQuotes,
+    );
     final goldSel = ZarMarketQuoteSelection.selectGold750PerGram(
       quotes: marketQuotes,
-      asOf: quoteAsOf,
+      asOf: effectiveAsOf,
       workspaceId: workspaceId,
     );
     final gold = reports.goldEquivalentCapital(
@@ -811,22 +825,26 @@ class ZarFinancialQueries {
             goldSel.isSelected ? goldSel.unitPriceToman : null,
       ),
     );
+    // Book reports do not require market quotes. Market incompleteness stays
+    // on the market / gold fields and does not invent a book total.
     final definitive = profit.completeness == ZarReportCompleteness.complete &&
         sheet.completeness == ZarReportCompleteness.complete &&
+        cashFlow.completeness == ZarReportCompleteness.complete &&
         reconciliation.completeness == ZarReportCompleteness.complete &&
         reconciliation.subledgersReconciled &&
         sheet.isBalanced;
     final note = definitive
         ? null
         : reconciliation.note ??
+            cashFlow.note ??
             profit.note ??
             'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.';
     const export = ZarFinancialReportExport();
     final csv = export.profitAndLossCsv(
       profit,
       scope: scope,
-      period: period,
-      asOf: asOf,
+      period: effectivePeriod,
+      asOf: effectiveAsOf,
       reconciliationCompleteness: reconciliation.completeness,
       definitive: definitive,
     );
@@ -835,9 +853,9 @@ class ZarFinancialQueries {
         workspaceId: workspaceId,
         actorId: actorId,
         scope: scope,
-        period: period,
-        asOf: asOf,
-        cashFlowPeriod: flowPeriod,
+        period: effectivePeriod,
+        asOf: effectiveAsOf,
+        cashFlowPeriod: effectivePeriod,
         profitAndLoss: profit,
         balanceSheet: sheet,
         bookEquity: book,
@@ -852,21 +870,60 @@ class ZarFinancialQueries {
         balanceSheetCsv: export.balanceSheetCsv(
           sheet,
           scope: scope,
-          period: period,
-          asOf: asOf,
+          period: effectivePeriod,
+          asOf: effectiveAsOf,
           reconciliationCompleteness: reconciliation.completeness,
           definitive: definitive,
         ),
         cashFlowCsv: export.cashFlowCsv(
           cashFlow,
           scope: scope,
-          period: flowPeriod,
-          asOf: asOf,
+          period: effectivePeriod,
+          asOf: effectiveAsOf,
           definitive: definitive,
         ),
         noteFa: note,
       ),
       scope: scope,
+    );
+  }
+
+  /// One effective cutoff for the whole snapshot. Conflicting [asOf] and
+  /// [period] ends are rejected instead of mixing different closing dates.
+  ({DateTime asOf, ZarReportPeriod period})? _resolveAuthoritativeReportingWindow({
+    DateTime? asOf,
+    ZarReportPeriod? period,
+    DateTime? now,
+  }) {
+    final reference = (now ?? DateTime.now()).toUtc();
+    if (period != null && asOf != null) {
+      final cutoff = asOf.toUtc();
+      final end = period.toInclusive.toUtc();
+      if (cutoff != end) return null;
+      return (asOf: cutoff, period: period);
+    }
+    if (period != null) {
+      final cutoff = period.toInclusive.toUtc();
+      return (asOf: cutoff, period: period);
+    }
+    if (asOf != null) {
+      final cutoff = asOf.toUtc();
+      return (
+        asOf: cutoff,
+        period: ZarReportPeriod.custom(
+          fromInclusive: DateTime.utc(1970, 1, 1),
+          toInclusive: cutoff,
+          label: 'تا مقطع',
+        ),
+      );
+    }
+    return (
+      asOf: reference,
+      period: ZarReportPeriod.custom(
+        fromInclusive: DateTime.utc(1970, 1, 1),
+        toInclusive: reference,
+        label: 'جاری',
+      ),
     );
   }
 }

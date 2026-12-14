@@ -33,10 +33,14 @@ class ZarAuthoritativeFinancialReport {
   final String workspaceId;
   final String actorId;
   final ZarAccountingEffectScope scope;
+
+  /// Effective period actually used by P&L / cash flow in this snapshot.
   final ZarReportPeriod? period;
+
+  /// Effective cutoff actually used by balance sheet, capital, cash and recon.
   final DateTime? asOf;
 
-  /// Period actually used for the frozen cash-flow figures.
+  /// Same window as [period] after temporal resolution; kept for consumers.
   final ZarReportPeriod cashFlowPeriod;
   final ZarProfitAndLossReport profitAndLoss;
   final ZarBalanceSheetReport balanceSheet;

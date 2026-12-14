@@ -1904,6 +1904,127 @@ void main() {
       expect(find.text('سود خالص'), findsOneWidget);
     });
   });
+
+  group('C4 temporal consistency gate', () {
+    test('conflicting asOf and period end are rejected', () {
+      final repo = boot(cashboxes: const [cashA]);
+      final w = ZarCanonicalLiveWriter(repo);
+      final june1 = DateTime.utc(2026, 6, 1, 8);
+      final june5 = DateTime.utc(2026, 6, 5, 12);
+      final june10 = DateTime.utc(2026, 6, 10, 12);
+      final june30 = DateTime.utc(2026, 6, 30, 23, 59, 59);
+      w.repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: ws,
+          idempotencyKey: 'c4t-open',
+          actorId: actor,
+          economicType: ZarSettlementEconomicType.opening,
+          effectiveAt: june1,
+          payload: {'amountToman': '1000000000', 'cashboxId': cashA},
+        ),
+      );
+      w.postExpense(
+        cashboxId: cashA,
+        amountToman: BigInt.from(20000000),
+        actorId: actor,
+        effectiveAt: june10,
+        idempotencyKey: 'c4t-exp',
+      );
+      const queries = ZarFinancialQueries();
+      final conflict = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        asOf: june5,
+        period: ZarReportPeriod.custom(
+          fromInclusive: june1.subtract(const Duration(hours: 1)),
+          toInclusive: june30,
+          label: 'خرداد ناسازگار',
+        ),
+      );
+      expect(conflict.isUnavailable, isTrue);
+      expect(conflict.value, isNull);
+      expect(conflict.reasonFa, contains('سازگار'));
+
+      final cutoffOnly = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        asOf: june5,
+      );
+      expect(cutoffOnly.value, isNotNull);
+      final cut = cutoffOnly.value!;
+      expect(cut.asOf, june5.toUtc());
+      expect(cut.cashFlowPeriod.toInclusive.toUtc(), june5.toUtc());
+      expect(cut.cashOnHandToman, BigInt.from(1000000000));
+      expect(cut.cashFlow.closingCash, BigInt.from(1000000000));
+      expect(cut.cashOnHandToman, cut.cashFlow.closingCash);
+      expect(cut.bookEquity.bookEquityToman, BigInt.from(1000000000));
+      expect(cut.profitAndLoss.netProfit, BigInt.zero);
+      expect(cut.profitAndLossCsv, contains(june5.toUtc().toIso8601String()));
+      expect(cut.profitAndLossCsv, contains('تا مقطع'));
+      expect(cut.cashFlowCsv, contains(june5.toUtc().toIso8601String()));
+      expect(cut.balanceSheetCsv, contains(june5.toUtc().toIso8601String()));
+
+      final periodOnly = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        period: ZarReportPeriod.custom(
+          fromInclusive: june1.subtract(const Duration(hours: 1)),
+          toInclusive: june30,
+          label: 'خرداد کامل',
+        ),
+      );
+      expect(periodOnly.value, isNotNull);
+      final full = periodOnly.value!;
+      expect(full.asOf, june30.toUtc());
+      expect(full.cashFlowPeriod.toInclusive.toUtc(), june30.toUtc());
+      expect(full.cashOnHandToman, BigInt.from(980000000));
+      expect(full.cashFlow.closingCash, BigInt.from(980000000));
+      expect(full.cashOnHandToman, full.cashFlow.closingCash);
+      expect(full.profitAndLoss.netProfit, BigInt.from(-20000000));
+      expect(full.profitAndLossCsv, contains('خرداد کامل'));
+      expect(full.profitAndLossCsv, contains(june30.toUtc().toIso8601String()));
+      expect(full.balanceSheetCsv, contains('خرداد کامل'));
+      expect(full.cashFlowCsv, contains('خرداد کامل'));
+    });
+
+    test('incomplete cash flow cannot label CSV definitive', () {
+      final repo = boot(cashboxes: const [cashA]);
+      ZarCanonicalLiveWriter(repo).repo.post(
+        ZarPostAccountingCommand(
+          workspaceId: ws,
+          idempotencyKey: 'c4t-ops-open',
+          actorId: actor,
+          economicType: ZarSettlementEconomicType.opening,
+          effectiveAt: openAt,
+          payload: {'amountToman': '1000000000', 'cashboxId': cashA},
+        ),
+      );
+      const queries = ZarFinancialQueries();
+      final operational = queries.authoritativeReport(
+        store: repo.memoryStore,
+        permissions: ownerPerms(),
+        workspaceId: ws,
+        actorId: actor,
+        scope: ZarAccountingEffectScope.operational,
+        asOf: openAt.add(const Duration(hours: 1)),
+      );
+      expect(operational.value, isNotNull);
+      final snap = operational.value!;
+      expect(snap.cashFlow.completeness, ZarReportCompleteness.incomplete);
+      expect(snap.definitive, isFalse);
+      expect(snap.profitAndLossCsv, contains('خیر'));
+      expect(snap.cashFlowCsv, contains('خیر'));
+      expect(snap.balanceSheetCsv, contains('خیر'));
+      expect(snap.profitAndLossCsv, isNot(contains('قطعی,بله')));
+      expect(snap.cashFlowCsv, isNot(contains('قطعی,بله')));
+    });
+  });
 }
 
 ZarCostBasisLayer storeLayer(
