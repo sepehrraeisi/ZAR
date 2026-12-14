@@ -29,6 +29,7 @@ void main() {
     }
     final spec = E1C5Spec.load();
     var hydrated = 0;
+    var exactSemantic = 0;
     for (final scenario in spec.scenarios) {
       final id = scenario['id']! as String;
       final file = File('build/e1-c5/snapshots/$id.json');
@@ -74,15 +75,33 @@ void main() {
           isNull,
           reason: id,
         );
+        final serverSemanticFile = File('build/e1-c5/semantics/$id.json');
+        if (serverSemanticFile.existsSync()) {
+          final serverSemantic = Map<String, Object?>.from(
+            jsonDecode(serverSemanticFile.readAsStringSync()) as Map,
+          );
+          expect(
+            jsonEncode(semantic),
+            jsonEncode(serverSemantic),
+            reason: 'hydration semantic document mismatch for $id',
+          );
+          exactSemantic += 1;
+        } else if (require) {
+          fail('missing PocketBase semantic document for $id');
+        }
       } finally {
         db.close();
       }
       hydrated += 1;
     }
     // ignore: avoid_print
-    print('E1-C5 hydratedSnapshots=$hydrated');
+    print(
+      'E1-C5 hydratedSnapshots=$hydrated '
+      'exactHydrationSemanticMatches=$exactSemantic',
+    );
     if (require) {
       expect(hydrated, spec.scenarios.length);
+      expect(exactSemantic, spec.scenarios.length);
     }
   });
 }

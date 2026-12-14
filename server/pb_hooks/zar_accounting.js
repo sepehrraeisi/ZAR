@@ -1776,6 +1776,15 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           'owned sale delivery without authoritative cost basis is rejected.',
         );
       }
+      // Accepted C2 boundary: workspace-owned quantity must reconcile to the
+      // cost layer before ordinary COGS allocation. Shared with corrections.
+      zarAcctCorrections.requireLayerReconciled(
+        zarAcctMath,
+        zarAccountingCorrectionHelpers(),
+        app,
+        workspaceId,
+        assetKey,
+      );
       const layerRem = String(layer.data.remainingQuantity || '0');
       const layerCost = zarAcctMath.zarAcctNormalizeIntString(
         layer.data.carryingCostToman || '0',
@@ -2964,9 +2973,96 @@ function snapshot(e) {
   });
 }
 
+/// Lab-only synthetic corruption for disposable integrity tests.
+/// Never a repair path. Requires zar_accounting_test_inject.enabled.
+function injectCorruption(e) {
+  const auth = e.auth;
+  if (!auth || !auth.id) {
+    throw new UnauthorizedError('authentication required.');
+  }
+  if (!zarAccountingTestInjectLabGate(e.app)) {
+    throw new ForbiddenError('corruption injection is disabled outside the disposable lab gate.');
+  }
+  const body = e.requestInfo().body || {};
+  const workspaceId = String(body.workspaceId || '').trim();
+  if (!workspaceId) throw new BadRequestError('workspaceId required.');
+  zarAccountingAssertMember(e.app, workspaceId, auth.id);
+  const kind = String(body.kind || '').trim();
+  if (kind === 'costLayer') {
+    const assetKey = String(body.assetIdentityKey || '').trim();
+    if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+    const layer = zarAccountingFindCostLayer(e.app, workspaceId, assetKey);
+    if (!layer || !layer.row) throw new BadRequestError('cost layer not found.');
+    const data = zarAccountingPlainData(layer.row.get('data'));
+    if (body.remainingQuantity !== undefined && body.remainingQuantity !== null) {
+      data.remainingQuantity = String(body.remainingQuantity);
+    }
+    if (body.carryingCostToman !== undefined && body.carryingCostToman !== null) {
+      data.carryingCostToman = String(body.carryingCostToman);
+    }
+    layer.row.set('data', data);
+    const rev = Number(layer.row.get('revision') || 1);
+    layer.row.set('revision', rev + 1);
+    e.app.save(layer.row);
+    return e.json(200, { injected: true, kind: kind, id: layer.row.id });
+  }
+  if (kind === 'fulfilment') {
+    const fulfilmentId = String(body.fulfilmentId || '').trim();
+    if (!fulfilmentId) throw new BadRequestError('fulfilmentId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_fulfilments', fulfilmentId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('fulfilment not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    if (body.quantity === undefined || body.quantity === null || body.quantity === '') {
+      throw new BadRequestError('quantity required.');
+    }
+    data.quantity = String(body.quantity);
+    row.set('data', data);
+    const rev = Number(row.get('revision') || 1);
+    row.set('revision', rev + 1);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'obligation') {
+    const obligationId = String(body.obligationId || '').trim();
+    if (!obligationId) throw new BadRequestError('obligationId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_obligations', obligationId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('obligation not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    if (
+      body.remainingQuantity === undefined ||
+      body.remainingQuantity === null ||
+      body.remainingQuantity === ''
+    ) {
+      throw new BadRequestError('remainingQuantity required.');
+    }
+    data.remainingQuantity = String(body.remainingQuantity);
+    row.set('data', data);
+    const rev = Number(row.get('revision') || 1);
+    row.set('revision', rev + 1);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  throw new BadRequestError('unsupported corruption injection kind.');
+}
+
 module.exports = {
   post,
   snapshot,
+  injectCorruption,
   zarAccountingFingerprint,
   zarAccountingCanonical,
   zarAccountingRequirePositiveToman,

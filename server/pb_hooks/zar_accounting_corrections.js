@@ -78,20 +78,32 @@ function zarCorrRequireExplainedHistory(math, h, fulfilments, obligationRow, eff
   if (data.openedQuantity === undefined || data.openedQuantity === null || data.openedQuantity === '') {
     throw new BadRequestError('original obligation quantity is missing; correction fails closed.');
   }
+  if (data.remainingQuantity === undefined || data.remainingQuantity === null || data.remainingQuantity === '') {
+    throw new BadRequestError('persisted obligation remaining is missing; correction fails closed.');
+  }
   const opened = zarCorrNormDecimal(data.openedQuantity);
-  const persisted = zarCorrNormDecimal(data.remainingQuantity || '0');
+  const persisted = zarCorrNormDecimal(data.remainingQuantity);
   const limit = new Date(effectiveAt).getTime();
   if (isNaN(limit)) throw new BadRequestError('effectiveAt invalid.');
   let consumed = '0';
   for (const row of fulfilments) {
     const fulfilment = h.plain(row.data);
-    if (fulfilment.obligationId !== obligationRow.id) continue;
+    if (String(fulfilment.obligationId || '') !== String(obligationRow.id)) continue;
+    if (!fulfilment.eventId) {
+      throw new BadRequestError('fulfilment event reference is missing; correction fails closed.');
+    }
+    if (fulfilment.quantity === undefined || fulfilment.quantity === null || fulfilment.quantity === '') {
+      throw new BadRequestError('fulfilment quantity is missing; correction fails closed.');
+    }
+    if (!fulfilment.at) {
+      throw new BadRequestError('fulfilment effective date is missing.');
+    }
     const at = new Date(fulfilment.at).getTime();
     if (isNaN(at)) throw new BadRequestError('fulfilment effective date is missing.');
     if (at > limit) {
       throw new BadRequestError('backdated correction after a later fulfilment is rejected.');
     }
-    consumed = math.zarAcctAddDecimal(consumed, String(fulfilment.quantity || '0'));
+    consumed = math.zarAcctAddDecimal(consumed, String(fulfilment.quantity));
   }
   let historical;
   try {
@@ -231,8 +243,18 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   for (const row of fulfilments) {
     const data = zarCorrData(h, row);
     if (data.eventId !== originalId) continue;
+    if (!data.obligationId) {
+      throw new BadRequestError('original fulfilment obligation reference is missing.');
+    }
+    if (data.quantity === undefined || data.quantity === null || data.quantity === '') {
+      throw new BadRequestError('original fulfilment quantity is missing.');
+    }
     const obligation = obligationById[data.obligationId];
-    if (!obligation) continue;
+    if (!obligation) {
+      throw new BadRequestError(
+        'original fulfilment refers to a missing obligation; correction fails closed.',
+      );
+    }
     const obligationData = zarCorrData(h, obligation);
     if (obligationData.assetIdentityKey !== assetKey) continue;
     assetObligation = obligation;
@@ -669,4 +691,7 @@ module.exports = {
   },
   buildAgreementCancellation: zarCorrBuildAgreementCancellation,
   buildManualJournal: zarCorrBuildManualJournal,
+  requireLayerReconciled: zarCorrRequireLayerReconciled,
+  requireExplainedHistory: zarCorrRequireExplainedHistory,
+  workspaceOwned: zarCorrWorkspaceOwned,
 };

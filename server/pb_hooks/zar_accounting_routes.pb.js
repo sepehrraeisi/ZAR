@@ -54,6 +54,35 @@ routerAdd(
   $apis.requireAuth('users'),
 );
 
+// Disposable-lab only. Injects synthetic inconsistency for integrity tests.
+// Disabled unless zar_accounting_test_inject.enabled / ZAR_ACCOUNTING_TEST_INJECT.
+routerAdd(
+  'POST',
+  '/api/zar/accounting/test/inject-corruption',
+  (e) => {
+    const acct = require(`${__hooks}/zar_accounting.js`);
+    try {
+      return acct.injectCorruption(e);
+    } catch (err) {
+      const msg = err && err.message ? String(err.message) : String(err);
+      const name = err && err.name ? String(err.name) : typeof err;
+      console.log('zar_accounting inject-corruption error:', name, msg);
+      if (
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError ||
+        err instanceof UnauthorizedError ||
+        err instanceof NotFoundError ||
+        err instanceof ApiError
+      ) {
+        throw err;
+      }
+      throw new BadRequestError('corruption injection failed.');
+    }
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
 function zarAccountingDenyRecordApi(e) {
   throw new ForbiddenError(
     'Accounting collections are hook-only; use /api/zar/accounting/post.',

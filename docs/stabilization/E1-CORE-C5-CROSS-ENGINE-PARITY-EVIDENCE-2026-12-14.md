@@ -4,10 +4,13 @@
 **Not** product acceptance, production authorization, or activation of the canonical engine.  
 **Requirement IDs in scope:** GATE-05, with parity evidence for ACC-01–ACC-19, ACC-22–ACC-24, RPT-01–RPT-13, CAP-01–CAP-06. InitialStatus values are unchanged. RPT-14 stays DESIGN. ACC-20 and ACC-21 stay open.
 
+Residual referential/cost integrity corrections are recorded in `E1-CORE-C5-RESIDUAL-INTEGRITY-EVIDENCE-2026-12-14.md`. That residual package does not reopen the verified C3 temporal-return or manual-role corrections below.
+
 | | |
 |---|---|
 | Implementation SHA | `8d7b6deb6b5fbe35a88f9417476d29cbc50defef` |
 | Prior aggregate SHA | `0b306d4b4501523e810c5e825bb5070cdddab1e2` (32 aggregate fixtures, retained) |
+| Verified semantic evidence HEAD | `0614a397d567b4947aae8015e9045ef4a0d1c5d5` |
 | Base | `9f9ed4585721ec8cacd01af26f66de9c6833d81f` on `feature/e1-core-c4-reporting-integrity` |
 | C4 accepted SHA (unchanged) | `ecca8618ebbda74f801200e620cd4edb5476e4e6` |
 | Branch | `feature/e1-core-c5-cross-engine-parity` |

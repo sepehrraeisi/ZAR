@@ -398,6 +398,7 @@ def semantic(snapshot: dict[str, Any], reverse: dict[str, str]) -> dict[str, Any
         data = plain(row)
         person = str(data.get("personId") or "")
         record = {
+            "creationStep": step_of.get(str(data.get("eventId") or ""), ""),
             "kind": data.get("economicKind") or "executoryTrade",
             "direction": data.get("direction"),
             "asset": data.get("assetIdentityKey"),
@@ -407,35 +408,64 @@ def semantic(snapshot: dict[str, Any], reverse: dict[str, str]) -> dict[str, Any
             "tradeId": data.get("linkedTradeId") or "",
             "openedAt": iso(data.get("openedAt")),
             "open": norm_qty(data.get("remainingQuantity") or "0") != "0",
+            "_id": str(row.get("id")),
         }
         obligation_by_id[str(row.get("id"))] = record
         obligations.append(record)
     obligations.sort(
         key=lambda item: "|".join(
             str(item.get(key) or "")
-            for key in ("openedAt", "kind", "direction", "asset", "person", "tradeId", "original", "remaining")
+            for key in (
+                "creationStep",
+                "openedAt",
+                "kind",
+                "direction",
+                "asset",
+                "person",
+                "tradeId",
+                "original",
+                "remaining",
+            )
         )
     )
+    obligation_ref_by_id = assign_semantic_obligation_refs(obligations)
 
     fulfilments = []
     for row in snapshot.get("fulfilments") or []:
         data = plain(row)
+        event_step = step_of.get(str(data.get("eventId") or ""), "")
         obligation = obligation_by_id.get(str(data.get("obligationId") or ""))
         if obligation is None:
+            fulfilments.append(
+                {
+                    "eventStep": event_step,
+                    "obligationRef": "",
+                    "unresolved": True,
+                    "quantity": norm_qty(data.get("quantity") or "0"),
+                    "effectiveAt": iso(data.get("at")),
+                }
+            )
             continue
         fulfilments.append(
             {
-                "eventStep": step_of.get(str(data.get("eventId") or ""), ""),
+                "eventStep": event_step,
+                "obligationRef": obligation_ref_by_id.get(str(data.get("obligationId") or ""), ""),
                 "kind": obligation["kind"],
+                "direction": obligation["direction"],
                 "asset": obligation["asset"],
+                "person": obligation["person"],
                 "tradeId": obligation["tradeId"],
                 "openedAt": obligation["openedAt"],
+                "original": obligation["original"],
                 "quantity": norm_qty(data.get("quantity") or "0"),
                 "effectiveAt": iso(data.get("at")),
             }
         )
     fulfilments.sort(
-        key=lambda item: f"{item['effectiveAt']}|{item['eventStep']}|{item['kind']}|{item['asset']}|{item['openedAt']}"
+        key=lambda item: (
+            f"{item['effectiveAt']}|{item['eventStep']}|"
+            f"{item.get('obligationRef') or ''}|{item['quantity']}"
+        )
     )
 
     layers = []
@@ -473,6 +503,51 @@ def semantic(snapshot: dict[str, Any], reverse: dict[str, str]) -> dict[str, Any
     }
 
 
+def semantic_obligation_identity(row: dict[str, Any]) -> str:
+    return "|".join(
+        str(row.get(key) or "")
+        for key in (
+            "creationStep",
+            "kind",
+            "direction",
+            "asset",
+            "person",
+            "tradeId",
+            "original",
+        )
+    )
+
+
+def assign_semantic_obligation_refs(obligations: list[dict[str, Any]]) -> dict[str, str]:
+    counts: dict[str, int] = {}
+    for row in obligations:
+        identity = semantic_obligation_identity(row)
+        counts[identity] = counts.get(identity, 0) + 1
+    seen: dict[str, int] = {}
+    refs: dict[str, str] = {}
+    for row in obligations:
+        identity = semantic_obligation_identity(row)
+        total = counts.get(identity, 1)
+        index = seen.get(identity, 0) + 1
+        seen[identity] = index
+        ref = identity if total == 1 else f"{identity}#{index}"
+        row["ref"] = ref
+        raw_id = row.pop("_id", None)
+        if raw_id:
+            refs[str(raw_id)] = ref
+    return refs
+
+
+def fixture_ref_step(raw: Any) -> str | None:
+    if isinstance(raw, dict) and isinstance(raw.get("$ref"), str):
+        ref = raw["$ref"]
+        parts = ref.split(":", 1)
+        return parts[1] if len(parts) == 2 else ref
+    if isinstance(raw, str) and raw:
+        return raw
+    return None
+
+
 def semantic_invariant(document: dict[str, Any], scenario: dict[str, Any]) -> str | None:
     events = document["events"]
     event_steps = {event["step"] for event in events}
@@ -501,14 +576,41 @@ def semantic_invariant(document: dict[str, Any], scenario: dict[str, Any]) -> st
     expected.sort(key=lambda item: f"{item['effectiveAt']}|{item['step']}")
     if not same(events, expected):
         return "semantic events differ from fixture steps"
+    obligations_by_ref: dict[str, dict[str, Any]] = {}
+    refs: set[str] = set()
+    for obligation in document["obligations"]:
+        ref = str(obligation.get("ref") or "")
+        if not ref or not obligation.get("creationStep"):
+            return "obligation is missing a collision-safe semantic reference"
+        if ref in refs:
+            return "obligation semantic references collide"
+        refs.add(ref)
+        obligations_by_ref[ref] = obligation
+    for fulfilment in document["fulfilments"]:
+        if fulfilment.get("unresolved") or not fulfilment.get("obligationRef"):
+            return "orphan or unresolved fulfilment evidence is present"
+        obligation = obligations_by_ref.get(str(fulfilment["obligationRef"]))
+        if obligation is None:
+            return "fulfilment refers to an unknown obligation"
+        for field in (
+            "kind",
+            "direction",
+            "asset",
+            "person",
+            "tradeId",
+            "openedAt",
+            "original",
+        ):
+            if fulfilment.get(field) != obligation.get(field):
+                return "fulfilment obligation identity does not match its reference"
     consumed: dict[str, Decimal] = {}
     for fulfilment in document["fulfilments"]:
-        key = f"{fulfilment['kind']}|{fulfilment['asset']}|{fulfilment['tradeId']}|{fulfilment['openedAt']}"
+        key = str(fulfilment["obligationRef"])
         consumed[key] = consumed.get(key, Decimal("0")) + Decimal(str(fulfilment["quantity"]))
     open_actual = []
-    for obligation in document["obligations"]:
-        key = f"{obligation['kind']}|{obligation['asset']}|{obligation['tradeId']}|{obligation['openedAt']}"
-        taken = consumed.get(key, Decimal("0"))
+    for obligation in obligations_by_ref.values():
+        ref = str(obligation["ref"])
+        taken = consumed.get(ref, Decimal("0"))
         explained = Decimal(str(obligation["original"])) - taken
         if norm_qty(explained) != str(obligation["remaining"]):
             return f"obligation history does not explain {obligation['kind']} {obligation['tradeId']}"
@@ -528,16 +630,49 @@ def semantic_invariant(document: dict[str, Any], scenario: dict[str, Any]) -> st
     open_wanted.sort(key=row_sort_key)
     if not same(open_actual, open_wanted):
         return "open semantic obligations differ from the independent aggregate list"
-    type_of = {event["step"]: event["type"] for event in events}
+    intended_returns: dict[str, str] = {}
+    intended_reversals: dict[str, str] = {}
+    for step in scenario["steps"]:
+        if step.get("expectRejected") or step.get("replayOf"):
+            continue
+        key = step.get("idempotencyKey")
+        if not key:
+            continue
+        payload = step.get("payload") or {}
+        etype = step.get("economicType")
+        if etype in ("saleReturn", "purchaseReturn"):
+            intended = fixture_ref_step(payload.get("originalEventId"))
+            if not intended:
+                return f"return {key} is missing the intended original delivery reference"
+            intended_returns[key] = intended
+        if etype == "adjustment" and payload.get("kind") == "journal_reversal":
+            intended = fixture_ref_step(payload.get("reversesJournalId"))
+            if not intended:
+                return f"reversal {key} is missing the intended original journal reference"
+            intended_reversals[key] = intended
+    linked_returns: dict[str, str] = {}
     for link in document["links"]["returns"]:
-        if type_of.get(link["originalStep"]) != "delivery":
-            return f"return {link['step']} links to the wrong original event"
+        step = str(link["step"])
+        original = str(link.get("originalStep") or "")
+        if not original:
+            return f"return {step} lost its original delivery reference"
+        intended = intended_returns.get(step)
+        if intended is None:
+            return f"return {step} has no fixture-intended original reference"
+        if original != intended:
+            return f"return {step} links to {original} instead of intended {intended}"
+        linked_returns[step] = original
     for link in document["links"]["reversals"]:
-        if type_of.get(link["originalStep"]) != "manualJournal":
-            return f"reversal {link['step']} links to the wrong original event"
-    return_steps = {event["step"] for event in events if event["type"] in ("saleReturn", "purchaseReturn")}
-    linked = {link["step"] for link in document["links"]["returns"]}
-    if return_steps != linked:
+        step = str(link["step"])
+        original = str(link.get("originalStep") or "")
+        if not original:
+            return f"reversal {step} lost its original journal reference"
+        intended = intended_reversals.get(step)
+        if intended is None:
+            return f"reversal {step} has no fixture-intended original reference"
+        if original != intended:
+            return f"reversal {step} links to {original} instead of intended {intended}"
+    if set(intended_returns) != set(linked_returns):
         return "return events and original-event links do not match"
     for journal in document["journals"]:
         debit = sum(int(line["debit"]) for line in journal["lines"])
@@ -760,6 +895,7 @@ def run(pocketbase: Path) -> int:
     scenarios = spec["scenarios"]
     BUILD.mkdir(parents=True, exist_ok=True)
     (BUILD / "snapshots").mkdir(exist_ok=True)
+    (BUILD / "semantics").mkdir(exist_ok=True)
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
     results: list[dict[str, Any]] = []
@@ -963,6 +1099,10 @@ def run(pocketbase: Path) -> int:
                             hydrated = alias_snapshot(final_snap, reverse)
                             (BUILD / "snapshots" / f"{scenario_id}.json").write_text(
                                 json.dumps(hydrated),
+                                encoding="utf-8",
+                            )
+                            (BUILD / "semantics" / f"{scenario_id}.json").write_text(
+                                json.dumps(semantic_doc, ensure_ascii=False, indent=2),
                                 encoding="utf-8",
                             )
                     except Exception as exc:  # noqa: BLE001 — scenario boundary

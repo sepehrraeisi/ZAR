@@ -871,9 +871,11 @@ Map<String, Object?> e1c5SemanticDocument(
 
   final obligations = <Map<String, Object?>>[];
   final obligationById = <String, ZarTradeObligation>{};
+  final obligationRefById = <String, String>{};
   for (final obligation in store.obligations.values) {
     obligationById[obligation.obligationId] = obligation;
     obligations.add({
+      'creationStep': stepOfEvent[obligation.eventId] ?? '',
       'kind': obligation.economicKind.name,
       'direction': obligation.direction.name,
       'asset': obligation.assetIdentity.key,
@@ -883,25 +885,47 @@ Map<String, Object?> e1c5SemanticDocument(
       'tradeId': obligation.linkedTradeId ?? '',
       'openedAt': e1c5Iso(obligation.openedAt),
       'open': _normQty(obligation.remainingQuantity) != '0',
+      '_id': obligation.obligationId,
     });
   }
   obligations.sort((a, b) => _semanticObligationKey(a).compareTo(_semanticObligationKey(b)));
+  _assignSemanticObligationRefs(obligations, obligationRefById);
 
-  final fulfilments = [
-    for (final fulfilment in store.obligationFulfilments)
-      if (obligationById[fulfilment.obligationId] != null)
-        {
-          'eventStep': stepOfEvent[fulfilment.eventId] ?? '',
-          'kind': obligationById[fulfilment.obligationId]!.economicKind.name,
-          'asset': obligationById[fulfilment.obligationId]!.assetIdentity.key,
-          'tradeId': obligationById[fulfilment.obligationId]!.linkedTradeId ?? '',
-          'openedAt': e1c5Iso(obligationById[fulfilment.obligationId]!.openedAt),
-          'quantity': _normQty(fulfilment.quantity),
-          'effectiveAt': e1c5Iso(fulfilment.at),
-        },
-  ]..sort((a, b) => '${a['effectiveAt']}|${a['eventStep']}|${a['kind']}|${a['asset']}|${a['openedAt']}'.compareTo(
-      '${b['effectiveAt']}|${b['eventStep']}|${b['kind']}|${b['asset']}|${b['openedAt']}',
-    ));
+  final fulfilments = <Map<String, Object?>>[];
+  for (final fulfilment in store.obligationFulfilments) {
+    final obligation = obligationById[fulfilment.obligationId];
+    final eventStep = stepOfEvent[fulfilment.eventId] ?? '';
+    if (obligation == null) {
+      fulfilments.add({
+        'eventStep': eventStep,
+        'obligationRef': '',
+        'unresolved': true,
+        'quantity': _normQty(fulfilment.quantity),
+        'effectiveAt': e1c5Iso(fulfilment.at),
+      });
+      continue;
+    }
+    fulfilments.add({
+      'eventStep': eventStep,
+      'obligationRef': obligationRefById[fulfilment.obligationId] ?? '',
+      'kind': obligation.economicKind.name,
+      'direction': obligation.direction.name,
+      'asset': obligation.assetIdentity.key,
+      'person': obligation.personId,
+      'tradeId': obligation.linkedTradeId ?? '',
+      'openedAt': e1c5Iso(obligation.openedAt),
+      'original': _normQty(obligation.originalQuantity),
+      'quantity': _normQty(fulfilment.quantity),
+      'effectiveAt': e1c5Iso(fulfilment.at),
+    });
+  }
+  fulfilments.sort(
+    (a, b) =>
+        '${a['effectiveAt']}|${a['eventStep']}|${a['obligationRef']}|${a['quantity']}'
+            .compareTo(
+              '${b['effectiveAt']}|${b['eventStep']}|${b['obligationRef']}|${b['quantity']}',
+            ),
+  );
 
   final layers = [
     for (final layer in store.costLayers.values)
@@ -938,7 +962,48 @@ Map<String, Object?> e1c5SemanticDocument(
 }
 
 String _semanticObligationKey(Map<String, Object?> row) {
-  return '${row['openedAt']}|${row['kind']}|${row['direction']}|${row['asset']}|${row['person']}|${row['tradeId']}|${row['original']}|${row['remaining']}';
+  return '${row['creationStep']}|${row['openedAt']}|${row['kind']}|${row['direction']}|${row['asset']}|${row['person']}|${row['tradeId']}|${row['original']}|${row['remaining']}';
+}
+
+String _semanticObligationIdentity(Map<String, Object?> row) {
+  return '${row['creationStep']}|${row['kind']}|${row['direction']}|${row['asset']}|${row['person']}|${row['tradeId']}|${row['original']}';
+}
+
+void _assignSemanticObligationRefs(
+  List<Map<String, Object?>> obligations,
+  Map<String, String> obligationRefById,
+) {
+  final counts = <String, int>{};
+  for (final row in obligations) {
+    final identity = _semanticObligationIdentity(row);
+    counts[identity] = (counts[identity] ?? 0) + 1;
+  }
+  final seen = <String, int>{};
+  for (final row in obligations) {
+    final identity = _semanticObligationIdentity(row);
+    final total = counts[identity] ?? 1;
+    final index = (seen[identity] ?? 0) + 1;
+    seen[identity] = index;
+    final ref = total == 1 ? identity : '$identity#$index';
+    row['ref'] = ref;
+    final id = row.remove('_id');
+    if (id is String && id.isNotEmpty) {
+      obligationRefById[id] = ref;
+    }
+  }
+}
+
+String? _fixtureRefStep(Object? raw) {
+  if (raw is Map && raw['\$ref'] is String) {
+    final ref = raw['\$ref']! as String;
+    final parts = ref.split(':');
+    if (parts.length >= 2) {
+      return parts.sublist(1).join(':');
+    }
+    return ref;
+  }
+  if (raw is String && raw.isNotEmpty) return raw;
+  return null;
 }
 
 String? e1c5SemanticInvariant(
@@ -994,18 +1059,50 @@ String? e1c5SemanticInvariant(
       return 'journal ${journal['step']} does not balance';
     }
   }
+  final obligationsByRef = <String, Map<String, Object?>>{};
+  final refs = <String>{};
+  for (final raw in semantic['obligations']! as List) {
+    final obligation = Map<String, Object?>.from(raw as Map);
+    final ref = '${obligation['ref'] ?? ''}';
+    if (ref.isEmpty || '${obligation['creationStep'] ?? ''}'.isEmpty) {
+      return 'obligation is missing a collision-safe semantic reference';
+    }
+    if (!refs.add(ref)) {
+      return 'obligation semantic references collide';
+    }
+    obligationsByRef[ref] = obligation;
+  }
+  for (final raw in semantic['fulfilments']! as List) {
+    final fulfilment = Map<String, Object?>.from(raw as Map);
+    if (fulfilment['unresolved'] == true ||
+        '${fulfilment['obligationRef'] ?? ''}'.isEmpty) {
+      return 'orphan or unresolved fulfilment evidence is present';
+    }
+    final obligation = obligationsByRef['${fulfilment['obligationRef']}'];
+    if (obligation == null) {
+      return 'fulfilment refers to an unknown obligation';
+    }
+    if (fulfilment['kind'] != obligation['kind'] ||
+        fulfilment['direction'] != obligation['direction'] ||
+        fulfilment['asset'] != obligation['asset'] ||
+        fulfilment['person'] != obligation['person'] ||
+        fulfilment['tradeId'] != obligation['tradeId'] ||
+        fulfilment['openedAt'] != obligation['openedAt'] ||
+        fulfilment['original'] != obligation['original']) {
+      return 'fulfilment obligation identity does not match its reference';
+    }
+  }
   final consumed = <String, ZarExactDecimal>{};
   for (final raw in semantic['fulfilments']! as List) {
     final fulfilment = Map<String, Object?>.from(raw as Map);
-    final key = '${fulfilment['kind']}|${fulfilment['asset']}|${fulfilment['tradeId']}|${fulfilment['openedAt']}';
+    final key = '${fulfilment['obligationRef']}';
     final qty = ZarExactDecimal.parse('${fulfilment['quantity']}');
     consumed[key] = (consumed[key] ?? ZarExactDecimal.parse('0')).add(qty);
   }
   final openActual = <Map<String, Object?>>[];
-  for (final raw in semantic['obligations']! as List) {
-    final obligation = Map<String, Object?>.from(raw as Map);
-    final key = '${obligation['kind']}|${obligation['asset']}|${obligation['tradeId']}|${obligation['openedAt']}';
-    final taken = consumed[key] ?? ZarExactDecimal.parse('0');
+  for (final obligation in obligationsByRef.values) {
+    final ref = '${obligation['ref']}';
+    final taken = consumed[ref] ?? ZarExactDecimal.parse('0');
     final explained = ZarExactDecimal.parse('${obligation['original']}').add(
       ZarExactDecimal.parseSigned('-${taken.toString()}'),
     );
@@ -1033,29 +1130,66 @@ String? e1c5SemanticInvariant(
     return 'open semantic obligations differ from the independent aggregate list';
   }
   final links = Map<String, Object?>.from(semantic['links']! as Map);
-  final typeOf = {for (final event in events) event['step'] as String: event['type']};
+  final intendedReturns = <String, String>{};
+  final intendedReversals = <String, String>{};
+  for (final raw in scenario['steps']! as List) {
+    final step = Map<String, Object?>.from(raw as Map);
+    if (step['expectRejected'] == true || step['replayOf'] != null) continue;
+    final key = step['idempotencyKey'] as String?;
+    if (key == null) continue;
+    final payload = Map<String, Object?>.from(
+      (step['payload'] as Map?) ?? const {},
+    );
+    final type = step['economicType'] as String?;
+    if (type == 'saleReturn' || type == 'purchaseReturn') {
+      final intended = _fixtureRefStep(payload['originalEventId']);
+      if (intended == null || intended.isEmpty) {
+        return 'return $key is missing the intended original delivery reference';
+      }
+      intendedReturns[key] = intended;
+    }
+    if (type == 'adjustment' && payload['kind'] == 'journal_reversal') {
+      final intended = _fixtureRefStep(payload['reversesJournalId']);
+      if (intended == null || intended.isEmpty) {
+        return 'reversal $key is missing the intended original journal reference';
+      }
+      intendedReversals[key] = intended;
+    }
+  }
+  final linkedReturns = <String, String>{};
   for (final raw in links['returns']! as List) {
     final link = Map<String, Object?>.from(raw as Map);
-    if (typeOf[link['originalStep']] != 'delivery') {
-      return 'return ${link['step']} links to the wrong original event';
+    final step = '${link['step']}';
+    final original = '${link['originalStep'] ?? ''}';
+    if (original.isEmpty) {
+      return 'return $step lost its original delivery reference';
     }
+    final intended = intendedReturns[step];
+    if (intended == null) {
+      return 'return $step has no fixture-intended original reference';
+    }
+    if (original != intended) {
+      return 'return $step links to $original instead of intended $intended';
+    }
+    linkedReturns[step] = original;
   }
   for (final raw in links['reversals']! as List) {
     final link = Map<String, Object?>.from(raw as Map);
-    if (typeOf[link['originalStep']] != 'manualJournal') {
-      return 'reversal ${link['step']} links to the wrong original event';
+    final step = '${link['step']}';
+    final original = '${link['originalStep'] ?? ''}';
+    if (original.isEmpty) {
+      return 'reversal $step lost its original journal reference';
+    }
+    final intended = intendedReversals[step];
+    if (intended == null) {
+      return 'reversal $step has no fixture-intended original reference';
+    }
+    if (original != intended) {
+      return 'reversal $step links to $original instead of intended $intended';
     }
   }
-  final returnSteps = {
-    for (final event in events)
-      if (event['type'] == 'saleReturn' || event['type'] == 'purchaseReturn')
-        event['step'] as String,
-  };
-  final linkedReturns = {
-    for (final raw in links['returns']! as List)
-      (raw as Map)['step'] as String,
-  };
-  if (!returnSteps.containsAll(linkedReturns) || !linkedReturns.containsAll(returnSteps)) {
+  if (!intendedReturns.keys.toSet().containsAll(linkedReturns.keys) ||
+      !linkedReturns.keys.toSet().containsAll(intendedReturns.keys)) {
     return 'return events and original-event links do not match';
   }
   return null;

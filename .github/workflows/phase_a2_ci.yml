@@ -75,6 +75,7 @@ jobs:
           python3 server/tests/pocketbase_migration_lineage_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_transactional_restore_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
+          python3 server/tests/pocketbase_accounting_e1_c5_corruption_test.py --pocketbase "$PWD/pocketbase"
 
   flutter-checks:
     runs-on: ubuntu-latest
@@ -133,7 +134,9 @@ jobs:
         env:
           ZAR_C5_REQUIRE_DART_RESULTS: "1"
           ZAR_C5_RUN_DART_SYNC: "1"
-        run: python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
+        run: |
+          python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
+          python3 server/tests/pocketbase_accounting_e1_c5_corruption_test.py --pocketbase "$PWD/pocketbase"
 
       - name: Run tests
         env:
