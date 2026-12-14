@@ -1,6 +1,6 @@
 # E1-C4 — Financial reporting and capital integrity
 
-**Status:** **NOT ACCEPTED.** Dev implementation only. Not product acceptance and not production authorization. RPT-01 through RPT-14, CAP-01 through CAP-06, and ACC-24 stay unclosed. RPT-14 stays `DESIGN`.  
+**Status:** **ACCEPTED — DEV SCOPE ONLY** at `ecca8618ebbda74f801200e620cd4edb5476e4e6`. Independent review of that exact HEAD: five CI checks SUCCESS, and the Actions logs are **781 PASS / 2 SKIP**. Not product acceptance and not production authorization. RPT-01 through RPT-14, CAP-01 through CAP-06, and ACC-24 stay unclosed. RPT-14 stays `DESIGN`. The temporal implementation inside this HEAD is `c390256b96a657c7f50251b466c0d3f3440cfa8f`. Prior registration `754155ee8dc7876d2409ce1469aab9b524d80649` was not accepted.  
 **Branch:** `feature/e1-core-c4-reporting-integrity`  
 **Base:** `feature/e1-core-c3-corrections-integrity` after E1-C3 **ACCEPTED — DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25`. C3 is not reopened.  
 **First implementation SHA:** `baca7694fefd1b56752e976ff275ef5a34c65e8e` (local 766 PASS / 2 SKIP). Superseded for the three reporting-integrity gaps below. Not accepted.  
@@ -170,7 +170,7 @@ P5 literals and the C3 return fixture remain in the same file and passed in the 
 
 ## 7. Limitations kept open
 
-- E1-C4 is **NOT ACCEPTED**. Product IDs stay unclosed.
+- Product IDs stay unclosed. Package status is recorded in section 11.
 - ACC-20 and ACC-21 stay open. No formal FX, inflation, NRV, or historical WAC policy was invented.
 - Unsupported zero-COGS sale returns and ambiguous mixed-cost purchase returns stay rejected from C3.
 - Backdated correction policy stays unresolved from C3.
@@ -179,7 +179,7 @@ P5 literals and the C3 return fixture remain in the same file and passed in the 
 - PDF export and professional report pages (RPT-14) are not claimed.
 - The unexplained-subledger test injects an in-memory AR remaining. It proves the report refuses to treat a balanced trial balance as subledger proof. It is not a corrupted-database recovery workflow.
 - The inconsistent asset-fulfilment case from C3 remains an injected corruption proof, not a recovery workflow.
-- No C5, no E2, no visual redesign, no production activation, no merge.
+- This C4 acceptance does not implement C5, E2, a visual redesign, production activation, or a merge.
 - Accepted P1–P5, E1-A, E1-B, C1, C2, and C3 are not reopened. C3 accepted SHA remains `edc2847749ea2166c29b5dd35675b7def3196d25`.
 
 ## 9. Residual valuation and snapshot
@@ -219,4 +219,20 @@ Temporal tests in `test/accounting/zar_e1_core_c4_reporting_integrity_test.dart`
 - `conflicting asOf and period end are rejected` — opening 1,000,000,000 on 2026-06-01, expense 20,000,000 on 2026-06-10; asOf 2026-06-05 with period ending 2026-06-30 is unavailable. Cutoff-only keeps cash and closing cash flow at 1,000,000,000. Period-only through June 30 shows equity/cash 980,000,000 and net profit −20,000,000. CSV metadata carries the dates actually used
 - `incomplete cash flow cannot label CSV definitive` — operational cash flow incompleteness forces definitive false and `قطعی,خیر` on P&L / balance-sheet / cash-flow CSV
 
-The frozen-snapshot residual test and the P5 / C3 / prior C4 fixtures remain and passed in the 781 / 2 run. Local analyze: exit 0, 25 pre-existing infos. Five CI SUCCESS was observed on temporal evidence `dd69dd3af560343ecd09f5578dbd2b0445298703` (check-run conclusions only). E1-C4 stays **NOT ACCEPTED**.
+The frozen-snapshot residual test and the P5 / C3 / prior C4 fixtures remain and passed in the 781 / 2 run. Local analyze: exit 0, 25 pre-existing infos. Five CI SUCCESS was observed on temporal evidence `dd69dd3af560343ecd09f5578dbd2b0445298703` (check-run conclusions only). That evidence commit was not itself the accepted SHA.
+
+## 11. Independent bounded acceptance
+
+Reviewed HEAD `ecca8618ebbda74f801200e620cd4edb5476e4e6` is **ACCEPTED — DEV SCOPE ONLY**.
+
+The independent review verified directly from GitHub, on that exact HEAD:
+
+- Five CI checks SUCCESS: flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian Security Checks.
+- Actions logs: **781 PASS / 2 SKIP**.
+- Both final temporal-consistency tests PASS.
+- Conflicting report periods and cutoffs are rejected.
+- Period-only and cutoff-only reports use one consistent closing date.
+- Cash-flow completeness participates in definitive-report status.
+- The frozen snapshot, the P5 numerical reconciliation, and the C3 return fixture remain.
+
+This is not product acceptance, not production authorization, and not closure of RPT-01–RPT-14, CAP-01–CAP-06, or ACC-24. RPT-14 stays `DESIGN`. InitialStatus values in the requirement register stay unchanged. ACC-20, ACC-21, historical WAC, formal FX, inflation, NRV, zero-COGS returns, ambiguous mixed-cost purchase returns, PDF completion, professional report pages, and the two snapshot-dependent skips stay open. C4 is not reopened for unrelated work.
