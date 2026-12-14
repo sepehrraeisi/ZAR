@@ -22,7 +22,10 @@ class ZarReportConfiguration {
   /// Professional financial coverage is always full ledger (profile-agnostic).
   final bool includeAllLedgerRegardlessOfProfile;
 
-  factory ZarReportConfiguration.resolve(ZarWorkspaceCapabilities caps) {
+  factory ZarReportConfiguration.resolve(
+    ZarWorkspaceCapabilities caps, {
+    Set<String>? ledgerAssetKeys,
+  }) {
     final offered = <ZarAdaptiveReportKind>{};
     for (final kind in ZarAdaptiveReportKind.values) {
       if (!ZarFeatureRegistry.isReportReady(kind)) continue;
@@ -31,6 +34,7 @@ class ZarReportConfiguration {
     final visible = <String>{
       ...caps.tradingAssets.identities.map((a) => a.key),
       ...caps.historicallySeenAssetKeys,
+      ...?ledgerAssetKeys,
     };
     return ZarReportConfiguration(
       offeredReadyReports: offered,

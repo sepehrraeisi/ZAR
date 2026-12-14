@@ -24,6 +24,7 @@ import 'application/zar_workspace_epoch_watcher.dart';
 import 'application/zar_write_coordinator.dart';
 import 'data/local/zar_accounting_sqlite.dart';
 import 'data/local/zar_persistent_accounting_repository.dart';
+import 'features/industry/zar_industry_configuration_repository.dart';
 import 'data/pocketbase/zar_cloud_offline_repository.dart';
 import 'data/pocketbase/zar_pocketbase_client.dart';
 import 'data/pocketbase/zar_workspace_membership.dart';
@@ -459,6 +460,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       _financialCommands ??= ZarFinancialCommands(
         writer: _liveWriter!,
         quickAdd: _quickAddBridge!,
+        industryAuthority: _localIndustryTradingAuthority(),
       );
       _bindAccountingSnapshotHydrate();
       return;
@@ -486,8 +488,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     _financialCommands = ZarFinancialCommands(
       writer: _liveWriter!,
       quickAdd: _quickAddBridge!,
+      industryAuthority: _localIndustryTradingAuthority(),
     );
     _bindAccountingSnapshotHydrate();
+  }
+
+  ZarLocalIndustryTradingAuthority? _localIndustryTradingAuthority() {
+    final db = _accountingDb;
+    if (db == null) return null;
+    final conf = ZarSqliteIndustryConfigurationRepository(db);
+    return ZarLocalIndustryTradingAuthority(
+      loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
+    );
   }
 
   bool get _financialAuthorityUnavailable =>

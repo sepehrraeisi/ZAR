@@ -1,7 +1,9 @@
 import '../../domain/industry/zar_industry.dart';
 
-/// In-memory / serializable store for workspace industry config + user prefs.
-/// P1: no SharedPreferences wiring into production shells yet.
+/// In-memory store for workspace industry config + user prefs.
+///
+/// Durable persistence: use [ZarSharedPreferencesIndustryConfigurationRepository].
+/// This class remains for unit tests and in-process caching only.
 class ZarIndustryPrefsStore {
   final Map<String, ZarWorkspaceCapabilities> _workspaceCaps = {};
   final Map<String, ZarUserExperiencePreferences> _userPrefs = {};

@@ -1,0 +1,75 @@
+import '../../domain/accounting/zar_accounting_ledger_store.dart';
+import '../../domain/accounting/zar_asset_identity.dart';
+import '../../domain/industry/zar_business_profile.dart';
+import '../../domain/industry/zar_operational_capability_query.dart';
+import '../../domain/industry/zar_user_experience_preferences.dart';
+import '../../domain/industry/zar_workspace_capabilities.dart';
+import '../accounting/zar_financial_commands.dart';
+
+/// Local application industry authority for new-trading gates.
+///
+/// Resolves **authoritative** workspace configuration via [loadCapabilities].
+/// Caller-supplied profiles are never a source of operational permission.
+///
+/// - `null` capabilities → legacy/unconfigured workspace (no industry gate).
+/// - Present capabilities → enforce operational eligibility.
+/// - Malformed load → fail closed (`industry_config_unavailable`).
+///
+/// Not server-side policy. Shared PocketBase industry config remains E3.
+class ZarLocalIndustryTradingAuthority {
+  ZarLocalIndustryTradingAuthority({
+    required ZarWorkspaceCapabilities? Function(String workspaceId)
+        loadCapabilities,
+  }) : _loadCapabilities = loadCapabilities;
+
+  final ZarWorkspaceCapabilities? Function(String workspaceId) _loadCapabilities;
+
+  /// Returns denial when configured workspace forbids new trading for [asset].
+  ZarFinancialCommandResult<void> denyNewTradingIfRestricted({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    ZarAccountingLedgerStore? ledger,
+  }) {
+    final ws = workspaceId.trim();
+    if (ws.isEmpty) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'شناسه فضای کاری برای پیکربندی صنفی نامعتبر است.',
+      );
+    }
+    late final ZarWorkspaceCapabilities? caps;
+    try {
+      caps = _loadCapabilities(ws);
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: e.message,
+      );
+    } catch (_) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'پیکربندی صنفی فضای کاری در دسترس نیست.',
+      );
+    }
+    if (caps == null) {
+      // Legitimate legacy / unconfigured workspace — no industry restriction.
+      return ZarFinancialCommandResult.ok(null);
+    }
+    final profile = ZarBusinessProfile(
+      workspaceId: ws,
+      capabilities: caps,
+      userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+    );
+    final snap = ZarOperationalCapabilityQuery.resolve(
+      profile,
+      ledger: ledger,
+    );
+    if (!snap.allowsNewTradingFor(asset)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+    return ZarFinancialCommandResult.ok(null);
+  }
+}

@@ -163,8 +163,65 @@ C5_PARITY_SUPPORT_IDS = {
 POLICY_OPEN = {"ACC-20", "ACC-21", "FX-04", "SYS-17", "BIZ-06"}
 DESIGN_ONLY = {"RPT-14", "UX-01", "GATE-06"}
 
+# E2-A primary IDs — DRAFT evidence only (package NOT ACCEPTED; not product closure).
+E2A_DRAFT_IDS = {"PRD-04", "PRD-08", "PRD-09", "PRD-10", "PRD-11", "MIX-01"}
+E2A_EVIDENCE = "docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md"
+E2A_TESTS = (
+    "test/industry/zar_e2a_industry_capabilities_test.dart; "
+    "test/industry/zar_industry_adaptive_test.dart"
+)
+
 # Requirement-specific attention notes (semantic review; no invented evidence).
 ATTENTION: dict[str, dict[str, str]] = {
+    "PRD-04": {
+        "specific": "E2-A DRAFT: six activities + 63 nonempty combinations at config boundary; mixed derived.",
+        "gaps": "Five-path industry transaction acceptance not claimed; E2-B…G remain.",
+        "current_verification": "DRAFT_E2A — config/domain evidence only; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+    "PRD-08": {
+        "specific": "E2-A DRAFT: typed ZarIndustryConfigurationAuthority separates profile/assets/UX from permissions/policy.",
+        "gaps": "Not all screens migrated off any remaining hardcoded paths.",
+        "current_verification": "DRAFT_E2A — typed authority; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+    "PRD-09": {
+        "specific": "E2-A DRAFT: runtime activity/asset/order/UX changes with zero financial mutation (Fixture A).",
+        "gaps": "Multi-device shared workspace config sync not implemented (no PB CAS field).",
+        "current_verification": "DRAFT_E2A — durable local prefs; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+    "PRD-10": {
+        "specific": "E2-A DRAFT: disable keeps history/visibility; Fixture A/B EUR obligations/inventory.",
+        "gaps": "Full product cashbox UI proof across all surfaces still open.",
+        "current_verification": "DRAFT_E2A — disable/history integrity; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+    "PRD-11": {
+        "specific": "E2-A DRAFT: configured vs operational readiness; undeveloped/roadmap not fullyOperational.",
+        "gaps": "Specialized industry workflows still undeveloped (E2-B…G).",
+        "current_verification": "DRAFT_E2A — readiness honesty; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+    "MIX-01": {
+        "specific": "E2-A DRAFT: mixed derived composition; ledger unchanged; capability query for mixed.",
+        "gaps": "Dashboard/Quick Add visual composition not built (no final UI).",
+        "current_verification": "DRAFT_E2A — mixed config; NOT ACCEPTED",
+        "bucket": "PARTIAL_IMPLEMENTATION",
+        "policy": "",
+        "pkg_evidence": E2A_EVIDENCE,
+    },
+
     "SYS-10": {
         "specific": "Historical multi-device soak / CAS evidence; independent current Android+Windows acceptance not re-verified in E1-C5.",
         "gaps": "Windows continuous second-device parity and current dual-device acceptance remain open (E3).",
@@ -366,8 +423,15 @@ def build_matrix() -> tuple[list[dict[str, str]], dict]:
             )
         elif primary:
             scope = ", ".join(primary) + " — DEV SCOPE ONLY (not product acceptance)"
+        elif rid in E2A_DRAFT_IDS:
+            scope = "E2-A DRAFT — NOT ACCEPTED (bounded evidence only; not product acceptance)"
         else:
             scope = "none"
+        if rid in E2A_DRAFT_IDS and attn.get("pkg_evidence"):
+            # Ensure draft evidence listed even without accepted package membership.
+            if not any("E2A" in p or "E2-A" in p for p in pkg_ev_parts):
+                pkg_ev_parts.append(f"[DRAFT E2-A] {E2A_EVIDENCE}; tests={E2A_TESTS}")
+                runtime = "; ".join(pkg_ev_parts) + "; " + historical
 
         target = base.get("EngineeringPackage", "")
         if rid.startswith(("GLD", "MLT", "FX", "COIN", "SLV", "JWL", "MIX")) or rid in {

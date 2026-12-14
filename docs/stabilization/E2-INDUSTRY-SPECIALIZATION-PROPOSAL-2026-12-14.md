@@ -1,7 +1,7 @@
 # E2 — Six-industry specialization (PROPOSAL ONLY — refined)
 
-**Status:** Proposal for separate review and authorization.  
-**Not authorized** by the Documentation Gate. **Do not implement** from this document alone.
+**Status:** E2-A **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`; Draft #198 unmerged). E2-B…H remain proposal-only.  
+**Do not implement** E2-B…H from this document alone. E2-B detail: `E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md`.
 
 **Depends on:** Accepted E1-A…E1-C5 DEV SCOPE ONLY; E0 planning baseline; open GATE-06 for visual specialization (functional industry engines may proceed under engineering-first ADR only if separately authorized).
 
@@ -37,8 +37,8 @@ Current lab/adaptive surfaces (incomplete product readiness):
 
 | Subpackage | Focus | Primary Requirement IDs | Explicit dependencies | Notes |
 | --- | --- | --- | --- | --- |
-| **E2-A** | Industry profile registry, capability readiness, enabled asset catalog, mixed workspace selection **without** ledger fork | PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 (and related MIX-* as register lists) | E1-A authority; no foundation prod enable | Inspect/extend existing `ZarBusinessActivity` / readiness — no label-only ship |
-| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-* (all manufactured-gold register IDs) | E2-A; ACC cost/obligation from E1-C* | Real buy/sell/inventory/report paths |
+| **E2-A** | Industry profile registry, capability readiness, enabled asset catalog, mixed workspace selection **without** ledger fork | PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 | E1-A authority; no foundation prod enable | **ACCEPTED — DEV SCOPE ONLY** (not product-ready) |
+| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-01…04 (+ TX-14 coordination) | E2-A DEV; ACC cost/obligation from E1-C* | **DESIGN REVIEW** — `E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`; implementation not authorized |
 | **E2-C** | Melted gold identity, purity provenance, weight quotes | MLT-* | E2-A; ACC-13/14 | Exact conversion; no silent identity change |
 | **E2-D** | FX multi-currency catalogs, separate cost pools, reject missing currency | FX-01, FX-02, FX-03 | E1-C2 | **FX-04 remains POLICY open** — not closed by E2-D |
 | **E2-E** | Coins/bars counts, types, no silent gold default | COIN-* | E2-A | Count identity ≠ weight-gold path |

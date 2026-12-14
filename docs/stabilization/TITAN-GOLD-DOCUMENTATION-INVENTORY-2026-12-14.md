@@ -4,8 +4,8 @@
 **Baseline accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`
 **Baseline C5 implementation:** `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`
 
-- Tracked under `docs/` only (`git ls-files docs`): **384**
-- Tracked paths in inventory scope (`git ls-files docs` + `AGENTS.md` + `DESIGN.md` + `.cursor/rules`): **387**
+- Tracked under `docs/` only (`git ls-files docs`): **385**
+- Tracked paths in inventory scope (`git ls-files docs` + `AGENTS.md` + `DESIGN.md` + `.cursor/rules`): **388**
 - Individual non-binary entries tabulated below; binary/design asset directories summarized.
 - Classification uses path + header inspection for authoritative governance docs; filename-only notes are marked as such.
 - Untracked local `.tmp-*` / device dump copies are excluded (not in `git ls-files`).
@@ -170,7 +170,10 @@
 | `docs/stabilization/E1A-ECC-FALLBACK-REVIEW-2026-12-11.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
 | `docs/stabilization/E1B-ECC-FALLBACK-REVIEW-2026-12-12.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
 | `docs/stabilization/E1B-LAYER-BOUNDARIES-EVIDENCE-2026-12-12.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
-| `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md` | E2 proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement from this alone |
+| `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md` | E2 umbrella proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement from this alone |
+| `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` | E2-A package evidence | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | reviewed HEAD `932c8d3…` | Draft #198 | preserve; ≠ product |
+| `docs/stabilization/E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md` | E2-B proposal pointer | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | superseded by design contract |
+| `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` | E2-B design contract | DESIGN REVIEW | IMPLEMENTATION NOT AUTHORIZED | 2026-12-14 | tip `db31f5b…` | independent design review |
 | `docs/stabilization/EXTERNAL-PROBE-DEEP-CHECKS-EVIDENCE-2026-11-25.md` | Acceptance/test/deploy evidence | EVIDENCE | package/historical | document date | — | preserve |
 | `docs/stabilization/FINDINGS.md` | Supporting documentation | SUPPORTING | REVIEW | see header | — | preserve |
 | `docs/stabilization/HANDOFF.md` | Historical handoff | OPS/HISTORICAL | HISTORICAL snapshot | dated banner | not current authority | pointer to Project State |

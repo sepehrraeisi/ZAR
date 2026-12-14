@@ -301,16 +301,27 @@ void main() {
       );
     });
 
-    test('undeveloped jewelry cannot be enabled as ready activity', () {
-      expect(
-        () => ZarWorkspaceCapabilities(
-          enabledActivities: {ZarBusinessActivity.jewelry},
-          tradingAssets: ZarEnabledTradingAssets(
-            identities: [ZarAssetIdentity.gold(fineness: '750')],
-          ),
+    test('undeveloped jewelry may be configured but is not operational', () {
+      final caps = ZarWorkspaceCapabilities(
+        enabledActivities: {ZarBusinessActivity.jewelry},
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: [ZarAssetIdentity.gold(fineness: '750')],
         ),
-        throwsA(isA<FormatException>()),
       );
+      expect(caps.hasActivity(ZarBusinessActivity.jewelry), isTrue);
+      expect(caps.hasOperationalActivity(ZarBusinessActivity.jewelry), isFalse);
+      expect(
+        ZarFeatureRegistry.activityReadiness(ZarBusinessActivity.jewelry),
+        ZarCapabilityReadiness.roadmap,
+      );
+      final profile = ZarBusinessProfile(
+        workspaceId: ws,
+        capabilities: caps,
+        userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+      );
+      final snap = ZarOperationalCapabilityQuery.resolve(profile);
+      expect(snap.isActivityFullyOperational(ZarBusinessActivity.jewelry), isFalse);
+      expect(snap.allConfiguredActivitiesFullyOperational, isFalse);
     });
 
     test('BusinessProfile does not replace AccountingPolicy version', () {

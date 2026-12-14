@@ -3,8 +3,9 @@
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
-**Last independent engineering decision recorded here:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
-**Current authorized engineering package:** E2-A (industry profiles / capabilities / enabled assets) — **NOT ACCEPTED** until independent review.
+**Last independent engineering decision recorded here:** E2-A **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
+**Prior:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
+**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (numerical final closure content `ee932d5…`; prior reviewed HEAD `46358bd` / residual `b071c73` — **not design-accepted**).
 
 ---
 
@@ -26,7 +27,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 2. E0 corrected audit — **accepted as planning baseline only** (not product coverage complete).
 3. E1-A → E1-B → E1-C1 → E1-C2 → E1-C3 → E1-C4 → **E1-C5** — each **ACCEPTED — DEV SCOPE ONLY**.
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
-5. **E2-A** authorized next (industry profiles / capabilities / enabled asset integrity) — separate stacked branch; **NOT ACCEPTED** pending review. E2-B…H remain proposal-only.
+5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
+6. **E2-B** manufactured gold — **DESIGN REVIEW** only (numerical final closure docs; implementation **not** authorized). E2-C…H remain proposal-only.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -68,7 +70,14 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | Engineering Draft PR | [#196](https://github.com/sepehrraeisi/ZAR/pull/196) — **Draft, unmerged**; **ACCEPTED — DEV SCOPE ONLY** at SHAs above |
 | Documentation Draft PR | [#197](https://github.com/sepehrraeisi/ZAR/pull/197) — **Draft, unmerged**; **ACCEPTED — GOVERNANCE SCOPE ONLY** |
 | Base for docs PR | `feature/e1-core-c5-cross-engine-parity` |
-| E2-A stacked branch | `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`) — NOT ACCEPTED |
+| E2-A stacked branch | `feature/e2a-industry-capabilities` — base `docs/project-memory-sync` @ `26d98b4…` |
+| **E2-A accepted reviewed code HEAD** | **`932c8d3484b6e697179c4a04b01a86a583cdc0e0`** — **ACCEPTED — DEV SCOPE ONLY** |
+| E2-A compound identity implementation | `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` |
+| E2-A evidence closure (docs @ review) | `075e41db635297a02b656bb88358620c7481c918` |
+| E2-A namespace colon-guard | `bf57581c8a787c3a5333fa4ba9b34cc0970142f5` |
+| E2-A Draft PR | [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **Draft, unmerged**; DEV acceptance ≠ merge |
+| E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
+| E2-B design contract | `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` — **DESIGN REVIEW; NOT IMPLEMENTATION** |
 
 ### CI trigger limitation and disposition
 
@@ -111,7 +120,7 @@ Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials.
 
 ## Acceptance decisions and scope
 
-- **Development acceptance** of E1-A…E1-C5 ≠ **product acceptance** of any Requirement ID.
+- **Development acceptance** of E1-A…E1-C5 and **E2-A** ≠ **product acceptance** of any Requirement ID.
 - **GATE-05** has bounded C5 parity evidence; **full product GATE-05 acceptance remains open**.
 - **ACC-20 / ACC-21** remain open (policy).
 - **RPT-14** remains DESIGN.
@@ -142,21 +151,38 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 - Governance-baseline acceptance ≠ independent exhaustive verification of every product requirement.
 - Immutable reviewed documentation HEAD remains `628df8c…` even if later docs-only tip advances.
 
-## Current authorized task
+## Current package decision
 
-**E2-A — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
+**E2-A — ACCEPTED — DEV SCOPE ONLY** (2026-12-14). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01. Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) remains open/Draft/unmerged.
 
-**Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
+| Measure | Result |
+| --- | ---: |
+| Reviewed code HEAD | `932c8d3484b6e697179c4a04b01a86a583cdc0e0` |
+| Implementation | `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` |
+| Namespace colon-guard | `bf57581c8a787c3a5333fa4ba9b34cc0970142f5` |
+| Flutter CI | 816 PASS / 1 SKIP |
+| Web build | SUCCESS |
+| Dart/PB parity | 34 / 34 |
+| Rejection checks | 19 |
+| Five CI @ reviewed HEAD | SUCCESS (incl. GitGuardian `151939173863`) |
+| InitialStatus ×153 | unchanged (byte-for-byte CSV) |
+| Shared PB industry config | **E3 incomplete** |
+| Device/OS restart | **not claimed** |
 
-**Not authorized here:** E2-B…H implementation, accounting-engine rewrite, final UI redesign, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, branch-protection changes.
+**Authority distinction:** DEV acceptance ≠ product acceptance ≠ production readiness.
+
+**Not authorized here:** E2-B…H implementation, accounting-engine rewrite, final UI redesign, C5 `at`/`effectiveAt` follow-up implementation, production activation, merge, force-push, deployment, claiming server-side industry enforcement, marking PRD-* / MIX-01 fully product-ready.
 
 ---
 
-## Next proposed task (≠ authorization)
+## Current design package (≠ implementation authorization)
 
-**E2 — six-industry specialization** (manufactured gold, melted gold, FX, coins/bars, silver, jewelry, mixed workspaces), with bounded subpackages.  
-Proposal: `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`.  
-Requires **separate** review and owner/engineering authorization before any implementation.
+**E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED.**  
+Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` (GLD-01…04; fixtures A–Q; N1–N6 numerical closure; policy register; sequence B1–B5).  
+Architecture direction for R1/R3/R6/R7 preserved; design **not** auto-accepted.  
+Primary gap: `gold:<fineness>` cannot distinguish manufactured pieces from melted pools — do not ship by flipping `manufacturedGold` readiness alone.
+
+**Next implementation** requires a **separate** authorization naming exact subpackage (E2-B1…) after design acceptance.
 
 ---
 

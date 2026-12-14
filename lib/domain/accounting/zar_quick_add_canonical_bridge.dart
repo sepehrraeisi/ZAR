@@ -56,7 +56,7 @@ class ZarQuickAddCanonicalBridge {
       throw const FormatException('legacy financial writers باید خاموش باشند.');
     }
 
-    final root = 'qa:$opsDocumentId';
+    final root = ZarQuickAddCompoundPlanner.rootFor(opsDocumentId);
     final cashbox = cashboxId ?? 'main';
 
     final isBuy = operation == 'خرید';
@@ -271,74 +271,46 @@ class ZarQuickAddCanonicalBridge {
       currencyCode: currencyCode,
       goldFineness: goldFineness,
     );
-    final qtyExact = ZarAmountParser.normalizeExactDecimal(amount);
-    final qtyToDeliver = deliveredQuantity.trim().isEmpty
-        ? ''
-        : ZarAmountParser.normalizeExactDecimal(deliveredQuantity.trim());
+    final plan = ZarQuickAddCompoundPlanner.planBuySell(
+      opsDocumentId: opsDocumentId,
+      operation: operation,
+      asset: asset,
+      personId: personId,
+      amount: amount,
+      goldFineness: goldFineness,
+      totalToman: totalToman,
+      cashboxId: cashbox,
+      deliveredQuantity: deliveredQuantity,
+      settledToman: settled,
+    );
 
     final receipts = writer.runAtomic(
       (postOne) {
         final trade = postOne(
-          ZarPostAccountingCommand(
+          plan.tradeStep().toCommand(
             workspaceId: writer.repo.workspaceId,
-            idempotencyKey: '$root:trade',
             actorId: actorId,
-            economicType: ZarSettlementEconomicType.tradeAgreement,
             effectiveAt: effectiveAt,
-            payload: {
-              'personId': personId,
-              'side': isBuy ? 'buy' : 'sell',
-              'assetIdentityKey': asset.key,
-              'quantity': qtyExact,
-              'amountToman': totalToman.toString(),
-              'tradeId': opsDocumentId,
-              'dealId': opsDocumentId,
-              if (goldFineness != null && asset.key.startsWith('gold:'))
-                'fineness': goldFineness,
-              if (asset.key.startsWith('gold:')) 'goldGrams': qtyExact,
-            },
           ),
         );
 
-        final assetObl = trade.obligationsCreated.firstWhere(
-          (o) => o.assetIdentity.key == asset.key,
-        );
-
-        if (qtyToDeliver.isNotEmpty) {
-          postOne(
-            ZarPostAccountingCommand(
-              workspaceId: writer.repo.workspaceId,
-              idempotencyKey: '$root:delivery',
-              actorId: actorId,
-              economicType: ZarSettlementEconomicType.delivery,
-              effectiveAt: effectiveAt,
-              payload: {
-                'obligationId': assetObl.obligationId,
-                'quantity': qtyToDeliver,
-                'cashboxId': cashbox,
-                'transferControl': true,
-                if (settled > BigInt.zero)
-                  'settleAmountToman': settled.toString(),
-                'settleCashboxId': cashbox,
-              },
-            ),
+        if (plan.hasDelivery) {
+          final assetObl = trade.obligationsCreated.firstWhere(
+            (o) => o.assetIdentity.key == plan.asset.key,
           );
-        } else if (settled > BigInt.zero) {
           postOne(
-            ZarPostAccountingCommand(
+            plan.deliveryStep(obligationId: assetObl.obligationId).toCommand(
+                  workspaceId: writer.repo.workspaceId,
+                  actorId: actorId,
+                  effectiveAt: effectiveAt,
+                ),
+          );
+        } else if (plan.hasMoneyChild) {
+          postOne(
+            plan.moneyStep().toCommand(
               workspaceId: writer.repo.workspaceId,
-              idempotencyKey: isBuy ? '$root:prepay' : '$root:advance',
               actorId: actorId,
-              economicType: isBuy
-                  ? ZarSettlementEconomicType.supplierPrepayment
-                  : ZarSettlementEconomicType.customerAdvance,
               effectiveAt: effectiveAt,
-              payload: {
-                'personId': personId,
-                'cashboxId': cashbox,
-                'amountToman': settled.toString(),
-                'tradeId': opsDocumentId,
-              },
             ),
           );
         }
@@ -350,7 +322,7 @@ class ZarQuickAddCanonicalBridge {
     return ZarQuickAddPostingSummary(
       persianLines: _summaryFromReceipts(receipts, isBuy: isBuy),
       receipts: receipts,
-      idempotencyRoot: root,
+      idempotencyRoot: plan.root,
     );
   }
 
@@ -424,6 +396,18 @@ class ZarQuickAddCanonicalBridge {
   }
 
   ZarAssetIdentity _assetFromDraft({
+    required String assetLabel,
+    required String? currencyCode,
+    required String? goldFineness,
+  }) =>
+      assetFromDraft(
+        assetLabel: assetLabel,
+        currencyCode: currencyCode,
+        goldFineness: goldFineness,
+      );
+
+  /// Canonical Quick Add draft → [ZarAssetIdentity] (single shared parser).
+  static ZarAssetIdentity assetFromDraft({
     required String assetLabel,
     required String? currencyCode,
     required String? goldFineness,
