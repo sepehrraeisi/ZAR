@@ -28,7 +28,7 @@ Invert domain→application DTO ownership. Accepted tip: `7b33d05fb1dcebbc8b8ed4
 - **E1-C1** — **ACCEPTED DEV SCOPE ONLY** @ `7f7fd1b357cf59a44180708d5226fa5daba23ce0` (PR #192). Do not reopen for unrelated work.
 - **E1-C2** exact arithmetic / WAC / COGS — **ACCEPTED DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193). Do not reopen for unrelated work.
 - **E1-C3** reversals / period lock / manual JE — **ACCEPTED DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25` (PR #194). Do not reopen for unrelated work.
-- **E1-C4** reports / capital / valuation — **NOT ACCEPTED** residual `be48edb2cdb91834209f286b4a6205ecb3d11f56` (local 779 PASS / 2 SKIP; five CI SUCCESS on evidence `61e0e476d3707bc431577013e7779048f0e23ee0`, conclusions only; Draft PR #195). Prior `4586a90` was not accepted. Product IDs unclosed. RPT-14 stays DESIGN.  
+- **E1-C4** reports / capital / valuation — **NOT ACCEPTED** temporal gate `c390256b96a657c7f50251b466c0d3f3440cfa8f` (local 781 PASS / 2 SKIP; five CI not yet on this gate; Draft PR #195). Prior `754155e` was not accepted. Product IDs unclosed. RPT-14 stays DESIGN.  
 - **E1-C5** Dart↔PB parity & accounting acceptance — not started.  
 
 **Do not** flip `foundationEnabled` in production without explicit owner decision.
