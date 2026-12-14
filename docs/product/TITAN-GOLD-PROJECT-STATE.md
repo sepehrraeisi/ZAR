@@ -74,7 +74,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A prior reviewed tip (NOT ACCEPTED) | `12da84cb97870f5600ce6f404695ebd189835d03` |
 | E2-A residual tip (NOT ACCEPTED) | `3cee295f521a7e1a15e82aaba51e618457ef286a` (impl `f20d7c9…`) |
 | E2-A targeted closure tip (NOT ACCEPTED) | `d8e16207df4a7cefa0db448a1e0042964f8637e6` (impl `516ed48…`) |
-| E2-A compound replay tip | fe2474aad2b6ccc91528fda6ff28369b7d46c6c6 — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
+| E2-A compound key-presence tip (NOT ACCEPTED) | `a187c6b13fe898ac9bd1f69398194372b3f7f0d3` (impl `fe2474a…`) — subset false-positive found by independent review |
+| E2-A exact compound identity tip | *(record after commit)* — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
@@ -153,20 +154,20 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 **E2-A final residual — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
 
-Final residual local verification (pre-push; tip SHA after commit):
+Exact compound identity local verification (pre-push; tip SHA after commit):
 
 | Measure | Result |
 | --- | ---: |
-| Focused E2-A file | 13 PASS |
-| `test/industry/` directory | 28 PASS (includes adaptive — not only the 13) |
-| Flutter full | 815 PASS / 1 SKIP |
+| Focused exact-identity cases | 2 PASS (BUY + SELL matrices) |
+| `test/industry/` directory | 29 PASS (includes adaptive) |
+| Flutter full | 816 PASS / 1 SKIP |
 | Analyze | exit 0, 25 pre-existing infos |
-| Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 |
-| Durable rejection checks | 19 |
+| Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 (`rejectionChecks=19`) |
+| Durable rejection (`denied writes leave durable`) | 1 PASS |
 | Shared PB industry config | **incomplete** (E3; device-local SQLite only) |
-| Device/OS process restart | **not claimed** |
+| Device/OS process restart | **not claimed** (SQLite close/reopen only) |
 
-Compound replay closure (still NOT ACCEPTED): Quick Add compound idempotency distinguishes identical replay from extended child commands; opsWriter skipped on complete replay.
+Exact compound identity (still NOT ACCEPTED): shared Quick Add planner; identical replay requires key-set equality vs persisted ops-root keys **and** canonical fingerprint equality; subset/superset/substituted/changed-child rejected under restriction.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 

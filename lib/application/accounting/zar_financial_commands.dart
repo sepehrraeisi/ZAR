@@ -645,11 +645,24 @@ class ZarFinancialCommands {
           denialFa: e.message,
         );
       }
+      if (totalToman == null || totalToman <= BigInt.zero) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: 'domain_rejected',
+          denialFa: 'مبلغ معامله برای ثبت مالی الزامی است.',
+        );
+      }
       final compound = _evaluateQuickAddCompoundIndustryGate(
         workspaceId: workspaceId,
         asset: asset,
         opsDocumentId: opsDocumentId,
         operation: operation,
+        personId: personId,
+        amount: amount,
+        goldFineness: goldFineness,
+        totalToman: totalToman,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
       );
@@ -683,28 +696,28 @@ class ZarFinancialCommands {
   }
 
   /// Intended Quick Add buy/sell idempotency keys for this request shape.
+  ///
+  /// Delegates to [ZarQuickAddCompoundPlanner] so the gate and bridge cannot
+  /// diverge on child key selection.
   static List<String> quickAddBuySellIdempotencyKeys({
     required String opsDocumentId,
     required String operation,
     required String deliveredQuantity,
     BigInt? settledToman,
-  }) {
-    final root = 'qa:$opsDocumentId';
-    final keys = <String>['$root:trade'];
-    final settled = settledToman ?? BigInt.zero;
-    if (deliveredQuantity.trim().isNotEmpty) {
-      keys.add('$root:delivery');
-    } else if (settled > BigInt.zero) {
-      keys.add(operation == 'خرید' ? '$root:prepay' : '$root:advance');
-    }
-    return keys;
-  }
+  }) =>
+      ZarQuickAddCompoundPlanner.intendedKeysForShape(
+        opsDocumentId: opsDocumentId,
+        operation: operation,
+        deliveredQuantity: deliveredQuantity,
+        settledToman: settledToman,
+      ).toList(growable: false);
 
   /// Compound-aware industry decision for Quick Add buy/sale.
   ///
-  /// An existing `…:trade` key alone must not authorize new child commands
-  /// (`…:delivery` / `…:prepay` / `…:advance`). Complete identical replay is
-  /// allowed without treating it as new trading; extensions are denied.
+  /// Exact identical replay requires key-set equality against the authoritative
+  /// persisted compound for this ops root **and** canonical payload fingerprint
+  /// equality per planned command. Subset / superset / substituted-child /
+  /// changed-child-payload requests are not identical replays.
   ({
     ZarFinancialCommandResult<void>? denial,
     bool completeIdenticalReplay,
@@ -713,6 +726,13 @@ class ZarFinancialCommands {
     required ZarAssetIdentity asset,
     required String opsDocumentId,
     required String operation,
+    required String personId,
+    required String amount,
+    required String? goldFineness,
+    required BigInt totalToman,
+    required String? cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
     required String deliveredQuantity,
     BigInt? settledToman,
   }) {
@@ -731,19 +751,42 @@ class ZarFinancialCommands {
       );
     }
     final store = writer.repo.memoryStore;
-    final intended = quickAddBuySellIdempotencyKeys(
-      opsDocumentId: opsDocumentId,
-      operation: operation,
-      deliveredQuantity: deliveredQuantity,
-      settledToman: settledToman,
-    );
-    final presentCount = intended
-        .where(store.idempotencyToEventId.containsKey)
-        .length;
-    final allPresent = presentCount == intended.length;
-    final anyPresent = presentCount > 0;
+    late final ZarQuickAddCompoundPlan plan;
+    try {
+      plan = ZarQuickAddCompoundPlanner.planBuySell(
+        opsDocumentId: opsDocumentId,
+        operation: operation,
+        asset: asset,
+        personId: personId,
+        amount: amount,
+        goldFineness: goldFineness,
+        totalToman: totalToman,
+        cashboxId: cashboxId,
+        deliveredQuantity: deliveredQuantity,
+        settledToman: settledToman,
+      );
+    } on FormatException catch (e) {
+      return (
+        denial: ZarFinancialCommandResult.denied(
+          denialCode: 'domain_rejected',
+          denialFa: e.message,
+        ),
+        completeIdenticalReplay: false,
+      );
+    }
 
-    if (allPresent) {
+    final persisted = ZarQuickAddCompoundPlanner.persistedKeys(
+      store,
+      opsDocumentId,
+    );
+    final exact = ZarQuickAddCompoundPlanner.isExactIdenticalReplay(
+      store: store,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      effectiveAt: effectiveAt,
+      plan: plan,
+    );
+    if (exact) {
       return (denial: null, completeIdenticalReplay: true);
     }
 
@@ -755,7 +798,7 @@ class ZarFinancialCommands {
     if (industry.allowed) {
       return (denial: null, completeIdenticalReplay: false);
     }
-    if (anyPresent) {
+    if (persisted.isNotEmpty) {
       return (
         denial: ZarFinancialCommandResult.denied(
           denialCode: 'industry_compound_conflict',

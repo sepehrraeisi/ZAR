@@ -24,6 +24,7 @@ export 'zar_exact_money_and_metal.dart';
 export 'zar_person_balance_models.dart';
 export 'zar_default_coa.dart';
 export 'zar_quick_add_canonical_bridge.dart';
+export 'zar_quick_add_compound_planner.dart';
 export 'zar_journal.dart';
 export 'zar_physical_movement.dart';
 export 'zar_post_accounting_event.dart';
