@@ -20,6 +20,7 @@ on:
       - feature/e1-core-c4-reporting-integrity
       - feature/e1-core-c5-cross-engine-parity
       - docs/project-memory-sync
+      - feature/e2a-industry-capabilities
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}
