@@ -1,5 +1,8 @@
 # Codex handoff — 2026-09-02
 
+> **HISTORICAL SNAPSHOT (2026-09-02).** Pre-ledger / pre-Titan SoT constraints in this file are outdated.  
+> Current authority: `docs/product/TITAN-GOLD-PROJECT-STATE.md` + `docs/product/TITAN-GOLD-REQUIREMENTS.csv`.
+
 Branch: `codex/phase-a2-ux`
 
 ## Product constraints

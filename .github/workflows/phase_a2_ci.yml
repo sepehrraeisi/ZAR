@@ -18,6 +18,8 @@ on:
       - feature/e1-core-c2-cost-integrity
       - feature/e1-core-c3-corrections-integrity
       - feature/e1-core-c4-reporting-integrity
+      - feature/e1-core-c5-cross-engine-parity
+      - docs/project-memory-sync
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}

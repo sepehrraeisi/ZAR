@@ -1,6 +1,8 @@
 # E1-C5 — Strict persisted decimal validation and evidence closure
 
-**Status: NOT ACCEPTED.** Pending independent review.  
+> **Later decision (2026-12-14):** E1-C5 package is **ACCEPTED — DEV SCOPE ONLY** at reviewed HEAD `7e68311653c24545f5bea643696b6a63f45f71e7` / implementation `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`. This evidence file remains the technical record for the strict-decimal slice. **Not** product/commercial/production acceptance. Resume: `docs/product/TITAN-GOLD-PROJECT-STATE.md`.
+
+**Historical status line at authorship:** NOT ACCEPTED pending independent review (superseded for *package* acceptance by the decision above; product acceptance still open).  
 **Not** product acceptance or production activation.  
 Preserves verified referential/cost integrity at implementation `171b075` / prior tip `76424df`. Does not reopen C3 temporal-return or manual-role corrections.
 

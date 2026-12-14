@@ -1,0 +1,37 @@
+# TITAN GOLD — Current Requirement Coverage Matrix (2026-12-14)
+
+**Authority:** Current documentation-gate coverage matrix after evidence-traceability correction.
+**Not:** product acceptance, production readiness, completion percentages, or InitialStatus mutation.
+
+- Register IDs: **153** unique.
+- InitialStatus / original requirement / acceptance criteria: preserved from register.
+- Historical E0 matrix preserved: `E0-CORRECTED-COVERAGE-MATRIX-2026-12-10.csv` (audit snapshot 2026-12-10).
+- E1-C5 primary accepted scope: **GATE-05** DEV ONLY @ reviewed `7e68311653c24545f5bea643696b6a63f45f71e7` / impl `08281918b17bcd344ccaf3ea487cee3a73ca1fd7` (#196).
+- C5 parity support IDs receive contributed evidence without silent package-scope expansion.
+- Register schema-quality (pre-existing): 13 rows have 14 fields vs 15 header columns (ACC-09, ACC-10, ACC-11, ACC-12, ACC-13, ACC-14, ACC-15, ACC-16, ACC-17, ACC-18, ACC-19, TX-13, GATE-05). Recorded only — meanings not rewritten.
+
+## Coverage bucket counts (not product completion %)
+
+| Bucket | Count |
+| --- | ---: |
+| ACCEPTED_BOUNDED_DEV_PACKAGE | 44 |
+| BLOCKED_POLICY | 7 |
+| DESIGN_ONLY | 31 |
+| NOT_IMPLEMENTED | 20 |
+| PARTIAL_IMPLEMENTATION | 51 |
+
+- VerifiedPR empty/unverified rows: 107
+- VerifiedPR non-`#N` values (must be 0): 0
+
+## Attention examples (semantic)
+
+- **SYS-10** — historical soak ≠ current Android/Windows acceptance.
+- **SYS-11** — partial v11 suite ≠ complete backup requirements.
+- **SYS-12** — live SKIP remaining; SKIP ≠ PASS.
+- **ACC-11** — PARTIAL: controlled journal guards DEV-accepted; Pro account UI incomplete (package ≠ full requirement).
+- **TX-13** — C3 returns/corrections bounded; historical policies open.
+- **ACC-14/15/16** — C2 exact/WAC/COGS boundaries (retain C2 PR/SHA); C5 parity support only; historical/zero-COGS policies open.
+- **GATE-05** — sole C5 primary accepted ID (DEV); product GATE still open.
+
+CSV: [`TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv`](./TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv).
+

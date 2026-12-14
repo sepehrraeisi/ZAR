@@ -1,8 +1,9 @@
 ﻿# E0 CORRECTED deliverables index
 
 **Draft PR:** https://github.com/sepehrraeisi/ZAR/pull/189  
-**E0:** CORRECTED · **NOT ACCEPTED** · subject to independent review  
-**Prior E0:** `superseded/E0-REJECTED-semantic-misMap-2026-12-10/` (historical)
+**E0:** CORRECTED planning baseline · **NOT** completed product coverage  
+**Prior E0:** `superseded/E0-REJECTED-semantic-misMap-2026-12-10/` (historical)  
+**Current resume / coverage (post E1-C5):** `docs/product/TITAN-GOLD-PROJECT-STATE.md` · `TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.*` (E0 matrix below preserved as audit snapshot — do not silently rewrite)
 
 | # | Artifact |
 | --- | --- |

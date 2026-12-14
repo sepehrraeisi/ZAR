@@ -1,6 +1,8 @@
 # E1-C5 — Dart ↔ PocketBase cross-engine parity
 
-**Status: NOT ACCEPTED.** Pending independent review.  
+> **Later decision (2026-12-14):** E1-C5 **ACCEPTED — DEV SCOPE ONLY** at reviewed HEAD `7e68311653c24545f5bea643696b6a63f45f71e7` / implementation `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`. This file remains historical technical evidence for the parity package; later residual/referential/strict-decimal evidence supersedes open-item lists where dated. **Not** product acceptance. Resume: `docs/product/TITAN-GOLD-PROJECT-STATE.md`.
+
+**Historical status line at authorship:** NOT ACCEPTED pending independent review (package acceptance later recorded above; product acceptance still open).  
 **Not** product acceptance, production authorization, or activation of the canonical engine.  
 **Requirement IDs in scope:** GATE-05, with parity evidence for ACC-01–ACC-19, ACC-22–ACC-24, RPT-01–RPT-13, CAP-01–CAP-06. InitialStatus values are unchanged. RPT-14 stays DESIGN. ACC-20 and ACC-21 stay open.
 

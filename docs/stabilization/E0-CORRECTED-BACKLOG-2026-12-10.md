@@ -2,7 +2,7 @@
 
 **Replaces** superseded backlog that used wrong ID meanings.  
 **E0 NOT ACCEPTED** (audit baseline only).  
-**Engineering packages:** E1-A/E1-B/E1-C1 closed (dev scope); E1-C2 next.
+**Engineering packages:** E1-A…E1-C5 closed (dev scope). **Next proposed:** E2 (see `E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`) — not authorized by the docs gate alone. Resume: `docs/product/TITAN-GOLD-PROJECT-STATE.md`.
 
 ## P0 — Correctness of audit & CI hygiene
 
@@ -29,17 +29,17 @@ Invert domain→application DTO ownership. Accepted tip: `7b33d05fb1dcebbc8b8ed4
 - **E1-C2** exact arithmetic / WAC / COGS — **ACCEPTED DEV SCOPE ONLY** @ `34acf6c2f28c2dd6d20b3d36fe6037abd67bd015` (PR #193). Do not reopen for unrelated work.
 - **E1-C3** reversals / period lock / manual JE — **ACCEPTED DEV SCOPE ONLY** @ `edc2847749ea2166c29b5dd35675b7def3196d25` (PR #194). Do not reopen for unrelated work.
 - **E1-C4** reports / capital / valuation — **ACCEPTED DEV SCOPE ONLY** @ `ecca8618ebbda74f801200e620cd4edb5476e4e6` (PR #195; Actions logs 781 PASS / 2 SKIP; five CI SUCCESS). Temporal gate `c390256b96a657c7f50251b466c0d3f3440cfa8f`. Not product acceptance. Product IDs unclosed. RPT-14 stays DESIGN. Prior `754155e` was not accepted. Do not reopen for unrelated work.
-- **E1-C5** Dart↔PB parity & accounting acceptance — **NOT ACCEPTED** @ `8d7b6deb6b5fbe35a88f9417476d29cbc50defef` (Dart 34/108, aggregate 34, semantic 34; PocketBase the same; cross aggregate 34 and semantic 34). Not started by the C4 acceptance. No production engine activation. Product IDs unclosed. RPT-14 stays DESIGN.  
+- **E1-C5** Dart↔PB parity & accounting acceptance — **ACCEPTED — DEV SCOPE ONLY** @ reviewed HEAD `7e68311653c24545f5bea643696b6a63f45f71e7` / implementation `08281918b17bcd344ccaf3ea487cee3a73ca1fd7` (PR #196; 802 PASS / 1 SKIP; 34/108 parity; corruption 13/13; flutter-checks sync=PASS). No production engine activation. Product IDs unclosed. GATE-05 product acceptance open. RPT-14 stays DESIGN. Do not reopen for unrelated work.
 
 **Do not** flip `foundationEnabled` in production without explicit owner decision.
 
-## P2 — E3 infra (interleave if blocking)
+## P2 — E2 industries + instruments (PROPOSED NEXT)
 
-UX-16 biometric/workspace; SYS-04/07/08/12/13/14/16; SYS-15 migration/cutover (not CI).
+GLD/MLT/FX/COIN/SLV/JWL/MIX; TX-14..18 as policy allows. Proposal only: `E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`.
 
-## P3 — E2 industries + instruments
+## P3 — E3 infra (interleave if blocking)
 
-GLD/MLT/FX/COIN/SLV/JWL/MIX; TX-14..18 (discount/melt/conversion/bank/check).
+UX-16 biometric/workspace; SYS-04/07/08/12/13/14/16; SYS-15 migration/cutover (not CI); C5 follow-up fulfilment `at`↔event `effectiveAt` integrity (see current blockers).
 
 ## P4 — E4 product behavior
 

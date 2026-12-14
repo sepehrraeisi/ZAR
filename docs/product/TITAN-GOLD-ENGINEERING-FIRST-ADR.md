@@ -55,3 +55,7 @@ E0 باید جدول 153 ردیف + cross-reference پیوست‌ها تولید
 ## 7. نتیجه این تصمیم
 
 اول قابلیت‌های دقیق، کامل، قابل آزمون و قابل اتصال به هر رابط حرفه‌ای. سپس طراحی بصری حرفه‌ای با حوصله و مالکیت مستقل. نه فراموش شدن طراحی، نه توسعه بی‌ضابطه، نه ادعای بی‌عیب بودن. این ADR ترتیب قدیمی «P6 تمام طراحی/اجرا پیش از P7» را در سطح برنامه‌ریزی تغییر می‌دهد، نه معنای الزام‌ها و پذیرش‌های تاریخی. تمام 153 ID بدون حذف/تغییر باقی می‌مانند.
+
+## Later amendment note (2026-12-14) — does not rewrite this ADR
+
+E1-A…E1-C5 are now each **ACCEPTED — DEV SCOPE ONLY** under this sequencing ADR. Immutable C5 reviewed HEAD: `7e68311653c24545f5bea643696b6a63f45f71e7`; implementation: `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`. Current resume entry: `TITAN-GOLD-PROJECT-STATE.md`. Next **proposed** package is E2 (not authorized by this amendment alone). Product acceptance, GATE-06, ACC-20/21, RPT-14 DESIGN, and production rules of this ADR remain unchanged.

@@ -5,12 +5,15 @@ alwaysApply: true
 
 # Titan Gold Product SoT
 
-Before planning or shipping work, read and obey:
+Before planning or shipping work, read and obey (order):
 
-- `docs/product/TITAN-GOLD-MASTER-HANDOFF.md`
-- `docs/product/TITAN-GOLD-REQUIREMENTS.csv`
-- `docs/product/README.md`
-- Permanent pointer in `AGENTS.md`
+1. `docs/product/TITAN-GOLD-PROJECT-STATE.md` — canonical current-state / resume
+2. `docs/product/TITAN-GOLD-MASTER-HANDOFF.md`
+3. `docs/product/TITAN-GOLD-REQUIREMENTS.csv` (153 IDs; InitialStatus immutable without ADR)
+4. `docs/stabilization/TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.md` (+ CSV)
+5. Current roadmap + blockers (`E1-CORE-ROADMAP-2026-12-12.md`, `TITAN-GOLD-CURRENT-BLOCKERS-AND-DECISIONS-2026-12-14.md`)
+6. Applicable ADRs + package evidence
+7. `docs/product/README.md` and permanent pointer in `AGENTS.md`
 
 ## Hard product discipline
 
@@ -24,6 +27,10 @@ Before planning or shipping work, read and obey:
 - P6.2 visuals are REJECTED (`UX-01`). Emerald/Champagne is color direction only.
 - No Flutter production UI until design approval (`GATE-06`).
 - Do not remove or weaken existing `AGENTS.md` hard rules / ops constraints.
+- Update Project State / coverage / blockers / evidence before declaring task completion.
+- Development package acceptance ≠ product acceptance ≠ production readiness.
+- Do not reopen accepted E1 packages for unrelated work.
+- ECC remains FALLBACK unless independently evidenced; no invented agent execution.
 ## Iranian market UX research
 
 Before P6 design or user-facing terminology work, also read `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md`. Use Iranian trade workflows and validated Persian labels, not internal accounting translations. Keep all six industries, preserve accounting distinctions, and track proposed market needs against existing IDs. No final design approval or Flutter implementation solely from this research note.

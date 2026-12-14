@@ -4,11 +4,27 @@
 
 ## Permanent Product Source of Truth (do not skip)
 
+**Resume first:** `docs/product/TITAN-GOLD-PROJECT-STATE.md` (canonical current-state; does not replace Master Handoff / CSV / ADRs).
+
 Official product baseline (registered 2026-12-09; owner-controlled):
 
+- `docs/product/TITAN-GOLD-PROJECT-STATE.md` — current phase, accepted SHAs, blockers, next authorized vs proposed
 - `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` — master product / accounting / design / delivery handoff
 - `docs/product/TITAN-GOLD-REQUIREMENTS.csv` — stable Requirement ID register (**153** IDs)
+- `docs/stabilization/TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.md` (+ CSV) — current coverage matrix
+- `docs/stabilization/TITAN-GOLD-CURRENT-BLOCKERS-AND-DECISIONS-2026-12-14.md` — current blockers / decisions
 - Index: `docs/product/README.md`
+
+**Required read order for every new agent session:**
+
+1. Current Project State  
+2. Master Handoff  
+3. Requirements CSV  
+4. Current Coverage Matrix  
+5. Current Roadmap + Blockers (`E1-CORE-ROADMAP-2026-12-12.md` + current blockers register)  
+6. Applicable ADRs (engineering-first, ECC, P6 gate/auth as needed)  
+7. Applicable evidence / accepted checkpoints  
+8. ECC workflow + security constraints (`AGENTS.md` Hard rules; ECC remains FALLBACK unless independently evidenced)
 
 **Enforcement for every agent session:**
 
@@ -22,6 +38,10 @@ Official product baseline (registered 2026-12-09; owner-controlled):
 8. Every future status report must include a **Requirement Coverage Matrix**.
 9. Changing SoT, acceptance criteria, or product scope requires owner confirmation.
 10. P6.2 visual design is **REJECTED**; Emerald/Champagne is color direction only; no Flutter UI before design approval (`GATE-06`, `UX-01`).
+11. **Before declaring any task complete**, update applicable project memory (Project State, coverage, blockers, evidence) so the next agent can resume from the repository alone.
+12. Task reports must list: changed IDs, preserved IDs, implementation SHA, evidence SHA, tests, runtime verification, blockers, and next **authorized** action. Handoffs must be reproducible from docs — not chat memory.
+13. Development acceptance (e.g. E1-C5 DEV SCOPE ONLY) ≠ product acceptance ≠ production readiness. Policy-blocked and SKIP tests are never PASS.
+14. Do not reopen accepted engineering packages for unrelated work.
 
 These rules **add** to (do not replace) the Hard rules and ops constraints below.
 
@@ -218,13 +238,16 @@ sync/lifecycle soak Pass
 
 ## 6. Where to start
 
-1. Read `docs/stabilization/PROGRAMMER-HANDOFF.md` (architecture + full
-   history, Persian) and `docs/stabilization/ROADMAP-2026-11.md` (what's
-   next).
-2. Reproduce local CI: `flutter analyze --no-fatal-infos && flutter test`.
-3. For UI work: `DESIGN.md` is mandatory. For server work:
-   `TRANSACTIONAL-RESTORE-PLAN.md` + §0 of `HANDOFF.md` (post-handoff log).
-4. Ship via branch → PR → CI → merge. Runbooks: `RELEASE-RUNBOOK.md`,
+1. Read `docs/product/TITAN-GOLD-PROJECT-STATE.md` first (current authority),
+   then Master Handoff + Requirements CSV + current coverage matrix.
+2. Historical depth: `docs/stabilization/PROGRAMMER-HANDOFF.md` /
+   `HANDOFF.md` / `NEXT-CHAT-*` are **dated snapshots** — not current
+   development authority; follow their banners to Project State.
+3. Reproduce local CI when changing code:
+   `flutter analyze --no-fatal-infos && flutter test`.
+4. For UI work: `DESIGN.md` is mandatory. For server work:
+   `TRANSACTIONAL-RESTORE-PLAN.md` + dated ops notes in `HANDOFF.md` §0.
+5. Ship via branch → PR → CI → merge. Runbooks: `RELEASE-RUNBOOK.md`,
    `INCIDENT-RUNBOOK.md`, `RESTORE-RUNBOOK.md`.
 ## Supplementary product research (P6)
 
