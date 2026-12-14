@@ -6,7 +6,7 @@ Preserves verified residual semantic/cost corrections at `8a2b8fc` / tip `718110
 
 | | |
 |---|---|
-| Implementation SHA | *(filled after commit)* |
+| Implementation SHA | `171b0754740adcc0237ebc1b1b73aa80ba2fe67c` |
 | Prior tip HEAD (preserved) | `71811032842c76edb248f75dd9c729c37345e7b8` |
 | Residual integrity SHA (preserved) | `8a2b8fc4c85cf649ba6cf89c05493f38fed50fa1` |
 | Branch | `feature/e1-core-c5-cross-engine-parity` |
