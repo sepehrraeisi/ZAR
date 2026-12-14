@@ -18,7 +18,7 @@
 
 | Role | SHA |
 | --- | --- |
-| Implementation / evidence tip | *(fill after commit)* |
+| Implementation / evidence tip | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | *(fill after create)* |
 
