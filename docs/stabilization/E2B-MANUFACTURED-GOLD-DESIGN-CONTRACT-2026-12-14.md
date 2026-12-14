@@ -1,14 +1,15 @@
 # E2-B — Manufactured Gold Design Contract
 
 **Status:** **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**  
-**Independent design disposition (prior):** DESIGN NOT ACCEPTED — residuals R1–R7 addressed in this revision (documentation only).  
-**Reviewed design commits (prior not-accepted tip):** `25a061676ed40d861bdd563c2cebf6e10c6778d1`, `6f3034d7ea16e9bbc257b0da57f5a8329ece8458`  
-**This residual-closure docs tip:** `b071c73ddad640b45b4a0920c96bfe7e7de45a09`  
+**Independent disposition:** DESIGN NOT ACCEPTED (numerical final closure docs submitted for review — not auto-accepted).  
+**Prior reviewed docs HEAD:** `46358bd03ade0093b9dde5cde7118af995563741`  
+**Prior residual content:** `b071c73ddad640b45b4a0920c96bfe7e7de45a09`  
+**This numerical-final docs tip:** *(record after commit)*  
 **Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-A…E1-C5 DEV accepted.  
 **Draft PR #198:** Draft / unmerged.  
-**Primary IDs:** GLD-01, GLD-02, GLD-03, GLD-04 (coordinate TX-14; do not expand TX-14 / ACC-* acceptance).  
-**Pointer sketch:** `E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md`  
-**Umbrella:** `E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`.
+**Primary IDs:** GLD-01…04 (TX-14 coordinated; acceptance not expanded).
+
+R1 / R3 / R6 / R7 remain accepted at design level — **not redesigned**. This revision closes **payablePayment multiplicity**, **outbox cardinality**, **canonical sale journals**, **K/L return contracts**, **placeholder-free E–Q**, and **pricing precision**.
 
 **No implementation. Do not mark design accepted automatically.**
 
@@ -16,15 +17,18 @@
 
 ## Residual-by-residual closure evidence
 
-| ID | Defect | Closure in this revision |
-| --- | --- | --- |
-| **R1** | A–D partially delivered 4g/6g of one 10g unique piece | Unique piece `C≡1`; **no** partial weight fulfillment; A–D rebuilt as **complete-piece** lines; cut/split/melt/convert **out of E2-B** |
-| **R2** | 30M agreement vs 32M acquisition without event | Contractual consideration **32,000,000** across two lines (12.8M + 19.2M); labour not silently added; full event/journal/obligation oracle |
-| **R3** | GP deducted selling expenses | **GP = net recognized revenue − COGS only**; operating/net profit separated; E1-C4 semantics preserved |
-| **R4** | Unspecified `f(N,F,rate_ref)` | Explicit equations, scales, rounding, residual, snapshots (§4) |
-| **R5** | Incomplete A–Q oracles / placeholders | Full independent literals; H–M completed; cancel≠return; rejection set; SKU-WAC **deferred** |
-| **R6** | Policy boundary blur | Hard / DEV / owner / accountant / deferred register (§6) |
-| **R7** | Cost layers after sale in sequence | B1→B5 with cost layers **before** sale; Dart+PB file map; `inventory_gold` subledger reconciliation (§7) |
+| ID | Status |
+| --- | --- |
+| R1 indivisible pieces | **Satisfactory** — preserved |
+| R3 GP terminology | **Satisfactory** — preserved |
+| R6 policy boundaries | **Satisfactory** — preserved |
+| R7 B1–B5 cost-before-sale | **Satisfactory** — preserved |
+| **N1** Fixture D2 vs E1 `payablePayment` | **Closed here** — two explicit `obligationId` payments (7.8M + 19.2M); A–D = **7 events / 7 outbox** |
+| **N2** Outbox cardinality | **Closed here** — **+1 pending outbox per fresh AccountingEvent** (not per atomic txn); replay/rollback → +0 |
+| **N3** Canonical sale journals | **Closed here** — agreement + delivery (COGS+AR+Revenue) + collection; no net cash/revenue shortcut |
+| **N4** K/L return & cancel | **Closed here** — E1-C3 literals; unpaid vs paid purchase return separated |
+| **N5** E–Q placeholders | **Closed here** — explicit snapshots only |
+| **N6** Pricing precision | **Closed here** — single money-round; `F≠F_ref` literals; residual; invalid discount |
 
 ---
 
@@ -127,15 +131,30 @@ Keep **E1-C4** report pack semantics; do not invent a parallel P&L engine.
 | `T` | Tax | Integer toman |
 | `I` | Final invoice value | Integer toman |
 
-### 4.2 Material reference (commercial)
+### 4.2 Material reference (commercial) — single money-round
 
-\[
-M_\mathrm{ref} = \mathrm{round\_half\_up\_toman}(N_\mathrm{ref} \times R_\mathrm{ref})
-\]
+1. Compute pure metal exactly: `P = N × F / 1000` as a rational / ExactDecimal (no money round).  
+2. Normalize to reference fineness exactly: `N_ref = P × 1000 / F_ref` (= `N × F / F_ref`). **Do not** round `N_ref` to toman scale.  
+3. **One** money rounding only:  
+   `M_ref = round_half_up_toman(N_ref × R_ref)` where `R_ref` is integer toman per 1.000 g at `F_ref`.
 
-With `N_ref` computed at **18 decimal places** intermediate (ZarExactDecimal), then money round.
+**Forbidden:** rounding `N_ref` to a money unit then multiplying by `R_ref` (double rounding).
 
 **Zero labour / zero tax:** `L=0`, `T=0` allowed; omit lines; `I` still well-defined.
+
+#### Independent pricing literals (oracle)
+
+| Case | Inputs | Expected |
+| --- | --- | --- |
+| `F ≠ F_ref` | `N=10.000`, `F=740`, `F_ref=750`, `R_ref=3000000` | `N_ref = 10×740/750 = 9.8666…`; `M_ref = round_half_up(9.8666…×3000000) = 29600000` |
+| Half-toman boundary | `N_ref×R_ref = 10000000.5` | `M_ref = 10000001` (half-up) |
+| Multi-line residual | header `I=10000001`; two equal commercial lines before residual | line1 `5000000`; line2 `5000001` (residual on last) |
+| Seller markup | `B_U=M_ref=20000000`, `pct_U=5` | `U=1000000` |
+| Non-metal commercial | `V_stone=500000` added in `I_pre_tax` | increases invoice; **does not** enter metal COGS |
+| Zero L & T | `L=0`, `T=0` | `I = M_ref + V_stone + U − D` |
+| Invalid discount | `D > I_pre_discount` | **reject**; no event |
+| Full piece invoice fulfillment | unique piece sale | entire sealed snapshot applies once |
+| Return of sold piece | commercial | restore/reverse using **immutable snapshot**; not live market |
 
 ### 4.3 Labour
 
@@ -223,7 +242,7 @@ Inputs: piece/SKU id, location, ownership. Validation: H1–H3. Commands: openin
 
 ### Path 3 — Purchase
 
-Order lines = complete pieces or integer SKU qty. Agreement consideration **immutable**. Prepay allocation **explicit** to line/tradeId. Receive = full piece / integer count. Settle AP with `payablePayment`. Industry authority + E2-A compound rules apply.
+Order lines = complete pieces or integer SKU qty. Agreement consideration **immutable**. Prepay allocation **explicit** to line/tradeId. Receive = full piece / integer count. When **multiple** recognized AP obligations are open, settle with **one `payablePayment` per `obligationId`** (E1: multi-AP without explicit id is rejected). May share one atomic `runAtomic` txn; still **one AccountingEvent + one outbox row per payment**.
 
 ### Path 4 — Sale
 
@@ -276,274 +295,290 @@ Preserve legacy `gold:*` behavior for melted. No silent reclassification.
 
 ---
 
-## 8. Fully reconciled numerical oracle matrix (R2 + R5)
+## 8. Numerical oracle matrix (final closure)
 
-### 8.0 Shared witness baseline
+### 8.0 Rules (locked)
+
+| Rule | Literal contract |
+| --- | --- |
+| Outbox | When `enqueueOutbox=true` and unified local DB exists: **exactly +1 pending accounting outbox row per fresh (non-replayed) AccountingEvent**. Atomic `runAtomic` with N fresh posts ⇒ **N** outbox rows. Replay / rollback ⇒ **+0**. |
+| `payablePayment` | Targets **one** recognized AP `obligationId`. Multiple open APs ⇒ multiple commands (E1 rejects ambiguous multi-AP without id). |
+| Sale recognition | Canonical: `tradeAgreement`(sell) → `delivery` posts **Dr COGS/Cr inventory_gold** + **Dr AR/Cr revenue**; then `collection` **Dr cash/Cr AR**. Optional `settleAmountToman` on delivery still posts AR then cash-against-AR in the **same delivery journal** — never a net-only Dr cash/Cr revenue substitute that omits AR lines. |
+| SKU-WAC / custody depth | **Deferred** — not in day-1 A–Q oracles. |
+
+### 8.1 Shared witness baseline
 
 | Item | Literal |
 | --- | --- |
-| Workspace | `ws-gld` |
-| Supplier / customer | `sup-1` / `cust-1` |
+| Workspace / poster | `ws-gld` / financial poster |
+| Persons | `sup-1`, `cust-1` |
 | Cashbox | `main` |
 | Opening cash | `50000000` |
-| Melted witness `gold:750` | qty `100.000` g; carrying `200000000` |
-| Manufactured opening | empty |
+| Melted `gold:750` | qty `100.000`; carrying `200000000`; location `main`; owned |
+| Manufactured | empty |
 | `F_ref` | `750` |
-| Money | integer toman; round half-up |
-| Outbox (accept paths) | +1 pending accounting outbox per committed atomic post when `enqueueOutbox=true` |
-| Melted witness | **unchanged** unless fixture says otherwise |
-| Revenue/COGS | `0` until sale fixtures |
-
-**SKU-WAC:** not used in A–Q day-1 oracles (deferred O1/X2).
 
 ---
 
-### Fixture A — Dual complete-piece purchase agreement (no inventory)
+### Fixture A — Dual complete-piece purchase agreements
 
-**Order architecture**
+| Line | Identity | C | G | S | N | F | P | Consideration |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| L1 | `mgold:piece:pA` | 1 | `5.000` | `1.000` | `4.000` | `750` | `3.000` | `12800000` |
+| L2 | `mgold:piece:pB` | 1 | `7.500` | `1.500` | `6.000` | `750` | `4.500` | `19200000` |
+| Total | | | | | | | | `32000000` |
 
-| Line | Piece id | `C` | `G` | `S` | `N` | `F` | `P` | Contract consideration |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| L1 | `mgold:piece:pA` | 1 | `5.000` | `1.000` | `4.000` | `750` | `3.000` | **12800000** |
-| L2 | `mgold:piece:pB` | 1 | `7.500` | `1.500` | `6.000` | `750` | `4.500` | **19200000** |
-| **Total** | | | | | | | | **32000000** |
-
-**Commands / events (2)**
-
-1. `tradeAgreement` buy L1 — payload consideration `12800000`, piece attrs sealed.  
-2. `tradeAgreement` buy L2 — `19200000`.
-
-**Journals:** none (executory; no inventory/AP recognition).  
-**Movements:** none.  
-**Obligations created:**  
-- L1: executory receive `pA` rem qty `4.000` (unit g), rem count `1`; executory deliver TOMAN `12800000`.  
-- L2: same pattern for `pB` / `19200000`.  
-**Inventory mgold carrying:** `0`. **Cash:** `50000000`. **AP/AR recognized:** `0`. **Person:** executory only.  
-**Revenue/COGS/GP:** `0/0/0`.  
-**Trial balance:** unchanged from opening (plus equity/cash opening).  
-**Durable/outbox:** 2 events persisted; +2 outbox entries; melted carrying `200000000`.
+**Commands/events:** 2× `tradeAgreement` buy. **Journals:** 0. **Movements:** 0.  
+**Obligations:** L1 executory receive `pA` rem `4.000`/`C=1` + executory deliver TOMAN `12800000`; L2 same for `pB`/`19200000`.  
+**Closing:** cash `50000000`; mgold inv `0`; AP/AR `0`; advances `0`; rev/COGS/GP `0/0/0`; melted `200000000`.  
+**Outbox:** +2. **Cumulative events after A:** 2.
 
 ---
 
-### Fixture B — Supplier prepayment 5,000,000 allocated to piece A
+### Fixture B — Prepay 5,000,000 → L1 only
 
-**Command (1):** `supplierPrepayment` amount `5000000`, `tradeId`/`linkedTradeId` = L1 trade, person `sup-1`, cashbox `main`.
-
-**Journal:**  
-- Dr `supplier_advances` `5000000` (person `sup-1`)  
-- Cr `cashbox:main` `5000000`
-
+**Command/event:** 1× `supplierPrepayment` `5000000`, `tradeId=L1`, person `sup-1`, cashbox `main`.  
+**Journal:** Dr `supplier_advances` `5000000` / Cr `cashbox:main` `5000000`.  
 **Movement:** TOMAN `−5000000` @ `main`.  
-**Obligations:** +1 `supplierPrepayment` receive TOMAN rem `5000000` linked to L1. Executory L1/L2 unchanged.  
-**Cash:** `45000000`. **Inventory:** `0`. **AP recognized:** `0`.  
-**Revenue/COGS/GP:** `0`.  
-**Outbox:** +1. Melted unchanged.
+**Obligations:** + prepay rem `5000000` linked L1; executory L1/L2 unchanged.  
+**Closing:** cash `45000000`; inv `0`; AP `0`; advance `5000000`; rev/COGS/GP `0`.  
+**Outbox:** +1. **Cumulative events:** 3.
 
 ---
 
-### Fixture C — Complete receipt of piece A only
+### Fixture C — Complete receive pA
 
-**Command (1):** `delivery` on L1 asset obligation; `quantity` = sealed `4.000`; `pieceCount` = `1`; `transferControl=true`; apply prepayment against recognized AP.
-
-**Journal (recognition):**  
-- Dr `inventory_gold` `12800000`  
-- Cr `ap_control` `12800000`  
-**Apply prepayment (same atomic or chained per engine rules; net effect):**  
-- Dr `ap_control` `5000000`  
-- Cr `supplier_advances` `5000000`
-
-**Net GL effect:** Dr Inventory `12800000`; Cr AP `7800000`; Cr Cash already done in B; advances cleared `0`.
-
-**Movements:** +`mgold:piece:pA` owned qty `4.000` / count `1` @ `main`.  
-**Obligations:** L1 asset executory rem `0`/`C=0`; L1 money executory closed/consumed per engine; prepayment rem `0`; **recognized AP** rem **`7800000`**. L2 still executory.  
-**Inventory carrying:** `12800000` (layer specific to `pA`).  
-**Cash:** `45000000`.  
-**Revenue/COGS/GP:** `0`.  
-**Outbox:** +1. Melted unchanged.
+**Command/event:** 1× `delivery` asset obl L1; qty `4.000`; C=`1`; `transferControl=true`.  
+**Single delivery journal lines:**  
+1. Dr `inventory_gold` `12800000` / Cr `ap_control` `12800000`  
+2. Dr `ap_control` `5000000` / Cr `supplier_advances` `5000000` (apply L1 prepay)  
+**Movement:** +`pA` owned `4.000`/`C=1` @ `main`.  
+**Obligations:** L1 asset+money executory closed; prepay `0`; **recognized AP-A** rem **`7800000`** (`obligationId=apA`); L2 executory open.  
+**Closing:** cash `45000000`; mgold carrying `12800000`; AP `7800000`; advances `0`; rev/COGS/GP `0`.  
+**Outbox:** +1. **Cumulative events:** 4.
 
 ---
 
-### Fixture D — Complete receipt of piece B + settle AP
+### Fixture D — Complete receive pB + two AP payments
 
 **D1 — delivery pB (1 event)**  
-- Dr `inventory_gold` `19200000` / Cr `ap_control` `19200000`  
-- Movement: `pB` owned `6.000`/`C=1`  
-- AP rem after D1: `7800000+19200000 = 27000000`  
-- Inventory carrying total: `32000000`  
-- Cash: `45000000`
+Journal: Dr `inventory_gold` `19200000` / Cr `ap_control` `19200000`.  
+Movement: +`pB` owned `6.000`/`C=1` @ `main`.  
+**Recognized AP-B** rem `19200000` (`obligationId=apB`).  
+AP total open: `7800000+19200000=27000000`. Inventory total carrying `32000000`. Cash `45000000`.
 
-**D2 — payablePayment `27000000` (1 event)**  
-- Dr `ap_control` `27000000` / Cr `cashbox:main` `27000000`  
-- Movement: TOMAN `−27000000`  
-- **Cash final: `18000000`** · **AP: `0`**  
-- Inventory: `32000000` · Revenue/COGS/GP: `0`
+**D2 — two `payablePayment` commands in one `runAtomic` (2 events):**  
+1. `payablePayment` `7800000`, `obligationId=apA`, person `sup-1`, cashbox `main`  
+   - Journal: Dr `ap_control` `7800000` / Cr `cashbox:main` `7800000`  
+   - Movement: TOMAN `−7800000`  
+2. `payablePayment` `19200000`, `obligationId=apB`, …  
+   - Journal: Dr `ap_control` `19200000` / Cr `cashbox:main` `19200000`  
+   - Movement: TOMAN `−19200000`
 
-**Events in D:** 2. Outbox +2. Melted unchanged.  
-**Person balance:** no open AP/AR; no open executory on L1/L2.
+**Forbidden:** one `payablePayment` `27000000` without id while both APs open (E1: «چند بدهی باز؛ obligationId صریح الزامی است»).
 
-**Acquisition labour note (A1):** if labour incurred **after** contract, post a **separate** capitalized or expense event with explicit counterparty; **never** rewrite A’s 32,000,000 consideration. Not part of A–D literals.
+**A–D totals (locked):**
 
----
-
-### Fixture E — Sale piece A with weight-based labour (invoice ≠ GP)
-
-**Opening:** after D; sell `pA` only (carrying `12800000`).
-
-**Commercial snapshot:**  
-`R_ref=3000000`, `F=750`, `N=4.000`, `N_ref=4.000`, `M_ref=12000000`, `R_w=200000`, `L_w=800000`, `U=0`, `D=0`, `T=0`, **`I=12800000`**.
-
-**Accounting (delivery+control):**  
-- Net recognized revenue: `12800000`  
-- COGS: `12800000`  
-- **GP: `0`**  
-- Operating expense: `0` (labour is in invoice price, not operating expense)
-
-**Journals (sale delivery):** Dr COGS `12800000` / Cr Inventory `12800000`; Dr AR or Cash `12800000` / Cr Revenue `12800000` (if fully collected in-event, use cash).  
-**This fixture:** collect immediately → Dr Cash `12800000` / Cr Revenue `12800000` (+ COGS entry).  
-**Cash after:** `18000000+12800000=30800000`.  
-**Inventory:** only `pB` carrying `19200000`.  
-**Events:** ≥1 sale delivery (agreement+delivery per product rules; oracle counts **1 delivery + 0 extra revenue events**).
+| Metric | Literal |
+| --- | ---: |
+| AccountingEvents | **7** (2 agr + 1 prepay + 2 dlv + 2 pay) |
+| Pending outbox | **7** |
+| Final cash | **18000000** |
+| Manufactured inventory carrying | **32000000** (`pA` 12800000 + `pB` 19200000) |
+| Recognized AP | **0** |
+| Executory L1/L2 | **closed** |
+| Advances | **0** |
+| Revenue / COGS / GP | **0 / 0 / 0** |
+| Melted carrying | **200000000** |
 
 ---
 
-### Fixture F — Sale with fixed toman labour
+### Canonical sale pattern (used by E–K)
 
-**Setup:** piece `pC` acquired carrying **`15000000`**, `N=5.000`, `C=1` (separate prior purchase oracle; witness melted untouched).
+For piece sale with consideration `R` and attributable COGS `C`:
 
-**Commercial:** `M_ref=15000000`, `L_f=1000000`, `I=16000000`.  
-**Accounting:** revenue `16000000`; COGS `15000000`; **GP `1000000`**.  
-**Cash if immediate collect:** +`16000000`. Inventory `pC` → `0`.
+| # | Command | Journal lines (exact structure) |
+| ---: | --- | --- |
+| 1 | `tradeAgreement` sell | none (executory asset deliver + TOMAN receive) |
+| 2 | `delivery` (no settleAmount) | Dr `cogs` `C` / Cr `inventory_gold` `C`; Dr `ar_control` `R` / Cr `revenue_sales` `R` |
+| 3 | `collection` `R` on AR obl | Dr `cashbox:main` `R` / Cr `ar_control` `R` |
+
+**GP = R − C.** Event count per such sale path: **3**. Outbox: **+3**.  
+If delivery includes `settleAmountToman=R`, event count becomes **2** (agreement+delivery) but delivery journal **still contains AR and cash-against-AR lines** (not a net-only cash/revenue journal). Fixtures below use the **3-event** form unless stated.
 
 ---
 
-### Fixture G — Sale with percentage labour
+### Fixture E — Sale pA, weight labour on invoice
 
-**Setup:** piece `pD` carrying **`18000000`**, `N=5.000`.  
+**Opening (after D):** cash `18000000`; inv `pA 12800000` + `pB 19200000`; AP0; AR0.  
+**Commercial:** `M_ref=12000000`, `L_w=800000`, `I=12800000` (=R). COGS `C=12800000`. **GP=0**.  
+**Events 3:** agreement + delivery + collection `12800000`.  
+**After:** cash `30800000`; inv only `pB 19200000`; AR0; piece `pA` sold (duplicate sale blocked). Outbox +3. Melted unchanged.
+
+---
+
+### Fixture F — Fixed labour sale
+
+**Opening (isolated):** cash `50000000`; melted `200000000`; only `mgold:piece:pC` owned @ `main`, `N=5.000`, `C=1`, carrying `15000000`; AP0; AR0; advances0.  
+**Commercial:** `M_ref=15000000`, `L_f=1000000`, `U=0`, `D=0`, `T=0`, `I=16000000`.  
+**Commands/events 3:** agr + dlv + collection `16000000`. R=`16000000`, C=`15000000`, **GP=`1000000`**.  
+**Journals:** canonical sale (§8). Outbox **+3**.  
+**Closing:** cash `66000000`; mgold inv `0`; AR0; AP0; melted `200000000`.
+
+---
+
+### Fixture G — Percent labour sale
+
+**Opening (isolated):** cash `50000000`; melted `200000000`; only `mgold:piece:pD` owned @ `main`, `N=5.000`, `C=1`, carrying `18000000`.  
 **Commercial:** `M_ref=20000000`, `pct_L=10`, `B_L=M_ref`, `L_p=2000000`, `I=22000000`.  
-**Accounting:** revenue `22000000`; COGS `18000000`; **GP `4000000`**.
+**Commands/events 3:** agr + dlv + collection `22000000`. R=`22000000`, C=`18000000`, **GP=`4000000`**. Outbox **+3**.  
+**Closing:** cash `72000000`; mgold inv `0`; AR0; melted `200000000`.
 
 ---
 
-### Fixture H — Discount + hypothetical tax (complete)
+### Fixture H — Discount + hypothetical tax (versioned; ACC-21 OPEN)
 
-**Setup:** piece `pE` carrying **`10000000`**.  
-**Commercial:** `M_ref=20000000`, `L=0`, `U=0`, `D=2000000` → pre-tax `18000000`; `pct_T=10`, `B_T=pre-tax` → `T=1800000`; **`I=19800000`**.
+**Opening (isolated):** cash `50000000`; melted `200000000`; only `mgold:piece:pE` owned @ `main`, carrying `10000000`, `N=4.000`, `C=1`.  
+**Commercial snapshot vH1 (persisted, non-posted tax):** `M_ref=20000000`, `L=0`, `U=0`, `D=2000000` → `I_pre_tax=18000000`; `pct_T=10`, `B_T=I_pre_tax` → commercial `T=1800000`; commercial `I=19800000`.
 
-**Accounting Option (DEV assumption D4 — tax agency liability):**  
-- Dr Cash/AR `19800000`  
-- Cr Revenue `18000000`  
-- Cr Tax payable (liability role) `1800000`  
-- Dr COGS `10000000` / Cr Inventory `10000000`  
-- **GP = 18000000 − 10000000 = 8000000**  
-- Tax is **not** deducted in GP  
-**Label:** hypothetical; **ACC-21 OPEN**.
+**Day-1 accounting (deferred tax GL — no `tax_payable` role in accepted E1):**  
+Recognized revenue R=`18000000` (= `I_pre_tax`); collect `18000000`; tax **not** posted to GL.  
+Commands/events **3:** agr + dlv + collection `18000000`. C=`10000000`, **GP=`8000000`**. Outbox **+3**.  
+**Closing:** cash `68000000`; mgold inv `0`; AR0; tax GL `0`; commercial snapshot still shows `T=1800000`.  
+**Deferred:** posting `T` to a tax liability account requires separate B2/B4 + ACC-21 authorization — **not invented here**.
 
 ---
 
-### Fixture I — Two equal weight/fineness pieces, different costs
+### Fixture I — Specific ID unequal costs
 
-| Piece | N | F | Carrying |
-| --- | ---: | ---: | ---: |
-| `pI1` | `8.000` | `750` | **10000000** |
-| `pI2` | `8.000` | `750` | **14000000** |
-
-Sell `pI1` only @ revenue `10000000` (for simplicity `I=COGS`).  
-**COGS `10000000`** · remaining `pI2` carrying **`14000000`** · melted `200000000` unchanged · **no averaging**.
+**Opening:** `pI1` `N=8.000` F=`750` carrying `10000000`; `pI2` same N/F carrying `14000000`; cash `50000000`; melted `200000000`.  
+**Sell `pI1` only:** R=`10000000`, C=`10000000`, GP=`0`; events **3**; outbox **+3**.  
+**Closing:** cash `60000000`; inv only `pI2` carrying **`14000000`**; melted `200000000`.
 
 ---
 
-### Fixture J — Sale then collection (no duplicate revenue)
+### Fixture J — Credit sale then collection
 
-**J1 sale on credit:** piece `pJ` carrying `9000000`; revenue `11000000`; COGS `9000000`; **GP `2000000`**; AR `11000000`; cash unchanged. **Revenue events: 1.**  
-**J2 collection `11000000`:** Dr Cash / Cr AR; **revenue events still 1**; GP unchanged `2000000`.
-
----
-
-### Fixture K — Sales return restores attributable cost
-
-After J: `saleReturn` restores inventory `pJ` qty `N` count `1` carrying **`9000000`**; reverse revenue `11000000` via `sales_returns` / revenue reversal per E1-C3 shapes; reverse COGS `9000000`.  
-**GP impact of return:** reverses the `2000000`.  
-**Must not** restore at market `M_ref`.
+**Opening:** `pJ` `N=6.000` carrying `9000000`; cash `50000000`; melted `200000000`.  
+**J1 agreement+delivery (no settle):** R=`11000000`, C=`9000000`, **GP=`2000000`**.  
+Journals delivery only: Dr COGS `9000000`/Cr Inv `9000000`; Dr AR `11000000`/Cr Revenue `11000000`.  
+Closing after J1: cash `50000000`; AR `11000000`; inv `0`; events **2**; outbox **+2**.  
+**J2 `collection` `11000000` on AR:** Dr Cash `11000000`/Cr AR `11000000`.  
+Closing: cash `61000000`; AR `0`; **revenue events still 1** (delivery); total events **3**; outbox **+3** cumulative for J.
 
 ---
 
-### Fixture L — Purchase cancel before delivery vs return after receipt
+### Fixture K — Sale return after full collection (E1-C3)
 
-**L-cancel (before receive):** `agreementCancellation` on open executory L2-like agreement with consideration `5000000`, no inventory ever.  
-- Events: 1 cancel  
-- Journals: none affecting inventory/P&L  
-- Obligations closed; cash unchanged  
-- Distinct from return  
+**Prior state = end of J:** `pJ` sold; cash `61000000`; AR `0`; inv `0`; original sale consideration `11000000`; original COGS `9000000`; original identity `mgold:piece:pJ`, `N=6.000`, `C=1`.
 
-**L-return (after receive):** piece `pL` was received carrying `7000000`; `purchaseReturn` removes inventory `7000000`, restores supplier position per E1 purchaseReturn (AP decrease or receivable).  
-- Inventory carrying −`7000000`  
-- Not an `agreementCancellation`
+**K1 `saleReturn` full piece** (chronological after collection):  
+Journal (E1-C3):  
+- Dr `inventory_gold` `9000000` / Cr `cogs` `9000000`  
+- Dr `sales_returns` `11000000`  
+- Cr `ap_control` `11000000` (refund payable; AR already 0)  
+Movement: +`pJ` owned `6.000`/`C=1` @ `main` carrying restore **`9000000`**.  
+Obligations: + recognized payable rem **`11000000`** (`apRefund`); AR remains `0`.  
+Cash unchanged `61000000`. Events **+1**; outbox **+1**.
 
----
-
-### Fixture M — Multi-piece inventory + invoice profitability reconciliation
-
-After D (before sales):  
-- Subledger: `pA 12800000 + pB 19200000 = 32000000`  
-- Report inventory manufactured total `32000000`  
-- GL `inventory_gold` = melted `200000000` + manufactured `32000000` = **`232000000`**  
-- Commercial invoice GP display may show markup; **accounting GP** only after sales using §3  
-- Reconciliation line: `GL = Σ melted layers + Σ mgold layers`
+**K2 `payablePayment` `11000000` on `apRefund`:**  
+Dr AP `11000000` / Cr Cash `11000000`; movement TOMAN `−11000000`.  
+**Closing:** cash **`50000000`**; AP `0`; inv carrying **`9000000`**; GP reversed via sales_returns (net revenue impact `−11000000`, COGS reverse `−9000000`).  
+Events **+1**; outbox **+1**. **K total events 2** beyond J.
 
 ---
 
-### Fixture N — Manufactured vs melted isolation
+### Fixture L — Cancel vs purchase return
 
-| Attempt | Result |
+**L-cancel (executory only — E1 blocks cancel after prepay/delivery):**  
+**Opening:** 1 prior `tradeAgreement` buy `mgold:piece:pL0`, `N=3.000`, `C=1`, consideration `5000000`; no prepay; no delivery; cash `50000000`; melted `200000000`; events `1`; outbox `1`.  
+**Command:** 1× `agreementCancellation` on that trade. Journals **0**. Movements **0**. Both executory legs closed.  
+**Closing:** cash `50000000`; inv `0`; AP0; events **2**; outbox **2**.  
+**Reject path (explicit deferral of alternate cancel):** cancel after prepay or after delivery → E1 FormatException; durable equality with opening of that attempt; **do not invent** reverse-prepay-via-cancel.
+
+**L-unpaid return (AP still open):**  
+**Opening:** `mgold:piece:pL1` owned @ `main`, `N=4.000`, `C=1`, carrying `7000000`; recognized AP `7000000`; cash `50000000`; melted `200000000`.  
+**Command:** 1× `purchaseReturn` full qty. Journal: Cr `inventory_gold` `7000000`; Dr `ap_control` `7000000`. Movement: `−pL1`.  
+**Closing:** inv `0`; AP `0`; cash `50000000`; events **+1**; outbox **+1**.
+
+**L-paid return (AP already zero → supplier receivable):**  
+**Opening:** `mgold:piece:pL2` owned @ `main`, carrying `7000000`; AP `0` (fully paid earlier); cash `43000000`; melted `200000000`.  
+**L-paid-1 `purchaseReturn`:** Cr Inv `7000000`; Dr `ar_control` `7000000`; movement `−pL2`; + recognized AR rem `7000000`. Cash still `43000000`. Events **+1**; outbox **+1**.  
+**L-paid-2 `collection` `7000000` on that AR:** Dr Cash `7000000` / Cr AR `7000000`.  
+**Closing:** cash `50000000`; AR `0`; inv `0`; events **+2** total for L-paid; outbox **+2**.
+
+---
+
+### Fixture M — Multi-piece sales + profitability + GL
+
+**Opening = after D:** cash `18000000`; `pA 12800000` + `pB 19200000`; melted `200000000`; GL inv gold = `232000000`.
+
+**M1 sell pA:** R=`15000000`, C=`12800000`, GP=`2200000`; events 3; cash → `33000000`; inv → only pB `19200000`; GL inv = `200000000+19200000=219200000`.  
+**M2 sell pB:** R=`20000000`, C=`19200000`, GP=`800000`; events 3; cash → `53000000`; inv mgold `0`; GL inv = `200000000`.
+
+**Reconciliation:**  
+- Σ accounting GP = `2200000+800000=3000000`  
+- Σ revenue = `35000000`; Σ COGS = `32000000`  
+- Commercial invoice markups may differ; report must show both commercial worksheet and accounting GP  
+- `GL inventory_gold = melted carrying + mgold carrying` at each step
+
+**M events:** 6; outbox +6 (from M sales only).
+
+---
+
+### Fixture N — Isolation rejects
+
+**Opening:** after D totals (cash `18000000`, mgold `32000000`, melted `200000000`, events 7, outbox 7).  
+**Attempt N1:** tradeAgreement buy using asset `gold:750` under manufactured-only capability → **deny**; frozen: events 7, outbox 7, cash `18000000`, mgold `32000000`, melted `200000000`.  
+**Attempt N2:** post melted delivery identity `mgold:piece:pA` → **deny**; same frozen totals.
+
+---
+
+### Fixture O — Disable manufactured
+
+**O-deny (opening = after D):** cash `18000000`; mgold carrying `32000000`; melted `200000000`; events `7`; outbox `7`; manufactured trading disabled.  
+**Attempt:** new Quick Add / new `tradeAgreement` buy `mgold:piece:pNew` → **deny**; opsWriter **not** invoked; frozen: events `7`, outbox `7`, cash `18000000`, mgold `32000000`, melted `200000000`.
+
+**O-allow-existing (opening = after A only):** cash `50000000`; mgold inv `0`; events `2`; outbox `2`; L1/L2 executory open; manufactured **new-trade** disabled.  
+**Allowed:** explicit `delivery` of L1 (`pA` full) still succeeds (+1 event) per E2-A existing-obligation rule.  
+**Closing after that delivery alone (no prepay):** cash `50000000`; mgold carrying `12800000`; AP `12800000`; events `3`; outbox `3`. New buys still denied.
+
+---
+
+### Fixture P — Compound replay
+
+**Opening P0:** successful manufactured Quick Add compound for `mgold:piece:pP`, `N=3.000`, `C=1`, consideration/carrying `5000000` unpaid receive: events **2** (agreement + delivery); outbox **2**; cash `50000000`; mgold carrying `5000000`; AP `5000000`; melted `200000000`; `zar_deals` row present for trade.  
+**Identical replay** (same `opsDocumentId`, exact key-set, identical fingerprints): all receipts `replayed=true`; events **2**; outbox **2** (+0); cash `50000000`; carrying `5000000`; AP `5000000`; durable canonical equality; opsWriter not re-run.  
+**Subset / changed fingerprint under restriction:** deny; frozen at P0 literals.
+
+---
+
+### Fixture Q — Validation rejects
+
+**Opening Q0:** cash `50000000`; melted `200000000`; owned `mgold:piece:pQ` @ `main`, `N=5.000`, `C=1`, `F=750`, carrying `8000000`; AP0; AR0; events `0` (seeded inventory); outbox `0`.
+
+| Attempt | Frozen assert |
 | --- | --- |
-| Post manufactured economics under `gold:750` | **Reject**; durable equality; melted carrying stays `200000000` |
-| Post melted under `mgold:piece:*` | **Reject** |
-| Mixed workspace both activities on | Each family only on its keys |
+| Create piece with `G=5,S=5` (`N≤0`) | reject; cash/inv/melted unchanged; events `0` |
+| Deliver unique piece qty `2.000` of sealed `5.000` | reject; events `0` |
+| Sell `pQ` twice | first sale: events `3`, cash `58000000` if R=`8000000`, inv `0`; second: reject; events stay `3`; no double COGS |
+| Sell with `C=0.5` | reject; Q0 frozen |
+| Sell from cashbox `other` while piece @ `main` | reject; `pQ` remains @ `main`; Q0 frozen |
+| Sell custody hold | **Opening Q-cust:** `pQ` custody (not owned) @ `main` qty `5.000`; owned carrying `0`; attempt owned sale → reject; custody qty unchanged; cash `50000000` |
+| Fulfill with changed sealed `F` | reject; Q0 frozen |
+| Insert duplicate `mgold:piece:pQ` | reject; Q0 frozen |
 
 ---
 
-### Fixture O — Disabled manufactured asset
+## 9. Checklist
 
-Disable `mgold` / manufactured trading. New purchase/sale/Quick Add **denied**. Explicit delivery of **existing** open obligation **allowed** (E2-A). Deny path: 0 new events/journals/movements/obligation mutations; opsWriter not invoked; outbox unchanged; durable canonical equality.
-
----
-
-### Fixture P — Exact compound replay
-
-Same `opsDocumentId` + identical compound key-set + fingerprints → replay; subset/superset/changed payload under restriction → `industry_compound_conflict` / domain reject. Colon in ops id rejected. Assert frozen events/journals/movements/obligations/outbox/`zar_deals`/durable canonical.
-
----
-
-### Fixture Q — Validation & sale rejects (explicit)
-
-| Case | Expected |
-| --- | --- |
-| `G ≤ S` / `N ≤ 0` | reject; zero mutation |
-| Bad fineness | reject |
-| `C ≠ 1` on `mgold:piece:*` | reject |
-| Fractional SKU `C` | reject |
-| Weight-partial unique piece delivery | reject |
-| Missing identity | reject |
-| Insufficient owned count/weight | reject |
-| **Sell unique piece twice** | second reject; inventory/COGS unchanged after first |
-| **Sell fractional piece** | reject |
-| **Wrong location/cashbox** | reject |
-| **Wrong ownership (custody as owned sale)** | reject |
-| **Changed sealed piece attrs on replay/fulfill** | reject (fingerprint / seal) |
-| **Duplicate piece identity create** | reject |
-
----
-
-## 9. Deliverable checklist
-
-- [x] R1–R7 residual closures  
-- [x] Indivisible piece model + linked count/weight  
-- [x] Reconciled A–D contractual 32M oracle  
-- [x] GP terminology corrected  
-- [x] Explicit pricing equations  
-- [x] Complete A–Q independent literals (incl. H–M, cancel≠return, rejects)  
-- [x] Policy register Hard/DEV/Owner/Accountant/Deferred  
-- [x] Five-path + B1–B5 with cost-before-sale + Dart/PB map + `inventory_gold` reconciliation  
+- [x] N1 D2 dual payablePayment; A–D = 7/7  
+- [x] N2 outbox per fresh event  
+- [x] N3 canonical sale journals  
+- [x] N4 K/L with E1-C3; unpaid vs paid purchase return  
+- [x] N5 E–Q explicit snapshots  
+- [x] N6 pricing single-round + literals  
+- [x] R1/R3/R6/R7 preserved  
 
 **Final status:** **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**  
 **(Not design-accepted automatically.)**

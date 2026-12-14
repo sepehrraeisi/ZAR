@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-A **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
 **Prior:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
-**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (residuals R1–R7 docs revision on `E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`; prior tips `25a0616`/`6f3034d` not design-accepted).
+**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (numerical final closure docs on `E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`; prior reviewed HEAD `46358bd` / residual `b071c73` — **not design-accepted**).
 
 ---
 
@@ -28,7 +28,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 3. E1-A → E1-B → E1-C1 → E1-C2 → E1-C3 → E1-C4 → **E1-C5** — each **ACCEPTED — DEV SCOPE ONLY**.
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
-6. **E2-B** manufactured gold — **DESIGN REVIEW** only (tip at design auth `db31f5b…`); implementation **not** authorized. E2-C…H remain proposal-only.
+6. **E2-B** manufactured gold — **DESIGN REVIEW** only (numerical final closure docs; implementation **not** authorized). E2-C…H remain proposal-only.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -178,7 +178,8 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 ## Current design package (≠ implementation authorization)
 
 **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED.**  
-Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` (GLD-01…04; fixtures A–Q; policy register; sequence B1–B5).  
+Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` (GLD-01…04; fixtures A–Q; N1–N6 numerical closure; policy register; sequence B1–B5).  
+Architecture direction for R1/R3/R6/R7 preserved; design **not** auto-accepted.  
 Primary gap: `gold:<fineness>` cannot distinguish manufactured pieces from melted pools — do not ship by flipping `manufacturedGold` readiness alone.
 
 **Next implementation** requires a **separate** authorization naming exact subpackage (E2-B1…) after design acceptance.
