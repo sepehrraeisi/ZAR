@@ -1617,6 +1617,70 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
   }
 
+  /// E2-B1: insert sealed manufactured catalog row (fail on duplicate).
+  void insertManufacturedCatalogRow({
+    required String workspaceId,
+    required String identityKey,
+    required Map<String, Object?> payload,
+    required String actorId,
+    required DateTime sealedAt,
+  }) {
+    final existing = _db.select(
+      'SELECT 1 AS x FROM zar_acct_mgold_catalog WHERE workspace_id = ? AND identity_key = ? LIMIT 1',
+      [workspaceId, identityKey],
+    );
+    if (existing.isNotEmpty) {
+      throw const FormatException('هویت قطعه تکراری است.');
+    }
+    // Reject malformed identity before any write.
+    ZarAssetIdentity.parse(identityKey);
+    _db.execute(
+      '''INSERT INTO zar_acct_mgold_catalog(
+           workspace_id, identity_key, payload_json, sealed_at, actor_id
+         ) VALUES (?,?,?,?,?)''',
+      [
+        workspaceId,
+        identityKey,
+        jsonEncode(payload),
+        sealedAt.toUtc().toIso8601String(),
+        actorId,
+      ],
+    );
+  }
+
+  Map<String, Object?>? loadManufacturedCatalogRow({
+    required String workspaceId,
+    required String identityKey,
+  }) {
+    final rows = _db.select(
+      '''SELECT payload_json FROM zar_acct_mgold_catalog
+         WHERE workspace_id = ? AND identity_key = ?''',
+      [workspaceId, identityKey],
+    );
+    if (rows.isEmpty) return null;
+    return Map<String, Object?>.from(
+      jsonDecode(rows.first['payload_json'] as String) as Map,
+    );
+  }
+
+  Map<String, Map<String, Object?>> loadManufacturedCatalog(String workspaceId) {
+    final rows = _db.select(
+      '''SELECT identity_key, payload_json FROM zar_acct_mgold_catalog
+         WHERE workspace_id = ?''',
+      [workspaceId],
+    );
+    final out = <String, Map<String, Object?>>{};
+    for (final r in rows) {
+      final key = r['identity_key'] as String;
+      // Hydration rejects unknown/malformed identities.
+      ZarAssetIdentity.parse(key);
+      out[key] = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+    }
+    return out;
+  }
+
   void saveUserPrefs(
     String workspaceId,
     String userId,

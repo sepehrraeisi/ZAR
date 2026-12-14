@@ -4,6 +4,9 @@ import '../zar_domain_models.dart';
 class ZarAssetIdentity {
   const ZarAssetIdentity._(this.key, this.assetType);
 
+  static const manufacturedPiecePrefix = 'mgold:piece:';
+  static const manufacturedSkuPrefix = 'mgold:sku:';
+
   factory ZarAssetIdentity.currency(String code) {
     final c = code.trim().toUpperCase();
     if (c.isEmpty) {
@@ -13,20 +16,56 @@ class ZarAssetIdentity {
   }
 
   factory ZarAssetIdentity.gold({String? fineness}) => ZarAssetIdentity._(
-    'gold:${fineness ?? 'unknown'}',
-    ZarAssetType.gold,
-  );
+        'gold:${fineness ?? 'unknown'}',
+        ZarAssetType.gold,
+      );
 
   factory ZarAssetIdentity.silver({String? fineness}) => ZarAssetIdentity._(
-    'silver:${fineness ?? zarDefaultSilverFineness}',
-    ZarAssetType.silver,
-  );
+        'silver:${fineness ?? zarDefaultSilverFineness}',
+        ZarAssetType.silver,
+      );
 
   factory ZarAssetIdentity.coin(String identity) =>
       ZarAssetIdentity._('coin:$identity', ZarAssetType.coin);
 
+  /// Unique manufactured piece: `mgold:piece:<pieceId>` (indivisible).
+  factory ZarAssetIdentity.manufacturedPiece(String pieceId) {
+    final id = assertManufacturedIdSegment(pieceId, label: 'pieceId');
+    return ZarAssetIdentity._(
+      '$manufacturedPiecePrefix$id',
+      ZarAssetType.manufacturedGold,
+    );
+  }
+
+  /// Fungible manufactured SKU lot identity: `mgold:sku:<skuId>`.
+  ///
+  /// SKU-WAC / financial SKU posting remain disabled until later packages.
+  factory ZarAssetIdentity.manufacturedSku(String skuId) {
+    final id = assertManufacturedIdSegment(skuId, label: 'skuId');
+    return ZarAssetIdentity._(
+      '$manufacturedSkuPrefix$id',
+      ZarAssetType.manufacturedGold,
+    );
+  }
+
   factory ZarAssetIdentity.parse(String key) {
     final k = key.trim();
+    if (k.isEmpty) {
+      throw const FormatException('شناسه دارایی خالی است.');
+    }
+    if (k.startsWith(manufacturedPiecePrefix)) {
+      final id = k.substring(manufacturedPiecePrefix.length);
+      return ZarAssetIdentity.manufacturedPiece(id);
+    }
+    if (k.startsWith(manufacturedSkuPrefix)) {
+      final id = k.substring(manufacturedSkuPrefix.length);
+      return ZarAssetIdentity.manufacturedSku(id);
+    }
+    if (k.startsWith('mgold:')) {
+      throw FormatException(
+        'شناسه طلای ساخته‌شده نامعتبر است (فقط mgold:piece: یا mgold:sku:): $key',
+      );
+    }
     if (k.startsWith('currency:')) {
       return ZarAssetIdentity.currency(k.substring('currency:'.length));
     }
@@ -42,8 +81,41 @@ class ZarAssetIdentity {
     throw FormatException('شناسه دارایی نامعتبر: $key');
   }
 
+  /// Rejects empty / whitespace / colon-bearing manufactured id segments.
+  static String assertManufacturedIdSegment(
+    String raw, {
+    required String label,
+  }) {
+    final id = raw.trim();
+    if (id.isEmpty) {
+      throw FormatException('$label طلای ساخته‌شده الزامی است.');
+    }
+    if (id != raw) {
+      throw FormatException('$label نباید فاصلهٔ ابتدا/انتها داشته باشد.');
+    }
+    if (id.contains(':')) {
+      throw FormatException('$label نمی‌تواند شامل جداکننده : باشد.');
+    }
+    return id;
+  }
+
   final String key;
   final ZarAssetType assetType;
+
+  bool get isManufacturedGold => assetType == ZarAssetType.manufacturedGold;
+  bool get isManufacturedPiece => key.startsWith(manufacturedPiecePrefix);
+  bool get isManufacturedSku => key.startsWith(manufacturedSkuPrefix);
+  bool get isMeltedGold => assetType == ZarAssetType.gold;
+
+  String? get manufacturedId {
+    if (isManufacturedPiece) {
+      return key.substring(manufacturedPiecePrefix.length);
+    }
+    if (isManufacturedSku) {
+      return key.substring(manufacturedSkuPrefix.length);
+    }
+    return null;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -86,14 +158,14 @@ class ZarAssetQuantity {
   final bool allowSignedDelta;
 
   Map<String, Object?> toMap() => {
-    'amount': amount,
-    'unitLabel': unitLabel,
-    'allowSignedDelta': allowSignedDelta,
-  };
+        'amount': amount,
+        'unitLabel': unitLabel,
+        'allowSignedDelta': allowSignedDelta,
+      };
 
   factory ZarAssetQuantity.fromMap(Map<String, Object?> map) => ZarAssetQuantity(
-    amount: map['amount']! as String,
-    unitLabel: map['unitLabel']! as String,
-    allowSignedDelta: map['allowSignedDelta'] as bool? ?? false,
-  );
+        amount: map['amount']! as String,
+        unitLabel: map['unitLabel']! as String,
+        allowSignedDelta: map['allowSignedDelta'] as bool? ?? false,
+      );
 }

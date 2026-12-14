@@ -1,5 +1,6 @@
 import '../zar_amount_parser.dart';
 import '../zar_domain_models.dart';
+import 'zar_accounting_feature_flags.dart';
 import 'zar_asset_identity.dart';
 import 'zar_exact_money_and_metal.dart';
 
@@ -102,6 +103,15 @@ abstract final class ZarAssetPostingValidation {
       case ZarAssetType.silver:
         _requireMetalFineness(asset);
         return _canonicalMetalQuantity(parsed, unitLabel);
+      case ZarAssetType.manufacturedGold:
+        ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+          asset,
+          actionFa: 'مقدارگذاری',
+        );
+        // Unreachable while B1 keeps manufactured financial posting disabled.
+        throw const FormatException(
+          'ثبت مالی طلای ساخته‌شده هنوز فعال نیست.',
+        );
     }
   }
 
@@ -187,6 +197,7 @@ abstract final class ZarAssetPostingValidation {
         }
       case ZarAssetType.gold:
       case ZarAssetType.silver:
+      case ZarAssetType.manufacturedGold:
         const ok = {'gram', 'g', 'grams', 'mesghal', 'mithqal', 'مثقال', 'گرم'};
         if (!ok.contains(u)) {
           throw FormatException('واحد وزن فلز نامعتبر است: $unitLabel');

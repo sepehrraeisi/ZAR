@@ -99,6 +99,7 @@ class ZarCanonicalHomeObligationsProjector {
     );
     switch (bucket.assetType) {
       case ZarAssetType.gold:
+      case ZarAssetType.manufacturedGold:
         return ZarGoldInventoryItem(
           identity: bucket.assetKey,
           fineness: bucket.goldFineness,

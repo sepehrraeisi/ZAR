@@ -35,6 +35,8 @@ class ZarCustomerBalanceAssetBucket {
         ZarAssetType.currency =>
           'currency:${(currencyCode ?? 'OTHER').toUpperCase()}',
         ZarAssetType.gold => 'gold:${goldFineness ?? 'unknown'}',
+        ZarAssetType.manufacturedGold =>
+          'mgold:piece:${coinIdentity ?? goldFineness ?? 'unknown'}',
         ZarAssetType.silver =>
           'silver:${silverFineness ?? zarDefaultSilverFineness}',
         ZarAssetType.coin => 'coin:${coinIdentity ?? ''}',

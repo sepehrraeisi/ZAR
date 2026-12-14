@@ -3,9 +3,9 @@
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
-**Last independent engineering decision recorded here:** E2-A **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
-**Prior:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
-**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (numerical final closure content `ee932d5…`; prior reviewed HEAD `46358bd` / residual `b071c73` — **not design-accepted**).
+**Last independent engineering decision recorded here:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (2026-12-14; reviewed design HEAD `fd8f9e675263ea8f4629420e7c73258a442ddc74`).  
+**Prior:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
+**Current implementation package:** E2-B1 manufactured identity foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked branch `feature/e2b1-manufactured-identity`; does not claim GLD-01/02 complete; B2–B5 not authorized).
 
 ---
 
@@ -28,7 +28,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 3. E1-A → E1-B → E1-C1 → E1-C2 → E1-C3 → E1-C4 → **E1-C5** — each **ACCEPTED — DEV SCOPE ONLY**.
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
-6. **E2-B** manufactured gold — **DESIGN REVIEW** only (numerical final closure docs; implementation **not** authorized). E2-C…H remain proposal-only.
+6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
+7. **E2-B1** identity/piece foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (implementation in progress on stacked branch). B2–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -177,12 +178,14 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 ## Current design package (≠ implementation authorization)
 
-**E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED.**  
-Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` (GLD-01…04; fixtures A–Q; N1–N6 numerical closure; policy register; sequence B1–B5).  
-Architecture direction for R1/R3/R6/R7 preserved; design **not** auto-accepted.  
-Primary gap: `gold:<fineness>` cannot distinguish manufactured pieces from melted pools — do not ship by flipping `manufacturedGold` readiness alone.
+**E2-B — DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
+Reviewed design HEAD: `fd8f9e675263ea8f4629420e7c73258a442ddc74` · numerical-final content: `ee932d5261339bcc377362507e3ccbf4eb228bbf`.  
+Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`.  
+Limitations: design acceptance ≠ product acceptance ≠ B2–B5 authorization; ACC-20/21 OPEN; GATE-05/06 OPEN; PB industry config remains E3; SKU-WAC deferred.
 
-**Next implementation** requires a **separate** authorization naming exact subpackage (E2-B1…) after design acceptance.
+**E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
+Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), piece/SKU sealed catalog, eligibility isolation, fail-closed premature financial posting, SQLite catalog persistence.  
+Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. B2–B5 separately authorized only.
 
 ---
 

@@ -609,6 +609,7 @@ class ZarPostAccountingEvent {
       ZarAssetType.silver => '4200',
       ZarAssetType.coin => '4300',
       ZarAssetType.gold => '4100',
+      ZarAssetType.manufacturedGold => '4100',
     };
     for (final a in store.accounts.values) {
       if (a.workspaceId == store.workspaceId &&
@@ -2076,7 +2077,12 @@ class ZarPostAccountingEvent {
 ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   final key = payload['assetIdentityKey'] as String?;
   if (key != null && key.trim().isNotEmpty) {
-    return ZarAssetIdentity.parse(key);
+    final parsed = ZarAssetIdentity.parse(key);
+    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+      parsed,
+      actionFa: 'شناسه دارایی',
+    );
+    return parsed;
   }
   final type = (payload['assetType'] as String?)?.toLowerCase();
   if (type == 'currency' || type == 'usd' || type == 'fx') {
@@ -2086,7 +2092,15 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   if (type == 'silver') {
     return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
   }
-  // Default / gold path (also accepts legacy goldGrams+fineness payloads).
+  if (type == 'manufactured' ||
+      type == 'manufacturedgold' ||
+      type == 'mgold') {
+    throw const FormatException(
+      'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+    );
+  }
+  // Default / melted gold path (also accepts legacy goldGrams+fineness payloads).
+  // Never silently coerce manufactured → gold:<fineness>.
   final fineness = (payload['fineness'] as String?) ?? '750';
   return ZarAssetIdentity.gold(fineness: fineness);
 }

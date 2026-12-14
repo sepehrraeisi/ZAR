@@ -115,6 +115,26 @@ class ZarAccountingSqlite {
   Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
       _webUnavailable();
 
+  void insertManufacturedCatalogRow({
+    required String workspaceId,
+    required String identityKey,
+    required Map<String, Object?> payload,
+    required String actorId,
+    required DateTime sealedAt,
+  }) =>
+      _webUnavailable();
+
+  Map<String, Object?>? loadManufacturedCatalogRow({
+    required String workspaceId,
+    required String identityKey,
+  }) =>
+      _webUnavailable();
+
+  Map<String, Map<String, Object?>> loadManufacturedCatalog(
+    String workspaceId,
+  ) =>
+      _webUnavailable();
+
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();
 
   List<ZarMarketRateQuote> listMarketRateQuotes(String workspaceId) =>

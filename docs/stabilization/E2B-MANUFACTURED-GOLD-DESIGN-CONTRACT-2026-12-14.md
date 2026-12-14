@@ -1,17 +1,16 @@
 # E2-B — Manufactured Gold Design Contract
 
-**Status:** **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**  
-**Independent disposition:** DESIGN NOT ACCEPTED (numerical final closure docs submitted for review — not auto-accepted).  
-**Prior reviewed docs HEAD:** `46358bd03ade0093b9dde5cde7118af995563741`  
-**Prior residual content:** `b071c73ddad640b45b4a0920c96bfe7e7de45a09`  
-**This numerical-final docs tip:** `ee932d5261339bcc377362507e3ccbf4eb228bbf`  
+**Status:** **E2-B — DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**  
+**Independent disposition:** DESIGN ACCEPTED (2026-12-14).  
+**Reviewed design HEAD:** `fd8f9e675263ea8f4629420e7c73258a442ddc74`  
+**Numerical-final content:** `ee932d5261339bcc377362507e3ccbf4eb228bbf`  
 **Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-A…E1-C5 DEV accepted.  
-**Draft PR #198:** Draft / unmerged.  
-**Primary IDs:** GLD-01…04 (TX-14 coordinated; acceptance not expanded).
+**Draft PR #198:** preserved / Draft / unmerged (design tip on that history).  
+**Primary IDs:** GLD-01…04 (TX-14 coordinated; B1 does **not** complete any GLD ID).
 
-R1 / R3 / R6 / R7 remain accepted at design level — **not redesigned**. This revision closes **payablePayment multiplicity**, **outbox cardinality**, **canonical sale journals**, **K/L return contracts**, **placeholder-free E–Q**, and **pricing precision**.
+**Limitations of design acceptance:** ≠ product acceptance; ≠ B2–B5 authorization; ≠ readiness promotion; ACC-20/21 OPEN; GATE-05/06 OPEN; PB industry config remains E3; SKU-WAC deferred.
 
-**No implementation. Do not mark design accepted automatically.**
+**Authorized next slice (separate):** E2-B1 identity/piece foundation only — implementation status tracked outside this design doc.
 
 ---
 
@@ -254,15 +253,15 @@ Inventory/P&L by `mgold` vs `gold`. GP per §3. Completeness flags when subledge
 
 ---
 
-## 7. Implementation sequence (R7) — not authorized
+## 7. Implementation sequence (R7)
 
-| Slice | Scope | Must include | Depends |
-| --- | --- | --- | --- |
-| **B1** | Identity + product/piece model + eligibility fix | Authz, persistence, hydration, fail-closed | E2-A |
-| **B2** | Pricing equations + versioned snapshots | Authz, persist snapshots, replay | B1 |
-| **B3** | Purchase, receiving, **cost layers** | Authz, persist, hydrate, replay, outbox, regressions | B1–B2 |
-| **B4** | Sale, specific COGS, settlement, returns | Same evidence pack | **B3** (cost before sale) |
-| **B5** | Reporting + parity integration | Completeness, permissions, C5 addenda | B3–B4 |
+| Slice | Scope | Must include | Depends | Authorization |
+| --- | --- | --- | --- | --- |
+| **B1** | Identity + product/piece model + eligibility fix | Authz, persistence, hydration, fail-closed | E2-A | **Authorized** (implementation pending independent review) |
+| **B2** | Pricing equations + versioned snapshots | Authz, persist snapshots, replay | B1 | **Not authorized** |
+| **B3** | Purchase, receiving, **cost layers** | Authz, persist, hydrate, replay, outbox, regressions | B1–B2 | **Not authorized** |
+| **B4** | Sale, specific COGS, settlement, returns | Same evidence pack | **B3** (cost before sale) | **Not authorized** |
+| **B5** | Reporting + parity integration | Completeness, permissions, C5 addenda | B3–B4 | **Not authorized** |
 
 ### 7.1 Dart impact map (expected)
 
@@ -580,5 +579,5 @@ Events **+1**; outbox **+1**. **K total events 2** beyond J.
 - [x] N6 pricing single-round + literals  
 - [x] R1/R3/R6/R7 preserved  
 
-**Final status:** **E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**  
-**(Not design-accepted automatically.)**
+**Final design status:** **E2-B — DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**  
+**Implementation:** only separately authorized B1…B5 slices; B1 remains **NOT ACCEPTED** until independent review.
