@@ -1,7 +1,7 @@
 # E2 — Six-industry specialization (PROPOSAL ONLY — refined)
 
-**Status:** Proposal for separate review and authorization.  
-**Not authorized** by the Documentation Gate. **Do not implement** from this document alone.
+**Status:** E2-A separately authorized and in Draft (NOT ACCEPTED). E2-B…H remain proposal-only.  
+**Do not implement** E2-B…H from this document alone.
 
 **Depends on:** Accepted E1-A…E1-C5 DEV SCOPE ONLY; E0 planning baseline; open GATE-06 for visual specialization (functional industry engines may proceed under engineering-first ADR only if separately authorized).
 

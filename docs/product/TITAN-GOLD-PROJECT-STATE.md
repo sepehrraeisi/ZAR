@@ -26,7 +26,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 2. E0 corrected audit — **accepted as planning baseline only** (not product coverage complete).
 3. E1-A → E1-B → E1-C1 → E1-C2 → E1-C3 → E1-C4 → **E1-C5** — each **ACCEPTED — DEV SCOPE ONLY**.
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
-5. **E2-A** authorized next (industry profiles / capabilities / enabled asset integrity) — separate stacked branch; **NOT ACCEPTED** pending review. E2-B…H remain proposal-only.
+5. **E2-A** (industry profiles / capabilities / enabled asset integrity) — Draft on `feature/e2a-industry-capabilities`; **NOT ACCEPTED** pending independent review. E2-B…H remain proposal-only.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 

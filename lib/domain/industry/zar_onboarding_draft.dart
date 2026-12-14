@@ -30,14 +30,23 @@ class ZarOnboardingDraft {
   final List<ZarAssetIdentity> selectedAssets = [];
   ZarAccountingUiMode experienceMode = ZarAccountingUiMode.simple;
 
-  /// Activities shown in step 1 — ready only (no jewelry/silver as finished).
+  /// Activities shown as *operationally ready* in first-run onboarding.
   List<ZarBusinessActivity> selectableActivities() =>
       ZarFeatureRegistry.onboardingSelectableActivities();
 
+  /// All six core activities may be configured (readiness shown separately).
+  List<ZarBusinessActivity> configurableActivities() =>
+      ZarBusinessActivityCore.tradingSix.toList(growable: false);
+
   void toggleActivity(ZarBusinessActivity activity) {
-    if (!ZarFeatureRegistry.isActivityReady(activity) &&
+    if (!ZarBusinessActivityCore.tradingSix.contains(activity) &&
         activity != ZarBusinessActivity.mixed) {
-      throw FormatException('فعالیت ${activity.name} هنوز آماده نیست.');
+      throw FormatException('فعالیت ${activity.name} برای پیکربندی مجاز نیست.');
+    }
+    if (activity == ZarBusinessActivity.mixed) {
+      throw const FormatException(
+        'mixed ترکیب مشتق‌شده است و به‌تنهایی انتخاب نمی‌شود.',
+      );
     }
     if (selectedActivities.contains(activity)) {
       selectedActivities.remove(activity);
@@ -74,13 +83,9 @@ class ZarOnboardingDraft {
     if (selectedActivities.isEmpty || selectedAssets.isEmpty) {
       throw const FormatException('آنبوردینگ ناقص است.');
     }
-    final activities = {...selectedActivities};
-    if (activities.length > 1) {
-      activities.add(ZarBusinessActivity.mixed);
-    }
     final defaultKey = selectedAssets.first.key;
     final caps = ZarWorkspaceCapabilities(
-      enabledActivities: activities,
+      enabledActivities: Set.of(selectedActivities),
       tradingAssets: ZarEnabledTradingAssets(
         identities: List.of(selectedAssets),
         defaultTradingAssetKey: defaultKey,

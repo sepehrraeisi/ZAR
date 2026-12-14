@@ -27,7 +27,7 @@ Reconciliation legend vs E0 historical list:
 | Period lock dual / replay | ACC-19 | P1 | Partially resolved | E1-C3 period integrity DEV; dual-lock product proof open | Ops/accountant | E1-C3 + E3 | **Yes** |
 | Controlled manual JE UI/audit | ACC-11 | P1 | Partially resolved | Guards/posting DEV accepted; Pro account-management UI incomplete | UX | E4 / D | Owner for UI |
 | Bank/POS / check instruments | TX-17, TX-18 | P2 | Still open / Deferred | MISSING in E0; deferred relative to E2-A…G unless authorized | Design+policy | E2-H optional | **Yes** |
-| Industry product readiness | GLD/MLT/FX/COIN/SLV/JWL/MIX, PRD-04 | P1 | Still open | Lab defaults ≠ five paths; **E2 proposed only** | E1 core | **E2** | Owner UAT |
+| Industry product readiness | GLD/MLT/FX/COIN/SLV/JWL/MIX, PRD-04 | P1 | Partially resolved | E2-A DRAFT: config/readiness/assets/durable prefs (PRD-04/08/09/10/11, MIX-01); five-path industry txs still open | E1 core | **E2-A** draft; **E2-B…G** | Owner UAT |
 | Accountant/policy decisions | ACC-20, ACC-21, FX-04, SYS-17, BIZ-06 | P0/P1 | Awaiting policy decision | Register DECISION / open | Specialist | POLICY / R | **Yes** |
 | Final visual / design gate | UX-01, GATE-06 | P1 | Still open | P6.2 REJECTED; GATE-06 OPEN | Design process | D | **Yes** |
 | Migration cutover/rollback product proof | SYS-15 | P0 | Still open | Lineage tests ≠ full cutover | Ops | E3 / E5 | Owner before prod |
