@@ -675,6 +675,10 @@ class ZarPostAccountingEvent {
         qtyRaw != null &&
         qtyRaw.trim().isNotEmpty) {
       final asset = ZarAssetIdentity.parse(assetKey);
+      ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+        asset,
+        actionFa: 'انتقال',
+      );
       final qty = qtyRaw.trim();
       ZarExactDecimal.parse(qty);
       final available = store.cashboxQuantity(
@@ -1353,6 +1357,10 @@ class ZarPostAccountingEvent {
         !target.isOpen) {
       throw const FormatException('تعهد تحویل معتبر یافت نشد.');
     }
+    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+      target.assetIdentity,
+      actionFa: 'تحویل',
+    );
     if (target.direction != ZarObligationDirection.receive &&
         target.direction != ZarObligationDirection.deliver) {
       throw const FormatException('جهت تعهد تحویل نامعتبر است.');

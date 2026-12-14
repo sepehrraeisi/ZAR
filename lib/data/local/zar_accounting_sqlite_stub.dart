@@ -116,7 +116,7 @@ class ZarAccountingSqlite {
   Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
       _webUnavailable();
 
-  void insertAuthorizedManufacturedCatalogRow({
+  ZarManufacturedPieceRecord insertAuthorizedManufacturedCatalogRow({
     required ZarManufacturedPieceRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
@@ -124,18 +124,23 @@ class ZarAccountingSqlite {
   }) =>
       _webUnavailable();
 
-  String manufacturedCatalogCanonical(String workspaceId) =>
-      _webUnavailable();
-
-  Map<String, Object?>? loadManufacturedCatalogRow({
-    required String workspaceId,
+  ZarManufacturedPieceRecord? loadAuthorizedManufacturedCatalogRow({
+    required String boundWorkspaceId,
     required String identityKey,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
   }) =>
       _webUnavailable();
 
-  Map<String, Map<String, Object?>> loadManufacturedCatalog(
-    String workspaceId,
-  ) =>
+  Map<String, ZarManufacturedPieceRecord> loadAuthorizedManufacturedCatalog({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  /// Diagnostic / test-only fingerprint — not an application catalog read.
+  String diagnosticManufacturedCatalogCanonical(String workspaceId) =>
       _webUnavailable();
 
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();

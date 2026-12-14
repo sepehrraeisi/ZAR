@@ -2,6 +2,7 @@ import '../zar_domain_models.dart';
 import '../zar_id_generator.dart';
 import 'zar_account.dart';
 import 'zar_accounting_event.dart';
+import 'zar_accounting_feature_flags.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
@@ -219,6 +220,10 @@ abstract final class ZarCorrectionPosting {
     }
     final movement = _assetMovement(store, originalId, inbound: !sale);
     final asset = movement.assetIdentity;
+    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+      asset,
+      actionFa: sale ? 'برگشت فروش' : 'برگشت خرید',
+    );
     final claimed = payload['assetIdentityKey'] as String?;
     if (claimed != null && claimed != asset.key) {
       throw const FormatException('دارایی برگشت با معامله اصلی یکی نیست.');

@@ -17,6 +17,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'e1_c5_parity_support.dart';
 
+/// Prior (9c69ad9) → current assertion coverage map (F3):
+/// - identity parsing (piece/SKU/legacy/malformed/no coerce) → restored
+/// - exact pure-metal + invalid weights/fineness/counts/seal/location → restored
+/// - eligibility isolation + readiness undeveloped → restored
+/// - catalog authz / duplicate / reopen / corrupt hydrate → R1 + F1/F2
+/// - durable posting rejection (purchase/sale/QA/engine/writer) → R3/R4 + transfer
+/// - delivery/return: unreachable without prior manufactured economic events
 void main() {
   setUp(() {
     ZarAccountingFeatureFlags.resetToSafeDefaults();
@@ -67,10 +74,15 @@ void main() {
       expect(ZarAssetIdentity.parse('mgold:piece:pA'), id);
     });
 
-    test('valid SKU identity', () {
+    test('valid SKU identity and parse', () {
       final id = ZarAssetIdentity.manufacturedSku('ring750');
       expect(id.key, 'mgold:sku:ring750');
       expect(id.isManufacturedSku, isTrue);
+      expect(ZarAssetIdentity.parse('mgold:sku:ring750'), id);
+      expect(
+        () => ZarAssetIdentity.manufacturedSku('bad:id'),
+        throwsFormatException,
+      );
     });
 
     test('existing melted FX silver coin identity regression', () {
@@ -97,10 +109,17 @@ void main() {
         throwsFormatException,
       );
     });
+
+    test('never silently coerces manufactured to gold:750', () {
+      final mg = ZarAssetIdentity.parse('mgold:piece:pA');
+      expect(mg.key, isNot(equals('gold:750')));
+      expect(mg.isMeltedGold, isFalse);
+      expect(mg.isManufacturedGold, isTrue);
+    });
   });
 
-  group('B1-R2 exact pure-metal arithmetic', () {
-    test('independent expected literals', () {
+  group('B1-R2 / piece contract', () {
+    test('exact pure-metal independent expected literals', () {
       expect(
         ZarManufacturedPieceContract.computePureMetalGrams(
           netAlloyGrams: '4',
@@ -131,17 +150,79 @@ void main() {
       );
     });
 
-    test('invalid weights / fineness / sealed mutation', () {
+    test('invalid gross/non-metal/net weights', () {
       expect(
         () => validPiece(g: '5.000', s: '5.000', n: '0'),
         throwsFormatException,
       );
+      expect(
+        () => validPiece(g: '5.000', s: '1.000', n: '3.000'),
+        throwsFormatException,
+      );
+      expect(() => validPiece(n: '-1'), throwsFormatException);
+    });
+
+    test('invalid fineness above 1000 and negative', () {
       expect(() => validPiece(f: '0'), throwsFormatException);
+      expect(() => validPiece(f: '1001'), throwsFormatException);
+      expect(() => validPiece(f: '-10'), throwsFormatException);
+    });
+
+    test('fractional / invalid counts and SKU count', () {
+      expect(() => validPiece(count: 0), throwsFormatException);
       expect(() => validPiece(count: 2), throwsFormatException);
+      expect(
+        () => ZarManufacturedPieceRecord(
+          workspaceId: 'ws-a',
+          identity: ZarAssetIdentity.manufacturedSku('sku1'),
+          pieceCount: 0,
+          grossGrams: '5.000',
+          nonMetalGrams: '1.000',
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          pureMetalGrams: '3',
+          ownership: ZarOwnershipKind.owned,
+          cashboxId: 'main',
+          skuId: 'sku1',
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('invalid supplied pure-metal value', () {
+      expect(
+        () => validPiece(pure: '2.999'),
+        throwsFormatException,
+      );
+    });
+
+    test('missing location / sealed mutation', () {
+      expect(() => validPiece(cashboxId: ''), throwsFormatException);
       final a = validPiece();
       expect(
         () => a.assertSealedUnchanged(validPiece(f: '740')),
         throwsFormatException,
+      );
+      final custody = validPiece(ownership: ZarOwnershipKind.consignment);
+      expect(custody.ownership, ZarOwnershipKind.consignment);
+    });
+
+    test('fractional count during hydration rejected', () {
+      expect(
+        () => ZarManufacturedPieceRecord.fromMap({
+          'workspaceId': 'ws-a',
+          'identityKey': 'mgold:piece:pHyd',
+          'pieceCount': 1.5,
+          'grossGrams': '5.000',
+          'nonMetalGrams': '1.000',
+          'netAlloyGrams': '4.000',
+          'fineness': '750',
+          'pureMetalGrams': '3',
+          'ownership': 'owned',
+          'cashboxId': 'main',
+          'sealedAt': DateTime.utc(2026, 12, 14).toIso8601String(),
+        }),
+        throwsA(anything),
       );
     });
   });
@@ -163,10 +244,23 @@ void main() {
         isFalse,
       );
       expect(
+        ZarIndustryTradingEligibility.assetCompatibleWithOperational(
+          ZarAssetIdentity.manufacturedPiece('pA'),
+          {ZarBusinessActivity.manufacturedGold},
+        ),
+        isTrue,
+      );
+      expect(
         ZarFeatureRegistry.isActivityReady(
           ZarBusinessActivity.manufacturedGold,
         ),
         isFalse,
+      );
+      expect(
+        ZarFeatureRegistry.activityReadiness(
+          ZarBusinessActivity.manufacturedGold,
+        ),
+        ZarCapabilityReadiness.undeveloped,
       );
       final caps = ZarWorkspaceCapabilities(
         enabledActivities: {
@@ -189,9 +283,9 @@ void main() {
     });
   });
 
-  group('B1-R1 catalog authorization', () {
-    test('authorized round-trip + nine denial regressions', () async {
-      final dir = await Directory.systemTemp.createTemp('e2b1-r1-');
+  group('F1/F2 catalog authorization + atomic create', () {
+    test('authorized round-trip, read denials, corrupt atomicity', () async {
+      final dir = await Directory.systemTemp.createTemp('e2b1-f1f2-');
       final path = '${dir.path}/acct.db';
       final owner = ZarUserPermissionSnapshot.localOwner(
         userId: 'owner-1',
@@ -202,14 +296,23 @@ void main() {
         userId: 'owner-1',
         workspaceId: 'ws-b',
       );
+      final memberNoSensitive = ZarUserPermissionSnapshot(
+        userId: 'member-1',
+        workspaceId: 'ws-a',
+        role: 'member',
+        canPostManualJournal: false,
+        canManageMembers: false,
+        canViewSensitiveFinancial: false,
+        canViewProfessionalReports: false,
+      );
       final piece = validPiece(pieceId: 'pPersist');
 
       {
         final db = await ZarAccountingSqlite.openUnifiedFile(path);
-        final before = db.manufacturedCatalogCanonical('ws-a');
+        final before = db.diagnosticManufacturedCatalogCanonical('ws-a');
         final repo = ZarManufacturedCatalogRepository(db, workspaceId: 'ws-a');
 
-        // 1. Direct unauthorized insert with valid mgold key.
+        // Direct unauthorized insert.
         expect(
           () => db.insertAuthorizedManufacturedCatalogRow(
             record: piece,
@@ -219,9 +322,9 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), before);
+        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
 
-        // 2. Empty / malformed payload → typed construction fails first.
+        // Empty / malformed payload.
         expect(
           () => ZarManufacturedPieceRecord.fromMap({
             'workspaceId': 'ws-a',
@@ -230,9 +333,8 @@ void main() {
           }),
           throwsA(anything),
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), before);
 
-        // 3. Legacy gold key cannot be a manufactured catalog record.
+        // Legacy gold key cannot be manufactured catalog record.
         expect(
           () => ZarManufacturedPieceRecord(
             workspaceId: 'ws-a',
@@ -248,9 +350,8 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), before);
 
-        // 4. Row/payload workspace mismatch.
+        // Workspace / actor mismatch.
         expect(
           () => db.insertAuthorizedManufacturedCatalogRow(
             record: validPiece(workspaceId: 'ws-b', pieceId: 'pX'),
@@ -260,12 +361,43 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), before);
+        expect(
+          () => db.insertAuthorizedManufacturedCatalogRow(
+            record: piece,
+            actorId: 'other-actor',
+            trustedPermissions: owner,
+            boundWorkspaceId: 'ws-a',
+          ),
+          throwsFormatException,
+        );
+        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
 
-        // 5. Identity mismatch covered by typed record seal (piece id == key).
-        expect(piece.identity.key, 'mgold:piece:pPersist');
-
-        // 6. Cross-workspace unauthorized read/list.
+        // F1: direct unauthorized / foreign / non-sensitive reads.
+        expect(
+          () => db.loadAuthorizedManufacturedCatalog(
+            boundWorkspaceId: 'ws-a',
+            actorId: 'nobody',
+            trustedPermissions: denied,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => db.loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: 'ws-a',
+            identityKey: 'mgold:piece:pPersist',
+            actorId: 'owner-1',
+            trustedPermissions: foreign,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          () => db.loadAuthorizedManufacturedCatalog(
+            boundWorkspaceId: 'ws-a',
+            actorId: 'member-1',
+            trustedPermissions: memberNoSensitive,
+          ),
+          throwsFormatException,
+        );
         expect(
           () => repo.list(
             actorId: 'owner-1',
@@ -273,18 +405,16 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), before);
+        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before);
 
-        // Authorized write + reopen later.
+        // Authorized create + duplicate.
         final saved = repo.create(
           record: piece,
           actorId: 'owner-1',
           trustedPermissions: owner,
         );
         expect(saved.identity.key, 'mgold:piece:pPersist');
-
-        // 7. Duplicate insert.
-        final afterOne = db.manufacturedCatalogCanonical('ws-a');
+        final afterOne = db.diagnosticManufacturedCatalogCanonical('ws-a');
         expect(
           () => repo.create(
             record: piece,
@@ -293,13 +423,7 @@ void main() {
           ),
           throwsFormatException,
         );
-        expect(db.manufacturedCatalogCanonical('ws-a'), afterOne);
-
-        // Unconstrained legacy API must not exist on the public surface.
-        expect(
-          db.insertAuthorizedManufacturedCatalogRow,
-          isA<Function>(),
-        );
+        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), afterOne);
 
         await db.closeAsync();
       }
@@ -307,7 +431,6 @@ void main() {
       {
         final db = await ZarAccountingSqlite.openUnifiedFile(path);
         final repo = ZarManufacturedCatalogRepository(db, workspaceId: 'ws-a');
-        // 9. Authorized exact round-trip after close/reopen.
         final loaded = repo.read(
           identityKey: 'mgold:piece:pPersist',
           actorId: 'owner-1',
@@ -316,9 +439,9 @@ void main() {
         expect(loaded, isNotNull);
         expect(loaded!.netAlloyGrams, '4.000');
         expect(loaded.pureMetalGrams, piece.pureMetalGrams);
-        expect(loaded.fineness, '750');
 
-        // 8. Corrupt-row hydration fail-closed.
+        // F2: corrupt existing row → create fails closed; durable equality.
+        final beforeCorrupt = db.diagnosticManufacturedCatalogCanonical('ws-a');
         db.rawDatabase.execute(
           '''INSERT INTO zar_acct_mgold_catalog(
                workspace_id, identity_key, payload_json, sealed_at, actor_id
@@ -326,15 +449,55 @@ void main() {
           [
             'ws-a',
             'mgold:piece:corrupt',
-            jsonEncode({'broken': true}),
+            jsonEncode({
+              'workspaceId': 'ws-a',
+              'identityKey': 'mgold:piece:other',
+              'pieceCount': 1,
+              'grossGrams': '5.000',
+              'nonMetalGrams': '1.000',
+              'netAlloyGrams': '4.000',
+              'fineness': '750',
+              'pureMetalGrams': '3',
+              'ownership': 'owned',
+              'cashboxId': 'main',
+              'sealedAt': DateTime.utc(2026, 12, 14).toIso8601String(),
+            }),
             DateTime.utc(2026, 12, 14).toIso8601String(),
             'attacker',
           ],
         );
+        // Identity/payload mismatch on corrupt row.
         expect(
-          () => db.loadManufacturedCatalog('ws-a'),
+          () => db.loadAuthorizedManufacturedCatalog(
+            boundWorkspaceId: 'ws-a',
+            actorId: 'owner-1',
+            trustedPermissions: owner,
+          ),
           throwsFormatException,
         );
+        final frozen = db.diagnosticManufacturedCatalogCanonical('ws-a');
+        expect(
+          () => repo.create(
+            record: validPiece(pieceId: 'pNewAfterCorrupt'),
+            actorId: 'owner-1',
+            trustedPermissions: owner,
+          ),
+          throwsFormatException,
+        );
+        expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), frozen);
+        expect(frozen, isNot(equals(beforeCorrupt)));
+        await db.closeAsync();
+      }
+
+      {
+        final db = await ZarAccountingSqlite.openUnifiedFile(path);
+        final keys = db.rawDatabase.select(
+          'SELECT identity_key FROM zar_acct_mgold_catalog WHERE workspace_id = ?',
+          ['ws-a'],
+        ).map((r) => r['identity_key'] as String).toSet();
+        expect(keys.contains('mgold:piece:pNewAfterCorrupt'), isFalse);
+        expect(keys.contains('mgold:piece:pPersist'), isTrue);
+        expect(keys.contains('mgold:piece:corrupt'), isTrue);
         await db.closeAsync();
       }
 
@@ -384,7 +547,7 @@ void main() {
         workspaceId: 'ws-a',
         enqueueOutbox: true,
       );
-      repo.bootstrapLab(cashboxIds: const ['main'], actorId: 'owner-1');
+      repo.bootstrapLab(cashboxIds: const ['main', 'safe'], actorId: 'owner-1');
       final cmds = ZarFinancialCommands(
         writer: ZarCanonicalLiveWriter(repo),
       );
@@ -397,7 +560,7 @@ void main() {
     ) =>
         {
           'durable': e1c5DurableCanonical(db, 'ws-a'),
-          'catalog': db.manufacturedCatalogCanonical('ws-a'),
+          'catalog': db.diagnosticManufacturedCatalogCanonical('ws-a'),
           'outbox': pendingOutboxCount(db),
           'deals': dealCount(db),
           'dealsCanon': dealsCanonical(db),
@@ -416,7 +579,7 @@ void main() {
     }) {
       expect(opsInvoked, isFalse);
       expect(e1c5DurableCanonical(db, 'ws-a'), before['durable']);
-      expect(db.manufacturedCatalogCanonical('ws-a'), before['catalog']);
+      expect(db.diagnosticManufacturedCatalogCanonical('ws-a'), before['catalog']);
       expect(pendingOutboxCount(db), before['outbox']);
       expect(dealCount(db), before['deals']);
       expect(dealsCanonical(db), before['dealsCanon']);
@@ -467,7 +630,6 @@ void main() {
       expect(sell.allowed, isFalse);
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Actual postQuickAdd manufactured request.
       final qa = h.cmds.postQuickAdd(
         permissions: perms,
         workspaceId: 'ws-a',
@@ -489,7 +651,6 @@ void main() {
       expect(qa.denialCode, 'manufactured_financial_unavailable');
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Manufactured intent must not fall back to melted gold via Quick Add.
       final qaFallback = h.cmds.postQuickAdd(
         permissions: perms,
         workspaceId: 'ws-a',
@@ -510,7 +671,6 @@ void main() {
       expect(qaFallback.allowed, isFalse);
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Direct live writer / opening inventory.
       expect(
         () => h.cmds.writer.postOpeningInventory(
           asset: asset,
@@ -539,7 +699,50 @@ void main() {
       );
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Direct canonical engine posting.
+      // Reachable manufactured transfer path — gated before inventory check.
+      expect(
+        () => h.cmds.writer.postTransfer(
+          fromCashboxId: 'main',
+          toCashboxId: 'safe',
+          actorId: 'owner-1',
+          effectiveAt: DateTime.utc(2026, 12, 14),
+          asset: asset,
+          quantity: '1.000',
+        ),
+        throwsFormatException,
+      );
+      expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
+
+      // Delivery: no manufactured obligation can exist in B1 (trade gated).
+      final delivery = h.cmds.postDelivery(
+        permissions: perms,
+        workspaceId: 'ws-a',
+        obligationId: 'obl-mgold-missing',
+        quantity: '1.000',
+        cashboxId: 'main',
+        actorId: 'owner-1',
+        effectiveAt: DateTime.utc(2026, 12, 14),
+      );
+      expect(delivery.allowed, isFalse);
+      expect(delivery.denialCode, 'obligation_not_found');
+      expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
+
+      // Return: unreachable without prior manufactured delivery event.
+      expect(
+        () => h.cmds.writer.postSaleReturn(
+          originalEventId: 'evt-mgold-missing',
+          personId: 'cust-1',
+          quantity: '1.000',
+          cashboxId: 'main',
+          actorId: 'owner-1',
+          effectiveAt: DateTime.utc(2026, 12, 14),
+          reason: 'test',
+          assetIdentityKey: asset.key,
+        ),
+        throwsFormatException,
+      );
+      expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
+
       expect(
         () => h.repo.post(
           ZarPostAccountingCommand(
@@ -562,7 +765,6 @@ void main() {
       );
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Contradictory manufactured type + legacy gold key.
       expect(
         () => h.repo.post(
           ZarPostAccountingCommand(
@@ -586,7 +788,6 @@ void main() {
       );
       expectFrozen(h.db, h.repo, before, opsInvoked: opsInvoked);
 
-      // Melting regression still works.
       final melt = h.cmds.postPurchaseAgreement(
         permissions: perms,
         workspaceId: 'ws-a',

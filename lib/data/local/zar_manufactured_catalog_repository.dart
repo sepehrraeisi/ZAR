@@ -10,53 +10,36 @@ class ZarManufacturedCatalogRepository {
   final ZarAccountingSqlite db;
   final String workspaceId;
 
-  ZarManufacturedCatalogAuthority authority() => ZarManufacturedCatalogAuthority(
+  ZarManufacturedCatalogAuthority authority({
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      ZarManufacturedCatalogAuthority(
         workspaceId: workspaceId,
-        loadAll: _loadAllValidated,
-        persistInsert: (record, actorId) {
+        loadAll: () => db.loadAuthorizedManufacturedCatalog(
+          boundWorkspaceId: workspaceId,
+          actorId: actorId,
+          trustedPermissions: trustedPermissions,
+        ),
+        persistInsert: (record, persistActorId) {
           throw StateError(
             'persistInsert must not be used; create() calls authorized SQLite write',
           );
         },
       );
 
-  Map<String, ZarManufacturedPieceRecord> _loadAllValidated() {
-    final raw = db.loadManufacturedCatalog(workspaceId);
-    final out = <String, ZarManufacturedPieceRecord>{};
-    for (final e in raw.entries) {
-      final record = ZarManufacturedPieceRecord.fromMap(e.value);
-      if (record.workspaceId.trim() != workspaceId.trim()) {
-        throw const FormatException('هیدریشن کاتالوگ با workspace ناسازگار است.');
-      }
-      if (record.identity.key != e.key) {
-        throw const FormatException('کلید هویت کاتالوگ با payload ناسازگار است.');
-      }
-      out[e.key] = record;
-    }
-    return out;
-  }
-
+  /// Atomic authorized create — verified record returned from the SQLite txn.
   ZarManufacturedPieceRecord create({
     required ZarManufacturedPieceRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
   }) {
-    // Authz + typed write at the SQLite boundary (no unconstrained payload API).
-    db.insertAuthorizedManufacturedCatalogRow(
+    return db.insertAuthorizedManufacturedCatalogRow(
       record: record,
       actorId: actorId,
       trustedPermissions: trustedPermissions,
       boundWorkspaceId: workspaceId,
     );
-    final after = read(
-      identityKey: record.identity.key,
-      actorId: actorId,
-      trustedPermissions: trustedPermissions,
-    );
-    if (after == null) {
-      throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
-    }
-    return after;
   }
 
   ZarManufacturedPieceRecord? read({
@@ -64,7 +47,8 @@ class ZarManufacturedCatalogRepository {
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
   }) =>
-      authority().read(
+      db.loadAuthorizedManufacturedCatalogRow(
+        boundWorkspaceId: workspaceId,
         identityKey: identityKey,
         actorId: actorId,
         trustedPermissions: trustedPermissions,
@@ -74,7 +58,8 @@ class ZarManufacturedCatalogRepository {
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
   }) =>
-      authority().list(
+      db.loadAuthorizedManufacturedCatalog(
+        boundWorkspaceId: workspaceId,
         actorId: actorId,
         trustedPermissions: trustedPermissions,
       );
