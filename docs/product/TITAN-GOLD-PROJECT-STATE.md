@@ -75,7 +75,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A residual tip (NOT ACCEPTED) | `3cee295f521a7e1a15e82aaba51e618457ef286a` (impl `f20d7c9…`) |
 | E2-A targeted closure tip (NOT ACCEPTED) | `d8e16207df4a7cefa0db448a1e0042964f8637e6` (impl `516ed48…`) |
 | E2-A compound key-presence tip (NOT ACCEPTED) | `a187c6b13fe898ac9bd1f69398194372b3f7f0d3` (impl `fe2474a…`) — subset false-positive found by independent review |
-| E2-A exact compound identity tip | evidence `975553d3e23d6396981141fe8d6fa6ea825bc4cd` / impl `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
+| E2-A exact compound identity tip | CI tip `932c8d3484b6e697179c4a04b01a86a583cdc0e0` / impl `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` / docs pin `975553d3…` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition
@@ -154,20 +154,23 @@ Minimum open themes: historical WAC; backdated correction; mixed-cost purchase r
 
 **E2-A final residual — Industry Profiles, Capabilities and Enabled Asset Integrity** on stacked branch `feature/e2a-industry-capabilities` (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); base accepted docs branch). Primary IDs: PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 — bounded DEV evidence only; **NOT ACCEPTED** pending independent review.
 
-Exact compound identity local verification (pre-push; tip SHA after commit):
+Exact compound identity — final evidence tip `932c8d3484b6e697179c4a04b01a86a583cdc0e0` (still **NOT ACCEPTED**):
 
 | Measure | Result |
 | --- | ---: |
 | Focused exact-identity cases | 2 PASS (BUY + SELL matrices) |
 | `test/industry/` directory | 29 PASS (includes adaptive) |
-| Flutter full | 816 PASS / 1 SKIP |
+| Flutter full (local + CI `flutter-checks`) | 816 PASS / 1 SKIP |
+| CI web build | `✓ Built build/web` (`flutter build web --debug`) |
 | Analyze | exit 0, 25 pre-existing infos |
 | Dart C5 scenarios / aggregate / semantic / hydration match | 34 / 34 / 34 / 34 (`rejectionChecks=19`) |
 | Durable rejection (`denied writes leave durable`) | 1 PASS |
+| Five required CI checks @ tip | **SUCCESS** (Phase A2 `49369720706`; Supply Chain `49369720467`; GitGuardian check-run `151939173863`) |
 | Shared PB industry config | **incomplete** (E3; device-local SQLite only) |
 | Device/OS process restart | **not claimed** (SQLite close/reopen only) |
+| InitialStatus (153) | **unchanged** vs `docs/project-memory-sync` |
 
-Exact compound identity (still NOT ACCEPTED): shared Quick Add planner; identical replay requires key-set equality vs persisted ops-root keys **and** canonical fingerprint equality; subset/superset/substituted/changed-child rejected under restriction.
+Exact compound identity (still NOT ACCEPTED): shared Quick Add planner; identical replay requires key-set equality vs persisted ops-root keys (`qa:<opsDocumentId>:` namespace) **and** canonical fingerprint equality; subset/superset/substituted/changed-child rejected under restriction.
 
 **Authority distinction:** historical E0 matrices/evidence are **snapshots**; this Project State + current matrix/blockers are **current status authority** for engineering memory — still **not** product/production acceptance.
 
