@@ -22,8 +22,8 @@
 | Prior implementation | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
 | Prior CI-verified tip | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
 | Residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
-| Reviewed / CI-verified code tip | `82895cfbb4c2052f84046b6a97e23bb97137fef2` |
-| Evidence tip | `27c393b73236b089ccecd7a33600267ed31011b0` |
+| Reviewed / CI-verified tip | `39f4f18a38a37900ad8854ca0c1c5c1ac77c6c82` |
+| Evidence tip | `39f4f18a38a37900ad8854ca0c1c5c1ac77c6c82` |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -52,12 +52,12 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 | `flutter analyze --no-fatal-infos` | exit **0**; **25 info**, 0 warning, 0 error |
 | E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 PASS |
 
-## CI verification (tip `82895cf…`)
+## CI verification (tip `39f4f18…`; residual code `ac445af…` / intermediate CI tip `82895cf…`)
 
 | Suite | Result |
 | --- | ---: |
 | `flutter test` | **826 passed, 1 skipped** |
-| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean) |
+| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean; local severity 25 info / 0 warning / 0 error) |
 | E1-C5 Dart/PB parity | dartMatched=34; pbMatched=34; rejectionChecks=19; sync=PASS |
 | Web build | SUCCESS (`✓ Built build/web`) |
 
@@ -65,15 +65,17 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 
 `.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
 
-## Five required CI checks (tip `82895cf…`)
+## Five required CI checks (tip `39f4f18…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS | run [49390851201](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851201) / job 152014327829 |
-| pocketbase-authorization | SUCCESS | run [49390851201](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851201) / job 152014327232 |
-| secrets-scan | SUCCESS | run [49390851291](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851291) / job 152014327409 |
-| dependency-sbom | SUCCESS | run [49390851291](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851291) / job 152014327888 |
+| flutter-checks | SUCCESS | run [49393273670](https://github.com/sepehrraeisi/ZAR/actions/runs/49393273670) / job 152023125691 |
+| pocketbase-authorization | SUCCESS | run [49393273670](https://github.com/sepehrraeisi/ZAR/actions/runs/49393273670) / job 152023126719 |
+| secrets-scan | SUCCESS | run [49393273908](https://github.com/sepehrraeisi/ZAR/actions/runs/49393273908) / job 152022952567 |
+| dependency-sbom | SUCCESS | run [49393273908](https://github.com/sepehrraeisi/ZAR/actions/runs/49393273908) / job 152022953169 |
 | GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com (PR #199) |
+
+Prior residual-code CI tip `82895cf…`: Phase A2 `49390851201`, Supply Chain `49390851291` (also five SUCCESS).
 
 ## Governance preserved
 
