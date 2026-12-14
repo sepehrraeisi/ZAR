@@ -6,7 +6,7 @@ Preserves verified referential/cost integrity at implementation `171b075` / prio
 
 | | |
 |---|---|
-| Exact tip HEAD | *(docs pin SHA after this evidence commit)* |
+| Exact tip HEAD | `04dfc9cf4cc69267b0af03f3f36e7e5bb32514be` |
 | Implementation SHA | `08281918b17bcd344ccaf3ea487cee3a73ca1fd7` |
 | Prior tip HEAD (preserved) | `76424dfcbb4740b6fe35386c1b697f352f2bc31d` |
 | Prior implementation (preserved) | `171b0754740adcc0237ebc1b1b73aa80ba2fe67c` |
