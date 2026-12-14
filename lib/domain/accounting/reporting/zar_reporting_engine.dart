@@ -4,6 +4,7 @@ import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
 import '../zar_journal.dart';
+import '../zar_cost_layer_reconciliation.dart';
 import '../zar_obligation_scope.dart';
 import '../zar_trade_obligation.dart';
 import 'zar_report_models.dart';
@@ -641,6 +642,10 @@ class ZarReportingEngine {
             debitToman: line.debitToman,
             creditToman: line.creditToman,
             memo: line.memo ?? j.memo,
+            createdAt: j.createdAt,
+            actorId: j.actorId,
+            personId: line.personId,
+            reversesJournalId: j.reversesJournalId,
           ),
         );
       }
@@ -699,6 +704,7 @@ class ZarReportingEngine {
         ),
       );
     }
+    accounts.addAll(_parentRollups(accounts));
     accounts.sort((a, b) => a.code.compareTo(b.code));
     return ZarGeneralLedgerReport(
       accounts: accounts,
@@ -804,8 +810,14 @@ class ZarReportingEngine {
       case ZarSettlementEconomicType.supplierPrepayment:
       case ZarSettlementEconomicType.customerAdvance:
       case ZarSettlementEconomicType.delivery:
+      case ZarSettlementEconomicType.saleReturn:
+      case ZarSettlementEconomicType.purchaseReturn:
         return ZarCashFlowSection.operating;
-      default:
+      case ZarSettlementEconomicType.manualJournal:
+      case ZarSettlementEconomicType.agreementCancellation:
+      case ZarSettlementEconomicType.tradeAgreement:
+      case ZarSettlementEconomicType.adjustment:
+      case ZarSettlementEconomicType.other:
         return ZarCashFlowSection.operating;
     }
   }
@@ -977,6 +989,7 @@ class ZarReportingEngine {
         }
       }
       identity ??= ZarAssetIdentity.parse(key);
+      if (identity.key == 'currency:TOMAN') continue;
 
       var owned = ZarExactDecimal.parse('0');
       var custody = ZarExactDecimal.parse('0');
@@ -1004,8 +1017,10 @@ class ZarReportingEngine {
         custody = custody.add(ZarExactDecimal.parseSigned(c));
       }
 
-      // Reconstruct carrying as-of: never present present-day cost as historical
-      // when the cost layer itself is after the report date.
+      // Current carrying comes only from cost-layer reconciliation.
+      // Historical carrying uses the inventory GL as-of only when that account
+      // belongs to a single asset. Current WAC is never written into an as-of
+      // report, and a shared account is left unavailable.
       final layer = store.costLayerForAsset(key);
       var carryingAvailable = true;
       var carrying = BigInt.zero;
@@ -1013,27 +1028,36 @@ class ZarReportingEngine {
       if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
         carryingAvailable = false;
         incomplete = true;
-      } else if (layer == null) {
-        if (owned.unscaled != BigInt.zero) {
-          carryingAvailable = false;
-          incomplete = true;
-        }
+      } else if (asOf != null && _sharesInventoryAccount(key, keys)) {
+        carryingAvailable = false;
+        incomplete = true;
       } else if (asOf != null) {
-        // Historical: only GL as-of; never substitute present-day layer cost.
         final hist = _inventoryCarryingAsOf(key, asOf: asOf);
         if (hist == null) {
           carryingAvailable = false;
           incomplete = true;
         } else {
           carrying = hist;
-          if (owned.unscaled != BigInt.zero) {
-            wac = layer.unitCostToman;
-          }
         }
       } else {
-        carrying = layer.carryingCostToman;
-        if (owned.unscaled != BigInt.zero) {
-          wac = layer.unitCostToman;
+        final reconciled = ZarCostLayerReconciliation.reconcile(
+          store: store,
+          asset: identity,
+          scope: scope,
+        );
+        final disclose = reconciled.carryingCostToman != null &&
+            reconciled.quantityMatched &&
+            !reconciled.contaminated;
+        if (disclose) {
+          carrying = reconciled.carryingCostToman!;
+          if (owned.unscaled != BigInt.zero) {
+            wac = layer?.unitCostToman;
+          }
+        } else if (owned.unscaled != BigInt.zero ||
+            custody.unscaled != BigInt.zero ||
+            reconciled.contaminated) {
+          carryingAvailable = false;
+          incomplete = true;
         }
       }
 
@@ -1077,8 +1101,7 @@ class ZarReportingEngine {
       );
     }
 
-    if (scope == ZarAccountingEffectScope.confirmed &&
-        (_ledgerCompleteness != ZarReportCompleteness.complete)) {
+    if (_ledgerCompleteness != ZarReportCompleteness.complete) {
       incomplete = true;
     }
 
@@ -1093,19 +1116,583 @@ class ZarReportingEngine {
     );
   }
 
-  /// Inventory carrying from GL as-of when a dedicated inventory account exists.
-  BigInt? _inventoryCarryingAsOf(String assetKey, {DateTime? asOf}) {
-    final ZarAccount? match;
-    if (assetKey.startsWith('gold:')) {
-      match = store.findRole(ZarAccountSystemRole.inventoryGold);
-    } else if (assetKey.startsWith('currency:') &&
-        assetKey != 'currency:TOMAN') {
-      match = store.findRole(ZarAccountSystemRole.inventoryFx);
-    } else {
-      match = null;
+  BigInt? cashOnHandToman({DateTime? asOf}) {
+    final boxes = store.accounts.values.where(_isCashboxAccount);
+    if (boxes.isEmpty) return null;
+    var total = BigInt.zero;
+    for (final account in boxes) {
+      total += _signedBalance(account.accountId, asOf: asOf);
     }
-    if (match == null) return null;
-    return _signedBalance(match.accountId, asOf: asOf);
+    return total;
+  }
+
+  List<ZarGeneralLedgerAccount> _parentRollups(
+    List<ZarGeneralLedgerAccount> posting,
+  ) {
+    final rollups = <ZarGeneralLedgerAccount>[];
+    for (final parent in store.accounts.values) {
+      if (parent.postingAllowed) continue;
+      final children = posting.where(
+        (row) => !row.isRollup && _isDescendant(row.accountId, parent.accountId),
+      );
+      if (children.isEmpty) continue;
+      final total = children.fold(
+        BigInt.zero,
+        (sum, row) => sum + row.closingBalanceToman,
+      );
+      rollups.add(
+        ZarGeneralLedgerAccount(
+          accountId: parent.accountId,
+          code: parent.code,
+          name: parent.name,
+          lines: const [],
+          closingBalanceToman: total,
+          isRollup: true,
+        ),
+      );
+    }
+    return rollups;
+  }
+
+  bool _isDescendant(String accountId, String parentId) {
+    var current = store.accounts[accountId];
+    final seen = <String>{};
+    while (current != null && seen.add(current.accountId)) {
+      final parent = current.parentAccountId;
+      if (parent == null) return false;
+      if (parent == parentId) return true;
+      current = store.accounts[parent];
+    }
+    return false;
+  }
+
+  /// Actual inventory-account id used by posting. Prefix families are not
+  /// a substitute: gold and silver both post to inventory gold.
+  String? _inventoryAccountId(String assetKey) {
+    if (assetKey == 'currency:TOMAN') return null;
+    final identity = ZarAssetIdentity.parse(assetKey);
+    final role = identity.assetType == ZarAssetType.currency
+        ? ZarAccountSystemRole.inventoryFx
+        : ZarAccountSystemRole.inventoryGold;
+    return store.findRole(role)?.accountId;
+  }
+
+  bool _sharesInventoryAccount(String assetKey, Set<String> keys) {
+    final accountId = _inventoryAccountId(assetKey);
+    if (accountId == null) return true;
+    var count = 0;
+    for (final key in keys) {
+      if (key == 'currency:TOMAN') continue;
+      if (_inventoryAccountId(key) == accountId) count++;
+    }
+    return count > 1;
+  }
+
+  Set<String> _inventoryAssetKeys() => {
+        for (final layer in store.costLayers.values) layer.assetIdentityKey,
+        for (final movement in store.movements.values)
+          if (movement.assetIdentity.key != 'currency:TOMAN')
+            movement.assetIdentity.key,
+      };
+
+  bool _historicalCarryingComparable(
+    String accountId,
+    List<String> assetKeys,
+    DateTime asOf,
+  ) {
+    for (final key in assetKeys) {
+      final layer = store.costLayerForAsset(key);
+      if (layer != null && layer.effectiveAt.isAfter(asOf)) return false;
+      for (final movement in store.movements.values) {
+        if (movement.workspaceId != store.workspaceId) continue;
+        if (movement.assetIdentity.key != key) continue;
+        if (!store.includesEvent(movement.eventId, scope)) continue;
+        if (movement.effectiveAt.isAfter(asOf)) return false;
+      }
+    }
+    for (final journal in _postedJournals()) {
+      if (!journal.effectiveAt.isAfter(asOf)) continue;
+      if (journal.lines.any((line) => line.accountId == accountId)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  String _ownedQuantityAsOf(ZarAssetIdentity identity, DateTime? asOf) {
+    final boxes = <String>{};
+    for (final movement in store.movements.values) {
+      if (movement.assetIdentity.key == identity.key &&
+          movement.cashboxId.isNotEmpty) {
+        boxes.add(movement.cashboxId);
+      }
+    }
+    var owned = ZarExactDecimal.parse('0');
+    for (final box in boxes) {
+      owned = owned.add(
+        ZarExactDecimal.parseSigned(
+          store.cashboxQuantity(
+            cashboxId: box,
+            identity: identity,
+            ownershipFilter: ZarOwnershipKind.owned,
+            asOf: asOf,
+            scope: scope,
+          ),
+        ),
+      );
+    }
+    return owned.toString();
+  }
+
+  ZarControlReconciliationReport controlReconciliation({DateTime? asOf}) {
+    final pairs = <ZarControlReconciliationPair>[
+      ..._cashPairs(asOf: asOf),
+      ..._obligationFamily(
+        name: 'recognized_ar',
+        kind: ZarObligationEconomicKind.recognizedReceivable,
+        role: ZarAccountSystemRole.arControl,
+        asOf: asOf,
+      ),
+      ..._obligationFamily(
+        name: 'recognized_ap',
+        kind: ZarObligationEconomicKind.recognizedPayable,
+        role: ZarAccountSystemRole.apControl,
+        asOf: asOf,
+      ),
+      ..._obligationFamily(
+        name: 'customer_deposits',
+        kind: ZarObligationEconomicKind.customerDeposit,
+        role: ZarAccountSystemRole.customerDeposits,
+        asOf: asOf,
+      ),
+      ..._obligationFamily(
+        name: 'customer_advances',
+        kind: ZarObligationEconomicKind.customerAdvance,
+        role: ZarAccountSystemRole.customerAdvances,
+        asOf: asOf,
+      ),
+      ..._obligationFamily(
+        name: 'supplier_advances',
+        kind: ZarObligationEconomicKind.supplierPrepayment,
+        role: ZarAccountSystemRole.supplierAdvances,
+        asOf: asOf,
+      ),
+      ..._inventoryControlPairs(asOf: asOf),
+    ];
+    final inventory = _inventoryReconciliationRows(asOf: asOf);
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    for (final journal in _postedJournals(asOf: asOf)) {
+      for (final line in journal.lines) {
+        debit += line.debitToman;
+        credit += line.creditToman;
+      }
+    }
+    final trialBalanced = debit == credit;
+    final inventoryOk = inventory.every(
+      (row) =>
+          !row.contaminated &&
+          row.quantityMatched &&
+          (row.carryingAvailable ||
+              ZarExactDecimal.parse(row.ownedQuantity).unscaled == BigInt.zero),
+    );
+    final pairsOk = pairs.every((pair) => pair.available && pair.matched);
+    final subledgers = pairsOk && inventoryOk;
+    final complete = subledgers &&
+        trialBalanced &&
+        _ledgerCompleteness == ZarReportCompleteness.complete;
+    return ZarControlReconciliationReport(
+      pairs: pairs,
+      inventory: inventory,
+      trialBalanceBalanced: trialBalanced,
+      subledgersReconciled: subledgers,
+      completeness: complete
+          ? ZarReportCompleteness.complete
+          : ZarReportCompleteness.incomplete,
+      note: trialBalanced && !subledgers
+          ? 'تراز آزمایشی متوازن است ولی معین یا لایه بها با دفتر کل سازگار نیست.'
+          : null,
+    );
+  }
+
+  List<ZarControlReconciliationPair> _cashPairs({DateTime? asOf}) {
+    final boxes = <String>{};
+    for (final account in store.accounts.values) {
+      final role = account.systemRole;
+      if (role != null && role.startsWith(ZarAccountSystemRole.cashboxPrefix)) {
+        boxes.add(role.substring(ZarAccountSystemRole.cashboxPrefix.length));
+      }
+    }
+    for (final movement in store.movements.values) {
+      if (movement.cashboxId.isNotEmpty) boxes.add(movement.cashboxId);
+    }
+    final perBox = <ZarControlReconciliationPair>[];
+    var glTotal = BigInt.zero;
+    var physicalTotal = BigInt.zero;
+    var allAvailable = boxes.isNotEmpty;
+    for (final box in boxes) {
+      final account = store.findRole(ZarAccountSystemRole.cashbox(box));
+      final gl = account == null
+          ? null
+          : _signedBalance(account.accountId, asOf: asOf);
+      final qty = store.cashboxQuantity(
+        cashboxId: box,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+        ownershipFilter: ZarOwnershipKind.owned,
+        asOf: asOf,
+        scope: scope,
+      );
+      final physical = BigInt.tryParse(qty);
+      final available = gl != null && physical != null;
+      if (!available) allAvailable = false;
+      if (gl != null) glTotal += gl;
+      if (physical != null) physicalTotal += physical;
+      final difference = available ? gl - physical : null;
+      perBox.add(
+        ZarControlReconciliationPair(
+          name: 'cash:$box',
+          generalLedgerToman: gl,
+          subledgerToman: physical,
+          matched: available && difference == BigInt.zero,
+          available: available,
+          differenceToman: difference,
+          noteFa: account == null ? 'حساب این صندوق برای تطبیق موجود نیست.' : null,
+        ),
+      );
+    }
+    final boxesOk = perBox.every((pair) => pair.available && pair.matched);
+    final totalsEqual = allAvailable && glTotal == physicalTotal;
+    final matched = totalsEqual && boxesOk;
+    return [
+      ZarControlReconciliationPair(
+        name: 'cash',
+        generalLedgerToman: allAvailable ? glTotal : null,
+        subledgerToman: allAvailable ? physicalTotal : null,
+        matched: matched,
+        available: allAvailable,
+        differenceToman: allAvailable ? glTotal - physicalTotal : null,
+        noteFa: !allAvailable
+            ? 'حساب صندوق برای تطبیق موجود نیست.'
+            : (!boxesOk && totalsEqual
+                ? 'اختلاف صندوق‌ها در جمع کل یکدیگر را خنثی می‌کند.'
+                : null),
+      ),
+      ...perBox,
+    ];
+  }
+
+  List<ZarControlReconciliationPair> _obligationFamily({
+    required String name,
+    required ZarObligationEconomicKind kind,
+    required String role,
+    DateTime? asOf,
+  }) {
+    final control = _obligationPair(
+      name: name,
+      kind: kind,
+      role: role,
+      asOf: asOf,
+    );
+    return [
+      control,
+      ..._personObligationPairs(
+        name: name,
+        kind: kind,
+        role: role,
+        asOf: asOf,
+      ),
+    ];
+  }
+
+  List<ZarControlReconciliationPair> _personObligationPairs({
+    required String name,
+    required ZarObligationEconomicKind kind,
+    required String role,
+    DateTime? asOf,
+  }) {
+    final account = store.findRole(role);
+    if (account == null) return const [];
+    final byPerson = <String, BigInt>{};
+    var unattributed = BigInt.zero;
+    for (final journal in _postedJournals(asOf: asOf)) {
+      for (final line in journal.lines) {
+        if (line.accountId != account.accountId) continue;
+        final signed = account.normalBalance == ZarNormalBalance.debit
+            ? line.debitToman - line.creditToman
+            : line.creditToman - line.debitToman;
+        final person = line.personId?.trim();
+        if (person == null || person.isEmpty) {
+          unattributed += signed;
+        } else {
+          byPerson[person] = (byPerson[person] ?? BigInt.zero) + signed;
+        }
+      }
+    }
+    final obligationByPerson = <String, BigInt>{};
+    final unsafe = <String>{};
+    for (final obligation in store.obligations.values) {
+      if (obligation.workspaceId != store.workspaceId) continue;
+      if (obligation.economicKind != kind) continue;
+      if (obligation.assetIdentity.key != 'currency:TOMAN') continue;
+      if (!store.includesEvent(obligation.eventId, scope)) continue;
+      if (asOf != null && obligation.openedAt.isAfter(asOf)) continue;
+      final person = obligation.personId.trim();
+      final scoped = _scopedObligationRemainingAsOf(obligation, asOf: asOf);
+      if (scoped.isUnsafe) {
+        unsafe.add(person);
+        continue;
+      }
+      obligationByPerson[person] =
+          (obligationByPerson[person] ?? BigInt.zero) +
+          BigInt.parse(scoped.remainingQuantity);
+    }
+    final people = {...byPerson.keys, ...obligationByPerson.keys, ...unsafe};
+    final pairs = <ZarControlReconciliationPair>[];
+    if (unattributed != BigInt.zero) {
+      pairs.add(
+        ZarControlReconciliationPair(
+          name: 'person:$name:unattributed',
+          generalLedgerToman: unattributed,
+          subledgerToman: null,
+          matched: false,
+          available: false,
+          noteFa: 'بخشی از حساب کنترل به شخص منتسب نیست.',
+        ),
+      );
+    }
+    for (final person in people) {
+      final gl = byPerson[person] ?? BigInt.zero;
+      final sub = obligationByPerson[person];
+      if (unsafe.contains(person)) {
+        pairs.add(
+          ZarControlReconciliationPair(
+            name: 'person:$name:$person',
+            generalLedgerToman: gl,
+            subledgerToman: null,
+            matched: false,
+            available: false,
+            noteFa: 'تاریخچه تعهد این شخص برای تطبیق کامل نیست.',
+          ),
+        );
+        continue;
+      }
+      final remaining = sub ?? BigInt.zero;
+      if (gl == BigInt.zero && remaining == BigInt.zero) continue;
+      final difference = gl - remaining;
+      pairs.add(
+        ZarControlReconciliationPair(
+          name: 'person:$name:$person',
+          generalLedgerToman: gl,
+          subledgerToman: remaining,
+          matched: difference == BigInt.zero,
+          available: true,
+          differenceToman: difference,
+        ),
+      );
+    }
+    return pairs;
+  }
+
+  List<ZarControlReconciliationPair> _inventoryControlPairs({DateTime? asOf}) {
+    final groups = <String, List<String>>{};
+    final unmapped = <String>[];
+    for (final key in _inventoryAssetKeys()) {
+      final accountId = _inventoryAccountId(key);
+      if (accountId == null) {
+        unmapped.add(key);
+      } else {
+        groups.putIfAbsent(accountId, () => []).add(key);
+      }
+    }
+    final pairs = <ZarControlReconciliationPair>[];
+    if (unmapped.isNotEmpty) {
+      pairs.add(
+        const ZarControlReconciliationPair(
+          name: 'inventory:unattributed',
+          generalLedgerToman: null,
+          subledgerToman: null,
+          matched: false,
+          available: false,
+          noteFa: 'انتساب دارایی به حساب موجودی ممکن نیست.',
+        ),
+      );
+    }
+    for (final entry in groups.entries) {
+      final accountId = entry.key;
+      final assetKeys = entry.value;
+      if (asOf != null &&
+          !_historicalCarryingComparable(accountId, assetKeys, asOf)) {
+        pairs.add(
+          ZarControlReconciliationPair(
+            name: 'inventory:$accountId',
+            generalLedgerToman: _signedBalance(accountId, asOf: asOf),
+            subledgerToman: null,
+            matched: false,
+            available: false,
+            noteFa: 'مقایسه بهای تاریخی در این مقطع در دسترس نیست.',
+          ),
+        );
+        continue;
+      }
+      var carrying = BigInt.zero;
+      var available = true;
+      String? note;
+      for (final key in assetKeys) {
+        final reconciled = ZarCostLayerReconciliation.reconcile(
+          store: store,
+          asset: ZarAssetIdentity.parse(key),
+          scope: scope,
+        );
+        final owned = ZarExactDecimal.parse(reconciled.scopedQuantity).unscaled;
+        final disclosed = reconciled.carryingCostToman != null &&
+            reconciled.quantityMatched &&
+            !reconciled.contaminated;
+        if (!disclosed &&
+            (owned != BigInt.zero ||
+                reconciled.contaminated ||
+                !reconciled.quantityMatched)) {
+          available = false;
+          note = 'بهای موجودی برای تطبیق با حساب کنترل در دسترس نیست.';
+          break;
+        }
+        carrying += reconciled.carryingCostToman ?? BigInt.zero;
+      }
+      final gl = _signedBalance(accountId, asOf: asOf);
+      final difference = available ? gl - carrying : null;
+      pairs.add(
+        ZarControlReconciliationPair(
+          name: 'inventory:$accountId',
+          generalLedgerToman: gl,
+          subledgerToman: available ? carrying : null,
+          matched: available && difference == BigInt.zero,
+          available: available,
+          differenceToman: difference,
+          noteFa: note,
+        ),
+      );
+    }
+    for (final account in store.accounts.values) {
+      final role = account.systemRole;
+      if (role != ZarAccountSystemRole.inventoryGold &&
+          role != ZarAccountSystemRole.inventoryFx) {
+        continue;
+      }
+      if (groups.containsKey(account.accountId)) continue;
+      final gl = _signedBalance(account.accountId, asOf: asOf);
+      if (gl == BigInt.zero) continue;
+      pairs.add(
+        ZarControlReconciliationPair(
+          name: 'inventory:${account.accountId}',
+          generalLedgerToman: gl,
+          subledgerToman: null,
+          matched: false,
+          available: false,
+          noteFa: 'حساب موجودی مانده دارد ولی شاهد حرکت یا لایه بها نیست.',
+        ),
+      );
+    }
+    return pairs;
+  }
+
+  ZarControlReconciliationPair _obligationPair({
+    required String name,
+    required ZarObligationEconomicKind kind,
+    required String role,
+    DateTime? asOf,
+  }) {
+    final account = store.findRole(role);
+    var sub = BigInt.zero;
+    var unsafe = false;
+    for (final obligation in store.obligations.values) {
+      if (obligation.workspaceId != store.workspaceId) continue;
+      if (obligation.economicKind != kind) continue;
+      if (obligation.assetIdentity.key != 'currency:TOMAN') continue;
+      if (!store.includesEvent(obligation.eventId, scope)) continue;
+      if (asOf != null && obligation.openedAt.isAfter(asOf)) continue;
+      final scoped = _scopedObligationRemainingAsOf(obligation, asOf: asOf);
+      if (scoped.isUnsafe) {
+        unsafe = true;
+        continue;
+      }
+      sub += BigInt.parse(scoped.remainingQuantity);
+    }
+    if (account == null) {
+      return ZarControlReconciliationPair(
+        name: name,
+        generalLedgerToman: null,
+        subledgerToman: unsafe ? null : sub,
+        matched: false,
+        available: false,
+        noteFa: 'حساب کنترلی برای این طبقه موجود نیست.',
+      );
+    }
+    final gl = _signedBalance(account.accountId, asOf: asOf);
+    final difference = unsafe ? null : gl - sub;
+    return ZarControlReconciliationPair(
+      name: name,
+      generalLedgerToman: gl,
+      subledgerToman: unsafe ? null : sub,
+      matched: !unsafe && difference == BigInt.zero,
+      available: !unsafe,
+      differenceToman: difference,
+      noteFa: unsafe ? 'تاریخچه تعهد برای تطبیق کامل نیست.' : null,
+    );
+  }
+
+  List<ZarInventoryReconciliationRow> _inventoryReconciliationRows({
+    DateTime? asOf,
+  }) {
+    final rows = <ZarInventoryReconciliationRow>[];
+    for (final key in _inventoryAssetKeys()) {
+      final identity = ZarAssetIdentity.parse(key);
+      final accountId = _inventoryAccountId(key);
+      final historicalBlocked = asOf != null &&
+          accountId != null &&
+          !_historicalCarryingComparable(accountId, [key], asOf);
+      if (historicalBlocked) {
+        final owned = _ownedQuantityAsOf(identity, asOf);
+        if (ZarExactDecimal.parse(owned).unscaled == BigInt.zero) continue;
+        rows.add(
+          ZarInventoryReconciliationRow(
+            assetKey: key,
+            ownedQuantity: owned,
+            quantityMatched: false,
+            carryingAvailable: false,
+            contaminated: false,
+          ),
+        );
+        continue;
+      }
+      final reconciled = ZarCostLayerReconciliation.reconcile(
+        store: store,
+        asset: identity,
+        scope: scope,
+      );
+      if (ZarExactDecimal.parse(reconciled.scopedQuantity).unscaled ==
+              BigInt.zero &&
+          reconciled.quantityMatched &&
+          !reconciled.contaminated) {
+        continue;
+      }
+      rows.add(
+        ZarInventoryReconciliationRow(
+          assetKey: key,
+          ownedQuantity: reconciled.scopedQuantity,
+          quantityMatched: reconciled.quantityMatched,
+          carryingAvailable: reconciled.carryingCostToman != null,
+          contaminated: reconciled.contaminated,
+        ),
+      );
+    }
+    return rows;
+  }
+
+  /// Inventory carrying from the asset's own GL account as-of.
+  /// Caller must already have rejected a shared account.
+  BigInt? _inventoryCarryingAsOf(String assetKey, {DateTime? asOf}) {
+    final accountId = _inventoryAccountId(assetKey);
+    if (accountId == null) return null;
+    return _signedBalance(accountId, asOf: asOf);
   }
 }
 

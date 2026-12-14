@@ -1,10 +1,13 @@
 import '../../application/zar_cash_projector.dart';
+import '../../application/zar_financial_report_export.dart';
 import '../../data/local/zar_persistent_accounting_repository.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/zar_cash_entry.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_payment_allocation.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import 'zar_authoritative_report.dart';
 import 'zar_financial_authority.dart';
 import 'zar_financial_permission_gate.dart';
 import 'zar_financial_presentation_adapters.dart';
@@ -25,6 +28,8 @@ class ZarFinancialQueries {
     required String actorId,
     ZarPersistentAccountingRepository? accountingRepo,
     bool requireSensitiveView = false,
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
   }) {
     final gate = ZarFinancialPermissionGate.requireAccess(
       permissions: permissions,
@@ -32,6 +37,8 @@ class ZarFinancialQueries {
       actorId: actorId,
       repositoryWorkspaceId: accountingRepo?.workspaceId,
       requireSensitiveView: requireSensitiveView,
+      uiMode: uiMode,
+      profile: profile,
     );
     if (!gate.allowed) return gate.denialFa;
     return null;
@@ -737,6 +744,186 @@ class ZarFinancialQueries {
             : r.assetIdentity.key;
         return '${r.ownedQuantity}g $fineness'.trim();
       },
+    );
+  }
+
+  /// Authorized snapshot of the existing reporting engine.
+  ///
+  /// [uiMode] and [profile] are accepted and ignored. They do not change
+  /// amounts, scope, or completeness.
+  ZarFinancialReadResult<ZarAuthoritativeFinancialReport> authoritativeReport({
+    required ZarAccountingLedgerStore store,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
+    DateTime? asOf,
+    ZarReportPeriod? period,
+    List<ZarMarketRateQuote> marketQuotes = const [],
+    ZarAccountingUiMode? uiMode,
+    ZarBusinessProfile? profile,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      requireSensitiveView: true,
+      uiMode: uiMode,
+      profile: profile,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    if (store.workspaceId != workspaceId) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa: 'workspace مخزن با درخواست هم‌خوان نیست.',
+        scope: scope,
+      );
+    }
+
+    final window = _resolveAuthoritativeReportingWindow(
+      asOf: asOf,
+      period: period,
+    );
+    if (window == null) {
+      return ZarFinancialReadResult.unavailable(
+        reasonFa:
+            'بازه و مقطع گزارش با هم سازگار نیستند؛ '
+            'تاریخ پایان جریان نقد و تاریخ تراز باید یکی باشند.',
+        scope: scope,
+      );
+    }
+    final effectiveAsOf = window.asOf;
+    final effectivePeriod = window.period;
+
+    final reports = ZarAccountingReports(store, scope: scope);
+    final profit = reports.profitAndLoss(
+      period: effectivePeriod,
+      asOf: effectiveAsOf,
+    );
+    final sheet = reports.balanceSheet(asOf: effectiveAsOf);
+    final book = reports.bookEquity(asOf: effectiveAsOf);
+    final capital = reports.ownerCapitalStatement(asOf: effectiveAsOf);
+    final cash = reports.cashOnHandToman(asOf: effectiveAsOf);
+    final reconciliation = reports.controlReconciliation(asOf: effectiveAsOf);
+    final cashFlow = reports.cashFlow(period: effectivePeriod);
+    final market = reports.marketNetWorth(
+      asOf: effectiveAsOf,
+      quotes: marketQuotes,
+    );
+    final goldSel = ZarMarketQuoteSelection.selectGold750PerGram(
+      quotes: marketQuotes,
+      asOf: effectiveAsOf,
+      workspaceId: workspaceId,
+    );
+    final gold = reports.goldEquivalentCapital(
+      book: book,
+      market: market,
+      registered: capital,
+      quotes: ZarCapitalConversionQuotes(
+        gold750TomanPerGram:
+            goldSel.isSelected ? goldSel.unitPriceToman : null,
+      ),
+    );
+    // Book reports do not require market quotes. Market incompleteness stays
+    // on the market / gold fields and does not invent a book total.
+    final definitive = profit.completeness == ZarReportCompleteness.complete &&
+        sheet.completeness == ZarReportCompleteness.complete &&
+        cashFlow.completeness == ZarReportCompleteness.complete &&
+        reconciliation.completeness == ZarReportCompleteness.complete &&
+        reconciliation.subledgersReconciled &&
+        sheet.isBalanced;
+    final note = definitive
+        ? null
+        : reconciliation.note ??
+            cashFlow.note ??
+            profit.note ??
+            'گزارش ناقص است و نتیجه قطعی اعلام نمی‌شود.';
+    const export = ZarFinancialReportExport();
+    final csv = export.profitAndLossCsv(
+      profit,
+      scope: scope,
+      period: effectivePeriod,
+      asOf: effectiveAsOf,
+      reconciliationCompleteness: reconciliation.completeness,
+      definitive: definitive,
+    );
+    return ZarFinancialReadResult.canonical(
+      ZarAuthoritativeFinancialReport(
+        workspaceId: workspaceId,
+        actorId: actorId,
+        scope: scope,
+        period: effectivePeriod,
+        asOf: effectiveAsOf,
+        cashFlowPeriod: effectivePeriod,
+        profitAndLoss: profit,
+        balanceSheet: sheet,
+        bookEquity: book,
+        ownerCapital: capital,
+        cashOnHandToman: cash,
+        reconciliation: reconciliation,
+        cashFlow: cashFlow,
+        marketNetWorth: market,
+        goldEquivalent: gold,
+        definitive: definitive,
+        profitAndLossCsv: csv,
+        balanceSheetCsv: export.balanceSheetCsv(
+          sheet,
+          scope: scope,
+          period: effectivePeriod,
+          asOf: effectiveAsOf,
+          reconciliationCompleteness: reconciliation.completeness,
+          definitive: definitive,
+        ),
+        cashFlowCsv: export.cashFlowCsv(
+          cashFlow,
+          scope: scope,
+          period: effectivePeriod,
+          asOf: effectiveAsOf,
+          definitive: definitive,
+        ),
+        noteFa: note,
+      ),
+      scope: scope,
+    );
+  }
+
+  /// One effective cutoff for the whole snapshot. Conflicting [asOf] and
+  /// [period] ends are rejected instead of mixing different closing dates.
+  ({DateTime asOf, ZarReportPeriod period})? _resolveAuthoritativeReportingWindow({
+    DateTime? asOf,
+    ZarReportPeriod? period,
+    DateTime? now,
+  }) {
+    final reference = (now ?? DateTime.now()).toUtc();
+    if (period != null && asOf != null) {
+      final cutoff = asOf.toUtc();
+      final end = period.toInclusive.toUtc();
+      if (cutoff != end) return null;
+      return (asOf: cutoff, period: period);
+    }
+    if (period != null) {
+      final cutoff = period.toInclusive.toUtc();
+      return (asOf: cutoff, period: period);
+    }
+    if (asOf != null) {
+      final cutoff = asOf.toUtc();
+      return (
+        asOf: cutoff,
+        period: ZarReportPeriod.custom(
+          fromInclusive: DateTime.utc(1970, 1, 1),
+          toInclusive: cutoff,
+          label: 'تا مقطع',
+        ),
+      );
+    }
+    return (
+      asOf: reference,
+      period: ZarReportPeriod.custom(
+        fromInclusive: DateTime.utc(1970, 1, 1),
+        toInclusive: reference,
+        label: 'جاری',
+      ),
     );
   }
 }

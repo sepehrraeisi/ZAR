@@ -52,6 +52,7 @@ class ZarMarketNetWorth {
     required this.marketNetWorthToman,
     required this.completeness,
     required this.status,
+    required this.carryingAttributed,
     this.missingAssetKeys = const [],
     this.bookValueSubtotalToman,
     this.quotedAssets = const [],
@@ -59,12 +60,17 @@ class ZarMarketNetWorth {
   });
 
   final BigInt bookEquityToman;
+  /// Disclosed layer carrying. Zero here is not a measured carrying amount
+  /// when [carryingAttributed] is false.
   final BigInt inventoryCarryingToman;
   final BigInt inventoryMarketToman;
+  /// Disclosed only when [status] is complete. Otherwise zero is withheld,
+  /// not a measured gap of zero.
   final BigInt unrealizedGapToman;
-  /// Artificial complete total only when [status] == complete; otherwise zero
-  /// so callers cannot present a false market total.
+  /// Disclosed only when [status] is complete. Otherwise zero is withheld,
+  /// not an authoritative market net worth.
   final BigInt marketNetWorthToman;
+  final bool carryingAttributed;
   final ZarReportCompleteness completeness;
   final ZarMarketValuationStatus status;
   final List<String> missingAssetKeys;
@@ -186,10 +192,26 @@ class ZarGoldEquivalentCapital {
 }
 
 class ZarCapitalReporting {
-  ZarCapitalReporting(this.store) : _engine = ZarReportingEngine(store);
+  ZarCapitalReporting(
+    this.store, {
+    this.scope = ZarAccountingEffectScope.confirmed,
+  }) : _engine = ZarReportingEngine(store, scope: scope);
 
   final ZarAccountingLedgerStore store;
+  final ZarAccountingEffectScope scope;
   final ZarReportingEngine _engine;
+
+  ZarReportCompleteness get _scopeCompleteness {
+    if (scope == ZarAccountingEffectScope.operational) {
+      return ZarReportCompleteness.incomplete;
+    }
+    if (store.hasProvisionalEvents ||
+        store.hasUnconfirmedOrDegradedEvents ||
+        store.hasMissingSyncStatusEvents) {
+      return ZarReportCompleteness.incomplete;
+    }
+    return ZarReportCompleteness.complete;
+  }
 
   ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) {
     final capital = store.findRole(ZarAccountSystemRole.capital);
@@ -198,11 +220,7 @@ class ZarCapitalReporting {
 
     BigInt roleBal(String? id) => id == null
         ? BigInt.zero
-        : store.accountBalanceToman(
-            id,
-            asOf: asOf,
-            scope: ZarAccountingEffectScope.confirmed,
-          );
+        : store.accountBalanceToman(id, asOf: asOf, scope: scope);
 
     final capitalBal = roleBal(capital?.accountId);
     final openingBal = roleBal(openingEquity?.accountId);
@@ -211,7 +229,7 @@ class ZarCapitalReporting {
     var withdrawals = BigInt.zero;
     for (final e in store.events.values) {
       if (asOf != null && e.effectiveAt.isAfter(asOf)) continue;
-      if (!store.isConfirmedEvent(e.eventId)) continue;
+      if (!store.includesEvent(e.eventId, scope)) continue;
       if (e.economicType == ZarSettlementEconomicType.contribution) {
         for (final j in store.journals.values) {
           if (j.eventId != e.eventId || j.status != ZarJournalStatus.posted) {
@@ -246,11 +264,7 @@ class ZarCapitalReporting {
       contributionsToman: contributions,
       withdrawalsToman: withdrawals,
       closingRegisteredCapitalToman: closing,
-      completeness: store.hasProvisionalEvents ||
-              store.hasUnconfirmedOrDegradedEvents ||
-              store.hasMissingSyncStatusEvents
-          ? ZarReportCompleteness.incomplete
-          : ZarReportCompleteness.complete,
+      completeness: _scopeCompleteness,
     );
   }
 
@@ -302,13 +316,16 @@ class ZarCapitalReporting {
     var market = BigInt.zero;
     final missing = <String>[];
     final quotedAssets = <ZarMarketQuotedAsset>[];
+    var carryingAttributed = true;
 
     for (final row in inv.rows) {
       if (row.asset.key == 'currency:TOMAN') continue;
       if (ZarExactDecimal.parse(row.ownedQuantity).unscaled == BigInt.zero) {
         continue;
       }
-      if (row.carryingAvailable) {
+      if (!row.carryingAvailable) {
+        carryingAttributed = false;
+      } else {
         carrying += row.carryingCostToman;
       }
       final q = byAsset[row.asset.key];
@@ -331,12 +348,17 @@ class ZarCapitalReporting {
       );
     }
 
-    // Gap only when every owned non-TOMAN asset has a valid quote — never
-    // silently fold carrying cost into a fake market total for missing assets.
-    final quotesComplete = missing.isEmpty;
-    final gap = quotesComplete ? market - carrying : BigInt.zero;
+    // A full quote set is not a valuation. The adjustment is book equity
+    // plus market minus the carrying already inside that equity. Missing
+    // carrying must not become zero, and a layer that does not match the
+    // inventory control account must not be subtracted.
+    final quotesCovered = missing.isEmpty;
+    final inventoryReconciled = _inventoryCarryingReconciled(asOf);
+    final adjustmentDisclosed =
+        quotesCovered && carryingAttributed && inventoryReconciled;
+    final gap = adjustmentDisclosed ? market - carrying : BigInt.zero;
     final ZarMarketValuationStatus status;
-    if (quotesComplete) {
+    if (adjustmentDisclosed) {
       status = ZarMarketValuationStatus.complete;
     } else if (quotedAssets.isEmpty) {
       status = ZarMarketValuationStatus.unavailable;
@@ -345,31 +367,57 @@ class ZarCapitalReporting {
     }
 
     final completeMarket =
-        quotesComplete ? book.bookEquityToman + gap : BigInt.zero;
+        adjustmentDisclosed ? book.bookEquityToman + gap : BigInt.zero;
 
     final ledgerOk = book.completeness == ZarReportCompleteness.complete &&
         inv.completeness == ZarReportCompleteness.complete;
 
+    final String? note;
+    if (!quotesCovered) {
+      note = 'نرخ بازار برای ${missing.join(', ')} در تاریخ گزارش موجود نیست — '
+          'جمع بازار کامل ارائه نمی‌شود؛ زیرجمع دفتری جداگانه است.';
+    } else if (!carryingAttributed) {
+      note = 'نرخ‌ها پوشش داده شده‌اند، ولی بهای قابل انتساب در دسترس نیست. '
+          'تعدیل و خالص ارزش روز اعلام نمی‌شود و صفر به‌جای بها گذاشته نشده است.';
+    } else if (!inventoryReconciled) {
+      note = 'نرخ‌ها پوشش داده شده‌اند، ولی بهای موجودی با حساب کنترل سازگار نیست. '
+          'تعدیل بازار و خالص ارزش روز اعلام نمی‌شود.';
+    } else if (!ledgerOk) {
+      note = 'ارقام بازار با این دامنه سازگارند ولی نتیجه قطعی نیست.';
+    } else {
+      note = null;
+    }
+
     return ZarMarketNetWorth(
       bookEquityToman: book.bookEquityToman,
-      inventoryCarryingToman: carrying,
+      inventoryCarryingToman: carryingAttributed ? carrying : BigInt.zero,
       inventoryMarketToman: market,
       unrealizedGapToman: gap,
       marketNetWorthToman: completeMarket,
-      completeness: quotesComplete && ledgerOk
+      carryingAttributed: carryingAttributed,
+      completeness: adjustmentDisclosed && ledgerOk
           ? ZarReportCompleteness.complete
           : ZarReportCompleteness.incomplete,
       status: status,
       missingAssetKeys: missing,
       bookValueSubtotalToman: book.bookEquityToman,
       quotedAssets: quotedAssets,
-      note: missing.isEmpty
-          ? (ledgerOk
-              ? null
-              : 'نرخ‌ها کامل‌اند ولی دفتر/موجودی از نظر همگام‌سازی ناقص است.')
-          : 'نرخ بازار برای ${missing.join(', ')} در تاریخ گزارش موجود نیست — '
-              'جمع بازار کامل ارائه نمی‌شود؛ زیرجمع دفتری جداگانه است.',
+      note: note,
     );
+  }
+
+  bool _inventoryCarryingReconciled(DateTime? asOf) {
+    final recon = _engine.controlReconciliation(asOf: asOf);
+    for (final pair in recon.pairs) {
+      if (!pair.name.startsWith('inventory:')) continue;
+      if (!pair.available || !pair.matched) return false;
+    }
+    for (final row in recon.inventory) {
+      final owned = ZarExactDecimal.parse(row.ownedQuantity).unscaled;
+      if (row.contaminated || !row.quantityMatched) return false;
+      if (!row.carryingAvailable && owned != BigInt.zero) return false;
+    }
+    return true;
   }
 
   ZarGoldEquivalentCapital goldEquivalent({
@@ -389,18 +437,23 @@ class ZarCapitalReporting {
         (q.usdTomanPerUnit == null || q.usdTomanPerUnit! <= BigInt.zero);
 
     final marketOk = market.status == ZarMarketValuationStatus.complete;
+    final basisComplete = market.completeness == ZarReportCompleteness.complete &&
+        book.completeness == ZarReportCompleteness.complete &&
+        registered.completeness == ZarReportCompleteness.complete;
     return ZarGoldEquivalentCapital(
       sourceTomanBook: book.bookEquityToman,
       sourceTomanMarket: marketOk ? market.marketNetWorthToman : null,
       marketAvailable: marketOk,
       sourceTomanRegistered: registered.closingRegisteredCapitalToman,
       quotes: q,
-      completeness: missingRate || !marketOk
-          ? ZarReportCompleteness.incomplete
-          : ZarReportCompleteness.complete,
+      completeness: marketOk && basisComplete && !missingRate
+          ? ZarReportCompleteness.complete
+          : ZarReportCompleteness.incomplete,
       note: !marketOk
-          ? 'ارزش روز بازار در دسترس نیست — معادل طلای بازار از حقوق دفتری ساخته نمی‌شود.'
-          : (missingRate ? 'نرخ مرجع تبدیل موجود نیست.' : null),
+          ? 'ارزش روز بازار در دسترس نیست — معادل طلای بازار از حقوق دفتری یا از جمع ناقص ساخته نمی‌شود.'
+          : (!basisComplete
+              ? 'معادل طلا از ارقام همین دامنه است و نتیجه قطعی نیست.'
+              : (missingRate ? 'نرخ مرجع تبدیل موجود نیست.' : null)),
     );
   }
 }

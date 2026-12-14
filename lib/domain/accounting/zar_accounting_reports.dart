@@ -183,6 +183,12 @@ class ZarAccountingReports {
   ZarSubsidiaryLedgerReport subsidiaryLedger({DateTime? asOf}) =>
       engine.subsidiaryLedger(asOf: asOf);
 
+  ZarControlReconciliationReport controlReconciliation({DateTime? asOf}) =>
+      engine.controlReconciliation(asOf: asOf);
+
+  BigInt? cashOnHandToman({DateTime? asOf}) =>
+      engine.cashOnHandToman(asOf: asOf);
+
   ZarCashFlowReport cashFlow({required ZarReportPeriod period}) =>
       engine.cashFlow(period: period);
 
@@ -195,7 +201,8 @@ class ZarAccountingReports {
         marketUnitPriceByAssetKey: marketUnitPriceByAssetKey,
       );
 
-  ZarCapitalReporting get capital => ZarCapitalReporting(store);
+  ZarCapitalReporting get capital =>
+      ZarCapitalReporting(store, scope: engine.scope);
 
   ZarOwnerCapitalStatement ownerCapitalStatement({DateTime? asOf}) =>
       capital.ownerCapitalStatement(asOf: asOf);
