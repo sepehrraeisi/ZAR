@@ -1,8 +1,11 @@
 # E2-B — Manufactured gold specialization (PROPOSAL ONLY)
 
-**Status:** PROPOSAL ONLY — **NOT AUTHORIZED**. Do not implement from this document.  
-**Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3484b6e697179c4a04b01a86a583cdc0e0`); E1-A…E1-C5 DEV accepted; open GATE-06 for visual specialization (functional engines may proceed only if separately authorized under engineering-first ADR).  
-**Umbrella:** `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`.
+**Status:** PROPOSAL POINTER — superseded for design review by  
+`docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`  
+(**E2-B — DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED**).  
+**Depends on:** E2-A **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3484b6e697179c4a04b01a86a583cdc0e0`); E1-A…E1-C5 DEV accepted.  
+**Umbrella:** `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md`.  
+Do **not** implement from this sketch or from the design contract without a separate implementation authorization.
 
 ---
 

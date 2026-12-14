@@ -38,7 +38,7 @@ Current lab/adaptive surfaces (incomplete product readiness):
 | Subpackage | Focus | Primary Requirement IDs | Explicit dependencies | Notes |
 | --- | --- | --- | --- | --- |
 | **E2-A** | Industry profile registry, capability readiness, enabled asset catalog, mixed workspace selection **without** ledger fork | PRD-04, PRD-08, PRD-09, PRD-10, PRD-11, MIX-01 | E1-A authority; no foundation prod enable | **ACCEPTED — DEV SCOPE ONLY** (not product-ready) |
-| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-01…04 (+ TX-14 coordination) | E2-A DEV; ACC cost/obligation from E1-C* | Proposal only — see `E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md` |
+| **E2-B** | Manufactured gold five-path workflows + fixtures | GLD-01…04 (+ TX-14 coordination) | E2-A DEV; ACC cost/obligation from E1-C* | **DESIGN REVIEW** — `E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`; implementation not authorized |
 | **E2-C** | Melted gold identity, purity provenance, weight quotes | MLT-* | E2-A; ACC-13/14 | Exact conversion; no silent identity change |
 | **E2-D** | FX multi-currency catalogs, separate cost pools, reject missing currency | FX-01, FX-02, FX-03 | E1-C2 | **FX-04 remains POLICY open** — not closed by E2-D |
 | **E2-E** | Coins/bars counts, types, no silent gold default | COIN-* | E2-A | Count identity ≠ weight-gold path |
