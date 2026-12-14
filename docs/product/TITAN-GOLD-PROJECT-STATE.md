@@ -29,7 +29,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
-7. **E2-B1** identity/piece foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (implementation in progress on stacked branch). B2–B5 / E2-C…H remain unauthorized.
+7. **E2-B1** identity/piece foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (residual integrity tip `ac445afe5784d869979912c187aabbf702185f15`; evidence tip pending CI pin on Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199)). B2–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -184,6 +184,7 @@ Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.m
 Limitations: design acceptance ≠ product acceptance ≠ B2–B5 authorization; ACC-20/21 OPEN; GATE-05/06 OPEN; PB industry config remains E3; SKU-WAC deferred.
 
 **E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
+Residual integrity closure tip: `ac445afe5784d869979912c187aabbf702185f15` (B1-R1…R5: catalog auth, exact P=N×F×0.001, durable rejection, real posting entry points, honest analyzer evidence). Evidence: `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14.md`. Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199).  
 Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), piece/SKU sealed catalog, eligibility isolation, fail-closed premature financial posting, SQLite catalog persistence.  
 Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. B2–B5 separately authorized only.
 

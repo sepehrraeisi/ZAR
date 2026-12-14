@@ -22,8 +22,8 @@
 | Prior implementation | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
 | Prior CI-verified tip | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
 | Residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
-| Reviewed code / CI tip | `ac445afe5784d869979912c187aabbf702185f15` |
-| Evidence tip | *(pin after CI)* |
+| Reviewed / CI-verified code tip | `82895cfbb4c2052f84046b6a97e23bb97137fef2` |
+| Evidence tip | *(this commit after push)* |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -35,14 +35,14 @@
 | **B1-R2** Pure-metal arithmetic | **Closed** — `P = N × F × 0.001` ExactDecimal multiply only (no divide `decimalPlaces:12`). Literals: 4×750→3; 10×740→7.4; fractional F; `1e-12×1→1e-15`. |
 | **B1-R3** Durable rejection | **Closed** — outbox-enabled unified SQLite; `e1c5DurableCanonical` + catalog + pending outbox + `zar_deals` + ledger counts; opsWriter not invoked. |
 | **B1-R4** Entry-point rejection | **Closed** — actual `postPurchaseAgreement`, `postSaleAgreement`, `postQuickAdd` (manufactured label), live writer opening/trade, engine `repo.post`, contradictory `assetType=manufactured` + `gold:750`; no silent melted fallback. |
-| **B1-R5** Evidence accuracy | **Closed here** — analyzer exit **0**; **25 info / 0 warning / 0 error** (not described as “clean”). CI allowlist add for `feature/e2a-industry-capabilities` base does **not** weaken required checks. |
+| **B1-R5** Evidence accuracy | **Closed here** — CI analyzer exit **0** (Analyze step SUCCESS); **25 issues found** (local severity: **25 info / 0 warning / 0 error**). Not described as clean. CI allowlist add for `feature/e2a-industry-capabilities` base does **not** weaken required checks. |
 
 ## Scope / non-claims
 
 Identities `mgold:piece:` / `mgold:sku:`; sealed catalog; eligibility isolation; fail-closed financial posting; readiness **undeveloped**.  
 No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness promotion.
 
-## Local verification (residual tip)
+## Local verification (residual tip `ac445af…`)
 
 | Suite | Result |
 | --- | ---: |
@@ -52,19 +52,28 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 | `flutter analyze --no-fatal-infos` | exit **0**; **25 info**, 0 warning, 0 error |
 | E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 PASS |
 
+## CI verification (tip `82895cf…`)
+
+| Suite | Result |
+| --- | ---: |
+| `flutter test` | **826 passed, 1 skipped** |
+| `flutter analyze --no-fatal-infos` | exit **0**; **25 issues found** (not clean) |
+| E1-C5 Dart/PB parity | dartMatched=34; pbMatched=34; rejectionChecks=19; sync=PASS |
+| Web build | SUCCESS (`✓ Built build/web`) |
+
 ## CI workflow note (PR #199)
 
 `.github/workflows/phase_a2_ci.yml` + `supply_chain.yml` add PR **base** `feature/e2a-industry-capabilities` so stacked Draft PR #199 receives the same five required checks. Job contents unchanged — verification not weakened.
 
-## Five required CI checks
+## Five required CI checks (tip `82895cf…`)
 
-| Check | Conclusion | IDs |
+| Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | pending tip | |
-| pocketbase-authorization | pending tip | |
-| secrets-scan | pending tip | |
-| dependency-sbom | pending tip | |
-| GitGuardian Security Checks | pending tip | |
+| flutter-checks | SUCCESS | run [49390851201](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851201) / job 152014327829 |
+| pocketbase-authorization | SUCCESS | run [49390851201](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851201) / job 152014327232 |
+| secrets-scan | SUCCESS | run [49390851291](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851291) / job 152014327409 |
+| dependency-sbom | SUCCESS | run [49390851291](https://github.com/sepehrraeisi/ZAR/actions/runs/49390851291) / job 152014327888 |
+| GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com (PR #199) |
 
 ## Governance preserved
 
