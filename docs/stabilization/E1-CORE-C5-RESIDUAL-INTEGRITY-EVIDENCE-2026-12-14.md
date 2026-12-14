@@ -9,6 +9,7 @@ Preserves accepted P1–P5, E1-A, E1-B and C1–C4. Does not reopen the verified
 | | |
 |---|---|
 | Residual integrity SHA | `8a2b8fc4c85cf649ba6cf89c05493f38fed50fa1` |
+| Evidence tip HEAD | `5fa40859d668d3d5910415fff27b6998e036c2ea` |
 | Prior verified semantic HEAD | `0614a397d567b4947aae8015e9045ef4a0d1c5d5` |
 | Implementation base | `8d7b6deb6b5fbe35a88f9417476d29cbc50defef` |
 | Branch | `feature/e1-core-c5-cross-engine-parity` |
