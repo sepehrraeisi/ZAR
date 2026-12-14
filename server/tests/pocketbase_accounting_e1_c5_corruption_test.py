@@ -375,6 +375,463 @@ def case_unexplained_obligation_history(
     )
 
 
+def seed_sale_with_partial_collection(
+    base_url: str,
+    token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> tuple[str, str]:
+    """Sell 10g / 300M, collect 100M → AR remaining 200M. Returns deliveryId, collectionFulfilmentId."""
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "dang-open",
+        "openingInventory",
+        {
+            "assetIdentityKey": "gold:750",
+            "quantity": "10",
+            "carryingCostToman": "50000000",
+            "cashboxId": aliases["cashbox-a"],
+        },
+        "2026-06-01T11:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"opening inventory failed: {status} {body}")
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "dang-agr",
+        "tradeAgreement",
+        {
+            "personId": aliases["person-1"],
+            "side": "sell",
+            "assetIdentityKey": "gold:750",
+            "quantity": "10",
+            "amountToman": "300000000",
+            "tradeId": "t-dang",
+        },
+        "2026-06-01T12:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"sale agreement failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    asset_obl = None
+    for row in snap.get("obligations") or []:
+        data = plain(row)
+        if data.get("linkedTradeId") == "t-dang" and data.get("assetIdentityKey") == "gold:750":
+            asset_obl = row["id"]
+            break
+    if not asset_obl:
+        raise RuntimeError("asset obligation missing")
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "dang-dlv",
+        "delivery",
+        {
+            "obligationId": asset_obl,
+            "quantity": "10",
+            "cashboxId": aliases["cashbox-a"],
+        },
+        "2026-06-01T13:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"delivery failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    delivery_id = None
+    for row in snap.get("events") or []:
+        if row.get("idempotencyKey") == "dang-dlv":
+            delivery_id = str(row["id"])
+            break
+    receivable_id = None
+    for row in snap.get("obligations") or []:
+        data = plain(row)
+        if (
+            data.get("linkedTradeId") == "t-dang"
+            and data.get("economicKind") == "recognizedReceivable"
+        ):
+            receivable_id = row["id"]
+            break
+    if not delivery_id or not receivable_id:
+        raise RuntimeError("delivery/receivable missing")
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "dang-col",
+        "collection",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "amountToman": "100000000",
+            "obligationId": receivable_id,
+        },
+        "2026-06-10T12:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"collection failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    receivable = next(
+        (row for row in (snap.get("obligations") or []) if row.get("id") == receivable_id),
+        None,
+    )
+    if not receivable:
+        raise RuntimeError("receivable missing after collection")
+    remaining = str(plain(receivable).get("remainingQuantity") or "")
+    if remaining not in ("200000000", "200000000.0"):
+        raise RuntimeError(f"expected AR remaining 200000000, got {remaining}")
+    fulfilment_id = None
+    for row in snap.get("fulfilments") or []:
+        data = plain(row)
+        if data.get("obligationId") == receivable_id:
+            fulfilment_id = str(row["id"])
+            qty = str(data.get("quantity") or "")
+            if qty not in ("100000000", "100000000.0"):
+                raise RuntimeError(f"expected fulfilment 100000000, got {qty}")
+            break
+    if not fulfilment_id:
+        raise RuntimeError("collection fulfilment missing")
+    return delivery_id, fulfilment_id
+
+
+def case_dangling_fulfilment_event(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "fulfilment",
+            "fulfilmentId": fulfilment_id,
+            "eventId": "dangling-event-missing",
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "dang-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "dangling fulfilment eventId",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="dangling fulfilment eventId return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_foreign_workspace_fulfilment_event(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    peer_email = f"peer-{secrets.token_hex(3)}@example.test"
+    peer_password = f"Peer-{secrets.token_hex(3)}-Aa1!"
+    peer_user, peer_token, peer_workspace = bootstrap_member(
+        base_url, admin_token, peer_email, peer_password, "E1-C5 peer corr"
+    )
+    peer_aliases = {
+        "cashbox-a": "pca",
+        "cashbox-b": "pcb",
+        "person-1": "pp1",
+        "person-2": "pp2",
+        "person-3": "pp3",
+    }
+    seed_workspace(base_url, peer_token, peer_user, peer_workspace, peer_aliases, "ppeer")
+    status, body = post_accounting(
+        base_url,
+        peer_token,
+        peer_workspace,
+        "peer-open",
+        "openingInventory",
+        {
+            "assetIdentityKey": "gold:750",
+            "quantity": "1",
+            "carryingCostToman": "1000",
+            "cashboxId": "pca",
+        },
+        "2026-06-01T10:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"peer opening failed: {status} {body}")
+    peer_snap = snapshot_of(base_url, peer_token, peer_workspace)
+    peer_event = str((peer_snap.get("events") or [])[0]["id"])
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "fulfilment",
+            "fulfilmentId": fulfilment_id,
+            "eventId": peer_event,
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "foreign-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "foreign workspace event reference",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="foreign-workspace fulfilment event return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_invalid_fulfilment_effective_date(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    delivery_id, fulfilment_id = seed_sale_with_partial_collection(
+        base_url, token, workspace_id, aliases
+    )
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "fulfilment",
+            "fulfilmentId": fulfilment_id,
+            "at": "2026-05-01T12:00:00.000Z",
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "early-ret",
+        "saleReturn",
+        {
+            "personId": aliases["person-1"],
+            "cashboxId": aliases["cashbox-a"],
+            "quantity": "4",
+            "originalEventId": delivery_id,
+            "reason": "fulfilment before obligation openedAt",
+        },
+        "2026-06-15T12:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="invalid fulfilment effective date return",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_missing_carrying_cost_sale(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    seed_owned_inventory(base_url, token, workspace_id, aliases)
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "miss-agr",
+        "tradeAgreement",
+        {
+            "personId": aliases["person-1"],
+            "side": "sell",
+            "assetIdentityKey": "gold:750",
+            "quantity": "10",
+            "amountToman": "100000000",
+            "tradeId": "t-miss",
+        },
+        "2026-06-01T12:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"sale agreement failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    obligation_id = None
+    for row in snap.get("obligations") or []:
+        data = plain(row)
+        if data.get("linkedTradeId") == "t-miss" and data.get("assetIdentityKey") == "gold:750":
+            obligation_id = row["id"]
+            break
+    if not obligation_id:
+        raise RuntimeError("missing-carry obligation absent")
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "costLayer",
+            "assetIdentityKey": "gold:750",
+            "clearCarryingCost": True,
+        },
+    )
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "miss-dlv",
+        "delivery",
+        {
+            "obligationId": obligation_id,
+            "quantity": "10",
+            "cashboxId": aliases["cashbox-a"],
+        },
+        "2026-06-01T13:00:00.000Z",
+    )
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    assert_rejected_unchanged(
+        label="missing carrying cost sale",
+        before=before,
+        status=status,
+        body=body,
+        after=after,
+    )
+
+
+def case_explicit_zero_carrying_sale(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    # Opening inventory requires positive carrying on both engines. Explicit zero
+    # is represented by clearing then setting the authoritative field to "0".
+    seed_owned_inventory(base_url, token, workspace_id, aliases)
+    inject_corruption(
+        base_url,
+        token,
+        {
+            "workspaceId": workspace_id,
+            "kind": "costLayer",
+            "assetIdentityKey": "gold:750",
+            "carryingCostToman": "0",
+        },
+    )
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "zero-agr",
+        "tradeAgreement",
+        {
+            "personId": aliases["person-1"],
+            "side": "sell",
+            "assetIdentityKey": "gold:750",
+            "quantity": "10",
+            "amountToman": "100000000",
+            "tradeId": "t-zero",
+        },
+        "2026-06-01T12:00:00.000Z",
+    )
+    if status != 200:
+        raise RuntimeError(f"zero agreement failed: {status} {body}")
+    snap = snapshot_of(base_url, token, workspace_id)
+    obligation_id = None
+    for row in snap.get("obligations") or []:
+        data = plain(row)
+        if data.get("linkedTradeId") == "t-zero" and data.get("assetIdentityKey") == "gold:750":
+            obligation_id = row["id"]
+            break
+    if not obligation_id:
+        raise RuntimeError("zero-carry obligation missing")
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = post_accounting(
+        base_url,
+        token,
+        workspace_id,
+        "zero-dlv",
+        "delivery",
+        {
+            "obligationId": obligation_id,
+            "quantity": "10",
+            "cashboxId": aliases["cashbox-a"],
+        },
+        "2026-06-01T13:00:00.000Z",
+    )
+    if status != 200:
+        raise AssertionError(f"explicit zero carrying sale should succeed: {status} {body}")
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    if before == after:
+        raise AssertionError("explicit zero carrying sale did not persist delivery effects")
+
+
+def case_inject_gate_closed(
+    base_url: str,
+    token: str,
+    admin_token: str,
+    workspace_id: str,
+    aliases: dict[str, str],
+) -> None:
+    # This case is executed only on a server boot without the lab inject gate.
+    seed_owned_inventory(base_url, token, workspace_id, aliases)
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    status, body = _request(
+        base_url,
+        "POST",
+        "/api/zar/accounting/test/inject-corruption",
+        token=token,
+        body={
+            "workspaceId": workspace_id,
+            "kind": "costLayer",
+            "assetIdentityKey": "gold:750",
+            "remainingQuantity": "150",
+        },
+    )
+    if status < 400:
+        raise AssertionError(f"inject gate should be closed: {status} {body}")
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    if before != after:
+        raise AssertionError("closed inject gate still mutated durable records")
+
+
 def run(pocketbase: Path) -> int:
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
@@ -382,6 +839,11 @@ def run(pocketbase: Path) -> int:
         ("inconsistent-cost-layer-sale", case_inconsistent_cost_layer),
         ("inconsistent-original-fulfilment-return", case_inconsistent_original_fulfilment),
         ("unexplained-obligation-history-return", case_unexplained_obligation_history),
+        ("dangling-fulfilment-event-return", case_dangling_fulfilment_event),
+        ("foreign-workspace-fulfilment-event-return", case_foreign_workspace_fulfilment_event),
+        ("invalid-fulfilment-effective-date-return", case_invalid_fulfilment_effective_date),
+        ("missing-carrying-cost-sale", case_missing_carrying_cost_sale),
+        ("explicit-zero-carrying-sale", case_explicit_zero_carrying_sale),
     )
     passed = 0
     with tempfile.TemporaryDirectory(prefix="titan-e1-c5-corr-") as temp:
@@ -463,10 +925,15 @@ def run(pocketbase: Path) -> int:
                         passed += 1
                     except Exception as exc:  # noqa: BLE001 — case boundary
                         print(f"FAIL CORRUPTION-INJECTION {name}: {exc}")
-                print(
-                    f"E1-C5 serverCorruptionInjectionCases={passed}/{len(cases)}"
-                )
-                return 0 if passed == len(cases) else 1
+                gate_ok = run_inject_gate_closed(pocketbase, admin_token=None)
+                if gate_ok:
+                    print("PASS CORRUPTION-INJECTION inject-gate-closed")
+                    passed += 1
+                else:
+                    print("FAIL CORRUPTION-INJECTION inject-gate-closed")
+                total = len(cases) + 1
+                print(f"E1-C5 serverCorruptionInjectionCases={passed}/{total}")
+                return 0 if passed == total else 1
             finally:
                 process.terminate()
                 try:
@@ -474,6 +941,93 @@ def run(pocketbase: Path) -> int:
                 except subprocess.TimeoutExpired:
                     process.kill()
     return 1
+
+
+def run_inject_gate_closed(pocketbase: Path, admin_token: str | None) -> bool:
+    """Separate disposable server with inject gate disabled by default."""
+    del admin_token  # unused; fresh boot creates its own admin
+    port = _free_port()
+    base_url = f"http://127.0.0.1:{port}"
+    with tempfile.TemporaryDirectory(prefix="titan-e1-c5-gate-") as temp:
+        temp_root = Path(temp)
+        data_dir = temp_root / "pb_data"
+        migrations_dir = temp_root / "pb_migrations"
+        hooks_dir = temp_root / "pb_hooks"
+        shutil.copytree(ROOT / "server" / "pb_migrations", migrations_dir)
+        shutil.copytree(ROOT / "server" / "pb_hooks", hooks_dir)
+        _migrate(pocketbase, data_dir, migrations_dir)
+        (data_dir / "zar_accounting_foundation.enabled").write_text("1", encoding="utf-8")
+        # Intentionally NO zar_accounting_test_inject.enabled and NO env flag.
+        super_password = ensure_superuser(pocketbase, data_dir)
+        log_path = temp_root / "pocketbase.log"
+        child_env = os.environ.copy()
+        child_env["ZAR_ACCOUNTING_FOUNDATION"] = "1"
+        child_env.pop("ZAR_ACCOUNTING_TEST_INJECT", None)
+        with log_path.open("w", encoding="utf-8") as log:
+            process = subprocess.Popen(
+                [
+                    str(pocketbase),
+                    "serve",
+                    f"--http=127.0.0.1:{port}",
+                    f"--dir={data_dir}",
+                    f"--migrationsDir={migrations_dir}",
+                    f"--hooksDir={hooks_dir}",
+                    "--hooksWatch=false",
+                ],
+                cwd=str(ROOT),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                text=True,
+                env=child_env,
+            )
+            try:
+                _wait_for_health(base_url, process)
+                admin = auth_superuser(base_url, super_password)
+                _enable_foundation(base_url, admin)
+                status, settings = _request(
+                    base_url, "GET", "/api/settings", token=admin
+                )
+                if status != 200 or not isinstance(settings, dict):
+                    raise RuntimeError(f"settings read failed: {status}")
+                settings["rateLimits"] = {"enabled": False, "rules": []}
+                _request(
+                    base_url,
+                    "PATCH",
+                    "/api/settings",
+                    token=admin,
+                    body=settings,
+                )
+                suffix = secrets.token_hex(3)
+                user_id, token, workspace_id = bootstrap_member(
+                    base_url,
+                    admin,
+                    f"c5-gate-{suffix}@example.test",
+                    f"Gate-{suffix}-Aa1!",
+                    "E1-C5 gate closed",
+                )
+                aliases = {
+                    "cashbox-a": "gca",
+                    "cashbox-b": "gcb",
+                    "person-1": "gp1",
+                    "person-2": "gp2",
+                    "person-3": "gp3",
+                }
+                seed_workspace(
+                    base_url, token, user_id, workspace_id, aliases, "pgate"
+                )
+                case_inject_gate_closed(
+                    base_url, token, admin, workspace_id, aliases
+                )
+                return True
+            except Exception as exc:  # noqa: BLE001
+                print(f"inject-gate-closed error: {exc}")
+                return False
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
 
 
 def main() -> None:

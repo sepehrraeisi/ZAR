@@ -53,6 +53,7 @@ abstract final class ZarObligationScope {
       }
       if (!store.events.containsKey(f.eventId)) continue;
       if (!store.isOperationalEvent(f.eventId)) continue;
+      if (f.at.isBefore(obligation.openedAt)) continue;
       if (asOf != null && f.at.isAfter(asOf)) continue;
       sum = sum.add(ZarExactDecimal.parse(f.quantity));
     }
@@ -151,6 +152,11 @@ abstract final class ZarObligationScope {
         if (!store.events.containsKey(f.eventId)) {
           historyIncomplete = true;
           noteFa = 'رویداد ایفا در دفتر موجود نیست.';
+          continue;
+        }
+        if (f.at.isBefore(obligation.openedAt)) {
+          historyIncomplete = true;
+          noteFa = 'تاریخ مؤثر ایفا قبل از گشایش تعهد است.';
           continue;
         }
         if (asOf != null && f.at.isAfter(asOf)) continue;

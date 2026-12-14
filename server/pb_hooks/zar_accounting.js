@@ -849,9 +849,9 @@ function zarAccountingAcquireCostLayerEffect(
     };
   }
   const rem = String(existing.data.remainingQuantity || '0');
-  const carrying = zarAcctMath.zarAcctNormalizeIntString(
-    existing.data.carryingCostToman || '0',
-    'carryingCost',
+  const carrying = zarAcctCorrections.requireCarryingCost(
+    zarAcctMath,
+    existing.data.carryingCostToman,
   );
   return {
     assetIdentityKey: assetIdentityKey,
@@ -1786,9 +1786,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         assetKey,
       );
       const layerRem = String(layer.data.remainingQuantity || '0');
-      const layerCost = zarAcctMath.zarAcctNormalizeIntString(
-        layer.data.carryingCostToman || '0',
-        'carryingCost',
+      const layerCost = zarAcctCorrections.requireCarryingCost(
+        zarAcctMath,
+        layer.data.carryingCostToman,
       );
       let cogsResult;
       try {
@@ -2997,7 +2997,9 @@ function injectCorruption(e) {
     if (body.remainingQuantity !== undefined && body.remainingQuantity !== null) {
       data.remainingQuantity = String(body.remainingQuantity);
     }
-    if (body.carryingCostToman !== undefined && body.carryingCostToman !== null) {
+    if (body.clearCarryingCost === true) {
+      delete data.carryingCostToman;
+    } else if (body.carryingCostToman !== undefined && body.carryingCostToman !== null) {
       data.carryingCostToman = String(body.carryingCostToman);
     }
     layer.row.set('data', data);
@@ -3019,10 +3021,29 @@ function injectCorruption(e) {
       throw new BadRequestError('fulfilment not found in workspace.');
     }
     const data = zarAccountingPlainData(row.get('data'));
-    if (body.quantity === undefined || body.quantity === null || body.quantity === '') {
-      throw new BadRequestError('quantity required.');
+    if (body.quantity !== undefined && body.quantity !== null && body.quantity !== '') {
+      data.quantity = String(body.quantity);
     }
-    data.quantity = String(body.quantity);
+    if (body.eventId !== undefined && body.eventId !== null && body.eventId !== '') {
+      data.eventId = String(body.eventId);
+    }
+    if (body.at !== undefined && body.at !== null && body.at !== '') {
+      data.at = String(body.at);
+    }
+    if (body.workspaceId !== undefined) {
+      if (body.workspaceId === null || body.workspaceId === '') {
+        delete data.workspaceId;
+      } else {
+        data.workspaceId = String(body.workspaceId);
+      }
+    }
+    if (
+      data.quantity === undefined ||
+      data.quantity === null ||
+      data.quantity === ''
+    ) {
+      throw new BadRequestError('fulfilment quantity missing after injection.');
+    }
     row.set('data', data);
     const rev = Number(row.get('revision') || 1);
     row.set('revision', rev + 1);

@@ -73,7 +73,28 @@ function zarCorrNormDecimal(raw) {
   return negative ? '-' + text : text;
 }
 
-function zarCorrRequireExplainedHistory(math, h, fulfilments, obligationRow, effectiveAt) {
+function zarCorrFindWorkspaceEvent(app, workspaceId, eventId) {
+  if (!eventId) return null;
+  let row = null;
+  try {
+    row = app.findRecordById('zar_accounting_events', String(eventId));
+  } catch (_) {
+    row = null;
+  }
+  if (!row || String(row.get('workspace') || '') !== String(workspaceId)) {
+    return null;
+  }
+  return row;
+}
+
+function zarCorrRequireCarryingCost(math, raw) {
+  if (raw === undefined || raw === null || raw === '') {
+    throw new BadRequestError('authoritative carrying cost is missing.');
+  }
+  return math.zarAcctNormalizeIntString(raw, 'carryingCost');
+}
+
+function zarCorrRequireExplainedHistory(math, h, app, workspaceId, fulfilments, obligationRow, effectiveAt) {
   const data = h.plain(obligationRow.data);
   if (data.openedQuantity === undefined || data.openedQuantity === null || data.openedQuantity === '') {
     throw new BadRequestError('original obligation quantity is missing; correction fails closed.');
@@ -81,29 +102,73 @@ function zarCorrRequireExplainedHistory(math, h, fulfilments, obligationRow, eff
   if (data.remainingQuantity === undefined || data.remainingQuantity === null || data.remainingQuantity === '') {
     throw new BadRequestError('persisted obligation remaining is missing; correction fails closed.');
   }
+  if (!data.eventId) {
+    throw new BadRequestError('obligation creation event is missing; correction fails closed.');
+  }
+  if (!zarCorrFindWorkspaceEvent(app, workspaceId, data.eventId)) {
+    throw new BadRequestError(
+      'obligation creation event is missing or outside the workspace; correction fails closed.',
+    );
+  }
+  if (!data.openedAt) {
+    throw new BadRequestError('obligation openedAt is missing; correction fails closed.');
+  }
+  const openedAt = new Date(data.openedAt).getTime();
+  if (isNaN(openedAt)) {
+    throw new BadRequestError('obligation openedAt is invalid; correction fails closed.');
+  }
   const opened = zarCorrNormDecimal(data.openedQuantity);
   const persisted = zarCorrNormDecimal(data.remainingQuantity);
   const limit = new Date(effectiveAt).getTime();
   if (isNaN(limit)) throw new BadRequestError('effectiveAt invalid.');
+  if (limit < openedAt) {
+    throw new BadRequestError('correction cannot precede the obligation openedAt.');
+  }
   let consumed = '0';
   for (const row of fulfilments) {
     const fulfilment = h.plain(row.data);
     if (String(fulfilment.obligationId || '') !== String(obligationRow.id)) continue;
+    const rowWorkspace = String(row.workspace || row.get && row.get('workspace') || '');
+    if (rowWorkspace && rowWorkspace !== String(workspaceId)) {
+      throw new BadRequestError(
+        'fulfilment belongs to a foreign workspace; correction fails closed.',
+      );
+    }
+    if (fulfilment.workspaceId && String(fulfilment.workspaceId) !== String(workspaceId)) {
+      throw new BadRequestError(
+        'fulfilment workspace attribution is foreign; correction fails closed.',
+      );
+    }
     if (!fulfilment.eventId) {
       throw new BadRequestError('fulfilment event reference is missing; correction fails closed.');
     }
+    // Nonempty dangling / foreign event ids are not authoritative evidence.
+    if (!zarCorrFindWorkspaceEvent(app, workspaceId, fulfilment.eventId)) {
+      throw new BadRequestError(
+        'fulfilment event is missing or outside the workspace; correction fails closed.',
+      );
+    }
     if (fulfilment.quantity === undefined || fulfilment.quantity === null || fulfilment.quantity === '') {
       throw new BadRequestError('fulfilment quantity is missing; correction fails closed.');
+    }
+    const qty = zarCorrNormDecimal(fulfilment.quantity);
+    if (qty === '0' || String(qty).startsWith('-')) {
+      throw new BadRequestError('fulfilment quantity is invalid; correction fails closed.');
     }
     if (!fulfilment.at) {
       throw new BadRequestError('fulfilment effective date is missing.');
     }
     const at = new Date(fulfilment.at).getTime();
     if (isNaN(at)) throw new BadRequestError('fulfilment effective date is missing.');
+    if (at < openedAt) {
+      throw new BadRequestError(
+        'fulfilment effective date precedes the obligation openedAt; correction fails closed.',
+      );
+    }
     if (at > limit) {
       throw new BadRequestError('backdated correction after a later fulfilment is rejected.');
     }
-    consumed = math.zarAcctAddDecimal(consumed, String(fulfilment.quantity));
+    consumed = math.zarAcctAddDecimal(consumed, qty);
   }
   let historical;
   try {
@@ -144,7 +209,7 @@ function zarCorrRequireLayerReconciled(math, h, app, workspaceId, assetKey) {
     return;
   }
   const remaining = zarCorrNormDecimal(layer.data.remainingQuantity || '0');
-  const carrying = math.zarAcctNormalizeIntString(layer.data.carryingCostToman || '0', 'carrying');
+  const carrying = zarCorrRequireCarryingCost(math, layer.data.carryingCostToman);
   if (remaining !== owned) {
     throw new BadRequestError('cost layer quantity does not reconcile to owned quantity.');
   }
@@ -393,13 +458,21 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
     throw new BadRequestError('return allocations exceed the original cost or amount.');
   }
 
-  zarCorrRequireExplainedHistory(math, h, fulfilments, assetObligation, effectiveAt);
+  zarCorrRequireExplainedHistory(
+    math,
+    h,
+    app,
+    workspaceId,
+    fulfilments,
+    assetObligation,
+    effectiveAt,
+  );
   const moneyKind = sale ? 'recognizedReceivable' : 'recognizedPayable';
   for (const row of obligationRows) {
     const money = zarCorrData(h, row);
     if (money.personId !== personId || money.linkedTradeId !== tradeId) continue;
     if (money.economicKind !== moneyKind || money.assetIdentityKey !== 'currency:TOMAN') continue;
-    zarCorrRequireExplainedHistory(math, h, fulfilments, row, effectiveAt);
+    zarCorrRequireExplainedHistory(math, h, app, workspaceId, fulfilments, row, effectiveAt);
   }
   zarCorrRequireLayerReconciled(math, h, app, workspaceId, assetKey);
 
@@ -420,10 +493,7 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
     }
     const unreturnedCost = math.zarAcctSubIntString(originalCost, priorCost);
     const layerQty = String(layer.data.remainingQuantity || '0');
-    const layerCost = math.zarAcctNormalizeIntString(
-      layer.data.carryingCostToman || '0',
-      'carrying',
-    );
+    const layerCost = zarCorrRequireCarryingCost(math, layer.data.carryingCostToman);
     if (layerQty !== unreturnedQty || layerCost !== unreturnedCost) {
       throw new BadRequestError(
         'purchase cost is no longer separable on the layer; mixed-cost return is rejected.',
@@ -593,7 +663,15 @@ function zarCorrBuildAgreementCancellation(h, app, workspaceId, payload, effecti
     throw new BadRequestError('no open unfulfilled agreement to cancel.');
   }
   for (const item of openExec) {
-    zarCorrRequireExplainedHistory(math, h, fulfilments, item.row, effectiveAt);
+    zarCorrRequireExplainedHistory(
+      math,
+      h,
+      app,
+      workspaceId,
+      fulfilments,
+      item.row,
+      effectiveAt,
+    );
   }
   const agreementIds = {};
   for (const item of openExec) agreementIds[item.data.eventId] = true;
@@ -693,5 +771,6 @@ module.exports = {
   buildManualJournal: zarCorrBuildManualJournal,
   requireLayerReconciled: zarCorrRequireLayerReconciled,
   requireExplainedHistory: zarCorrRequireExplainedHistory,
+  requireCarryingCost: zarCorrRequireCarryingCost,
   workspaceOwned: zarCorrWorkspaceOwned,
 };
