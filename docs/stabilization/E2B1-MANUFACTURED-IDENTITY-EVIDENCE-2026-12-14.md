@@ -21,9 +21,9 @@
 | Prior reviewed HEAD | `3a573054cc36a17e3928308b7fb231cb0d2e83c7` |
 | Prior implementation | `9c69ad932de62ef2725160865f1a91d611b5ad19` |
 | Prior CI-verified tip | `73d83dd7fe9f09051d2dd743f3754e3e001dc810` |
-| Residual implementation | *(fill)* |
-| Reviewed code / CI tip | *(fill)* |
-| Evidence tip | *(fill)* |
+| Residual implementation | `ac445afe5784d869979912c187aabbf702185f15` |
+| Reviewed code / CI tip | `ac445afe5784d869979912c187aabbf702185f15` |
+| Evidence tip | *(pin after CI)* |
 | Branch | `feature/e2b1-manufactured-identity` |
 | Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
 
@@ -50,7 +50,7 @@ No B2–B5, SKU-WAC, historical reclassification, PB industry E3, readiness prom
 | `test/industry/` | 30 PASS |
 | `flutter test` full | 826 PASS / 1 SKIP |
 | `flutter analyze --no-fatal-infos` | exit **0**; **25 info**, 0 warning, 0 error |
-| E1-C5 Dart/PB parity | *(fill)* |
+| E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 PASS |
 
 ## CI workflow note (PR #199)
 
