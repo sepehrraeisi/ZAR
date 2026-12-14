@@ -9,7 +9,7 @@
 **Accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
 **Prior reviewed E2-A tip (NOT ACCEPTED):** `a187c6b13fe898ac9bd1f69398194372b3f7f0d3`  
 **Prior compound key-presence implementation:** `fe2474aad2b6ccc91528fda6ff28369b7d46c6c6`  
-**Exact compound identity implementation:** *(record after commit)*  
+**Exact compound identity implementation:** `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df`  
 **Exact compound identity evidence HEAD:** *(record after docs pin)*  
 **Branch:** `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`)  
 **Draft PR:** [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — open, Draft, **NOT ACCEPTED**
