@@ -6,12 +6,14 @@ Preserves verified residual semantic/cost corrections at `8a2b8fc` / tip `718110
 
 | | |
 |---|---|
+| Exact tip HEAD | `9bbe061eda07c97ba76656048821c1303a62e5e0` |
 | Implementation SHA | `171b0754740adcc0237ebc1b1b73aa80ba2fe67c` |
 | Prior tip HEAD (preserved) | `71811032842c76edb248f75dd9c729c37345e7b8` |
 | Residual integrity SHA (preserved) | `8a2b8fc4c85cf649ba6cf89c05493f38fed50fa1` |
 | Branch | `feature/e1-core-c5-cross-engine-parity` |
 | Draft PR | #196 |
 | Requirement IDs | GATE-05 (+ parity evidence for ACC-01–ACC-19, ACC-22–ACC-24, RPT-01–RPT-13, CAP-01–CAP-06). InitialStatus unchanged. ACC-20/21 open. RPT-14 DESIGN. |
+| CI on tip HEAD | All five required checks **SUCCESS** (runs `49316655631`, `49316655719`) |
 
 ## Corrections in this package
 
@@ -44,6 +46,8 @@ Disposable server without `zar_accounting_test_inject.enabled` / `ZAR_ACCOUNTING
 
 ## Counts
 
+Local verification on implementation `171b075` (docs tip `9bbe061`):
+
 | Measure | Result |
 |---|---|
 | Dart scenarios / steps | 34 / 108 |
@@ -53,12 +57,22 @@ Disposable server without `zar_accounting_test_inject.enabled` / `ZAR_ACCOUNTING
 | Exact hydration semantic | 34 |
 | Durable rejection checks | 19 |
 | Server corruption-injection cases | **9 / 9** |
-| Live outbox sync | PASS |
+| Live outbox sync (local disposable) | PASS |
 | Flutter | **799 PASS / 1 SKIP** |
 | Analyze | exit 0, 25 pre-existing infos |
 | Policy-blocked | 9, not PASS |
 
-Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials.
+GitHub Actions on exact tip `9bbe061`:
+
+| Check | Result | Run |
+|---|---|---|
+| flutter-checks | SUCCESS — 799 passed, 1 skipped | [49316655631](https://github.com/sepehrraeisi/ZAR/actions/runs/49316655631) |
+| pocketbase-authorization | SUCCESS — pb 34/108; agg/sem 34; rejection 19; corruption **9/9**; sync=NOT EXECUTED in CI | same run |
+| secrets-scan | SUCCESS | [49316655719](https://github.com/sepehrraeisi/ZAR/actions/runs/49316655719) |
+| dependency-sbom | SUCCESS | same run |
+| GitGuardian Security Checks | SUCCESS | dashboard |
+
+Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials. Live outbox round-trip is local evidence only; CI does not execute sync.
 
 ## Source paths
 
