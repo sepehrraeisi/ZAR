@@ -170,8 +170,9 @@
 | `docs/stabilization/E1A-ECC-FALLBACK-REVIEW-2026-12-11.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
 | `docs/stabilization/E1B-ECC-FALLBACK-REVIEW-2026-12-12.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
 | `docs/stabilization/E1B-LAYER-BOUNDARIES-EVIDENCE-2026-12-12.md` | E1 package evidence / ECC fallback | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | package SHA in file | — | preserve |
-| `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md` | E2 proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement from this alone |
-| `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` | Acceptance/test/deploy evidence | EVIDENCE | package/historical | document date | — | preserve |
+| `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md` | E2 umbrella proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement from this alone |
+| `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` | E2-A package evidence | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | reviewed HEAD `932c8d3…` | Draft #198 | preserve; ≠ product |
+| `docs/stabilization/E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md` | E2-B proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement without separate authorization |
 | `docs/stabilization/EXTERNAL-PROBE-DEEP-CHECKS-EVIDENCE-2026-11-25.md` | Acceptance/test/deploy evidence | EVIDENCE | package/historical | document date | — | preserve |
 | `docs/stabilization/FINDINGS.md` | Supporting documentation | SUPPORTING | REVIEW | see header | — | preserve |
 | `docs/stabilization/HANDOFF.md` | Historical handoff | OPS/HISTORICAL | HISTORICAL snapshot | dated banner | not current authority | pointer to Project State |
