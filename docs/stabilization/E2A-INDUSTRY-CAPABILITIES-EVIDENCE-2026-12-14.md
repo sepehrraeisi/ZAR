@@ -16,7 +16,7 @@
 | Exact compound identity implementation | `b5b5ed73e92ae232903c6b7b0348ba88cd94b0df` |
 | Evidence closure (docs-only @ review) | `075e41db635297a02b656bb88358620c7481c918` |
 | Namespace colon-guard implementation | `bf57581c8a787c3a5333fa4ba9b34cc0970142f5` |
-| Acceptance evidence tip | *(record after acceptance docs commit)* |
+| Acceptance evidence tip | `490b2ad095617751f57faca21f7f85f3bd4345a0` |
 
 **Branch:** `feature/e2a-industry-capabilities` · **Draft PR:** [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — remains Draft / unmerged.
 

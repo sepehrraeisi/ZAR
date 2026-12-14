@@ -118,7 +118,7 @@ Remaining SKIP: `zar_backup_v11_live_drain_test.dart` without lab credentials.
 
 ## Acceptance decisions and scope
 
-- **Development acceptance** of E1-A…E1-C5 ≠ **product acceptance** of any Requirement ID.
+- **Development acceptance** of E1-A…E1-C5 and **E2-A** ≠ **product acceptance** of any Requirement ID.
 - **GATE-05** has bounded C5 parity evidence; **full product GATE-05 acceptance remains open**.
 - **ACC-20 / ACC-21** remain open (policy).
 - **RPT-14** remains DESIGN.
