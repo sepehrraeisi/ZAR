@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-A **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
 **Prior:** E1-C5 **ACCEPTED — DEV SCOPE ONLY** (2026-12-14).  
-**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (`E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`).
+**Current design task:** E2-B manufactured-gold — **DESIGN REVIEW — IMPLEMENTATION NOT AUTHORIZED** (residuals R1–R7 docs revision on `E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`; prior tips `25a0616`/`6f3034d` not design-accepted).
 
 ---
 
