@@ -65,7 +65,12 @@ This document is the reviewable design package: architecture impact, identity & 
 7. **Pricing / TX-14:** no first-class labour modes (weight / fixed toman / percent), discount allocation, or tax basis separation in canonical sale recognition.
 8. **Custody vs owned:** inventory movements exist, but manufactured custody (امانت) is not a distinct control plane in current cost-layer ownership assumptions.
 9. **Reporting:** inventory/P&L rows key off asset identity — without manufactured keys, GLD-04 piece/invoice profitability cannot be truthful.
-10. **Quick Add bridge** `_assetFromDraft` maps «طلا» → `ZarAssetIdentity.gold(fineness:…)` — manufactured Quick Add would silently enter melted pools unless redesigned.
+10. **Quick Add bridge** `_assetFromDraft` maps «طلا» / «طلای آب‌شده» → `ZarAssetIdentity.gold(fineness:…)` — manufactured Quick Add would silently enter melted pools unless redesigned.
+11. **Policy method always melted:** gold delivery COGS uses `store.policy.meltedGoldCostMethod` (default MWA); `jewelryCostMethod = specific_identification` exists but is unused for manufactured gold.
+12. **Missing-key default:** posting path can default missing gold identity toward fineness **`750`** — unsafe for manufactured piece identity.
+13. **Home / dashboard honesty gap:** canonical Home sets manufactured inventory to **`ناموجود`**; legacy ops summary path can **copy melted inventory text into manufactured** (`repository_phase_a2_app_v2.dart` ~2703–2764) — must be eliminated in B5/reporting, not papered over with labels.
+14. **Shared inventory GL role:** `inventory_gold` can be shared across gold asset keys; valuation helpers that assume one inventory account per asset family need manufactured-aware splitting (`_sharesInventoryAccount` class of issues).
+15. **Labour CoA stub:** account labels such as اجرت income exist; Quick Add may show labour UI stubs, but **no** manufactured metal-vs-labour COGS split is posted today (aligns with TX-14 / §3 — still not acceptance of TX-14).
 
 ### 1.3 Design principle
 
