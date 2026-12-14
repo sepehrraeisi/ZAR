@@ -72,7 +72,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A early tip (NOT ACCEPTED) | `28bf6ed…` / impl `5e9db91…` |
 | E2-A mid residual impl (NOT ACCEPTED) | `4e13998e555c207f8659a17f8bb0baa38836f4a3` |
 | E2-A prior reviewed tip (NOT ACCEPTED) | `12da84cb97870f5600ce6f404695ebd189835d03` |
-| E2-A final residual tip | Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — fill after push — **NOT ACCEPTED** |
+| E2-A final residual tip | `f20d7c9bb30b0bffd1dafa1bb57f1f28538c473c` — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198) — **NOT ACCEPTED** |
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 
 ### CI trigger limitation and disposition

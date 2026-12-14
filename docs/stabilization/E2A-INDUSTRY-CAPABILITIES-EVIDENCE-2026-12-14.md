@@ -9,7 +9,7 @@
 **Accepted C5 reviewed HEAD:** `7e68311653c24545f5bea643696b6a63f45f71e7`  
 **Prior reviewed E2-A tip (NOT ACCEPTED):** `12da84cb97870f5600ce6f404695ebd189835d03`  
 **Prior residual implementation:** `4e13998e555c207f8659a17f8bb0baa38836f4a3`  
-**Final residual tip:** record after push on Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198)  
+**Final residual implementation HEAD (NOT ACCEPTED):** `f20d7c9bb30b0bffd1dafa1bb57f1f28538c473c`  
 **Branch:** `feature/e2a-industry-capabilities` (base `docs/project-memory-sync`)
 
 ## Final residual corrections
