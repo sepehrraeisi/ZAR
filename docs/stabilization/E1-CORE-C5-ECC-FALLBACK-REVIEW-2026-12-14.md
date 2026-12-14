@@ -2,7 +2,7 @@
 
 **Mode:** ECC is not installed. This is an honest FALLBACK by the same implementer. No native planner, architect, TDD, reviewer, or security agent was invoked. No invented agent activity. This note does not accept E1-C5.
 
-**Implementation SHA reviewed locally:** `0b306d4b4501523e810c5e825bb5070cdddab1e2`.
+**Implementation SHA reviewed locally:** `8d7b6deb6b5fbe35a88f9417476d29cbc50defef`.
 
 ## Planner / architect
 
@@ -31,7 +31,7 @@ Two hydration defects were fixed without changing amounts: a new cashbox account
 
 ## Verification
 
-See `E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md`. Dart 32/100, PocketBase 32/100, cross-engine 32, hydration 32, sync PASS, Flutter 785 PASS / 1 SKIP. The skip is the v11 live drain without `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Five CI checks passed on evidence HEAD `4e9e8d8bc268fba021129b7c506897f892e8e8b7` (PR #196). The authorization job does not run the cross-engine or sync gates; `flutter-checks` does, and both matched.
+See `E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md`. On `8d7b6de`: Dart 34 scenarios / 108 steps, aggregate 34, semantic 34, rejection checks 19. PocketBase the same. Cross-engine aggregate 34 and semantic 34. Hydration 34. Sync PASS. Flutter 790 PASS / 1 SKIP. The skip is the v11 live drain without `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Five CI checks on the previous aggregate HEAD `00ff2cb` are not the result for this correction. The authorization job still does not run the cross-engine or sync gates; `flutter-checks` does.
 
 ## Not done
 
