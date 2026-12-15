@@ -294,18 +294,20 @@ class ZarFinancialCommands {
   /// Authoritative local industry gate. [industryProfileHint] is ignored for
   /// operational permission (may be stale/foreign/omitted).
   ///
-  /// When [allowManufacturedPurchaseReceive] is true, the narrow E2-B3 purchase
-  /// flag may authorize manufactured buy paths without unlocking sales/QA.
+  /// Narrow gates: B3 purchase and/or B4 sale/returns — never broad QA alone.
   ZarFinancialCommandResult<void> _denyIfIndustryNewTradingBlocked({
     required String workspaceId,
     required ZarAssetIdentity asset,
     String? idempotencyKey,
     bool allowManufacturedPurchaseReceive = false,
+    bool allowManufacturedSaleReturns = false,
   }) {
     if (asset.isManufacturedGold &&
         !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled &&
         !(allowManufacturedPurchaseReceive &&
-            ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled)) {
+            ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled) &&
+        !(allowManufacturedSaleReturns &&
+            ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled)) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'manufactured_financial_unavailable',
         denialFa:

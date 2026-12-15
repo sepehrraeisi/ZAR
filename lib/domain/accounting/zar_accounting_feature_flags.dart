@@ -20,7 +20,7 @@ abstract final class ZarAccountingFeatureFlags {
   static const engineVersion = 'acct-engine-p3c';
 
   /// Broad manufactured financial posting (purchase+sale+returns+QA).
-  /// Remains false through E2-B3 — do **not** flip this to unlock B4 sales.
+  /// Remains false through E2-B4 — do **not** flip this to unlock Quick Add/SKU.
   /// Do **not** promote `manufacturedGold` readiness via this flag.
   static bool manufacturedFinancialPostingEnabled = false;
 
@@ -28,6 +28,11 @@ abstract final class ZarAccountingFeatureFlags {
   /// payable settle / executory cancel** only. Does not enable sales, returns,
   /// transfers, Quick Add, or SKU-WAC.
   static bool manufacturedPurchaseReceiveEnabled = false;
+
+  /// E2-B4 narrow gate: manufactured **sale / SID COGS / collection /
+  /// sale return / purchase return** for unique pieces. Does not enable SKU-WAC,
+  /// custody acquisition, transfers, or broad Quick Add.
+  static bool manufacturedSaleReturnsEnabled = false;
 
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
@@ -40,7 +45,9 @@ abstract final class ZarAccountingFeatureFlags {
 
   /// True when any manufactured economic identity resolution may proceed.
   static bool get anyManufacturedEconomicEnabled =>
-      manufacturedPurchaseReceiveEnabled || manufacturedFinancialPostingEnabled;
+      manufacturedPurchaseReceiveEnabled ||
+      manufacturedSaleReturnsEnabled ||
+      manufacturedFinancialPostingEnabled;
 
   /// Fail-closed gate for premature manufactured economic commands (broad).
   static void assertManufacturedFinancialPostingAllowed(
@@ -67,15 +74,16 @@ abstract final class ZarAccountingFeatureFlags {
     );
   }
 
-  /// Sale / COGS / sale-return paths — blocked unless broad flag (B4+).
+  /// Sale / COGS / sale-return / purchase-return paths (E2-B4 narrow gate).
   static void assertManufacturedSalePostingAllowed(
     ZarAssetIdentity? asset, {
     required String actionFa,
   }) {
     if (asset == null || !asset.isManufacturedGold) return;
     if (manufacturedFinancialPostingEnabled) return;
+    if (manufacturedSaleReturnsEnabled) return;
     throw FormatException(
-      'فروش/بازگشت فروش طلای ساخته‌شده ($actionFa) تا پذیرش B4 مجاز نیست.',
+      'فروش/بازگشت طلای ساخته‌شده ($actionFa) تا پذیرش B4 مجاز نیست.',
     );
   }
 
@@ -93,7 +101,14 @@ abstract final class ZarAccountingFeatureFlags {
   static void enableManufacturedPurchaseForIsolatedTests() {
     enableFoundationForIsolatedTests();
     manufacturedPurchaseReceiveEnabled = true;
+    manufacturedSaleReturnsEnabled = false;
     manufacturedFinancialPostingEnabled = false;
+  }
+
+  /// E2-B4 isolated tests: purchase + sale/returns narrow gates (not broad QA).
+  static void enableManufacturedSaleReturnsForIsolatedTests() {
+    enableManufacturedPurchaseForIsolatedTests();
+    manufacturedSaleReturnsEnabled = true;
   }
 
   static void resetToSafeDefaults() {
@@ -102,5 +117,6 @@ abstract final class ZarAccountingFeatureFlags {
     legacyTradeWritersActive = true;
     manufacturedFinancialPostingEnabled = false;
     manufacturedPurchaseReceiveEnabled = false;
+    manufacturedSaleReturnsEnabled = false;
   }
 }

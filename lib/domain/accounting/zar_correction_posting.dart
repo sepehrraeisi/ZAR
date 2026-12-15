@@ -220,7 +220,8 @@ abstract final class ZarCorrectionPosting {
     }
     final movement = _assetMovement(store, originalId, inbound: !sale);
     final asset = movement.assetIdentity;
-    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+    // B4 narrow sale/returns gate (not the broad manufactured QA flag).
+    ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
       asset,
       actionFa: sale ? 'برگشت فروش' : 'برگشت خرید',
     );
