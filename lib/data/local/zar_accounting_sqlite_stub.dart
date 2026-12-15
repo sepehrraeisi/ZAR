@@ -139,6 +139,22 @@ class ZarAccountingSqlite {
   }) =>
       _webUnavailable();
 
+  ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({
+    required ZarManufacturedPricingSnapshot snapshot,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) =>
+      _webUnavailable();
+
+  ZarManufacturedPricingSnapshot? loadAuthorizedManufacturedPricingSnapshot({
+    required String boundWorkspaceId,
+    required String snapshotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();
 
   List<ZarMarketRateQuote> listMarketRateQuotes(String workspaceId) =>

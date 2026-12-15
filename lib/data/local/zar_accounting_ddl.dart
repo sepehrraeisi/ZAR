@@ -2,8 +2,9 @@
 /// Schema 3 adds declarative FOREIGN KEY relationships (PRAGMA foreign_keys=ON).
 /// Schema 4 adds managerial market-rate quotes (no auto journals).
 /// Schema 5 adds manufactured gold piece/SKU catalog (E2-B1 foundation).
+/// Schema 6 adds manufactured commercial pricing snapshots (E2-B2).
 abstract final class ZarAccountingDdl {
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   static const statements = <String>[
     '''
@@ -216,7 +217,19 @@ CREATE TABLE IF NOT EXISTS zar_acct_mgold_catalog (
   PRIMARY KEY (workspace_id, identity_key)
 )''',
     'CREATE INDEX IF NOT EXISTS idx_acct_mgold_catalog_ws ON zar_acct_mgold_catalog (workspace_id)',
-    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '5')",
-    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '5')",
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_mgold_pricing_snapshots (
+  workspace_id TEXT NOT NULL,
+  snapshot_id TEXT NOT NULL,
+  identity_key TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  content_fingerprint TEXT NOT NULL,
+  captured_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, snapshot_id)
+)''',
+    'CREATE INDEX IF NOT EXISTS idx_acct_mgold_pricing_ws ON zar_acct_mgold_pricing_snapshots (workspace_id)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '6')",
+    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '6')",
   ];
 }

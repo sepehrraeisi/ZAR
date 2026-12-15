@@ -3,9 +3,9 @@
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
-**Last independent engineering decision recorded here:** E2-B1 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; residual impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`).  
-**Prior:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked branch; does not complete GLD-03; B3–B5 not authorized).
+**Last independent engineering decision recorded here:** E2-B2 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`).  
+**Prior:** E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
+**Current implementation package:** E2-B3 manufactured purchase / receiving / SID cost layers — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B2; GLD-01/02/04 acquisition foundation coordination only; B4–B5 not authorized).
 
 ---
 
@@ -30,7 +30,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
 7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
-8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
+8. **E2-B2** commercial pricing & versioned snapshots — **ACCEPTED — DEV SCOPE ONLY** (impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`; Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) Draft/unmerged). Does **not** complete GLD-03/TX-14.  
+9. **E2-B3** purchase / receiving / SID cost layers — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (GLD-01/02/04 acquisition foundation coordination only). B4–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -190,7 +191,13 @@ Evidence doc: `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14
 Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), sealed catalog, eligibility isolation, fail-closed premature financial posting, authorized catalog persistence.  
 Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. ≠ product acceptance.
 
-**E2-B2 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized next slice: commercial pricing calculator + immutable versioned snapshots; GLD-03 / TX-14 coordination; no financial posting).
+**E2-B2 — ACCEPTED — DEV SCOPE ONLY.**  
+Impl: `91a5b1967cf8c4daf51546b5238a8d2235cdbc8a`. Reviewed/CI: `9366ef76e4c3e43c645b8b566e6fe49729504c8c`. Evidence: `e676c8540021ce3224b20fdac02b4ba56f59f653`.  
+Evidence doc: `docs/stabilization/E2B2-MANUFACTURED-PRICING-EVIDENCE-2026-12-15.md`. Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) — Draft/unmerged.  
+Scope: catalog-bound commercial pricing + immutable versioned snapshots; hypothetical tax preview only; zero financial side effects.  
+Does **not** complete GLD-03/TX-14. ACC-20/21 remain OPEN. ≠ product acceptance. Do not reopen without concrete integrity defect.
+
+**E2-B3 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized next slice: manufactured purchase, receiving & specific-identification cost layers; GLD-01/02/04 acquisition foundation coordination; no sales/B4).
 
 ---
 

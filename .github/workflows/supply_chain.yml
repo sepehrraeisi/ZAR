@@ -21,6 +21,7 @@ on:
       - feature/e1-core-c5-cross-engine-parity
       - docs/project-memory-sync
       - feature/e2a-industry-capabilities
+      - feature/e2b1-manufactured-identity
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}

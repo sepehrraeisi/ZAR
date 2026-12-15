@@ -1818,6 +1818,169 @@ WHERE obligation_id = ? AND workspace_id = ?
     return out;
   }
 
+  static const _pricingSnapshotSelectCols =
+      '''workspace_id, snapshot_id, identity_key, payload_json,
+         content_fingerprint, captured_at, actor_id''';
+
+  ZarManufacturedPricingSnapshot _validatePricingSnapshotRow(
+    Map<String, Object?> row,
+  ) {
+    return zarValidateDurablePricingSnapshotRow(
+      workspaceId: row['workspace_id']! as String,
+      snapshotId: row['snapshot_id']! as String,
+      identityKey: row['identity_key']! as String,
+      actorId: row['actor_id']! as String,
+      capturedAt: row['captured_at']! as String,
+      contentFingerprint: row['content_fingerprint']! as String,
+      payloadMap: Map<String, Object?>.from(
+        jsonDecode(row['payload_json'] as String) as Map,
+      ),
+    );
+  }
+
+  /// E2-B2 authorized immutable pricing snapshot write — no financial effects.
+  ///
+  /// Requires the manufactured piece to exist in the authoritative catalog for
+  /// [boundWorkspaceId] and binds N/F/P + sealed attributes before mutation.
+  ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({
+    required ZarManufacturedPricingSnapshot snapshot,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) {
+    zarRequireManufacturedPricingOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final ws = boundWorkspaceId.trim();
+    if (snapshot.workspaceId.trim() != ws) {
+      throw const FormatException('اسنپ‌شات متعلق به فضای کاری دیگری است.');
+    }
+    if (snapshot.actorId.trim() != actorId.trim()) {
+      throw const FormatException('عامل اسنپ‌شات با مجوز هم‌خوان نیست.');
+    }
+    // Re-hydrate + re-verify fingerprint/policy before any durable mutation.
+    final verified = ZarManufacturedPricingSnapshot.fromMap(snapshot.toMap());
+    if (verified.contentFingerprint != snapshot.contentFingerprint ||
+        verified.snapshotId != snapshot.snapshotId ||
+        verified.workspaceId.trim() != ws ||
+        verified.identityKey != snapshot.identityKey ||
+        verified.actorId.trim() != actorId.trim() ||
+        verified.capturedAt.toUtc().toIso8601String() !=
+            snapshot.capturedAt.toUtc().toIso8601String()) {
+      throw const FormatException('اسنپ‌شات قیمت از نظر داخلی ناسازگار است.');
+    }
+
+    final existing = _db.select(
+      '''SELECT $_pricingSnapshotSelectCols
+         FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [ws, verified.snapshotId],
+    );
+    if (existing.isNotEmpty) {
+      final prior = _validatePricingSnapshotRow(existing.first);
+      final priorJson =
+          ZarCanonicalAccountingCommand.canonicalJson(prior.toMap());
+      final verifiedJson =
+          ZarCanonicalAccountingCommand.canonicalJson(verified.toMap());
+      if (prior.contentFingerprint == verified.contentFingerprint &&
+          priorJson == verifiedJson) {
+        return prior;
+      }
+      throw const FormatException(
+        'شناسه اسنپ‌شات تکراری با محتوای متفاوت رد شد.',
+      );
+    }
+
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      // Authoritative catalog must exist and match sealed pricing attributes.
+      final catalog = _hydrateManufacturedCatalogRecords(ws);
+      final piece = catalog[verified.identityKey];
+      if (piece == null) {
+        throw const FormatException(
+          'قطعه در کاتالوگ مهرشده یافت نشد؛ ثبت اسنپ‌شات قیمت رد شد.',
+        );
+      }
+      zarAssertPricingBoundToSealedCatalog(
+        catalogPiece: piece,
+        input: verified.pricing.policyInput,
+        pricing: verified.pricing,
+      );
+      final expectedSealedFp = zarManufacturedSealedAttributeFingerprint(piece);
+      if (expectedSealedFp != verified.sealedAttributeFingerprint) {
+        throw const FormatException(
+          'اثرانگشت ویژگی‌های مهرشده با کاتالوگ ناسازگار است.',
+        );
+      }
+      if (piece.workspaceId.trim() != ws) {
+        throw const FormatException('قطعه متعلق به فضای کاری دیگری است.');
+      }
+
+      final payload = verified.toMap();
+      final capturedIso = verified.capturedAt.toUtc().toIso8601String();
+      _db.execute(
+        '''INSERT INTO zar_acct_mgold_pricing_snapshots(
+             workspace_id, snapshot_id, identity_key, payload_json,
+             content_fingerprint, captured_at, actor_id
+           ) VALUES (?,?,?,?,?,?,?)''',
+        [
+          ws,
+          verified.snapshotId,
+          verified.identityKey,
+          jsonEncode(payload),
+          verified.contentFingerprint,
+          capturedIso,
+          actorId,
+        ],
+      );
+      final verifyRows = _db.select(
+        '''SELECT $_pricingSnapshotSelectCols
+           FROM zar_acct_mgold_pricing_snapshots
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [ws, verified.snapshotId],
+      );
+      if (verifyRows.isEmpty) {
+        throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
+      }
+      final roundTrip = _validatePricingSnapshotRow(verifyRows.first);
+      if (roundTrip.contentFingerprint != verified.contentFingerprint) {
+        throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
+      }
+      _db.execute('COMMIT');
+      return roundTrip;
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  ZarManufacturedPricingSnapshot? loadAuthorizedManufacturedPricingSnapshot({
+    required String boundWorkspaceId,
+    required String snapshotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    zarRequireManufacturedPricingRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final rows = _db.select(
+      '''SELECT $_pricingSnapshotSelectCols
+         FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [boundWorkspaceId.trim(), snapshotId.trim()],
+    );
+    if (rows.isEmpty) return null;
+    return _validatePricingSnapshotRow(rows.first);
+  }
+
   void saveUserPrefs(
     String workspaceId,
     String userId,
