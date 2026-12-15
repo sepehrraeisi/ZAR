@@ -14,20 +14,35 @@
 | E2-B numerical-final content | `ee932d5261339bcc377362507e3ccbf4eb228bbf` |
 | E2-B1 ACCEPTED — DEV SCOPE ONLY | impl `deb39f9…` / CI `c6c5c27…` / evidence `f9ac61f…` |
 | E2-B2 ACCEPTED — DEV SCOPE ONLY | impl `91a5b19…` / CI `9366ef7…` / evidence `e676c85…` |
-| Implementation HEAD | `3da929b3f4381dc1ad200dd3756500dce76c3412` |
-| Reviewed / CI-verified HEAD | `45a7bf17c6d2258dc1d9278b231911fc064b0636` |
-| Evidence HEAD | *(this docs tip; no further self-referential SHA churn)* |
+| Bounded acquisition baseline (pre-R1–R6) | `3da929b3f4381dc1ad200dd3756500dce76c3412` |
+| Targeted integrity closure (R1–R6) | `5dfaa00c498ccca083b8d2f78e04d28f838fcd11` |
+| Reviewed / CI-verified HEAD | `3ecc70dc5dc2a7d656e29aeb03814b5720075ae3` |
+| Evidence HEAD | *(docs tip after R1–R6 pin; see git)* |
 | Draft PR | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
 
 ## Scope delivered (DEV)
 
 - Narrow flag `manufacturedPurchaseReceiveEnabled` (does **not** unlock sales / returns / Quick Add / transfers).
 - Purchase agreement → linked supplier prepayment → complete-piece receipt → payable settlement on the **one** E1 accounting engine.
-- Binding: sealed catalog piece + immutable B2 pricing snapshot + explicit acquisition consideration.
-- Specific-identification cost layers per `mgold:piece:*` (`jewelryCostMethod`); inventory_gold GL share without losing piece identity.
-- Executory-only cancel when no prior prepay/receipt; E1 cancel blocked after prepay/receipt.
+- **B3-R1:** Authoritative SQLite catalog + B2 pricing snapshot binding (`resolveAuthoritativeManufacturedPurchaseBinding`); caller maps equality-checked only after durable resolve; session via `ZarManufacturedPurchaseAuthority`.
+- **B3-R2:** Manufactured receipt with `transferControl=false` rejected (custody out of scope).
+- **B3-R3:** Workspace-unique `linkedTradeId`; manufactured-linked prepay/supplier/line guards; excess prepay rejected; customer advance to manufactured purchase denied; closed/cancelled tradeId reuse rejected.
+- **B3-R4:** `specific_identification` enforced for `mgold:piece:*`; non-SID `jewelryCostMethod` rejects receipt.
+- **B3-R5:** `zar_e2b3_manufactured_purchase_residual_test.dart` — real `zar_acct_mgold_*` SQL equality, full accounting slice, file reopen, `debugFailAt: before_commit` after receipt.
+- **B3-R6:** Sales/opening/transfer/returns/Quick Add/SKU buy denied; PB `zarAccountingRejectManufacturedFinancial` + `pocketbase_manufactured_failclosed_test.py` (CI).
 - Fixtures A–D independent literals (7 lifecycle events / 7 pending outbox).
-- Integrity regressions: missing catalog/snapshot, tax-inclusive reject, duplicate/fractional receipt, bad location, sale denied, multi-AP, replay, rollback, SQLite reopen.
+- Original suite integrity regressions preserved.
+
+## B3-R1…R6 residual results (local)
+
+| Residual | Test group | Result |
+| --- | --- | --- |
+| B3-R1 | authoritative durable binding (9 denial/replay paths) | PASS |
+| B3-R2 | custody `transferControl=false` | PASS |
+| B3-R3 | tradeId / prepay / cancel reuse / overpay / post-receipt | PASS |
+| B3-R4 | non-SID policy + SID layer 12,800,000 | PASS |
+| B3-R5 | file reopen + mid-tx rollback after receipt | PASS |
+| B3-R6 | scope denials + Quick Add | PASS |
 
 ## Independent fixture A–D (expected = observed)
 
@@ -39,29 +54,34 @@
 | D1 receive pB | 5 | 5 | 45,000,000 | Inv+19.2M; AP total 27M |
 | D2 two payablePayments (atomic) | 7 | 7 | 18,000,000 | AP 0; melted layer 200M unchanged; rev/COGS/GP 0 |
 
-## Local verification (pre-CI)
+Final manufactured inventory **32,000,000** (pA 12.8M + pB 19.2M SID).
+
+## Verification (local + CI on `3ecc70d…`)
 
 | Check | Result |
 | --- | --- |
 | `zar_e2b3_manufactured_purchase_test.dart` | 5/5 PASS |
-| B1 + B2 suites | PASS |
-| Industry / E2-A suite | PASS (30) |
-| Full Flutter | **860 passed / 1 skipped** |
+| `zar_e2b3_manufactured_purchase_residual_test.dart` | 6/6 PASS |
+| B1 + B2 suites | 38/38 PASS |
+| Industry / E2-A (`zar_e2a_industry_capabilities_test.dart`) | 15/15 PASS |
+| Full Flutter | **866 passed / 1 skipped** |
 | `flutter analyze --no-fatal-infos` | SUCCESS, **25** info diagnostics |
 | E1-C5 Dart parity | 34/34; RejectionChecks=19 |
 | E1-C5 PB parity + sync | 34/34; RejectionChecks=19; sync=PASS |
+| `pocketbase_manufactured_failclosed_test.py` | PASS (local + CI hook) |
 | Web release build | SUCCESS |
-| CI (Draft PR #201) | flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian — all SUCCESS |
-| CI runs | Phase A2 `49514375043`; Supply Chain `49514374760` |
+| CI (Draft PR #201, tip `3ecc70d…`) | flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian — **all SUCCESS** |
+| CI runs | Phase A2 `49522697198`; Supply Chain `49522697161` |
+| `TITAN-GOLD-REQUIREMENTS.csv` | byte-stable (`0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`) |
 
 ## Explicit non-claims / deferred
 
 - No B4 sales / COGS / sale returns.
 - No purchase returns; no SKU-WAC; no custody inventory acquisition.
 - Quick Add manufactured remains denied (broad flag off).
-- Manufactured PB financial sync deferred to B5 — unsupported server paths remain fail-closed; existing C5 parity ≠ manufactured cross-platform parity claim.
+- Manufactured PB financial sync deferred to B5 — unsupported server paths fail-closed; existing C5 parity ≠ manufactured cross-platform parity claim.
 - ACC-20/21 OPEN; GATE-05/06 OPEN; P6-I1 OPEN; ECC FALLBACK.
-- InitialStatus ×153 unchanged; `TITAN-GOLD-REQUIREMENTS.csv` byte-stable.
+- InitialStatus ×153 unchanged.
 - Draft PRs #198/#199/#200 remain Draft/unmerged.
 
 **Final disposition:** **E2-B3 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
