@@ -1818,6 +1818,120 @@ WHERE obligation_id = ? AND workspace_id = ?
     return out;
   }
 
+  /// E2-B2 authorized immutable pricing snapshot write — no financial effects.
+  ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({
+    required ZarManufacturedPricingSnapshot snapshot,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) {
+    zarRequireManufacturedPricingOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final ws = boundWorkspaceId.trim();
+    if (snapshot.workspaceId.trim() != ws) {
+      throw const FormatException('اسنپ‌شات متعلق به فضای کاری دیگری است.');
+    }
+    if (snapshot.actorId.trim() != actorId.trim()) {
+      throw const FormatException('عامل اسنپ‌شات با مجوز هم‌خوان نیست.');
+    }
+    final existing = _db.select(
+      '''SELECT payload_json, content_fingerprint FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [ws, snapshot.snapshotId],
+    );
+    if (existing.isNotEmpty) {
+      final priorFp = existing.first['content_fingerprint'] as String;
+      if (priorFp == snapshot.contentFingerprint) {
+        return ZarManufacturedPricingSnapshot.fromMap(
+          Map<String, Object?>.from(
+            jsonDecode(existing.first['payload_json'] as String) as Map,
+          ),
+        );
+      }
+      throw const FormatException(
+        'شناسه اسنپ‌شات تکراری با محتوای متفاوت رد شد.',
+      );
+    }
+    final payload = snapshot.toMap();
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      _db.execute(
+        '''INSERT INTO zar_acct_mgold_pricing_snapshots(
+             workspace_id, snapshot_id, identity_key, payload_json,
+             content_fingerprint, captured_at, actor_id
+           ) VALUES (?,?,?,?,?,?,?)''',
+        [
+          ws,
+          snapshot.snapshotId,
+          snapshot.identityKey,
+          jsonEncode(payload),
+          snapshot.contentFingerprint,
+          snapshot.capturedAt.toUtc().toIso8601String(),
+          actorId,
+        ],
+      );
+      final verify = _db.select(
+        '''SELECT payload_json FROM zar_acct_mgold_pricing_snapshots
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [ws, snapshot.snapshotId],
+      );
+      if (verify.isEmpty) {
+        throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
+      }
+      final roundTrip = ZarManufacturedPricingSnapshot.fromMap(
+        Map<String, Object?>.from(
+          jsonDecode(verify.first['payload_json'] as String) as Map,
+        ),
+      );
+      if (roundTrip.contentFingerprint != snapshot.contentFingerprint) {
+        throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
+      }
+      _db.execute('COMMIT');
+      return roundTrip;
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  ZarManufacturedPricingSnapshot? loadAuthorizedManufacturedPricingSnapshot({
+    required String boundWorkspaceId,
+    required String snapshotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    zarRequireManufacturedPricingRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final rows = _db.select(
+      '''SELECT payload_json FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [boundWorkspaceId.trim(), snapshotId.trim()],
+    );
+    if (rows.isEmpty) return null;
+    final snap = ZarManufacturedPricingSnapshot.fromMap(
+      Map<String, Object?>.from(
+        jsonDecode(rows.first['payload_json'] as String) as Map,
+      ),
+    );
+    if (snap.workspaceId.trim() != boundWorkspaceId.trim() ||
+        snap.snapshotId != snapshotId.trim()) {
+      throw const FormatException(
+        'هیدریشن اسنپ‌شات قیمت ناسازگار است.',
+      );
+    }
+    return snap;
+  }
+
   void saveUserPrefs(
     String workspaceId,
     String userId,
