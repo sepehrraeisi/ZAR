@@ -1,8 +1,8 @@
 """E2-B3/B5: manufactured financial commands must fail closed on PocketBase.
 
-Proves unsupported mgold commands are rejected and are not coerced into
-melted gold:fineness identities. Existing C5 parity is not manufactured parity.
-No B5 implementation.
+Proves unsupported mgold / manufactured assetType commands are rejected and are
+not coerced into melted gold:fineness identities. Existing C5 parity is not
+manufactured parity. No B5 implementation.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from pocketbase_accounting_e1_c5_parity_test import durable_canonical, snapshot_of
 from pocketbase_accounting_p2_1_test import (
     _enable_foundation,
     _free_port,
@@ -28,6 +29,125 @@ from pocketbase_accounting_p2_1_test import (
 from pocketbase_test_users import auth_superuser, ensure_superuser, signup_public_member
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def _seed_cashbox(
+    base_url: str, token: str, workspace_id: str, user_id: str, cid: str, suffix: str
+) -> None:
+    st, body = _request(
+        base_url,
+        "POST",
+        "/api/zar/write/upsert",
+        token=token,
+        body={
+            "collection": "zar_cashboxes",
+            "id": cid,
+            "workspaceId": workspace_id,
+            "expectedRevision": 0,
+            "idempotencyKey": f"seed-cb-{cid}-{suffix}",
+            "data": {
+                "id": cid,
+                "name": cid,
+                "archived": False,
+                "createdAt": "2026-06-01T00:00:00.000Z",
+                "updatedAt": "2026-06-01T00:00:00.000Z",
+                "createdBy": user_id,
+            },
+        },
+    )
+    if st != 200:
+        raise RuntimeError(f"seed cashbox {cid}: {st} {body}")
+
+
+def _seed_person(
+    base_url: str, token: str, workspace_id: str, user_id: str, pid: str, suffix: str
+) -> None:
+    st, body = _request(
+        base_url,
+        "POST",
+        "/api/zar/write/upsert",
+        token=token,
+        body={
+            "collection": "zar_people",
+            "id": pid,
+            "workspaceId": workspace_id,
+            "expectedRevision": 0,
+            "idempotencyKey": f"seed-p-{pid}-{suffix}",
+            "data": {
+                "id": pid,
+                "displayName": pid,
+                "archived": False,
+                "createdAt": "2026-06-01T00:00:00.000Z",
+                "updatedAt": "2026-06-01T00:00:00.000Z",
+                "createdBy": user_id,
+            },
+        },
+    )
+    if st != 200:
+        raise RuntimeError(f"seed person {pid}: {st} {body}")
+
+
+def _assert_reject(
+    base_url: str,
+    token: str,
+    workspace_id: str,
+    *,
+    name: str,
+    economic_type: str,
+    payload: dict[str, Any],
+    suffix: str,
+) -> None:
+    before = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    st, body = _post_acct(
+        base_url,
+        token,
+        workspace_id=workspace_id,
+        key=f"mgold-{name}-{suffix}",
+        economic_type=economic_type,
+        payload=payload,
+    )
+    if st < 400:
+        raise AssertionError(
+            f"{name} expected fail-closed HTTP>=400, got {st}: {body}"
+        )
+    # Must not look like a successful accounting acknowledgement.
+    if isinstance(body, dict) and body.get("eventId") and st < 400:
+        raise AssertionError(f"{name} returned event acknowledgement: {body}")
+    text = json.dumps(body, ensure_ascii=False).lower()
+    compact = text.replace(" ", "")
+    if "gold:mgold" in compact:
+        raise AssertionError(f"{name} leaked melted coercion in response: {body}")
+    after = durable_canonical(snapshot_of(base_url, token, workspace_id))
+    if after != before:
+        raise AssertionError(
+            f"{name} mutated server financial snapshot after reject"
+        )
+    print(f"REJECT {name} status={st}")
+
+
+def _assert_accept(
+    base_url: str,
+    token: str,
+    workspace_id: str,
+    *,
+    name: str,
+    economic_type: str,
+    payload: dict[str, Any],
+    suffix: str,
+) -> None:
+    st, body = _post_acct(
+        base_url,
+        token,
+        workspace_id=workspace_id,
+        key=f"legacy-ok-{name}-{suffix}",
+        economic_type=economic_type,
+        payload=payload,
+    )
+    if st != 200:
+        raise AssertionError(f"{name} expected accept HTTP 200, got {st}: {body}")
+    if not isinstance(body, dict) or not body.get("eventId"):
+        raise AssertionError(f"{name} missing event acknowledgement: {body}")
+    print(f"ACCEPT {name} status={st}")
 
 
 def main() -> int:
@@ -83,7 +203,7 @@ def main() -> int:
                 suffix = secrets.token_hex(6)
                 email = f"mgold-{suffix}@example.test"
                 password = f"Mgold-{suffix}-Aa1!"
-                _user_id, token = signup_public_member(
+                user_id, token = signup_public_member(
                     base_url, email=email, password=password
                 )
                 status, workspace = _request(
@@ -96,10 +216,35 @@ def main() -> int:
                 if status != 200:
                     raise RuntimeError(f"bootstrap failed: {status} {workspace}")
                 ws = str(workspace["workspaceId"])
+                _seed_cashbox(base_url, token, ws, user_id, "main", suffix)
+                _seed_person(base_url, token, ws, user_id, "sup-1", suffix)
+                st_period, period_body = _request(
+                    base_url,
+                    "POST",
+                    "/api/zar/period/lock",
+                    token=token,
+                    body={
+                        "workspaceId": ws,
+                        "id": f"period-mgold-{suffix}",
+                        "label": "manufactured fail-closed open June",
+                        "startsAt": "2026-06-01T00:00:00.000Z",
+                        "endsAt": "2026-06-30T23:59:59.000Z",
+                        "locked": False,
+                    },
+                )
+                if st_period != 200:
+                    raise RuntimeError(
+                        f"seed open period failed: {st_period} {period_body}"
+                    )
 
-                cases: list[tuple[str, str, dict[str, Any]]] = [
+                # Authoritative snapshot must succeed (fail the test otherwise).
+                baseline = snapshot_of(base_url, token, ws)
+                if not isinstance(baseline, dict):
+                    raise RuntimeError("authoritative accounting snapshot missing")
+
+                deny_cases: list[tuple[str, str, dict[str, Any]]] = [
                     (
-                        "tradeAgreement-mgold-key",
+                        "1-mgold-piece-key",
                         "tradeAgreement",
                         {
                             "personId": "sup-1",
@@ -107,11 +252,23 @@ def main() -> int:
                             "assetIdentityKey": "mgold:piece:pA",
                             "quantity": "4",
                             "amountToman": "12800000",
-                            "tradeId": "L1",
+                            "tradeId": "L-mg-piece",
                         },
                     ),
                     (
-                        "tradeAgreement-mgold-fineness-coerce",
+                        "2-mgold-sku-key",
+                        "tradeAgreement",
+                        {
+                            "personId": "sup-1",
+                            "side": "buy",
+                            "assetIdentityKey": "mgold:sku:sku1",
+                            "quantity": "2",
+                            "amountToman": "1000",
+                            "tradeId": "L-mg-sku",
+                        },
+                    ),
+                    (
+                        "3-fineness-mgold-fallback",
                         "tradeAgreement",
                         {
                             "personId": "sup-1",
@@ -119,11 +276,50 @@ def main() -> int:
                             "fineness": "mgold:piece:pA",
                             "quantity": "4",
                             "amountToman": "12800000",
-                            "tradeId": "L2",
+                            "tradeId": "L-mg-fine",
                         },
                     ),
                     (
-                        "openingInventory-mgold",
+                        "4-assetType-manufacturedGold-legacy-key",
+                        "tradeAgreement",
+                        {
+                            "personId": "sup-1",
+                            "side": "buy",
+                            "assetType": "manufacturedGold",
+                            "assetIdentityKey": "gold:750",
+                            "quantity": "4",
+                            "amountToman": "12800000",
+                            "tradeId": "L-mg-type-key",
+                        },
+                    ),
+                    (
+                        "5-assetType-manufactured-numeric-fineness",
+                        "tradeAgreement",
+                        {
+                            "personId": "sup-1",
+                            "side": "buy",
+                            "assetType": "manufactured",
+                            "fineness": "750",
+                            "quantity": "4",
+                            "amountToman": "12800000",
+                            "tradeId": "L-mg-type-fine",
+                        },
+                    ),
+                    (
+                        "6-assetType-mgold-legacy-key",
+                        "tradeAgreement",
+                        {
+                            "personId": "sup-1",
+                            "side": "buy",
+                            "assetType": "mgold",
+                            "assetIdentityKey": "gold:750",
+                            "quantity": "4",
+                            "amountToman": "12800000",
+                            "tradeId": "L-mgold-alias",
+                        },
+                    ),
+                    (
+                        "7a-opening-mgold-piece",
                         "openingInventory",
                         {
                             "cashboxId": "main",
@@ -132,47 +328,92 @@ def main() -> int:
                             "carryingCostToman": "12800000",
                         },
                     ),
+                    (
+                        "7b-opening-assetType-manufacturedGold",
+                        "openingInventory",
+                        {
+                            "cashboxId": "main",
+                            "assetType": "manufacturedGold",
+                            "fineness": "750",
+                            "quantity": "4",
+                            "carryingCostToman": "12800000",
+                        },
+                    ),
+                    (
+                        "7c-opening-assetType-mgold-legacy-key",
+                        "openingInventory",
+                        {
+                            "cashboxId": "main",
+                            "assetType": "mgold",
+                            "assetIdentityKey": "gold:750",
+                            "quantity": "4",
+                            "carryingCostToman": "12800000",
+                        },
+                    ),
                 ]
 
-                for name, economic_type, payload in cases:
-                    st, body = _post_acct(
+                for name, economic_type, payload in deny_cases:
+                    _assert_reject(
                         base_url,
                         token,
-                        workspace_id=ws,
-                        key=f"mgold-{name}-{suffix}",
+                        ws,
+                        name=name,
                         economic_type=economic_type,
                         payload=payload,
+                        suffix=suffix,
                     )
-                    if st < 400:
-                        raise AssertionError(
-                            f"{name} expected fail-closed HTTP>=400, got {st}: {body}"
-                        )
-                    text = json.dumps(body, ensure_ascii=False).lower()
-                    compact = text.replace(" ", "")
-                    if "gold:mgold" in compact or '"assetidentitykey":"gold:' in compact:
-                        raise AssertionError(
-                            f"{name} leaked melted coercion in response: {body}"
-                        )
-                    if "manufactured" not in text and "mgold" not in text:
-                        # Accept generic bad-request as long as not melted coercion.
-                        pass
-                    print(f"REJECT {name} status={st}")
 
-                # No manufactured obligation rows may be persisted after rejects.
+                # 8. Valid equivalent legacy commands remain accepted.
+                _assert_accept(
+                    base_url,
+                    token,
+                    ws,
+                    name="legacy-gold-trade",
+                    economic_type="tradeAgreement",
+                    payload={
+                        "personId": "sup-1",
+                        "side": "buy",
+                        "assetIdentityKey": "gold:750",
+                        "quantity": "1.000",
+                        "amountToman": "1000000",
+                        "tradeId": "L-legacy-ok",
+                    },
+                    suffix=suffix,
+                )
+                _assert_accept(
+                    base_url,
+                    token,
+                    ws,
+                    name="legacy-opening-gold",
+                    economic_type="openingInventory",
+                    payload={
+                        "cashboxId": "main",
+                        "assetIdentityKey": "gold:750",
+                        "quantity": "2.000",
+                        "carryingCostToman": "2000000",
+                    },
+                    suffix=suffix,
+                )
+
+                # Hard assertion via authoritative collection name as well.
                 st, listed = _request(
                     base_url,
                     "GET",
-                    f"/api/collections/zar_acct_obligations/records"
+                    f"/api/collections/zar_accounting_obligations/records"
                     f"?filter=(workspace='{ws}')&perPage=200",
                     token=token,
                 )
-                if st == 200 and isinstance(listed, dict):
-                    for row in listed.get("items") or []:
-                        blob = json.dumps(row, ensure_ascii=False)
-                        if "mgold:" in blob:
-                            raise AssertionError(
-                                f"manufactured obligation persisted after reject: {blob}"
-                            )
+                if st != 200 or not isinstance(listed, dict):
+                    raise AssertionError(
+                        f"zar_accounting_obligations list failed: {st} {listed}"
+                    )
+                for row in listed.get("items") or []:
+                    blob = json.dumps(row, ensure_ascii=False)
+                    if "mgold:" in blob:
+                        raise AssertionError(
+                            f"manufactured obligation persisted after reject: {blob}"
+                        )
+
                 print("PASS manufactured PocketBase fail-closed")
             finally:
                 proc.terminate()

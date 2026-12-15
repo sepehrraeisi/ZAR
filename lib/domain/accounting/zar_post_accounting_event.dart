@@ -2177,6 +2177,27 @@ class ZarPostAccountingEvent {
             ? zarNewId('trd')
             : explicitTradeId);
 
+    // B3-F1: reserve manufactured purchase trade identities in BOTH directions
+    // at the canonical tradeAgreement boundary (open + closed/cancelled history).
+    // Legacy-only reuse of a never-manufactured tradeId remains unchanged.
+    final priorWithTradeId = store.obligations.values.where(
+      (o) =>
+          o.workspaceId == event.workspaceId && o.linkedTradeId == tradeId,
+    );
+    final priorManufacturedAsset = priorWithTradeId.any(
+      (o) => o.assetIdentity.isManufacturedGold,
+    );
+    if (priorManufacturedAsset) {
+      throw const FormatException(
+        'شناسه معامله طلای ساخته‌شده قابل استفاده مجدد نیست.',
+      );
+    }
+    if (asset.isManufacturedGold && side == 'buy' && priorWithTradeId.isNotEmpty) {
+      throw const FormatException(
+        'شناسه معامله خرید طلای ساخته‌شده تکراری یا مبهم است.',
+      );
+    }
+
     String? pricingSnapshotId;
     String? intendedCashboxId;
     if (asset.isManufacturedGold && side == 'buy') {
@@ -2299,17 +2320,8 @@ class ZarPostAccountingEvent {
       catalogPiece: piece,
       pricingSnapshot: snapshot,
     );
-
-    // B3-R3: tradeId must be unique across all prior obligations in workspace
-    // (including closed/cancelled) to protect historical linkage.
-    for (final o in store.obligations.values) {
-      if (o.workspaceId != event.workspaceId) continue;
-      if (o.linkedTradeId == tradeId) {
-        throw const FormatException(
-          'شناسه معامله خرید طلای ساخته‌شده تکراری یا مبهم است.',
-        );
-      }
-    }
+    // tradeId uniqueness vs legacy/manufactured history is enforced in
+    // _tradeAgreement (B3-F1). Bind focuses on catalog/snapshot/piece guards.
 
     // Reject duplicate active acquisition or owned inventory of same piece.
     for (final o in store.obligations.values) {

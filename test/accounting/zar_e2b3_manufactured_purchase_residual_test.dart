@@ -936,6 +936,239 @@ void main() {
     });
   });
 
+  group('B3-F1 bidirectional manufactured tradeId protection', () {
+    test('legacy↔manufactured L1 collisions / cancel reuse / advance isolation',
+        () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final pieceA = sealedPiece(pieceId: 'pA');
+      seal(db: b.db, owner: b.owner, piece: pieceA, snapshotId: 'snap-A');
+
+      // A. Legacy purchase L1 then manufactured purchase L1 → reject
+      b.live.postTradeAgreement(
+        personId: supplier,
+        side: 'buy',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '1.000',
+        amountToman: BigInt.from(1000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'L1',
+        idempotencyKey: 'legacy-L1-first',
+      );
+      final afterLegacy = durableCanonical(b.db);
+      expect(
+        () => postBuy(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: pieceA,
+          snapshotId: 'snap-A',
+          tradeId: 'L1',
+          consideration: BigInt.from(12800000),
+          idempotencyKey: 'mgold-after-legacy',
+        ),
+        throwsFormatException,
+      );
+      expect(durableCanonical(b.db), afterLegacy);
+
+      // Use distinct manufactured L1 on a fresh trade id path for B–G:
+      // cancel the legacy L1 monetary/asset pair is not required — use L1b for mgold.
+      final pieceB = sealedPiece(
+        pieceId: 'pB',
+        n: '6.000',
+        g: '7.500',
+        s: '1.500',
+      );
+      seal(db: b.db, owner: b.owner, piece: pieceB, snapshotId: 'snap-B');
+      final rMg = postBuy(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pieceA,
+        snapshotId: 'snap-A',
+        tradeId: 'LM1',
+        consideration: BigInt.from(12800000),
+        idempotencyKey: 'agr-LM1-exact',
+      );
+      expect(rMg.replayed, isFalse);
+      final afterMg = durableCanonical(b.db);
+
+      // G. Exact valid replay of original LM1
+      final rReplay = postBuy(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pieceA,
+        snapshotId: 'snap-A',
+        tradeId: 'LM1',
+        consideration: BigInt.from(12800000),
+        idempotencyKey: 'agr-LM1-exact',
+      );
+      expect(rReplay.replayed, isTrue);
+      expect(durableCanonical(b.db), afterMg);
+
+      // B. Manufactured LM1 then legacy melted LM1 → reject
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: supplier,
+          side: 'buy',
+          asset: ZarAssetIdentity.gold(fineness: '750'),
+          quantity: '2.000',
+          amountToman: BigInt.from(2000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          tradeId: 'LM1',
+          idempotencyKey: 'legacy-after-mgold',
+        ),
+        throwsFormatException,
+      );
+      expect(durableCanonical(b.db), afterMg);
+
+      // C. FX / silver / coin / legacy sale with LM1 → reject
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: supplier,
+          side: 'buy',
+          asset: ZarAssetIdentity.currency('USD'),
+          quantity: '10.00',
+          amountToman: BigInt.from(500000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          tradeId: 'LM1',
+          idempotencyKey: 'fx-after-mgold',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: supplier,
+          side: 'buy',
+          asset: ZarAssetIdentity.silver(fineness: '999'),
+          quantity: '5.000',
+          amountToman: BigInt.from(600000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          tradeId: 'LM1',
+          idempotencyKey: 'silver-after-mgold',
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: 'cust-1',
+          side: 'sell',
+          asset: ZarAssetIdentity.gold(fineness: '750'),
+          quantity: '1.000',
+          amountToman: BigInt.from(1500000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          tradeId: 'LM1',
+          idempotencyKey: 'sale-after-mgold',
+        ),
+        throwsFormatException,
+      );
+      expect(durableCanonical(b.db), afterMg);
+
+      // E. Manufactured LM1 + legacy L2 same supplier → accepted
+      b.live.postTradeAgreement(
+        personId: supplier,
+        side: 'buy',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '3.000',
+        amountToman: BigInt.from(3000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        tradeId: 'L2',
+        idempotencyKey: 'legacy-L2-ok',
+      );
+      final afterL2 = durableCanonical(b.db);
+
+      // F. Linked advance for manufactured LM1 cannot be applied to legacy L2
+      b.live.postSupplierPrepayment(
+        personId: supplier,
+        cashboxId: cash,
+        amountToman: BigInt.from(5000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        tradeId: 'LM1',
+        idempotencyKey: 'prepay-LM1',
+      );
+      final oblA = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'LM1' &&
+            o.direction == ZarObligationDirection.receive &&
+            o.isOpen,
+      );
+      b.live.postDelivery(
+        obligationId: oblA.obligationId,
+        quantity: '4.000',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        idempotencyKey: 'dlv-LM1',
+      );
+      final apA = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 'LM1' && o.isRecognizedPayable && o.isOpen,
+      );
+      expect(apA.remainingQuantity, '7800000');
+      final moneyL2 = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'L2' &&
+            o.assetIdentity.key == 'currency:TOMAN' &&
+            o.isOpen,
+      );
+      expect(moneyL2.remainingQuantity, '3000000');
+
+      // D. Cancel manufactured piece-B line then legacy reuse of that tradeId → reject
+      postBuy(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pieceB,
+        snapshotId: 'snap-B',
+        tradeId: 'LC1',
+        consideration: BigInt.from(19200000),
+        idempotencyKey: 'agr-LC1',
+      );
+      b.live.postAgreementCancellation(
+        tradeId: 'LC1',
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 6)),
+        reason: 'exec-only',
+        idempotencyKey: 'cx-LC1',
+      );
+      final afterCancel = durableCanonical(b.db);
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: supplier,
+          side: 'buy',
+          asset: ZarAssetIdentity.gold(fineness: '750'),
+          quantity: '1.000',
+          amountToman: BigInt.from(900000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 7)),
+          tradeId: 'LC1',
+          idempotencyKey: 'legacy-reuse-cancelled',
+        ),
+        throwsFormatException,
+      );
+      expect(durableCanonical(b.db), afterCancel);
+      // afterL2 still distinct; ensure LM1 path did not silently mutate L2 money.
+      expect(
+        b.repo.memoryStore.obligations.values
+            .firstWhere(
+              (o) =>
+                  o.linkedTradeId == 'L2' &&
+                  o.assetIdentity.key == 'currency:TOMAN',
+            )
+            .remainingQuantity,
+        '3000000',
+      );
+      expect(afterL2.contains('L2'), isTrue);
+    });
+  });
+
   group('B3-R6 financial scope denials', () {
     test('sales returns transfers opening QA SKU remain denied', () async {
       final b = await boot();
@@ -1050,6 +1283,45 @@ void main() {
         throwsFormatException,
       );
       expect(durableCanonical(b.db), before);
+
+      // Bounded: genuine received manufactured piece — B4 purchase-return gate
+      postBuy(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pieceA,
+        snapshotId: 'snap-A',
+        tradeId: 'L-ret',
+        consideration: BigInt.from(12800000),
+      );
+      final obl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'L-ret' &&
+            o.direction == ZarObligationDirection.receive,
+      );
+      final dlv = b.live.postDelivery(
+        obligationId: obl.obligationId,
+        quantity: '4.000',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'dlv-for-return-gate',
+      );
+      final afterReceipt = durableCanonical(b.db);
+      expect(
+        () => b.live.postPurchaseReturn(
+          originalEventId: dlv.event.eventId,
+          personId: supplier,
+          quantity: '4.000',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 2)),
+          reason: 'b4-gate',
+          assetIdentityKey: pieceA.identity.key,
+        ),
+        throwsFormatException,
+      );
+      expect(durableCanonical(b.db), afterReceipt);
     });
   });
 }
