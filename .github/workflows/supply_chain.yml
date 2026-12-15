@@ -22,6 +22,8 @@ on:
       - docs/project-memory-sync
       - feature/e2a-industry-capabilities
       - feature/e2b1-manufactured-identity
+      - feature/e2b2-manufactured-pricing
+      - feature/e2b3-manufactured-purchase
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}

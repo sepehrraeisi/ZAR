@@ -197,7 +197,10 @@ Evidence doc: `docs/stabilization/E2B2-MANUFACTURED-PRICING-EVIDENCE-2026-12-15.
 Scope: catalog-bound commercial pricing + immutable versioned snapshots; hypothetical tax preview only; zero financial side effects.  
 Does **not** complete GLD-03/TX-14. ACC-20/21 remain OPEN. ≠ product acceptance. Do not reopen without concrete integrity defect.
 
-**E2-B3 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized next slice: manufactured purchase, receiving & specific-identification cost layers; GLD-01/02/04 acquisition foundation coordination; no sales/B4).
+**E2-B3 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
+Stacked branch `feature/e2b3-manufactured-purchase` on accepted B2. Evidence: `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`.  
+Scope (DEV): narrow purchase/receive/SID/prepay/payable on E1 engine; catalog+snapshot binding; fixtures A–D.  
+Does **not** complete GLD-01/02/04/TX-14. No sales/B4. ≠ product acceptance. Stop for independent review — do not auto-start B4.
 
 ---
 

@@ -2677,6 +2677,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         'totalConsiderationToman': data['totalConsiderationToman'],
         'totalAssetQuantity': data['totalAssetQuantity'],
         'allocatedConsiderationToman': data['allocatedConsiderationToman'],
+        'pricingSnapshotId': data['pricingSnapshotId'],
+        'intendedCashboxId': data['intendedCashboxId'],
       };
       return {
         'obligation_id': obligationId,

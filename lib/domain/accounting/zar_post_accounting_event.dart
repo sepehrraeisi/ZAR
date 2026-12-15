@@ -12,6 +12,9 @@ import 'zar_cost_basis.dart';
 import 'zar_correction_posting.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
+import 'zar_manufactured_piece.dart';
+import 'zar_manufactured_pricing.dart';
+import 'zar_manufactured_purchase_binding.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -1203,6 +1206,11 @@ class ZarPostAccountingEvent {
     final cost = _requirePositiveToman(command.payload['carryingCostToman']);
     final cashboxId = command.payload['cashboxId']! as String;
     final asset = _resolveAssetIdentity(command.payload);
+    if (asset.isManufacturedGold) {
+      throw const FormatException(
+        'افتتاحیه موجودی طلای ساخته‌شده خارج از محدوده B3 است.',
+      );
+    }
     final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: qtyRaw,
@@ -1357,10 +1365,17 @@ class ZarPostAccountingEvent {
         !target.isOpen) {
       throw const FormatException('تعهد تحویل معتبر یافت نشد.');
     }
-    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
-      target.assetIdentity,
-      actionFa: 'تحویل',
-    );
+    if (target.direction == ZarObligationDirection.receive) {
+      ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
+        target.assetIdentity,
+        actionFa: 'تحویل خرید',
+      );
+    } else {
+      ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
+        target.assetIdentity,
+        actionFa: 'تحویل فروش',
+      );
+    }
     if (target.direction != ZarObligationDirection.receive &&
         target.direction != ZarObligationDirection.deliver) {
       throw const FormatException('جهت تعهد تحویل نامعتبر است.');
@@ -1376,6 +1391,23 @@ class ZarPostAccountingEvent {
     final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
     if (headroom.unscaled < BigInt.zero || take.unscaled <= BigInt.zero) {
       throw const FormatException('مقدار تحویل از مانده تعهد بیشتر است.');
+    }
+    if (target.direction == ZarObligationDirection.receive) {
+      ZarManufacturedPurchaseBinding.assertCompleteUniquePieceReceipt(
+        asset: target.assetIdentity,
+        deliveryQuantity: qty,
+        remainingQuantity: target.remainingQuantity,
+      );
+      if (target.assetIdentity.isManufacturedPiece) {
+        final intended = target.intendedCashboxId?.trim();
+        if (intended != null &&
+            intended.isNotEmpty &&
+            intended != cashboxId.trim()) {
+          throw const FormatException(
+            'مکان دریافت با صندوق مقصد مهرشده قطعه هم‌خوان نیست.',
+          );
+        }
+      }
     }
     final updatedAsset = target.copyWithRemaining(
       headroom.toString(),
@@ -1675,9 +1707,20 @@ class ZarPostAccountingEvent {
       );
     }
 
-    final method = store.policy.meltedGoldCostMethod;
+    final existingLayer =
+        store.costLayerForAsset(assetObl.assetIdentity.key);
+    if (assetObl.assetIdentity.isManufacturedPiece && existingLayer != null) {
+      throw const FormatException(
+        'تحصیل تکراری قطعه یکتا رد شد؛ لایه بهای موجود است.',
+      );
+    }
+    final method = assetObl.assetIdentity.isManufacturedGold
+        ? store.policy.jewelryCostMethod
+        : store.policy.meltedGoldCostMethod;
     final layer = ZarMovingWeightedAverage.acquireOnto(
-      existing: store.costLayerForAsset(assetObl.assetIdentity.key),
+      existing: assetObl.assetIdentity.isManufacturedPiece
+          ? null
+          : existingLayer,
       workspaceId: event.workspaceId,
       asset: assetObl.assetIdentity,
       acquiredQuantity: qty,
@@ -2004,6 +2047,19 @@ class ZarPostAccountingEvent {
       throw const FormatException('سمت معامله باید buy یا sell باشد.');
     }
     final asset = _resolveAssetIdentity(command.payload);
+    if (asset.isManufacturedGold) {
+      if (side == 'sell') {
+        ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
+          asset,
+          actionFa: 'توافق فروش',
+        );
+      } else {
+        ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
+          asset,
+          actionFa: 'توافق خرید',
+        );
+      }
+    }
     final quantityRaw = (command.payload['quantity'] as String?) ??
         (command.payload['goldGrams'] as String?);
     if (quantityRaw == null) {
@@ -2026,6 +2082,20 @@ class ZarPostAccountingEvent {
     final tradeId = (command.payload['tradeId'] as String?) ??
         (command.payload['dealId'] as String?) ??
         zarNewId('trd');
+
+    String? pricingSnapshotId;
+    String? intendedCashboxId;
+    if (asset.isManufacturedGold && side == 'buy') {
+      final bound = _bindManufacturedPurchaseAgreement(
+        event: event,
+        command: command,
+        asset: asset,
+        quantity: quantity,
+        acquisitionConsiderationToman: toman,
+      );
+      pricingSnapshotId = bound.snapshotId;
+      intendedCashboxId = bound.intendedCashboxId;
+    }
 
     final assetDirection = side == 'buy'
         ? ZarObligationDirection.receive
@@ -2053,6 +2123,8 @@ class ZarPostAccountingEvent {
       counterpartObligationId: moneyOblId,
       totalConsiderationToman: toman.toString(),
       totalAssetQuantity: quantity,
+      pricingSnapshotId: pricingSnapshotId,
+      intendedCashboxId: intendedCashboxId,
     );
     final moneyObl = ZarTradeObligation(
       obligationId: moneyOblId,
@@ -2071,6 +2143,8 @@ class ZarPostAccountingEvent {
       counterpartObligationId: assetOblId,
       totalConsiderationToman: toman.toString(),
       totalAssetQuantity: quantity,
+      pricingSnapshotId: pricingSnapshotId,
+      intendedCashboxId: intendedCashboxId,
     );
     return _BuiltEffects(
       journals: const [],
@@ -2078,6 +2152,80 @@ class ZarPostAccountingEvent {
       obligationsCreated: [assetObl, moneyObl],
       obligationsUpdated: const [],
     );
+  }
+
+  /// Catalog + B2 snapshot binding + duplicate unique-piece acquisition guard.
+  ({String snapshotId, String intendedCashboxId}) _bindManufacturedPurchaseAgreement({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt acquisitionConsiderationToman,
+  }) {
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    if (snapshotId == null || snapshotId.isEmpty) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت مهرشده برای توافق خرید طلای ساخته‌شده الزامی است.',
+      );
+    }
+    final pieceMap = command.payload['catalogPiece'];
+    final snapMap = command.payload['pricingSnapshot'];
+    if (pieceMap is! Map || snapMap is! Map) {
+      throw const FormatException(
+        'پیوند کاتالوگ/اسنپ‌شات قیمت برای توافق خرید ناقص است.',
+      );
+    }
+    final piece = ZarManufacturedPieceRecord.fromMap(
+      Map<String, Object?>.from(pieceMap),
+    );
+    final snapshot = ZarManufacturedPricingSnapshot.fromMap(
+      Map<String, Object?>.from(snapMap),
+    );
+    if (snapshot.snapshotId != snapshotId) {
+      throw const FormatException(
+        'شناسه اسنپ‌شات با payload هم‌خوان نیست.',
+      );
+    }
+    if (piece.ownership != ZarOwnershipKind.owned) {
+      throw const FormatException(
+        'مالکیت مقصد تحصیل باید owned باشد؛ custody inventory موکول است.',
+      );
+    }
+    ZarManufacturedPurchaseBinding.validatePurchaseAgreement(
+      workspaceId: event.workspaceId,
+      asset: asset,
+      quantity: quantity,
+      acquisitionConsiderationToman: acquisitionConsiderationToman,
+      catalogPiece: piece,
+      pricingSnapshot: snapshot,
+    );
+
+    // Reject duplicate active acquisition or owned inventory of same piece.
+    for (final o in store.obligations.values) {
+      if (o.workspaceId != event.workspaceId) continue;
+      if (!o.isOpen) continue;
+      if (o.assetIdentity.key != asset.key) continue;
+      if (o.economicKind == ZarObligationEconomicKind.executoryTrade &&
+          o.direction == ZarObligationDirection.receive) {
+        throw const FormatException(
+          'توافق خرید فعال برای این قطعه یکتا از قبل وجود دارد.',
+        );
+      }
+    }
+    var netOwned = ZarExactDecimal.parse('0');
+    for (final m in store.movements.values) {
+      if (m.workspaceId != event.workspaceId) continue;
+      if (m.assetIdentity.key != asset.key) continue;
+      if (m.ownership != ZarOwnershipKind.owned) continue;
+      netOwned = netOwned.add(ZarExactDecimal.parseSigned(m.quantityDelta));
+    }
+    if (netOwned.unscaled > BigInt.zero ||
+        store.costLayerForAsset(asset.key) != null) {
+      throw const FormatException(
+        'تحصیل تکراری قطعه یکتای مالک‌شده رد شد.',
+      );
+    }
+    return (snapshotId: snapshotId, intendedCashboxId: piece.cashboxId);
   }
 
 }
@@ -2104,7 +2252,7 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
         'هویت mgold با نوع دارایی غیرساخته‌شده هم‌خوان نیست.',
       );
     }
-    ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+    ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
       parsed,
       actionFa: 'شناسه دارایی',
     );
@@ -2118,8 +2266,13 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
     return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
   }
   if (manufacturedIntent) {
+    if (!ZarAccountingFeatureFlags.anyManufacturedEconomicEnabled) {
+      throw const FormatException(
+        'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+      );
+    }
     throw const FormatException(
-      'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+      'هویت mgold بدون assetIdentityKey صریح مجاز نیست.',
     );
   }
   // Default / melted gold path (also accepts legacy goldGrams+fineness payloads).
