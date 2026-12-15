@@ -82,6 +82,7 @@ jobs:
           python3 server/tests/pocketbase_transactional_restore_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_accounting_e1_c5_corruption_test.py --pocketbase "$PWD/pocketbase"
+          python3 server/tests/pocketbase_manufactured_failclosed_test.py --pocketbase "$PWD/pocketbase"
 
   flutter-checks:
     runs-on: ubuntu-latest
