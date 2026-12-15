@@ -31,7 +31,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
 7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
 8. **E2-B2** commercial pricing & versioned snapshots — **ACCEPTED — DEV SCOPE ONLY** (impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`; Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) Draft/unmerged). Does **not** complete GLD-03/TX-14.  
-9. **E2-B3** purchase / receiving / SID cost layers — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (GLD-01/02/04 acquisition foundation coordination only). B4–B5 / E2-C…H remain unauthorized.
+9. **E2-B3** purchase / receiving / SID cost layers — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (impl `3da929b…`; CI `45a7bf1…`; Draft [#201](https://github.com/sepehrraeisi/ZAR/pull/201); GLD-01/02/04 acquisition foundation coordination only). B4–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -198,7 +198,8 @@ Scope: catalog-bound commercial pricing + immutable versioned snapshots; hypothe
 Does **not** complete GLD-03/TX-14. ACC-20/21 remain OPEN. ≠ product acceptance. Do not reopen without concrete integrity defect.
 
 **E2-B3 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
-Stacked branch `feature/e2b3-manufactured-purchase` on accepted B2. Evidence: `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`.  
+Impl: `3da929b3f4381dc1ad200dd3756500dce76c3412`. Reviewed/CI: `45a7bf17c6d2258dc1d9278b231911fc064b0636`.  
+Evidence: `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`. Draft [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged (base B2).  
 Scope (DEV): narrow purchase/receive/SID/prepay/payable on E1 engine; catalog+snapshot binding; fixtures A–D.  
 Does **not** complete GLD-01/02/04/TX-14. No sales/B4. ≠ product acceptance. Stop for independent review — do not auto-start B4.
 

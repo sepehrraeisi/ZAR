@@ -15,9 +15,9 @@
 | E2-B1 ACCEPTED — DEV SCOPE ONLY | impl `deb39f9…` / CI `c6c5c27…` / evidence `f9ac61f…` |
 | E2-B2 ACCEPTED — DEV SCOPE ONLY | impl `91a5b19…` / CI `9366ef7…` / evidence `e676c85…` |
 | Implementation HEAD | `3da929b3f4381dc1ad200dd3756500dce76c3412` |
-| Reviewed / CI-verified HEAD | *(pending CI on Draft PR)* |
-| Evidence HEAD | *(docs tip after this pin)* |
-| Draft PR | *(pending create)* — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
+| Reviewed / CI-verified HEAD | `45a7bf17c6d2258dc1d9278b231911fc064b0636` |
+| Evidence HEAD | *(this docs tip; no further self-referential SHA churn)* |
+| Draft PR | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
 
 ## Scope delivered (DEV)
 
@@ -51,6 +51,8 @@
 | E1-C5 Dart parity | 34/34; RejectionChecks=19 |
 | E1-C5 PB parity + sync | 34/34; RejectionChecks=19; sync=PASS |
 | Web release build | SUCCESS |
+| CI (Draft PR #201) | flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian — all SUCCESS |
+| CI runs | Phase A2 `49514375043`; Supply Chain `49514374760` |
 
 ## Explicit non-claims / deferred
 
