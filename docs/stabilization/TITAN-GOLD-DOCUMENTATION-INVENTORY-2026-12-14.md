@@ -173,7 +173,8 @@
 | `docs/stabilization/E2-INDUSTRY-SPECIALIZATION-PROPOSAL-2026-12-14.md` | E2 umbrella proposal only | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | do not implement from this alone |
 | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` | E2-A package evidence | ACCEPTED-DEV evidence (package-scoped) | ENGINEERING evidence | reviewed HEAD `932c8d3…` | Draft #198 | preserve; ≠ product |
 | `docs/stabilization/E2B-MANUFACTURED-GOLD-PROPOSAL-2026-12-14.md` | E2-B proposal pointer | PROPOSAL | NOT AUTHORIZED | 2026-12-14 | — | superseded by design contract |
-| `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` | E2-B design contract | DESIGN REVIEW | IMPLEMENTATION NOT AUTHORIZED | 2026-12-14 | tip `db31f5b…` | independent design review |
+| `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` | E2-B design contract | DESIGN ACCEPTED — BOUNDED DEV | B1 DEV accepted; B2+ separately authorized | 2026-12-14 | HEAD `fd8f9e6…` | preserve |
+| `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14.md` | E2-B1 identity evidence | EVIDENCE | ACCEPTED — DEV SCOPE ONLY | 2026-12-15 | impl `deb39f9…` / CI `c6c5c27…` / evidence `f9ac61f…` | Draft PR #199 unmerged |
 | `docs/stabilization/EXTERNAL-PROBE-DEEP-CHECKS-EVIDENCE-2026-11-25.md` | Acceptance/test/deploy evidence | EVIDENCE | package/historical | document date | — | preserve |
 | `docs/stabilization/FINDINGS.md` | Supporting documentation | SUPPORTING | REVIEW | see header | — | preserve |
 | `docs/stabilization/HANDOFF.md` | Historical handoff | OPS/HISTORICAL | HISTORICAL snapshot | dated banner | not current authority | pointer to Project State |

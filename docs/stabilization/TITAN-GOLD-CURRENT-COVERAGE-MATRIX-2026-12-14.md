@@ -33,7 +33,7 @@
 - **ACC-14/15/16** — C2 exact/WAC/COGS boundaries (retain C2 PR/SHA); C5 parity support only; historical/zero-COGS policies open.
 - **GATE-05** — sole C5 primary accepted ID (DEV); product GATE still open.
 - **PRD-04 / 08 / 09 / 10 / 11 / MIX-01** — E2-A **ACCEPTED — DEV SCOPE ONLY** (Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); reviewed HEAD `932c8d3…`) — **not product-ready**; PB shared config E3.
-- **GLD-01 / 02 / 03 / 04** — E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (`fd8f9e6…`); E2-B1 identity foundation **NOT ACCEPTED — PENDING REVIEW** (does not complete GLD-01/02; GLD-03/04 incomplete); InitialStatus unchanged.
+- **GLD-01 / 02 / 03 / 04** — E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (`fd8f9e6…`); E2-B1 identity foundation **ACCEPTED — DEV SCOPE ONLY** (`deb39f9…` / `c6c5c27…` / `f9ac61f…`; does **not** complete GLD-01/02); GLD-03/04 incomplete; E2-B2 pricing slice pending review; InitialStatus unchanged.
 
 CSV: [`TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv`](./TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv).
 

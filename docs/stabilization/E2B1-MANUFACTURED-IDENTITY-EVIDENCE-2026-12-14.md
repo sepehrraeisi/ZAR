@@ -1,9 +1,9 @@
 # E2-B1 — Manufactured Gold Identity & Piece Foundation
 
-**Package status:** **NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
-**Not:** product acceptance, GLD-01/02/03/04 completion, readiness promotion, B2–B5, production.
+**Package status:** **ACCEPTED — DEV SCOPE ONLY** (independent review 2026-12-15)  
+**Not:** product acceptance, GLD-01/02/03/04 completion, readiness promotion, B2–B5, production, merge.
 
-**Primary Requirement IDs (coordination only):** GLD-01, GLD-02 — **incomplete**.  
+**Primary Requirement IDs (coordination only):** GLD-01, GLD-02 — **incomplete** (DEV package acceptance ≠ requirement complete).  
 **GLD-03 / GLD-04:** incomplete / out of B1.
 
 ## Design baseline (immutable)
@@ -24,9 +24,9 @@
 | Prior reviewed / CI tip (F1–F4) | `7428d01412e59b47fbbd05631bd4a9b30d8d2d07` |
 | F1 residual implementation | `deb39f9cabd0157a91235fe0b6b6702fab4e49cd` |
 | Reviewed / CI-verified tip | `c6c5c27ef14d5876d5b524af33d620ce2d2761ec` |
-| Evidence tip (docs-only; records CI for reviewed tip) | see branch HEAD after this docs commit |
+| Evidence tip | `f9ac61ff166b00b9ea12bff0ff231abffee3a044` |
 | Branch | `feature/e2b1-manufactured-identity` |
-| Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) |
+| Draft PR | [#199](https://github.com/sepehrraeisi/ZAR/pull/199) — Draft/unmerged |
 
 ## Final-targeted closure (F1–F4)
 
@@ -82,4 +82,5 @@ Prior F1–F4 CI tip `7428d01…`: Phase A2 `49399974959`, Supply Chain `4939997
 
 InitialStatus ×153 · REQUIREMENTS.csv byte-stable · E2-A/E1 DEV · E2-B design accepted bounded · one engine · ACC-20/21 OPEN · GATE-05/06 OPEN · P6-I1 OPEN · ECC FALLBACK · PB E3 · no merge/force/prod · PR #199 Draft.
 
-**Final disposition:** **E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
+**Final disposition:** **E2-B1 — ACCEPTED — DEV SCOPE ONLY**  
+Do not reopen without a concrete integrity defect. Next authorized slice: **E2-B2** (separate stacked branch).

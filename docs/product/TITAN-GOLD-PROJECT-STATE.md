@@ -3,9 +3,9 @@
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
-**Last independent engineering decision recorded here:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (2026-12-14; reviewed design HEAD `fd8f9e675263ea8f4629420e7c73258a442ddc74`).  
-**Prior:** E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B1 manufactured identity foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked branch `feature/e2b1-manufactured-identity`; does not claim GLD-01/02 complete; B2–B5 not authorized).
+**Last independent engineering decision recorded here:** E2-B1 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; residual impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`).  
+**Prior:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
+**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked branch; does not complete GLD-03; B3–B5 not authorized).
 
 ---
 
@@ -29,7 +29,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 4. Documentation & Project Memory Synchronization Gate — **ACCEPTED — GOVERNANCE SCOPE ONLY** (Draft PR #197 @ `628df8c…`).
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
-7. **E2-B1** identity/piece foundation — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (F1 residual: remove unauthenticated catalog diagnostic API; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199)). B2–B5 / E2-C…H remain unauthorized.
+7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
+8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -183,10 +184,13 @@ Reviewed design HEAD: `fd8f9e675263ea8f4629420e7c73258a442ddc74` · numerical-fi
 Contract: `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md`.  
 Limitations: design acceptance ≠ product acceptance ≠ B2–B5 authorization; ACC-20/21 OPEN; GATE-05/06 OPEN; PB industry config remains E3; SKU-WAC deferred.
 
-**E2-B1 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
-F1 residual: remove `diagnosticManufacturedCatalogCanonical` from SQLite public APIs; test-only snapshot via `rawDatabase`. Prior F1–F3 impl `3f01932…` / prior CI tip `7428d01…` preserved. Evidence: `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14.md`. Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) — Draft/unmerged.  
-Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), piece/SKU sealed catalog, eligibility isolation, fail-closed premature financial posting, SQLite catalog persistence.  
-Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. B2–B5 separately authorized only.
+**E2-B1 — ACCEPTED — DEV SCOPE ONLY.**  
+Residual impl: `deb39f9cabd0157a91235fe0b6b6702fab4e49cd`. Reviewed/CI: `c6c5c27ef14d5876d5b524af33d620ce2d2761ec`. Evidence: `f9ac61ff166b00b9ea12bff0ff231abffee3a044`.  
+Evidence doc: `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14.md`. Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) — Draft/unmerged.  
+Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), sealed catalog, eligibility isolation, fail-closed premature financial posting, authorized catalog persistence.  
+Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. ≠ product acceptance.
+
+**E2-B2 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized next slice: commercial pricing calculator + immutable versioned snapshots; GLD-03 / TX-14 coordination; no financial posting).
 
 ---
 
