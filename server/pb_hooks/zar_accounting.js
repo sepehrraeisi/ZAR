@@ -27,6 +27,23 @@ const ZAR_TRUSTED_CURRENCY_SCALE = {
   CAD: 2,
 };
 
+/// E2-B3/B5: manufactured financial posting is not implemented on PocketBase.
+/// Fail closed — never coerce `mgold:` into melted `gold:<fineness>`.
+function zarAccountingRejectManufacturedFinancial(assetKey, finenessHint) {
+  const key = String(assetKey == null ? '' : assetKey).trim();
+  const fineness = String(finenessHint == null ? '' : finenessHint).trim();
+  if (
+    key.indexOf('mgold:') === 0 ||
+    fineness.indexOf('mgold:') === 0 ||
+    String(fineness).toLowerCase() === 'manufactured' ||
+    String(fineness).toLowerCase() === 'manufacturedgold'
+  ) {
+    throw new BadRequestError(
+      'manufactured gold financial posting is not supported on PocketBase (deferred to B5).',
+    );
+  }
+}
+
 function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
   let qty = String(quantity == null ? '' : quantity).trim();
   const unitName = String(unit == null ? '' : unit).trim().toLowerCase();
@@ -34,6 +51,7 @@ function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
     qty = zarAcctMath.zarAcctMulDecimal(qty, '4.6083');
   }
   const key = String(assetKey || '');
+  zarAccountingRejectManufacturedFinancial(key, '');
   if (key.indexOf('currency:') === 0) {
     const code = key.substring('currency:'.length).trim().toUpperCase();
     if (!Object.prototype.hasOwnProperty.call(ZAR_TRUSTED_CURRENCY_SCALE, code)) {
@@ -1166,11 +1184,13 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
       let qty = String(payload.quantity || payload.goldGrams || '').trim();
+      const finenessHint = String(payload.fineness || '').trim();
+      zarAccountingRejectManufacturedFinancial(assetKey, finenessHint);
       if (!assetKey) {
-        const fineness = String(payload.fineness || '').trim();
-        if (fineness) assetKey = 'gold:' + fineness;
+        if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+      zarAccountingRejectManufacturedFinancial(assetKey, finenessHint);
       qty = zarAccountingCanonicalQuantity(
         assetKey,
         qty,

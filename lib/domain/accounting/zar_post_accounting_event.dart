@@ -12,8 +12,6 @@ import 'zar_cost_basis.dart';
 import 'zar_correction_posting.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
-import 'zar_manufactured_piece.dart';
-import 'zar_manufactured_pricing.dart';
 import 'zar_manufactured_purchase_binding.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
@@ -1029,16 +1027,61 @@ class ZarPostAccountingEvent {
     // executory monetary leg here — recognition applies advances against AP
     // so remaining payment = unrecognized executory + recognized AP.
     if (tradeId != null) {
-      final hasTrade = store.obligations.values.any(
-        (o) =>
-            o.linkedTradeId == tradeId &&
-            o.personId == personId &&
-            o.isOpen,
+      final linked = store.obligations.values
+          .where(
+            (o) =>
+                o.workspaceId == event.workspaceId &&
+                o.linkedTradeId == tradeId,
+          )
+          .toList();
+      final manufacturedLine = linked.any(
+        (o) => o.assetIdentity.isManufacturedGold,
       );
-      if (!hasTrade) {
-        throw const FormatException(
-          'پیش‌پرداخت باید به معامله و شخص معتبر همان فضای کاری متصل باشد.',
+      if (manufacturedLine) {
+        // B3-R3: manufactured-linked prepay must target the intended open
+        // purchase line for the same supplier — no silent cross-line apply.
+        final openPurchase = linked.where(
+          (o) =>
+              o.isOpen &&
+              o.personId == personId &&
+              o.assetIdentity.isManufacturedGold &&
+              o.direction == ZarObligationDirection.receive &&
+              o.economicKind == ZarObligationEconomicKind.executoryTrade,
         );
+        if (openPurchase.isEmpty) {
+          throw const FormatException(
+            'پیش‌پرداخت باید به خط خرید باز طلای ساخته‌شده و تأمین‌کننده صحیح پیوند بخورد.',
+          );
+        }
+        // Excess beyond sealed consideration invents refund/credit semantics —
+        // reject explicitly (no new refund path in B3).
+        final consideration = openPurchase
+            .map((o) => BigInt.parse(o.totalConsiderationToman ?? '0'))
+            .fold(BigInt.zero, (a, b) => a > b ? a : b);
+        var alreadyPrepaid = BigInt.zero;
+        for (final o in store.obligations.values) {
+          if (o.workspaceId != event.workspaceId) continue;
+          if (o.linkedTradeId != tradeId) continue;
+          if (o.economicKind != ZarObligationEconomicKind.supplierPrepayment) {
+            continue;
+          }
+          if (!o.isOpen) continue;
+          alreadyPrepaid += BigInt.parse(o.remainingQuantity);
+        }
+        if (alreadyPrepaid + amount > consideration) {
+          throw const FormatException(
+            'پیش‌پرداخت بیش از مبلغ توافق خرید طلای ساخته‌شده رد شد.',
+          );
+        }
+      } else {
+        final hasTrade = linked.any(
+          (o) => o.personId == personId && o.isOpen,
+        );
+        if (!hasTrade) {
+          throw const FormatException(
+            'پیش‌پرداخت باید به معامله و شخص معتبر همان فضای کاری متصل باشد.',
+          );
+        }
       }
     }
     return _BuiltEffects(
@@ -1083,6 +1126,19 @@ class ZarPostAccountingEvent {
     final cashboxId = command.payload['cashboxId']! as String;
     final personId = command.payload['personId']! as String;
     final tradeId = command.payload['tradeId'] as String?;
+    if (tradeId != null) {
+      final linksManufactured = store.obligations.values.any(
+        (o) =>
+            o.workspaceId == event.workspaceId &&
+            o.linkedTradeId == tradeId &&
+            o.assetIdentity.isManufacturedGold,
+      );
+      if (linksManufactured) {
+        throw const FormatException(
+          'پیش‌دریافت مشتری به خرید طلای ساخته‌شده پیوند نمی‌خورد (خارج از B3).',
+        );
+      }
+    }
     final cash = store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
     final advances = store.requireRole(ZarAccountSystemRole.customerAdvances);
     final journal = _journal(
@@ -1380,6 +1436,18 @@ class ZarPostAccountingEvent {
         target.direction != ZarObligationDirection.deliver) {
       throw const FormatException('جهت تعهد تحویل نامعتبر است.');
     }
+    // B3-R2: manufactured custody receipt is out of scope.
+    if (target.assetIdentity.isManufacturedGold && !transferControl) {
+      throw const FormatException(
+        'دریافت امانی طلای ساخته‌شده خارج از محدوده B3 است؛ انتقال کنترل الزامی است.',
+      );
+    }
+    if (target.assetIdentity.isManufacturedGold &&
+        command.payload['settleAmountToman'] != null) {
+      throw const FormatException(
+        'تسویه هم‌زمان روی تحویل طلای ساخته‌شده در B3 پشتیبانی نمی‌شود.',
+      );
+    }
     final qty = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: target.assetIdentity,
       quantity: qtyRaw,
@@ -1399,10 +1467,18 @@ class ZarPostAccountingEvent {
         remainingQuantity: target.remainingQuantity,
       );
       if (target.assetIdentity.isManufacturedPiece) {
+        if (target.economicKind != ZarObligationEconomicKind.executoryTrade) {
+          throw const FormatException(
+            'دریافت طلای ساخته‌شده فقط روی تعهد خرید اجرایی باز مجاز است.',
+          );
+        }
         final intended = target.intendedCashboxId?.trim();
-        if (intended != null &&
-            intended.isNotEmpty &&
-            intended != cashboxId.trim()) {
+        if (intended == null || intended.isEmpty) {
+          throw const FormatException(
+            'مکان دریافت مهرشده برای قطعه الزامی است.',
+          );
+        }
+        if (intended != cashboxId.trim()) {
           throw const FormatException(
             'مکان دریافت با صندوق مقصد مهرشده قطعه هم‌خوان نیست.',
           );
@@ -1415,7 +1491,7 @@ class ZarPostAccountingEvent {
     );
 
     if (!transferControl) {
-      // Custody movement only — ownership not claimed.
+      // Custody movement only — ownership not claimed (legacy non-manufactured).
       final signedQty = target.direction == ZarObligationDirection.receive
           ? qty
           : '-$qty';
@@ -1714,9 +1790,18 @@ class ZarPostAccountingEvent {
         'تحصیل تکراری قطعه یکتا رد شد؛ لایه بهای موجود است.',
       );
     }
-    final method = assetObl.assetIdentity.isManufacturedGold
-        ? store.policy.jewelryCostMethod
-        : store.policy.meltedGoldCostMethod;
+    // B3-R4: unique manufactured pieces — specific identification only.
+    final String method;
+    if (assetObl.assetIdentity.isManufacturedPiece) {
+      if (store.policy.jewelryCostMethod != 'specific_identification') {
+        throw const FormatException(
+          'سیاست بهای تمام‌شده غیر از شناسایی ویژه برای قطعه ساخته‌شده رد شد.',
+        );
+      }
+      method = 'specific_identification';
+    } else {
+      method = store.policy.meltedGoldCostMethod;
+    }
     final layer = ZarMovingWeightedAverage.acquireOnto(
       existing: assetObl.assetIdentity.isManufacturedPiece
           ? null
@@ -2079,9 +2164,18 @@ class ZarPostAccountingEvent {
     );
     final quantity = canonical.quantity;
     final toman = _requirePositiveToman(command.payload['amountToman']);
-    final tradeId = (command.payload['tradeId'] as String?) ??
-        (command.payload['dealId'] as String?) ??
-        zarNewId('trd');
+    final explicitTradeId = (command.payload['tradeId'] as String?)?.trim() ??
+        (command.payload['dealId'] as String?)?.trim();
+    // Manufactured purchase lines require an explicit stable tradeId (B3-R3).
+    final tradeId = (asset.isManufacturedGold && side == 'buy')
+        ? (explicitTradeId == null || explicitTradeId.isEmpty
+            ? (throw const FormatException(
+                'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.',
+              ))
+            : explicitTradeId)
+        : (explicitTradeId == null || explicitTradeId.isEmpty
+            ? zarNewId('trd')
+            : explicitTradeId);
 
     String? pricingSnapshotId;
     String? intendedCashboxId;
@@ -2092,6 +2186,7 @@ class ZarPostAccountingEvent {
         asset: asset,
         quantity: quantity,
         acquisitionConsiderationToman: toman,
+        tradeId: tradeId,
       );
       pricingSnapshotId = bound.snapshotId;
       intendedCashboxId = bound.intendedCashboxId;
@@ -2154,13 +2249,14 @@ class ZarPostAccountingEvent {
     );
   }
 
-  /// Catalog + B2 snapshot binding + duplicate unique-piece acquisition guard.
+  /// Authoritative catalog + B2 snapshot binding + purchase-line identity guards.
   ({String snapshotId, String intendedCashboxId}) _bindManufacturedPurchaseAgreement({
     required ZarAccountingEvent event,
     required ZarPostAccountingCommand command,
     required ZarAssetIdentity asset,
     required String quantity,
     required BigInt acquisitionConsiderationToman,
+    required String tradeId,
   }) {
     final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
     if (snapshotId == null || snapshotId.isEmpty) {
@@ -2168,24 +2264,28 @@ class ZarPostAccountingEvent {
         'اسنپ‌شات قیمت مهرشده برای توافق خرید طلای ساخته‌شده الزامی است.',
       );
     }
+    final authority = store.manufacturedPurchaseAuthority;
+    final session = store.manufacturedAuthSession;
+    if (authority == null || session == null) {
+      throw const FormatException(
+        'مرجع معتبر کاتالوگ/اسنپ‌شات برای توافق خرید طلای ساخته‌شده پیکربندی نشده است.',
+      );
+    }
     final pieceMap = command.payload['catalogPiece'];
     final snapMap = command.payload['pricingSnapshot'];
-    if (pieceMap is! Map || snapMap is! Map) {
-      throw const FormatException(
-        'پیوند کاتالوگ/اسنپ‌شات قیمت برای توافق خرید ناقص است.',
-      );
-    }
-    final piece = ZarManufacturedPieceRecord.fromMap(
-      Map<String, Object?>.from(pieceMap),
+    final resolved = authority.resolveAuthoritativeBinding(
+      workspaceId: event.workspaceId,
+      identityKey: asset.key,
+      pricingSnapshotId: snapshotId,
+      actorId: command.actorId,
+      trustedPermissions: session,
+      callerCatalogPiece:
+          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
+      callerPricingSnapshot:
+          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
     );
-    final snapshot = ZarManufacturedPricingSnapshot.fromMap(
-      Map<String, Object?>.from(snapMap),
-    );
-    if (snapshot.snapshotId != snapshotId) {
-      throw const FormatException(
-        'شناسه اسنپ‌شات با payload هم‌خوان نیست.',
-      );
-    }
+    final piece = resolved.catalogPiece;
+    final snapshot = resolved.pricingSnapshot;
     if (piece.ownership != ZarOwnershipKind.owned) {
       throw const FormatException(
         'مالکیت مقصد تحصیل باید owned باشد؛ custody inventory موکول است.',
@@ -2199,6 +2299,17 @@ class ZarPostAccountingEvent {
       catalogPiece: piece,
       pricingSnapshot: snapshot,
     );
+
+    // B3-R3: tradeId must be unique across all prior obligations in workspace
+    // (including closed/cancelled) to protect historical linkage.
+    for (final o in store.obligations.values) {
+      if (o.workspaceId != event.workspaceId) continue;
+      if (o.linkedTradeId == tradeId) {
+        throw const FormatException(
+          'شناسه معامله خرید طلای ساخته‌شده تکراری یا مبهم است.',
+        );
+      }
+    }
 
     // Reject duplicate active acquisition or owned inventory of same piece.
     for (final o in store.obligations.values) {

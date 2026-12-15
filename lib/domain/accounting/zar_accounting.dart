@@ -15,6 +15,7 @@ export 'zar_asset_identity.dart';
 export 'zar_asset_posting_validation.dart';
 export 'zar_manufactured_piece.dart';
 export 'zar_manufactured_pricing.dart';
+export 'zar_manufactured_purchase_authority.dart';
 export 'zar_manufactured_purchase_binding.dart';
 
 export 'zar_canonical_command.dart';

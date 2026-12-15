@@ -372,6 +372,9 @@ class ZarFinancialCommands {
         denialFa: industryGate.denialFa!,
       );
     }
+    if (asset.isManufacturedGold) {
+      writer.repo.bindManufacturedAuthSession(permissions);
+    }
     return _captureDomainWrite(
       () => writer.postTradeAgreement(
         personId: personId,
