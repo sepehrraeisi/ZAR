@@ -19,7 +19,7 @@
 
 | Role | SHA |
 | --- | --- |
-| Implementation | *(fill after impl commit)* |
+| Implementation | `535a40f01dd85ef079d4ae78b1a9305deb35d4c8` |
 | Reviewed / CI-verified tip | *(fill after CI)* |
 | Evidence tip (docs-only; may differ) | *(single pin after CI; no SHA chase)* |
 | Branch | `feature/e2b2-manufactured-pricing` |
