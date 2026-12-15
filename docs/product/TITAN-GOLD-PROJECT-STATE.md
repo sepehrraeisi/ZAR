@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B1 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; residual impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`).  
 **Prior:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (branch `feature/e2b2-manufactured-pricing`; GLD-03/TX-14 coordination only; B3–B5 not authorized).
+**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); impl `535a40f…`; CI tip `1b6263d…`; GLD-03/TX-14 coordination only; B3–B5 not authorized).
 
 ---
 
@@ -30,7 +30,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
 7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
-8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
+8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); impl `535a40f…`; CI `1b6263d…`; GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -190,7 +190,11 @@ Evidence doc: `docs/stabilization/E2B1-MANUFACTURED-IDENTITY-EVIDENCE-2026-12-14
 Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), sealed catalog, eligibility isolation, fail-closed premature financial posting, authorized catalog persistence.  
 Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. ≠ product acceptance.
 
-**E2-B2 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized next slice: commercial pricing calculator + immutable versioned snapshots; GLD-03 / TX-14 coordination; no financial posting).
+**E2-B2 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
+Impl: `535a40f01dd85ef079d4ae78b1a9305deb35d4c8`. Reviewed/CI tip: `1b6263db0bdd93a09bfe50a48cb7364b5d3e04f5`.  
+Evidence: `docs/stabilization/E2B2-MANUFACTURED-PRICING-EVIDENCE-2026-12-15.md`. Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) — Draft/unmerged (base B1).  
+Scope: deterministic commercial pricing + immutable versioned snapshots; hypothetical tax preview only; zero financial side effects.  
+Does **not** complete GLD-03/TX-14. ACC-21 remains OPEN. ≠ product acceptance. B3 not authorized.
 
 ---
 

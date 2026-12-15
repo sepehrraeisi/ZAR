@@ -13,17 +13,17 @@
 | E2-B design accepted HEAD | `fd8f9e675263ea8f4629420e7c73258a442ddc74` |
 | Numerical-final content | `ee932d5261339bcc377362507e3ccbf4eb228bbf` |
 | E2-B1 ACCEPTED — DEV SCOPE ONLY | impl `deb39f9…` / CI `c6c5c27…` / evidence `f9ac61f…` |
-| Stacked base | `feature/e2b1-manufactured-identity` @ acceptance docs tip |
+| Stacked base | `feature/e2b1-manufactured-identity` @ `bf0dca36eeec5ca88e1fcf8ba9288236f2235320` |
 
 ## SHAs
 
 | Role | SHA |
 | --- | --- |
 | Implementation | `535a40f01dd85ef079d4ae78b1a9305deb35d4c8` |
-| Reviewed / CI-verified tip | *(fill after CI)* |
-| Evidence tip (docs-only; may differ) | *(single pin after CI; no SHA chase)* |
+| Reviewed / CI-verified tip | `1b6263db0bdd93a09bfe50a48cb7364b5d3e04f5` |
+| Evidence tip (docs-only; this pin) | *(this commit after CI; no further SHA chase)* |
 | Branch | `feature/e2b2-manufactured-pricing` |
-| Draft PR | *(fill after create)* |
+| Draft PR | [#200](https://github.com/sepehrraeisi/ZAR/pull/200) (Draft; base `feature/e2b1-manufactured-identity`) |
 
 ## Scope delivered
 
@@ -35,9 +35,24 @@
 - Immutable versioned pricing snapshots with authorized SQLite persistence (schema 6).
 - Zero financial side effects from pricing/snapshot; B1 manufactured posting gates preserved.
 
-## Independent fixtures A–Q
+## Independent fixtures A–Q (oracle literals)
 
-Covered in `test/accounting/zar_e2b2_manufactured_pricing_test.dart` with oracle literals independent of the calculator.
+| ID | Independent expected | Observed |
+| --- | --- | --- |
+| A weight labour | Material 12,000,000; labour 800,000; total 12,800,000 | PASS |
+| B fixed labour | Material 15,000,000; labour 1,000,000; total 16,000,000 | PASS |
+| C percentage labour | Material 20,000,000; labour 2,000,000; total 22,000,000 | PASS |
+| D fineness normalization | Material 29,600,000 | PASS |
+| E half-toman rounding | 10,000,000.5 → 10,000,001 | PASS |
+| F multi-line residual | 5,000,000 + 5,000,001 = 10,000,001 | PASS |
+| G seller markup 5% | Markup 1,000,000 on 20,000,000 | PASS |
+| H non-metal | +500,000; pre-tax 12,500,000; no COGS claim | PASS |
+| I tax preview | Pre-tax 18,000,000; tax 1,800,000; preview 19,800,000; not posted | PASS |
+| J zeros | Labour/markup/tax = 0 | PASS |
+| K invalids | Discount / missing base / malformed rejected | PASS |
+| L high-precision | Boundary material 1,334,000 | PASS |
+| M–P snapshot | Immutable after rate change; reopen; authz reject; duplicate identity | PASS |
+| Q side effects | No AE/JE/PAM/TO/CBL/outbox; posting still denied | PASS |
 
 ## Local verification
 
@@ -52,13 +67,17 @@ Covered in `test/accounting/zar_e2b2_manufactured_pricing_test.dart` with oracle
 
 ## Five required CI checks
 
+CI-verified tip: `1b6263db0bdd93a09bfe50a48cb7364b5d3e04f5`
+
 | Check | Conclusion | Run |
 | --- | --- | --- |
-| flutter-checks | pending | |
-| pocketbase-authorization | pending | |
-| secrets-scan | pending | |
-| dependency-sbom | pending | |
-| GitGuardian Security Checks | pending | |
+| flutter-checks | **pass** | [49496450216](https://github.com/sepehrraeisi/ZAR/actions/runs/49496450216) / job 152375580585 |
+| pocketbase-authorization | **pass** | [49496450216](https://github.com/sepehrraeisi/ZAR/actions/runs/49496450216) / job 152375580074 |
+| secrets-scan | **pass** | [49496450380](https://github.com/sepehrraeisi/ZAR/actions/runs/49496450380) / job 152375580775 |
+| dependency-sbom | **pass** | [49496450380](https://github.com/sepehrraeisi/ZAR/actions/runs/49496450380) / job 152375580812 |
+| GitGuardian Security Checks | **pass** | dashboard.gitguardian.com |
+
+CI flutter-checks highlights (same tip): Analyze **25 issues**; Dart parity dartMatched=**34** rejectionChecks=**19**; PB/sync **sync=PASS** crossAggregate=34; Flutter **846 passed / 1 skipped**; Web preview artifact uploaded SUCCESS.
 
 CI base allowlist adds `feature/e2b1-manufactured-identity` — job contents unchanged.
 
