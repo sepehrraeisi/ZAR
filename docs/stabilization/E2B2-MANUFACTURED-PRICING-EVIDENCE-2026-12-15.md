@@ -19,8 +19,8 @@
 | Role | SHA |
 | --- | --- |
 | Implementation (F1–F3) | `91a5b1967cf8c4daf51546b5238a8d2235cdbc8a` |
-| Reviewed / CI-verified tip | *(fill after CI)* |
-| Evidence tip (docs-only; single pin) | *(fill after CI; no SHA chase)* |
+| Reviewed / CI-verified tip | `9366ef76e4c3e43c645b8b566e6fe49729504c8c` |
+| Evidence tip (docs-only; this pin) | *(this commit; no further SHA chase)* |
 | Branch | `feature/e2b2-manufactured-pricing` |
 | Draft PR | [#200](https://github.com/sepehrraeisi/ZAR/pull/200) (Draft; base B1) |
 
@@ -46,13 +46,17 @@
 
 ## Five required CI checks
 
+CI-verified tip: `9366ef76e4c3e43c645b8b566e6fe49729504c8c`
+
 | Check | Conclusion | Run |
 | --- | --- | --- |
-| flutter-checks | pending | |
-| pocketbase-authorization | pending | |
-| secrets-scan | pending | |
-| dependency-sbom | pending | |
-| GitGuardian Security Checks | pending | |
+| flutter-checks | **pass** | [49506458151](https://github.com/sepehrraeisi/ZAR/actions/runs/49506458151) / job 152409895068 |
+| pocketbase-authorization | **pass** | [49506458151](https://github.com/sepehrraeisi/ZAR/actions/runs/49506458151) / job 152409894546 |
+| secrets-scan | **pass** | [49506458090](https://github.com/sepehrraeisi/ZAR/actions/runs/49506458090) / job 152409789696 |
+| dependency-sbom | **pass** | [49506458090](https://github.com/sepehrraeisi/ZAR/actions/runs/49506458090) / job 152409789182 |
+| GitGuardian Security Checks | **pass** | dashboard.gitguardian.com |
+
+CI highlights: Analyze **25 info**; Dart/PB **34/34**; RejectionChecks=**19**; **sync=PASS**; Flutter **855 passed / 1 skipped**; Web artifact SUCCESS.
 
 ## Governance preserved
 

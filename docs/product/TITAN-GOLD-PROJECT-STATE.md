@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B1 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; residual impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`).  
 **Prior:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); F1–F3 final integrity closure; GLD-03/TX-14 coordination only; B3–B5 not authorized).
+**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); F1–F3 impl `91a5b19…`; CI tip `9366ef7…`; GLD-03/TX-14 coordination only; B3–B5 not authorized).
 
 ---
 
@@ -30,7 +30,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 5. **E2-A** — Draft [#198](https://github.com/sepehrraeisi/ZAR/pull/198); **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `932c8d3…`).  
 6. **E2-B** manufactured gold — **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY** (reviewed HEAD `fd8f9e6…` / content `ee932d5…`).  
 7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
-8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); R1–R5 impl `3b030b8…`; CI `46c1906…`; GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
+8. **E2-B2** commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); F1–F3 impl `91a5b19…`; CI `9366ef7…`; GLD-03 / TX-14 coordination only). B3–B5 / E2-C…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -191,9 +191,9 @@ Scope: manufactured identity (`mgold:piece:` / `mgold:sku:`), sealed catalog, el
 Does **not** complete GLD-01/02/03/04. Does **not** promote `manufacturedGold` readiness. ≠ product acceptance.
 
 **E2-B2 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
-R1–R5 impl: `3b030b848083d095b5a2d4c9d91d03eb783ee4ac`. Reviewed/CI tip: `46c1906b19dd0e9ec2342ae86f2da5fd0450f76d`.  
+F1–F3 impl: `91a5b1967cf8c4daf51546b5238a8d2235cdbc8a`. Reviewed/CI tip: `9366ef76e4c3e43c645b8b566e6fe49729504c8c`.  
 Evidence: `docs/stabilization/E2B2-MANUFACTURED-PRICING-EVIDENCE-2026-12-15.md`. Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) — Draft/unmerged (base B1).  
-Scope: catalog-bound pricing + complete policy snapshots + immutable fingerprints + bounded allocation + BigInt half-up; hypothetical tax preview only; zero financial side effects.  
+Scope: catalog-bound pricing; policy-exclusive snapshot build; shared durable-row validation; exact pre-rounding allocation witnesses; BigInt half-up; hypothetical tax preview only; zero financial side effects.  
 Does **not** complete GLD-03/TX-14. ACC-20/21 remain OPEN. ≠ product acceptance. B3 not authorized.
 
 ---
