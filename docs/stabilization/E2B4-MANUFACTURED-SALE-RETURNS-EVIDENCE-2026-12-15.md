@@ -13,12 +13,16 @@
 | --- | --- |
 | مبنا (پذیرش حکمرانی B3) | `4e5baf4…` (روی پذیرفته‌شدهٔ B3) |
 | پیاده‌سازی B4 (کد + تست) | `787a7cea92c569428769df167a5c225ec0e46f26` |
+| HEAD با پنج چک CI سبز (اسناد+کد پیش از پین نهایی) | `aee46dca08478d21fb48b67db673875f21edc3b6` |
 | HEAD بررسی‌شدهٔ B3 (immutable) | `f4fbbedee81d4672575351a70fd2ec72cf67e0be` |
 | پیاده‌سازی پذیرفتهٔ B3 | `14bc4cefa6e12eb209500988bfb2ef2ae1458cd4` |
 | Draft PR پایه | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged |
-| Draft PR این بسته | پس از ایجاد — Draft/unmerged؛ base `feature/e2b3-manufactured-purchase` |
+| Draft PR این بسته | [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged؛ base `feature/e2b3-manufactured-purchase` |
+| Phase A2 CI | `49541032555` (flutter-checks + pocketbase-authorization SUCCESS) |
+| Supply Chain CI | `49541032418` (secrets-scan + dependency-sbom SUCCESS) |
+| GitGuardian | SUCCESS روی همان HEAD |
 
-**CI-tested HEAD و شناسه‌های اجرا:** پس از سبز شدن پنج چک اجباری روی همان HEAD پیاده‌سازی/اسناد به‌روز می‌شود (جدا از SHA پیاده‌سازی بالا نگه داشته می‌شود).
+پنج چک اجباری روی `aee46dc…` SUCCESS. SHA پیاده‌سازی `787a7ce…` جدا از پین اسناد نگه داشته می‌شود. پذیرش بسته همچنان **معلق بازبینی مستقل** است.
 
 ## دامنهٔ تحویل‌شده (DEV)
 
