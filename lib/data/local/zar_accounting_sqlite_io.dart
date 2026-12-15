@@ -1818,6 +1818,26 @@ WHERE obligation_id = ? AND workspace_id = ?
     return out;
   }
 
+  static const _pricingSnapshotSelectCols =
+      '''workspace_id, snapshot_id, identity_key, payload_json,
+         content_fingerprint, captured_at, actor_id''';
+
+  ZarManufacturedPricingSnapshot _validatePricingSnapshotRow(
+    Map<String, Object?> row,
+  ) {
+    return zarValidateDurablePricingSnapshotRow(
+      workspaceId: row['workspace_id']! as String,
+      snapshotId: row['snapshot_id']! as String,
+      identityKey: row['identity_key']! as String,
+      actorId: row['actor_id']! as String,
+      capturedAt: row['captured_at']! as String,
+      contentFingerprint: row['content_fingerprint']! as String,
+      payloadMap: Map<String, Object?>.from(
+        jsonDecode(row['payload_json'] as String) as Map,
+      ),
+    );
+  }
+
   /// E2-B2 authorized immutable pricing snapshot write — no financial effects.
   ///
   /// Requires the manufactured piece to exist in the authoritative catalog for
@@ -1845,22 +1865,27 @@ WHERE obligation_id = ? AND workspace_id = ?
     if (verified.contentFingerprint != snapshot.contentFingerprint ||
         verified.snapshotId != snapshot.snapshotId ||
         verified.workspaceId.trim() != ws ||
-        verified.identityKey != snapshot.identityKey) {
+        verified.identityKey != snapshot.identityKey ||
+        verified.actorId.trim() != actorId.trim() ||
+        verified.capturedAt.toUtc().toIso8601String() !=
+            snapshot.capturedAt.toUtc().toIso8601String()) {
       throw const FormatException('اسنپ‌شات قیمت از نظر داخلی ناسازگار است.');
     }
 
     final existing = _db.select(
-      '''SELECT payload_json, content_fingerprint FROM zar_acct_mgold_pricing_snapshots
+      '''SELECT $_pricingSnapshotSelectCols
+         FROM zar_acct_mgold_pricing_snapshots
          WHERE workspace_id = ? AND snapshot_id = ?''',
       [ws, verified.snapshotId],
     );
     if (existing.isNotEmpty) {
-      final prior = ZarManufacturedPricingSnapshot.fromMap(
-        Map<String, Object?>.from(
-          jsonDecode(existing.first['payload_json'] as String) as Map,
-        ),
-      );
-      if (prior.contentFingerprint == verified.contentFingerprint) {
+      final prior = _validatePricingSnapshotRow(existing.first);
+      final priorJson =
+          ZarCanonicalAccountingCommand.canonicalJson(prior.toMap());
+      final verifiedJson =
+          ZarCanonicalAccountingCommand.canonicalJson(verified.toMap());
+      if (prior.contentFingerprint == verified.contentFingerprint &&
+          priorJson == verifiedJson) {
         return prior;
       }
       throw const FormatException(
@@ -1894,6 +1919,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
 
       final payload = verified.toMap();
+      final capturedIso = verified.capturedAt.toUtc().toIso8601String();
       _db.execute(
         '''INSERT INTO zar_acct_mgold_pricing_snapshots(
              workspace_id, snapshot_id, identity_key, payload_json,
@@ -1905,13 +1931,12 @@ WHERE obligation_id = ? AND workspace_id = ?
           verified.identityKey,
           jsonEncode(payload),
           verified.contentFingerprint,
-          verified.capturedAt.toUtc().toIso8601String(),
+          capturedIso,
           actorId,
         ],
       );
       final verifyRows = _db.select(
-        '''SELECT workspace_id, snapshot_id, identity_key, payload_json,
-                  content_fingerprint, actor_id
+        '''SELECT $_pricingSnapshotSelectCols
            FROM zar_acct_mgold_pricing_snapshots
            WHERE workspace_id = ? AND snapshot_id = ?''',
         [ws, verified.snapshotId],
@@ -1919,21 +1944,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (verifyRows.isEmpty) {
         throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
       }
-      final row = verifyRows.first;
-      if (row['workspace_id'] != ws ||
-          row['snapshot_id'] != verified.snapshotId ||
-          row['identity_key'] != verified.identityKey ||
-          row['actor_id'] != actorId ||
-          row['content_fingerprint'] != verified.contentFingerprint) {
-        throw const FormatException(
-          'فراداده ردیف اسنپ‌شات با payload ناسازگار است.',
-        );
-      }
-      final roundTrip = ZarManufacturedPricingSnapshot.fromMap(
-        Map<String, Object?>.from(
-          jsonDecode(row['payload_json'] as String) as Map,
-        ),
-      );
+      final roundTrip = _validatePricingSnapshotRow(verifyRows.first);
       if (roundTrip.contentFingerprint != verified.contentFingerprint) {
         throw const FormatException('پایداری اسنپ‌شات قیمت ناموفق بود.');
       }
@@ -1961,30 +1972,13 @@ WHERE obligation_id = ? AND workspace_id = ?
       trustedPermissions: trustedPermissions,
     );
     final rows = _db.select(
-      '''SELECT workspace_id, snapshot_id, identity_key, payload_json,
-                content_fingerprint, actor_id
+      '''SELECT $_pricingSnapshotSelectCols
          FROM zar_acct_mgold_pricing_snapshots
          WHERE workspace_id = ? AND snapshot_id = ?''',
       [boundWorkspaceId.trim(), snapshotId.trim()],
     );
     if (rows.isEmpty) return null;
-    final row = rows.first;
-    final snap = ZarManufacturedPricingSnapshot.fromMap(
-      Map<String, Object?>.from(
-        jsonDecode(row['payload_json'] as String) as Map,
-      ),
-    );
-    if (snap.workspaceId.trim() != boundWorkspaceId.trim() ||
-        snap.snapshotId != snapshotId.trim() ||
-        row['workspace_id'] != snap.workspaceId ||
-        row['snapshot_id'] != snap.snapshotId ||
-        row['identity_key'] != snap.identityKey ||
-        row['content_fingerprint'] != snap.contentFingerprint) {
-      throw const FormatException(
-        'هیدریشن اسنپ‌شات قیمت ناسازگار است.',
-      );
-    }
-    return snap;
+    return _validatePricingSnapshotRow(rows.first);
   }
 
   void saveUserPrefs(

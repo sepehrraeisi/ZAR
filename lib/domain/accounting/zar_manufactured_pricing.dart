@@ -44,13 +44,13 @@ enum ZarManufacturedAllocationKind {
 /// Exact decimal / integer-scaled arithmetic only. One money round for material:
 /// `M_ref = round_half_up_toman(N × F × R_ref / F_ref)`.
 abstract final class ZarManufacturedPricingCalculator {
-  /// Max |provisionalSum − authoritative| allowed as rounding residual (toman
-  /// per line). Larger gaps are not ordinary half-up residuals.
-  static const int maxRoundingResidualPerLine = 1;
-
   /// Product exact-integer digit ceiling (aligned with canonical commands).
   static const int maxTomanDigits =
       ZarCanonicalAccountingCommand.maxExactIntDigits;
+
+  /// B2 multi-line allocation requires exact pre-rounding line witnesses.
+  /// Unsupported: redistributing arbitrary contractual totals via residual,
+  /// per-line discount split, multi-piece invoice engines (B3+).
 
   /// Half-up to whole toman from a non-negative ExactDecimal — **BigInt only**.
   /// Does not narrow through platform `int`.
@@ -194,7 +194,7 @@ abstract final class ZarManufacturedPricingCalculator {
     final previewInclusive = preTax + tax;
     final allocation = allocateLinesWithResidual(
       authoritativeTotal: previewInclusive,
-      provisionalLineAmounts: input.provisionalLineAmounts,
+      exactLineAmounts: input.exactLineAmounts,
       contractualConsiderationToman: preTax,
       discountToman: input.discountToman,
       hypotheticalTaxToman: tax,
@@ -356,10 +356,16 @@ abstract final class ZarManufacturedPricingCalculator {
     }
   }
 
-  /// Deterministic multi-line allocation with bounded rounding residual only.
+  /// Deterministic multi-line allocation from **exact pre-rounding witnesses**.
+  ///
+  /// Rounding residual is derived only as:
+  /// `round_half_up(sum(exact)) − sum(round_half_up(exact_i))`,
+  /// applied to the final stable line. Arbitrary contractual redistribution
+  /// via residual is rejected (authoritative total must equal
+  /// `round_half_up(sum(exact))`).
   static ZarManufacturedPricingAllocation allocateLinesWithResidual({
     required BigInt authoritativeTotal,
-    required List<BigInt>? provisionalLineAmounts,
+    required List<String>? exactLineAmounts,
     required BigInt contractualConsiderationToman,
     required BigInt discountToman,
     required BigInt hypotheticalTaxToman,
@@ -373,15 +379,18 @@ abstract final class ZarManufacturedPricingCalculator {
     }
     _assertTomanDigitLimit(authoritativeTotal);
 
-    final provisional = provisionalLineAmounts == null
-        ? <BigInt>[]
-        : List<BigInt>.unmodifiable(
-            List<BigInt>.from(provisionalLineAmounts, growable: false),
+    final exact = exactLineAmounts == null
+        ? const <String>[]
+        : List<String>.unmodifiable(
+            List<String>.from(exactLineAmounts, growable: false),
           );
 
-    if (provisional.isEmpty) {
+    if (exact.isEmpty) {
+      // Supported single-line mode: entire authoritative total on line-0.
       return ZarManufacturedPricingAllocation(
-        provisionalLineAmounts: const [],
+        exactLineAmounts: const [],
+        independentlyRoundedLineAmounts: const [],
+        lineIds: List<String>.unmodifiable(const ['line-0']),
         allocatedLineAmounts: List<BigInt>.unmodifiable([authoritativeTotal]),
         contractualConsiderationToman: contractualConsiderationToman,
         discountToman: discountToman,
@@ -392,31 +401,55 @@ abstract final class ZarManufacturedPricingCalculator {
       );
     }
 
-    if (provisional.any((l) => l < BigInt.zero)) {
-      throw const FormatException('مبلغ سطر نمی‌تواند منفی باشد.');
-    }
-    if (provisional.any((l) => l == BigInt.zero)) {
-      throw const FormatException('سطر با مبلغ صفر در تخصیص مجاز نیست.');
+    final parsed = <ZarExactDecimal>[];
+    for (final raw in exact) {
+      final v = ZarExactDecimal.parse(raw.trim());
+      if (v.unscaled.isNegative) {
+        throw const FormatException('مبلغ سطر نمی‌تواند منفی باشد.');
+      }
+      if (v.unscaled == BigInt.zero) {
+        throw const FormatException('سطر با مبلغ صفر در تخصیص مجاز نیست.');
+      }
+      parsed.add(v);
     }
 
-    final provisionalSum =
-        provisional.fold<BigInt>(BigInt.zero, (a, b) => a + b);
-    final residual = authoritativeTotal - provisionalSum;
-    final maxAllowed =
-        BigInt.from(provisional.length * maxRoundingResidualPerLine);
-    if (residual.abs() > maxAllowed) {
+    final independentlyRounded = <BigInt>[
+      for (final v in parsed) roundHalfUpToman(v),
+    ];
+    if (independentlyRounded.any((l) => l == BigInt.zero)) {
       throw const FormatException(
-        'اختلاف تخصیص از حد مجاز گرد کردن بیشتر است.',
+        'سطر پس از گرد کردن صفر شد؛ تخصیص رد شد.',
       );
     }
 
-    if (provisional.length == 1) {
-      final only = provisional.first + residual;
+    var exactSum = parsed.first;
+    for (var i = 1; i < parsed.length; i++) {
+      exactSum = exactSum.add(parsed[i]);
+    }
+    final headerFromExact = roundHalfUpToman(exactSum);
+    if (headerFromExact != authoritativeTotal) {
+      throw const FormatException(
+        'مبلغ مرجع با جمع دقیق سطرها پس از گرد کردن ناسازگار است.',
+      );
+    }
+
+    final roundedSum =
+        independentlyRounded.fold<BigInt>(BigInt.zero, (a, b) => a + b);
+    final residual = authoritativeTotal - roundedSum;
+    final lineIds = List<String>.unmodifiable([
+      for (var i = 0; i < independentlyRounded.length; i++) 'line-$i',
+    ]);
+
+    if (independentlyRounded.length == 1) {
+      final only = independentlyRounded.first + residual;
       if (only < BigInt.zero) {
         throw const FormatException('مبلغ سطر پس از باقیمانده منفی شد.');
       }
       return ZarManufacturedPricingAllocation(
-        provisionalLineAmounts: provisional,
+        exactLineAmounts: exact,
+        independentlyRoundedLineAmounts:
+            List<BigInt>.unmodifiable(independentlyRounded),
+        lineIds: lineIds,
         allocatedLineAmounts: List<BigInt>.unmodifiable([only]),
         contractualConsiderationToman: contractualConsiderationToman,
         discountToman: discountToman,
@@ -427,19 +460,22 @@ abstract final class ZarManufacturedPricingCalculator {
       );
     }
 
-    final head = provisional.sublist(0, provisional.length - 1);
-    final last = provisional.last + residual;
+    final head =
+        independentlyRounded.sublist(0, independentlyRounded.length - 1);
+    final last = independentlyRounded.last + residual;
     if (last < BigInt.zero) {
       throw const FormatException('مبلغ سطر پس از باقیمانده منفی شد.');
     }
     final allocated = List<BigInt>.unmodifiable([...head, last]);
-    final check =
-        allocated.fold<BigInt>(BigInt.zero, (a, b) => a + b);
+    final check = allocated.fold<BigInt>(BigInt.zero, (a, b) => a + b);
     if (check != authoritativeTotal) {
       throw const FormatException('جمع تخصیص با مبلغ مرجع برابر نیست.');
     }
     return ZarManufacturedPricingAllocation(
-      provisionalLineAmounts: provisional,
+      exactLineAmounts: exact,
+      independentlyRoundedLineAmounts:
+          List<BigInt>.unmodifiable(independentlyRounded),
+      lineIds: lineIds,
       allocatedLineAmounts: allocated,
       contractualConsiderationToman: contractualConsiderationToman,
       discountToman: discountToman,
@@ -479,13 +515,13 @@ class ZarManufacturedPricingInput {
     this.taxPreviewMode = ZarManufacturedTaxPreviewMode.none,
     this.taxPreviewPercent,
     this.taxPolicyVersion,
-    List<BigInt>? provisionalLineAmounts,
+    List<String>? exactLineAmounts,
   })  : nonMetalCommercialToman = nonMetalCommercialToman ?? BigInt.zero,
         discountToman = discountToman ?? BigInt.zero,
-        provisionalLineAmounts = provisionalLineAmounts == null
+        exactLineAmounts = exactLineAmounts == null
             ? null
-            : List<BigInt>.unmodifiable(
-                List<BigInt>.from(provisionalLineAmounts, growable: false),
+            : List<String>.unmodifiable(
+                List<String>.from(exactLineAmounts, growable: false),
               );
 
   final ZarAssetIdentity identity;
@@ -512,7 +548,10 @@ class ZarManufacturedPricingInput {
   final ZarExactDecimal? taxPreviewPercent;
   final String pricingPolicyVersion;
   final String? taxPolicyVersion;
-  final List<BigInt>? provisionalLineAmounts;
+
+  /// Exact pre-rounding line witnesses (ExactDecimal strings). Required for
+  /// multi-line allocation; omitted ⇒ single-line authoritative total.
+  final List<String>? exactLineAmounts;
 
   ZarManufacturedPricingInput canonicalCopy() => ZarManufacturedPricingInput(
         identity: identity,
@@ -539,9 +578,9 @@ class ZarManufacturedPricingInput {
         taxPreviewMode: taxPreviewMode,
         taxPreviewPercent: taxPreviewPercent,
         taxPolicyVersion: taxPolicyVersion,
-        provisionalLineAmounts: provisionalLineAmounts == null
+        exactLineAmounts: exactLineAmounts == null
             ? null
-            : List<BigInt>.from(provisionalLineAmounts!),
+            : List<String>.from(exactLineAmounts!),
       );
 
   Map<String, Object?> toCanonicalMap() => {
@@ -569,9 +608,9 @@ class ZarManufacturedPricingInput {
         'taxPreviewPercent': taxPreviewPercent?.toString(),
         'taxPolicyVersion': taxPolicyVersion,
         'pricingPolicyVersion': pricingPolicyVersion,
-        'provisionalLineAmounts': provisionalLineAmounts == null
+        'exactLineAmounts': exactLineAmounts == null
             ? null
-            : [for (final a in provisionalLineAmounts!) a.toString()],
+            : [for (final a in exactLineAmounts!) a],
         'roundingRule': 'round_half_up_toman',
         'supportedPercentBases': [
           for (final b in ZarManufacturedPercentBase.values) b.name,
@@ -582,16 +621,17 @@ class ZarManufacturedPricingInput {
           'namedFormulaBases',
           'skuWacBases',
           'postedTaxLiability',
+          'arbitraryResidualRedistribution',
         ],
       };
 
   factory ZarManufacturedPricingInput.fromCanonicalMap(
     Map<String, Object?> map,
   ) {
-    List<BigInt>? provisional;
-    final rawLines = map['provisionalLineAmounts'];
+    List<String>? exactLines;
+    final rawLines = map['exactLineAmounts'];
     if (rawLines is List) {
-      provisional = [for (final a in rawLines) BigInt.parse('$a')];
+      exactLines = [for (final a in rawLines) '$a'];
     }
     return ZarManufacturedPricingInput(
       identity: ZarAssetIdentity.parse(map['identityKey']! as String),
@@ -646,7 +686,7 @@ class ZarManufacturedPricingInput {
           : ZarExactDecimal.parse('${map['taxPreviewPercent']}'),
       taxPolicyVersion: map['taxPolicyVersion'] as String?,
       pricingPolicyVersion: map['pricingPolicyVersion']! as String,
-      provisionalLineAmounts: provisional,
+      exactLineAmounts: exactLines,
     );
   }
 
@@ -797,7 +837,9 @@ class ZarManufacturedPricingInput {
 /// Separated commercial allocation (consideration / discount / tax / residual).
 class ZarManufacturedPricingAllocation {
   ZarManufacturedPricingAllocation({
-    required List<BigInt> provisionalLineAmounts,
+    required List<String> exactLineAmounts,
+    required List<BigInt> independentlyRoundedLineAmounts,
+    required List<String> lineIds,
     required List<BigInt> allocatedLineAmounts,
     required this.contractualConsiderationToman,
     required this.discountToman,
@@ -805,14 +847,28 @@ class ZarManufacturedPricingAllocation {
     required this.roundingResidualToman,
     required this.authoritativeTotalToman,
     required this.discountAllocationPolicy,
-  })  : provisionalLineAmounts = provisionalLineAmounts is UnmodifiableListView
-            ? provisionalLineAmounts
-            : List<BigInt>.unmodifiable(provisionalLineAmounts),
+  })  : exactLineAmounts = exactLineAmounts is UnmodifiableListView
+            ? exactLineAmounts
+            : List<String>.unmodifiable(exactLineAmounts),
+        independentlyRoundedLineAmounts =
+            independentlyRoundedLineAmounts is UnmodifiableListView
+                ? independentlyRoundedLineAmounts
+                : List<BigInt>.unmodifiable(independentlyRoundedLineAmounts),
+        lineIds = lineIds is UnmodifiableListView
+            ? lineIds
+            : List<String>.unmodifiable(lineIds),
         allocatedLineAmounts = allocatedLineAmounts is UnmodifiableListView
             ? allocatedLineAmounts
             : List<BigInt>.unmodifiable(allocatedLineAmounts);
 
-  final List<BigInt> provisionalLineAmounts;
+  /// Exact pre-rounding witnesses (empty ⇒ single-line mode).
+  final List<String> exactLineAmounts;
+
+  /// Independently half-up-rounded line amounts (before residual).
+  final List<BigInt> independentlyRoundedLineAmounts;
+
+  /// Stable deterministic line identifiers (`line-0` …).
+  final List<String> lineIds;
   final List<BigInt> allocatedLineAmounts;
   final BigInt contractualConsiderationToman;
   final BigInt discountToman;
@@ -822,9 +878,11 @@ class ZarManufacturedPricingAllocation {
   final ZarManufacturedDiscountAllocationPolicy discountAllocationPolicy;
 
   Map<String, Object?> toCanonicalMap() => {
-        'provisionalLineAmounts': [
-          for (final a in provisionalLineAmounts) a.toString(),
+        'exactLineAmounts': [for (final a in exactLineAmounts) a],
+        'independentlyRoundedLineAmounts': [
+          for (final a in independentlyRoundedLineAmounts) a.toString(),
         ],
+        'lineIds': [for (final id in lineIds) id],
         'allocatedLineAmounts': [
           for (final a in allocatedLineAmounts) a.toString(),
         ],
@@ -850,10 +908,14 @@ class ZarManufacturedPricingAllocation {
     Map<String, Object?> map,
   ) {
     return ZarManufacturedPricingAllocation(
-      provisionalLineAmounts: [
-        for (final a in map['provisionalLineAmounts']! as List)
+      exactLineAmounts: [
+        for (final a in map['exactLineAmounts']! as List) '$a',
+      ],
+      independentlyRoundedLineAmounts: [
+        for (final a in map['independentlyRoundedLineAmounts']! as List)
           BigInt.parse('$a'),
       ],
+      lineIds: [for (final id in map['lineIds']! as List) '$id'],
       allocatedLineAmounts: [
         for (final a in map['allocatedLineAmounts']! as List)
           BigInt.parse('$a'),
@@ -972,44 +1034,26 @@ class ZarManufacturedPricingResult {
       Map<String, Object?>.from(map['policyInput']! as Map),
     );
     final recomputed = ZarManufacturedPricingCalculator.compute(policy);
-    _assertResultMatchesStored(recomputed, map);
+    _assertCompleteCanonicalPricingMatch(recomputed, map);
     return recomputed;
   }
 
-  static void _assertResultMatchesStored(
+  /// Complete canonical equality — rejects inconsistent allocation metadata,
+  /// duplicated monetary fields, policy descriptors and preview flags rather
+  /// than silently reconstructing them from recomputation alone.
+  static void _assertCompleteCanonicalPricingMatch(
     ZarManufacturedPricingResult expected,
-    Map<String, Object?> map,
+    Map<String, Object?> stored,
   ) {
-    void eq(String key, String actual) {
-      if ('${map[key]}' != actual) {
-        throw FormatException('خروجی قیمت ذخیره‌شده با محاسبه مجدد ناسازگار است ($key).');
-      }
-    }
-
-    eq('identityKey', expected.identityKey);
-    eq('netAlloyGrams', expected.netAlloyGrams);
-    eq('fineness', expected.fineness);
-    eq('pureMetalGrams', expected.pureMetalGrams);
-    eq('materialRefToman', expected.materialRefToman.toString());
-    eq('labourToman', expected.labourToman.toString());
-    eq('markupToman', expected.markupToman.toString());
-    eq('discountToman', expected.discountToman.toString());
-    eq('preTaxCommercialToman', expected.preTaxCommercialToman.toString());
-    eq('hypotheticalTaxToman', expected.hypotheticalTaxToman.toString());
-    eq(
-      'taxInclusivePreviewToman',
-      expected.taxInclusivePreviewToman.toString(),
+    final expectedJson =
+        ZarCanonicalAccountingCommand.canonicalJson(expected.toMap());
+    final storedJson = ZarCanonicalAccountingCommand.canonicalJson(
+      Map<String, Object?>.from(stored),
     );
-    final storedLines = [
-      for (final a in map['allocatedLineAmounts']! as List) BigInt.parse('$a'),
-    ];
-    if (storedLines.length != expected.allocatedLineAmounts.length) {
-      throw const FormatException('تعداد سطرهای تخصیص ناسازگار است.');
-    }
-    for (var i = 0; i < storedLines.length; i++) {
-      if (storedLines[i] != expected.allocatedLineAmounts[i]) {
-        throw const FormatException('مبالغ تخصیص ذخیره‌شده ناسازگار است.');
-      }
+    if (expectedJson != storedJson) {
+      throw const FormatException(
+        'بازنمایی متعارف قیمت ذخیره‌شده با محاسبه مجدد ناسازگار است.',
+      );
     }
   }
 }
@@ -1190,7 +1234,9 @@ class ZarManufacturedPricingSnapshot {
 
 /// Builds an immutable snapshot bound to a sealed catalog piece.
 ///
-/// [contentFingerprint] is always derived internally — never caller-supplied.
+/// Always recomputes from [policyInput] — no caller-supplied pricing result
+/// is accepted (prevents same-money / different-policy substitution).
+/// [contentFingerprint] is always derived internally.
 ZarManufacturedPricingSnapshot zarBuildManufacturedPricingSnapshot({
   required String workspaceId,
   required String snapshotId,
@@ -1198,7 +1244,6 @@ ZarManufacturedPricingSnapshot zarBuildManufacturedPricingSnapshot({
   required ZarManufacturedPricingInput policyInput,
   required String actorId,
   DateTime? capturedAt,
-  ZarManufacturedPricingResult? pricing,
 }) {
   if (workspaceId.trim().isEmpty || snapshotId.trim().isEmpty) {
     throw const FormatException('شناسه فضای کاری/اسنپ‌شات الزامی است.');
@@ -1210,28 +1255,12 @@ ZarManufacturedPricingSnapshot zarBuildManufacturedPricingSnapshot({
     catalogPiece: sealedPiece,
     input: policyInput,
   );
-  final computed = pricing ??
-      ZarManufacturedPricingCalculator.compute(policyInput);
+  final computed = ZarManufacturedPricingCalculator.compute(policyInput);
   zarAssertPricingBoundToSealedCatalog(
     catalogPiece: sealedPiece,
     input: policyInput,
     pricing: computed,
   );
-  // If caller passed a precomputed result, it must match recomputation.
-  if (pricing != null) {
-    final again = ZarManufacturedPricingCalculator.compute(policyInput);
-    if (again.materialRefToman != pricing.materialRefToman ||
-        again.labourToman != pricing.labourToman ||
-        again.markupToman != pricing.markupToman ||
-        again.preTaxCommercialToman != pricing.preTaxCommercialToman ||
-        again.taxInclusivePreviewToman != pricing.taxInclusivePreviewToman ||
-        again.allocatedLineAmounts.toString() !=
-            pricing.allocatedLineAmounts.toString()) {
-      throw const FormatException(
-        'نتیجه قیمت فراخوان با محاسبه مجدد ناسازگار است.',
-      );
-    }
-  }
   final sealedFp = zarManufacturedSealedAttributeFingerprint(sealedPiece);
   final at = (capturedAt ?? DateTime.now()).toUtc();
   final body = ZarManufacturedPricingSnapshot.canonicalContentBody(
@@ -1254,6 +1283,64 @@ ZarManufacturedPricingSnapshot zarBuildManufacturedPricingSnapshot({
     actorId: actorId.trim(),
     contentFingerprint: fp,
   );
+}
+
+/// Shared fail-closed validator for durable SQLite pricing snapshot rows.
+///
+/// Used by insert verification, authorized read, and duplicate replay.
+/// Compares row columns against payload and recomputes pricing + fingerprint.
+ZarManufacturedPricingSnapshot zarValidateDurablePricingSnapshotRow({
+  required String workspaceId,
+  required String snapshotId,
+  required String identityKey,
+  required String actorId,
+  required String capturedAt,
+  required String contentFingerprint,
+  required Map<String, Object?> payloadMap,
+}) {
+  final ws = workspaceId.trim();
+  final sid = snapshotId.trim();
+  final ik = identityKey.trim();
+  final actor = actorId.trim();
+  final capturedCol = DateTime.parse(capturedAt).toUtc().toIso8601String();
+  final fpCol = contentFingerprint.trim();
+
+  if ('${payloadMap['workspaceId']}'.trim() != ws ||
+      '${payloadMap['snapshotId']}'.trim() != sid ||
+      '${payloadMap['identityKey']}'.trim() != ik ||
+      '${payloadMap['actorId']}'.trim() != actor) {
+    throw const FormatException(
+      'فراداده ردیف اسنپ‌شات با payload ناسازگار است.',
+    );
+  }
+  final payloadCaptured = DateTime.parse(
+    payloadMap['capturedAt']! as String,
+  ).toUtc().toIso8601String();
+  if (payloadCaptured != capturedCol) {
+    throw const FormatException(
+      'زمان ثبت ردیف با payload ناسازگار است.',
+    );
+  }
+  if ('${payloadMap['contentFingerprint']}'.trim() != fpCol) {
+    throw const FormatException(
+      'اثرانگشت ستون با payload ناسازگار است.',
+    );
+  }
+
+  final snap = ZarManufacturedPricingSnapshot.fromMap(
+    Map<String, Object?>.from(payloadMap),
+  );
+  if (snap.workspaceId.trim() != ws ||
+      snap.snapshotId != sid ||
+      snap.identityKey != ik ||
+      snap.actorId.trim() != actor ||
+      snap.capturedAt.toUtc().toIso8601String() != capturedCol ||
+      snap.contentFingerprint != fpCol) {
+    throw const FormatException(
+      'هیدریشن اسنپ‌شات قیمت ناسازگار است.',
+    );
+  }
+  return snap;
 }
 
 /// Authz helper shared with catalog-style ownership for snapshot writes.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_app/application/accounting/zar_financial_commands.dart';
@@ -192,18 +193,20 @@ void main() {
     });
 
     test('F multi-line residual', () {
+      // Exact 5,000,000.4 + 5,000,000.4 → round lines 5M+5M; header 10,000,001.
       final alloc = ZarManufacturedPricingCalculator.allocateLinesWithResidual(
         authoritativeTotal: _E2B2Oracle.halfUp,
-        provisionalLineAmounts: [
-          _E2B2Oracle.line1,
-          _E2B2Oracle.line1,
-        ],
+        exactLineAmounts: const ['5000000.4', '5000000.4'],
         contractualConsiderationToman: _E2B2Oracle.halfUp,
         discountToman: BigInt.zero,
         hypotheticalTaxToman: BigInt.zero,
         discountAllocationPolicy:
             ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
       );
+      expect(alloc.independentlyRoundedLineAmounts, [
+        _E2B2Oracle.line1,
+        _E2B2Oracle.line1,
+      ]);
       expect(alloc.allocatedLineAmounts, [_E2B2Oracle.line1, _E2B2Oracle.line2]);
       expect(
         alloc.allocatedLineAmounts
@@ -211,6 +214,7 @@ void main() {
         _E2B2Oracle.halfUp,
       );
       expect(alloc.roundingResidualToman, BigInt.one);
+      expect(alloc.lineIds, ['line-0', 'line-1']);
     });
 
     test('G seller markup 5%', () {
@@ -789,10 +793,7 @@ void main() {
     test('R4 allocation integrity fixtures', () {
       final valid = ZarManufacturedPricingCalculator.allocateLinesWithResidual(
         authoritativeTotal: _E2B2Oracle.halfUp,
-        provisionalLineAmounts: [
-          BigInt.from(5000000),
-          BigInt.from(5000000),
-        ],
+        exactLineAmounts: const ['5000000.4', '5000000.4'],
         contractualConsiderationToman: _E2B2Oracle.halfUp,
         discountToman: BigInt.zero,
         hypotheticalTaxToman: BigInt.zero,
@@ -807,7 +808,7 @@ void main() {
       expect(
         () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
           authoritativeTotal: _E2B2Oracle.halfUp,
-          provisionalLineAmounts: [BigInt.one, BigInt.one],
+          exactLineAmounts: const ['1', '1'],
           contractualConsiderationToman: _E2B2Oracle.halfUp,
           discountToman: BigInt.zero,
           hypotheticalTaxToman: BigInt.zero,
@@ -820,7 +821,7 @@ void main() {
       expect(
         () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
           authoritativeTotal: BigInt.from(10),
-          provisionalLineAmounts: [BigInt.from(-1), BigInt.from(11)],
+          exactLineAmounts: const ['-1', '11'],
           contractualConsiderationToman: BigInt.from(10),
           discountToman: BigInt.zero,
           hypotheticalTaxToman: BigInt.zero,
@@ -833,7 +834,7 @@ void main() {
       expect(
         () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
           authoritativeTotal: BigInt.from(10),
-          provisionalLineAmounts: [BigInt.zero, BigInt.from(10)],
+          exactLineAmounts: const ['0', '10'],
           contractualConsiderationToman: BigInt.from(10),
           discountToman: BigInt.zero,
           hypotheticalTaxToman: BigInt.zero,
@@ -843,24 +844,20 @@ void main() {
         throwsFormatException,
       );
 
-      final multi = ZarManufacturedPricingCalculator.allocateLinesWithResidual(
-        authoritativeTotal: BigInt.from(10000002),
-        provisionalLineAmounts: [
-          BigInt.from(1000000),
-          BigInt.from(2000000),
-          BigInt.from(7000000),
-        ],
-        contractualConsiderationToman: BigInt.from(10000002),
-        discountToman: BigInt.zero,
-        hypotheticalTaxToman: BigInt.zero,
-        discountAllocationPolicy:
-            ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
-      );
+      // Unsupported: independently rounded integer lines with residual ≠
+      // round(sum(exact)) − sum(round(exact)) (here header 10000002 vs sum 10M).
       expect(
-        multi.allocatedLineAmounts.fold<BigInt>(BigInt.zero, (a, b) => a + b),
-        BigInt.from(10000002),
+        () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
+          authoritativeTotal: BigInt.from(10000002),
+          exactLineAmounts: const ['1000000', '2000000', '7000000'],
+          contractualConsiderationToman: BigInt.from(10000002),
+          discountToman: BigInt.zero,
+          hypotheticalTaxToman: BigInt.zero,
+          discountAllocationPolicy:
+              ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
+        ),
+        throwsFormatException,
       );
-      expect(multi.roundingResidualToman, BigInt.from(2));
 
       // Excessive discount still rejected at compute.
       expect(
@@ -1200,6 +1197,350 @@ void main() {
       expect(e1c5DurableCanonical(db, 'ws-a'), beforeDurable);
 
       await db.closeAsync();
+    });
+  });
+
+  group('E2-B2 F1–F3 final integrity', () {
+    test('F1 snapshot always binds recomputed policyInput (no substitution)',
+        () async {
+      final piece = sealedPiece(
+        pieceId: 'pF1',
+        n: '20.000',
+        gross: '21.000',
+        nonMetal: '1.000',
+      );
+      final policyA = ZarManufacturedPricingInput(
+        identity: piece.identity,
+        netAlloyGrams: piece.netAlloyGrams,
+        fineness: piece.fineness,
+        referenceFineness: '750',
+        referenceRateTomanPerGram: BigInt.from(1000000),
+        labourMode: ZarManufacturedLabourMode.percent,
+        labourPercent: ZarExactDecimal.parse('10'),
+        labourPercentBase: ZarManufacturedPercentBase.materialRef,
+        pricingPolicyVersion: 'pp-v1',
+      );
+      final policyB = ZarManufacturedPricingInput(
+        identity: piece.identity,
+        netAlloyGrams: piece.netAlloyGrams,
+        fineness: piece.fineness,
+        referenceFineness: '750',
+        referenceRateTomanPerGram: BigInt.from(1000000),
+        labourMode: ZarManufacturedLabourMode.percent,
+        labourPercent: ZarExactDecimal.parse('20'),
+        labourPercentBase: ZarManufacturedPercentBase.custom,
+        labourCustomBaseToman: BigInt.from(10000000),
+        pricingPolicyVersion: 'pp-v1',
+      );
+      final rA = ZarManufacturedPricingCalculator.compute(policyA);
+      final rB = ZarManufacturedPricingCalculator.compute(policyB);
+      expect(rA.labourToman, BigInt.from(2000000));
+      expect(rB.labourToman, BigInt.from(2000000));
+      expect(rA.labourToman, rB.labourToman);
+      expect(
+        rA.policyInput.toCanonicalMap().toString(),
+        isNot(rB.policyInput.toCanonicalMap().toString()),
+      );
+
+      final snapA = zarBuildManufacturedPricingSnapshot(
+        workspaceId: 'ws-a',
+        snapshotId: 'f1-a',
+        sealedPiece: piece,
+        policyInput: policyA,
+        actorId: 'owner-1',
+        capturedAt: DateTime.utc(2026, 12, 15),
+      );
+      expect(
+        snapA.pricing.policyInput.labourPercentBase,
+        ZarManufacturedPercentBase.materialRef,
+      );
+      expect(snapA.pricing.policyInput.labourPercent.toString(), '10');
+      expect(
+        snapA.pricing.policyInput.labourCustomBaseToman,
+        isNull,
+      );
+      // Builder API no longer accepts a precomputed pricing argument — snapshot
+      // content is exclusively from policyA recomputation.
+      expect(snapA.contentFingerprint, isNot(equals('')));
+      final snapB = zarBuildManufacturedPricingSnapshot(
+        workspaceId: 'ws-a',
+        snapshotId: 'f1-b',
+        sealedPiece: piece,
+        policyInput: policyB,
+        actorId: 'owner-1',
+        capturedAt: DateTime.utc(2026, 12, 15),
+      );
+      expect(snapA.contentFingerprint, isNot(snapB.contentFingerprint));
+    });
+
+    test('F2 SQLite durable-row corruption rejected on read and replay',
+        () async {
+      final db = await ZarAccountingSqlite.openUnifiedMemory();
+      final owner = ZarUserPermissionSnapshot.localOwner(
+        userId: 'owner-1',
+        workspaceId: 'ws-a',
+      );
+      final piece = sealedPiece();
+      db.insertAuthorizedManufacturedCatalogRow(
+        record: piece,
+        actorId: 'owner-1',
+        trustedPermissions: owner,
+        boundWorkspaceId: 'ws-a',
+      );
+      final input = weightLabourInput(
+        identity: piece.identity,
+        n: piece.netAlloyGrams,
+      );
+      final snap = zarBuildManufacturedPricingSnapshot(
+        workspaceId: 'ws-a',
+        snapshotId: 'f2-1',
+        sealedPiece: piece,
+        policyInput: input,
+        actorId: 'owner-1',
+        capturedAt: DateTime.utc(2026, 12, 15, 12),
+      );
+      db.insertAuthorizedManufacturedPricingSnapshot(
+        snapshot: snap,
+        actorId: 'owner-1',
+        trustedPermissions: owner,
+        boundWorkspaceId: 'ws-a',
+      );
+
+      String durableCanon() {
+        final rows = db.rawDatabase.select(
+          '''SELECT workspace_id, snapshot_id, identity_key, payload_json,
+                    content_fingerprint, captured_at, actor_id
+             FROM zar_acct_mgold_pricing_snapshots
+             WHERE workspace_id = ? ORDER BY snapshot_id''',
+          ['ws-a'],
+        );
+        return rows.map((r) => r.toString()).join('|');
+      }
+
+      final before = durableCanon();
+      final beforeCat = catalogCount(db, 'ws-a');
+      final beforeDurable = e1c5DurableCanonical(db, 'ws-a');
+
+      void expectUnchanged() {
+        expect(durableCanon(), before);
+        expect(catalogCount(db, 'ws-a'), beforeCat);
+        expect(e1c5DurableCanonical(db, 'ws-a'), beforeDurable);
+      }
+
+      // 1. Fingerprint column mismatch.
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET content_fingerprint = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        ['0' * 64, 'ws-a', 'f2-1'],
+      );
+      expect(
+        () => db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: 'ws-a',
+          snapshotId: 'f2-1',
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => db.insertAuthorizedManufacturedPricingSnapshot(
+          snapshot: snap,
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+          boundWorkspaceId: 'ws-a',
+        ),
+        throwsFormatException,
+      );
+      // Restore for next corruption.
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET content_fingerprint = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [snap.contentFingerprint, 'ws-a', 'f2-1'],
+      );
+
+      // 2. Actor column mismatch.
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET actor_id = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        ['intruder', 'ws-a', 'f2-1'],
+      );
+      expect(
+        () => db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: 'ws-a',
+          snapshotId: 'f2-1',
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+        ),
+        throwsFormatException,
+      );
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET actor_id = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        ['owner-1', 'ws-a', 'f2-1'],
+      );
+
+      // 3. Captured timestamp column mismatch.
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET captured_at = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        ['2020-01-01T00:00:00.000Z', 'ws-a', 'f2-1'],
+      );
+      expect(
+        () => db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: 'ws-a',
+          snapshotId: 'f2-1',
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+        ),
+        throwsFormatException,
+      );
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET captured_at = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [snap.capturedAt.toUtc().toIso8601String(), 'ws-a', 'f2-1'],
+      );
+
+      // 4. Changed duplicated reference rate in payload, original fingerprint.
+      final badRate = Map<String, Object?>.from(snap.toMap());
+      final pricing = Map<String, Object?>.from(badRate['pricing']! as Map);
+      pricing['referenceRateTomanPerGram'] = '3100000';
+      final policy = Map<String, Object?>.from(pricing['policyInput']! as Map);
+      policy['referenceRateTomanPerGram'] = '3100000';
+      pricing['policyInput'] = policy;
+      badRate['pricing'] = pricing;
+      // Keep original fingerprint (stale).
+      badRate['contentFingerprint'] = snap.contentFingerprint;
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET payload_json = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [
+          // ignore: depend_on_referenced_packages
+          const JsonEncoder().convert(badRate),
+          'ws-a',
+          'f2-1',
+        ],
+      );
+      expect(
+        () => db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: 'ws-a',
+          snapshotId: 'f2-1',
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => db.insertAuthorizedManufacturedPricingSnapshot(
+          snapshot: snap,
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+          boundWorkspaceId: 'ws-a',
+        ),
+        throwsFormatException,
+      );
+      // Restore valid payload.
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots
+           SET payload_json = ?, content_fingerprint = ?, captured_at = ?, actor_id = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [
+          const JsonEncoder().convert(snap.toMap()),
+          snap.contentFingerprint,
+          snap.capturedAt.toUtc().toIso8601String(),
+          'owner-1',
+          'ws-a',
+          'f2-1',
+        ],
+      );
+
+      // 5. Changed tax-preview / non-financial markers.
+      final badFlags = Map<String, Object?>.from(snap.toMap());
+      final pFlags = Map<String, Object?>.from(badFlags['pricing']! as Map);
+      pFlags['notPostedTaxLiability'] = false;
+      pFlags['notFinancialSale'] = false;
+      badFlags['pricing'] = pFlags;
+      badFlags['contentFingerprint'] = snap.contentFingerprint;
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots SET payload_json = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [const JsonEncoder().convert(badFlags), 'ws-a', 'f2-1'],
+      );
+      expect(
+        () => db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: 'ws-a',
+          snapshotId: 'f2-1',
+          actorId: 'owner-1',
+          trustedPermissions: owner,
+        ),
+        throwsFormatException,
+      );
+      db.rawDatabase.execute(
+        '''UPDATE zar_acct_mgold_pricing_snapshots SET payload_json = ?
+           WHERE workspace_id = ? AND snapshot_id = ?''',
+        [const JsonEncoder().convert(snap.toMap()), 'ws-a', 'f2-1'],
+      );
+
+      // 6/7. Valid identical replay succeeds; durable equality after rejections.
+      final again = db.insertAuthorizedManufacturedPricingSnapshot(
+        snapshot: snap,
+        actorId: 'owner-1',
+        trustedPermissions: owner,
+        boundWorkspaceId: 'ws-a',
+      );
+      expect(again.contentFingerprint, snap.contentFingerprint);
+      expectUnchanged();
+
+      await db.closeAsync();
+    });
+
+    test('F3 pre-rounding witnesses; reject unsupported residual-2', () {
+      final valid = ZarManufacturedPricingCalculator.allocateLinesWithResidual(
+        authoritativeTotal: _E2B2Oracle.halfUp,
+        exactLineAmounts: const ['5000000.4', '5000000.4'],
+        contractualConsiderationToman: _E2B2Oracle.halfUp,
+        discountToman: BigInt.zero,
+        hypotheticalTaxToman: BigInt.zero,
+        discountAllocationPolicy:
+            ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
+      );
+      expect(valid.roundingResidualToman, BigInt.one);
+      expect(valid.allocatedLineAmounts, [
+        BigInt.from(5000000),
+        BigInt.from(5000001),
+      ]);
+
+      expect(
+        () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
+          authoritativeTotal: _E2B2Oracle.halfUp,
+          exactLineAmounts: const ['1', '1'],
+          contractualConsiderationToman: _E2B2Oracle.halfUp,
+          discountToman: BigInt.zero,
+          hypotheticalTaxToman: BigInt.zero,
+          discountAllocationPolicy:
+              ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
+        ),
+        throwsFormatException,
+      );
+
+      expect(
+        () => ZarManufacturedPricingCalculator.allocateLinesWithResidual(
+          authoritativeTotal: BigInt.from(10000002),
+          exactLineAmounts: const ['1000000', '2000000', '7000000'],
+          contractualConsiderationToman: BigInt.from(10000002),
+          discountToman: BigInt.zero,
+          hypotheticalTaxToman: BigInt.zero,
+          discountAllocationPolicy:
+              ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
+        ),
+        throwsFormatException,
+      );
     });
   });
 }
