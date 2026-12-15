@@ -16,8 +16,9 @@
 | E2-B2 ACCEPTED — DEV SCOPE ONLY | impl `91a5b19…` / CI `9366ef7…` / evidence `e676c85…` |
 | Bounded acquisition baseline (pre-R1–R6) | `3da929b3f4381dc1ad200dd3756500dce76c3412` |
 | Targeted integrity closure (R1–R6) | `5dfaa00c498ccca083b8d2f78e04d28f838fcd11` |
-| Reviewed / CI-verified HEAD | `3ecc70dc5dc2a7d656e29aeb03814b5720075ae3` |
-| Evidence HEAD | *(docs tip after R1–R6 pin; see git)* |
+| Final targeted residuals (F1–F2) | `14bc4cefa6e12eb209500988bfb2ef2ae1458cd4` |
+| Reviewed / CI-verified HEAD | `14bc4cefa6e12eb209500988bfb2ef2ae1458cd4` |
+| Evidence HEAD | *(docs tip after F1–F2 pin; see git)* |
 | Draft PR | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
 
 ## Scope delivered (DEV)
@@ -29,7 +30,9 @@
 - **B3-R3:** Workspace-unique `linkedTradeId`; manufactured-linked prepay/supplier/line guards; excess prepay rejected; customer advance to manufactured purchase denied; closed/cancelled tradeId reuse rejected.
 - **B3-R4:** `specific_identification` enforced for `mgold:piece:*`; non-SID `jewelryCostMethod` rejects receipt.
 - **B3-R5:** `zar_e2b3_manufactured_purchase_residual_test.dart` — real `zar_acct_mgold_*` SQL equality, full accounting slice, file reopen, `debugFailAt: before_commit` after receipt.
-- **B3-R6:** Sales/opening/transfer/returns/Quick Add/SKU buy denied; PB `zarAccountingRejectManufacturedFinancial` + `pocketbase_manufactured_failclosed_test.py` (CI).
+- **B3-R6:** Sales/opening/transfer/returns/Quick Add/SKU buy denied; PB fail-closed; purchase-return gate on genuine received piece (B4 boundary).
+- **B3-F1:** Bidirectional `linkedTradeId` reserve at `_tradeAgreement` — any prior obligation with a manufactured asset blocks reuse; new manufactured buy blocked if tradeId exists (legacy or manufactured history).
+- **B3-F2:** PB `zarAccountingRejectManufacturedFinancial` inspects `assetType` (`manufactured` / `manufacturedGold` / `mgold`) before gold fallback on `tradeAgreement` + `openingInventory`; `pocketbase_manufactured_failclosed_test.py` uses `/api/zar/accounting/snapshot` durable equality + `zar_accounting_obligations`.
 - Fixtures A–D independent literals (7 lifecycle events / 7 pending outbox).
 - Original suite integrity regressions preserved.
 
@@ -42,7 +45,9 @@
 | B3-R3 | tradeId / prepay / cancel reuse / overpay / post-receipt | PASS |
 | B3-R4 | non-SID policy + SID layer 12,800,000 | PASS |
 | B3-R5 | file reopen + mid-tx rollback after receipt | PASS |
-| B3-R6 | scope denials + Quick Add | PASS |
+| B3-R6 | scope denials + Quick Add + received-piece purchase-return gate | PASS |
+| B3-F1 | legacy↔manufactured tradeId (A–G) + durable SQLite | PASS |
+| B3-F2 | PB deny 1–7c + legacy accept 8 (snapshot equality) | PASS |
 
 ## Independent fixture A–D (expected = observed)
 
@@ -56,22 +61,22 @@
 
 Final manufactured inventory **32,000,000** (pA 12.8M + pB 19.2M SID).
 
-## Verification (local + CI on `3ecc70d…`)
+## Verification (local + CI on `14bc4ce…`)
 
 | Check | Result |
 | --- | --- |
 | `zar_e2b3_manufactured_purchase_test.dart` | 5/5 PASS |
-| `zar_e2b3_manufactured_purchase_residual_test.dart` | 6/6 PASS |
+| `zar_e2b3_manufactured_purchase_residual_test.dart` | **7/7 PASS** (R1–R6 + F1) |
 | B1 + B2 suites | 38/38 PASS |
 | Industry / E2-A (`zar_e2a_industry_capabilities_test.dart`) | 15/15 PASS |
-| Full Flutter | **866 passed / 1 skipped** |
+| Full Flutter | **867 passed / 1 skipped** (CI snapshot env) |
 | `flutter analyze --no-fatal-infos` | SUCCESS, **25** info diagnostics |
 | E1-C5 Dart parity | 34/34; RejectionChecks=19 |
 | E1-C5 PB parity + sync | 34/34; RejectionChecks=19; sync=PASS |
-| `pocketbase_manufactured_failclosed_test.py` | PASS (local + CI hook) |
+| `pocketbase_manufactured_failclosed_test.py` | PASS (9 rejects + 2 legacy accepts; snapshot + obligations) |
 | Web release build | SUCCESS |
-| CI (Draft PR #201, tip `3ecc70d…`) | flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian — **all SUCCESS** |
-| CI runs | Phase A2 `49522697198`; Supply Chain `49522697161` |
+| CI (Draft PR #201, tip `14bc4ce…`) | flutter-checks, pocketbase-authorization, secrets-scan, dependency-sbom, GitGuardian — **all SUCCESS** |
+| CI runs | *(GitHub Actions on commit `14bc4ce…`; five checks green per branch subscription)* |
 | `TITAN-GOLD-REQUIREMENTS.csv` | byte-stable (`0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`) |
 
 ## Explicit non-claims / deferred
