@@ -14,10 +14,10 @@
 | E2-B numerical-final content | `ee932d5261339bcc377362507e3ccbf4eb228bbf` |
 | E2-B1 ACCEPTED — DEV SCOPE ONLY | impl `deb39f9…` / CI `c6c5c27…` / evidence `f9ac61f…` |
 | E2-B2 ACCEPTED — DEV SCOPE ONLY | impl `91a5b19…` / CI `9366ef7…` / evidence `e676c85…` |
-| Implementation HEAD | *(pinned after commit)* |
-| Reviewed / CI-verified HEAD | *(pending CI)* |
-| Evidence HEAD | *(this doc commit)* |
-| Draft PR | *(pending)* — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
+| Implementation HEAD | `3da929b3f4381dc1ad200dd3756500dce76c3412` |
+| Reviewed / CI-verified HEAD | *(pending CI on Draft PR)* |
+| Evidence HEAD | *(docs tip after this pin)* |
+| Draft PR | *(pending create)* — Draft/unmerged; base `feature/e2b2-manufactured-pricing` |
 
 ## Scope delivered (DEV)
 
