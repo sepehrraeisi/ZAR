@@ -104,14 +104,18 @@ abstract final class ZarAssetPostingValidation {
         _requireMetalFineness(asset);
         return _canonicalMetalQuantity(parsed, unitLabel);
       case ZarAssetType.manufacturedGold:
-        ZarAccountingFeatureFlags.assertManufacturedFinancialPostingAllowed(
+        ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
           asset,
           actionFa: 'مقدارگذاری',
         );
-        // Unreachable while B1 keeps manufactured financial posting disabled.
-        throw const FormatException(
-          'ثبت مالی طلای ساخته‌شده هنوز فعال نیست.',
-        );
+        if (asset.isManufacturedSku) {
+          throw const FormatException(
+            'SKU-WAC طلای ساخته‌شده موکول است؛ فقط قطعه یکتا در B3 مجاز است.',
+          );
+        }
+        // Unique piece: quantity is sealed net alloy grams (design A–D).
+        _requireMetalFinenessForManufactured(asset);
+        return _canonicalMetalQuantity(parsed, unitLabel);
     }
   }
 
@@ -179,6 +183,14 @@ abstract final class ZarAssetPostingValidation {
     }
     // Reuse exact metal fineness rules (3–4 digit, 1..1000).
     ZarExactMoneyAndMetal.pureGoldGrams(weightGrams: '1', fineness: fineness);
+  }
+
+  /// Manufactured piece identity carries fineness on the sealed catalog, not
+  /// in the `mgold:piece:` key — quantity validation only checks enablement.
+  static void _requireMetalFinenessForManufactured(ZarAssetIdentity asset) {
+    if (!asset.isManufacturedPiece && !asset.isManufacturedSku) {
+      throw FormatException('شناسه دارایی نامعتبر: ${asset.key}');
+    }
   }
 
   static void _requireCompatibleUnit({

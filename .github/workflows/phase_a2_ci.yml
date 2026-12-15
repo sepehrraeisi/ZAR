@@ -22,6 +22,8 @@ on:
       - docs/project-memory-sync
       - feature/e2a-industry-capabilities
       - feature/e2b1-manufactured-identity
+      - feature/e2b2-manufactured-pricing
+      - feature/e2b3-manufactured-purchase
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}
@@ -80,6 +82,7 @@ jobs:
           python3 server/tests/pocketbase_transactional_restore_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_accounting_e1_c5_parity_test.py --pocketbase "$PWD/pocketbase"
           python3 server/tests/pocketbase_accounting_e1_c5_corruption_test.py --pocketbase "$PWD/pocketbase"
+          python3 server/tests/pocketbase_manufactured_failclosed_test.py --pocketbase "$PWD/pocketbase"
 
   flutter-checks:
     runs-on: ubuntu-latest

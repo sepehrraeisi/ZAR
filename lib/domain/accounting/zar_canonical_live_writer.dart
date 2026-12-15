@@ -341,6 +341,9 @@ class ZarCanonicalLiveWriter {
   }
 
   /// Multi-asset trade agreement (buy/sell). Gold-only fields are optional.
+  ///
+  /// Manufactured buy (E2-B3) requires [pricingSnapshotId], [catalogPiece], and
+  /// [pricingSnapshot] binding maps — commercial preview is not acquisition cost.
   ZarPostingReceipt postTradeAgreement({
     required String personId,
     required String side,
@@ -356,6 +359,9 @@ class ZarCanonicalLiveWriter {
     /// Legacy gold helpers — only valid for gold assets.
     String? goldGrams,
     String? fineness,
+    String? pricingSnapshotId,
+    Map<String, Object?>? catalogPiece,
+    Map<String, Object?>? pricingSnapshot,
   }) {
     final qty = quantity.isNotEmpty ? quantity : (goldGrams ?? '');
     if (qty.isEmpty) {
@@ -380,6 +386,9 @@ class ZarCanonicalLiveWriter {
           if (fineness != null && asset.key.startsWith('gold:')) 'fineness': fineness,
           // Keep goldGrams for older PB parity payloads when gold.
           if (asset.key.startsWith('gold:')) 'goldGrams': qty,
+          if (pricingSnapshotId != null) 'pricingSnapshotId': pricingSnapshotId,
+          if (catalogPiece != null) 'catalogPiece': catalogPiece,
+          if (pricingSnapshot != null) 'pricingSnapshot': pricingSnapshot,
         },
       ),
     );

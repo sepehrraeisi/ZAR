@@ -293,13 +293,19 @@ class ZarFinancialCommands {
 
   /// Authoritative local industry gate. [industryProfileHint] is ignored for
   /// operational permission (may be stale/foreign/omitted).
+  ///
+  /// When [allowManufacturedPurchaseReceive] is true, the narrow E2-B3 purchase
+  /// flag may authorize manufactured buy paths without unlocking sales/QA.
   ZarFinancialCommandResult<void> _denyIfIndustryNewTradingBlocked({
     required String workspaceId,
     required ZarAssetIdentity asset,
     String? idempotencyKey,
+    bool allowManufacturedPurchaseReceive = false,
   }) {
     if (asset.isManufacturedGold &&
-        !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled) {
+        !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled &&
+        !(allowManufacturedPurchaseReceive &&
+            ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled)) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'manufactured_financial_unavailable',
         denialFa:
@@ -336,6 +342,9 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    String? pricingSnapshotId,
+    Map<String, Object?>? catalogPiece,
+    Map<String, Object?>? pricingSnapshot,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -355,12 +364,16 @@ class ZarFinancialCommands {
       workspaceId: workspaceId,
       asset: asset,
       idempotencyKey: idempotencyKey,
+      allowManufacturedPurchaseReceive: true,
     );
     if (!industryGate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: industryGate.denialCode!,
         denialFa: industryGate.denialFa!,
       );
+    }
+    if (asset.isManufacturedGold) {
+      writer.repo.bindManufacturedAuthSession(permissions);
     }
     return _captureDomainWrite(
       () => writer.postTradeAgreement(
@@ -373,6 +386,9 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         tradeId: tradeId,
         idempotencyKey: idempotencyKey,
+        pricingSnapshotId: pricingSnapshotId,
+        catalogPiece: catalogPiece,
+        pricingSnapshot: pricingSnapshot,
       ),
     );
   }

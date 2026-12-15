@@ -22,6 +22,8 @@ class ZarTradeObligation {
     this.totalConsiderationToman,
     this.totalAssetQuantity,
     this.allocatedConsiderationToman,
+    this.pricingSnapshotId,
+    this.intendedCashboxId,
   }) {
     if (obligationId.trim().isEmpty ||
         workspaceId.trim().isEmpty ||
@@ -53,6 +55,12 @@ class ZarTradeObligation {
 
   /// Cumulative consideration already recognized on this asset leg (residual-safe).
   final String? allocatedConsiderationToman;
+
+  /// Immutable B2 pricing snapshot bound at manufactured purchase agreement.
+  final String? pricingSnapshotId;
+
+  /// Intended receiving location from sealed catalog (manufactured buy).
+  final String? intendedCashboxId;
 
   bool get isOpen => closedAt == null;
 
@@ -87,6 +95,8 @@ class ZarTradeObligation {
         totalAssetQuantity: totalAssetQuantity,
         allocatedConsiderationToman:
             allocatedConsiderationToman ?? this.allocatedConsiderationToman,
+        pricingSnapshotId: pricingSnapshotId,
+        intendedCashboxId: intendedCashboxId,
       );
 
   Map<String, Object?> toMap() => {
@@ -108,6 +118,8 @@ class ZarTradeObligation {
         'totalConsiderationToman': totalConsiderationToman,
         'totalAssetQuantity': totalAssetQuantity,
         'allocatedConsiderationToman': allocatedConsiderationToman,
+        'pricingSnapshotId': pricingSnapshotId,
+        'intendedCashboxId': intendedCashboxId,
       };
 
   factory ZarTradeObligation.fromMap(Map<String, Object?> map) =>
@@ -139,6 +151,8 @@ class ZarTradeObligation {
         totalAssetQuantity: map['totalAssetQuantity'] as String?,
         allocatedConsiderationToman:
             map['allocatedConsiderationToman'] as String?,
+        pricingSnapshotId: map['pricingSnapshotId'] as String?,
+        intendedCashboxId: map['intendedCashboxId'] as String?,
       );
 }
 

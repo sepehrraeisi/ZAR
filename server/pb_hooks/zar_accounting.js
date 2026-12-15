@@ -27,6 +27,37 @@ const ZAR_TRUSTED_CURRENCY_SCALE = {
   CAD: 2,
 };
 
+/// E2-B3/B5: manufactured financial posting is not implemented on PocketBase.
+/// Fail closed — never coerce `mgold:` into melted `gold:<fineness>`.
+/// Rejects explicit Dart aliases (`manufactured` / `manufacturedGold` / `mgold`)
+/// via assetType before any gold:fineness fallback.
+function zarAccountingRejectManufacturedFinancial(
+  assetKey,
+  finenessHint,
+  assetTypeHint,
+) {
+  const key = String(assetKey == null ? '' : assetKey).trim();
+  const fineness = String(finenessHint == null ? '' : finenessHint).trim();
+  const assetType = String(assetTypeHint == null ? '' : assetTypeHint)
+    .trim()
+    .toLowerCase();
+  const finenessLower = fineness.toLowerCase();
+  const manufacturedIntent =
+    assetType === 'manufactured' ||
+    assetType === 'manufacturedgold' ||
+    assetType === 'mgold' ||
+    key.indexOf('mgold:') === 0 ||
+    fineness.indexOf('mgold:') === 0 ||
+    finenessLower === 'manufactured' ||
+    finenessLower === 'manufacturedgold' ||
+    finenessLower === 'mgold';
+  if (manufacturedIntent) {
+    throw new BadRequestError(
+      'manufactured gold financial posting is not supported on PocketBase (deferred to B5).',
+    );
+  }
+}
+
 function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
   let qty = String(quantity == null ? '' : quantity).trim();
   const unitName = String(unit == null ? '' : unit).trim().toLowerCase();
@@ -34,6 +65,7 @@ function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
     qty = zarAcctMath.zarAcctMulDecimal(qty, '4.6083');
   }
   const key = String(assetKey || '');
+  zarAccountingRejectManufacturedFinancial(key, '');
   if (key.indexOf('currency:') === 0) {
     const code = key.substring('currency:'.length).trim().toUpperCase();
     if (!Object.prototype.hasOwnProperty.call(ZAR_TRUSTED_CURRENCY_SCALE, code)) {
@@ -1085,11 +1117,22 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         );
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
+      const finenessHint = String(payload.fineness || '').trim();
+      // B3-F2: reject manufactured intent before gold:fineness fallback.
+      zarAccountingRejectManufacturedFinancial(
+        assetKey,
+        finenessHint,
+        payload.assetType,
+      );
       if (!assetKey) {
-        const fineness = String(payload.fineness || '').trim();
-        if (fineness) assetKey = 'gold:' + fineness;
+        if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+      zarAccountingRejectManufacturedFinancial(
+        assetKey,
+        finenessHint,
+        payload.assetType,
+      );
       const qty = zarAccountingCanonicalQuantity(
         assetKey,
         payload.quantity,
@@ -1166,11 +1209,22 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
       let qty = String(payload.quantity || payload.goldGrams || '').trim();
+      const finenessHint = String(payload.fineness || '').trim();
+      // B3-F2: reject manufactured intent (incl. assetType aliases) before fallback.
+      zarAccountingRejectManufacturedFinancial(
+        assetKey,
+        finenessHint,
+        payload.assetType,
+      );
       if (!assetKey) {
-        const fineness = String(payload.fineness || '').trim();
-        if (fineness) assetKey = 'gold:' + fineness;
+        if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
+      zarAccountingRejectManufacturedFinancial(
+        assetKey,
+        finenessHint,
+        payload.assetType,
+      );
       qty = zarAccountingCanonicalQuantity(
         assetKey,
         qty,

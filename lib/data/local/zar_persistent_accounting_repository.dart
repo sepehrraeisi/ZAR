@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_security_permissions.dart';
 import '../../domain/zar_amount_parser.dart';
 import 'zar_accounting_outbox.dart';
 import 'zar_accounting_sqlite.dart';
+import 'zar_sqlite_manufactured_purchase_authority.dart';
 import 'zar_sync_outbox.dart';
 
 /// Posts through the in-process engine then commits effects in SQLite.
@@ -64,8 +66,20 @@ class ZarPersistentAccountingRepository {
     if (authorizeActorToPost) {
       store.grantFinancialPosting(actorId);
     }
+    // Durable manufactured purchase binding (E2-B3) — SQLite authority.
+    store.manufacturedPurchaseAuthority =
+        ZarSqliteManufacturedPurchaseAuthority(db);
     _store = store;
     _engine = ZarPostAccountingEvent(store);
+  }
+
+  /// Bind trusted session permissions for manufactured catalog/pricing reads.
+  void bindManufacturedAuthSession(ZarUserPermissionSnapshot permissions) {
+    final store = _store;
+    if (store == null) {
+      throw const FormatException('مخزن حسابداری آماده نیست.');
+    }
+    store.manufacturedAuthSession = permissions;
   }
 
   /// Isolated/lab helper: membership + explicit posting grant in one step.
@@ -77,6 +91,12 @@ class ZarPersistentAccountingRepository {
       cashboxIds: cashboxIds,
       actorId: actorId,
       authorizeActorToPost: true,
+    );
+    bindManufacturedAuthSession(
+      ZarUserPermissionSnapshot.localOwner(
+        userId: actorId,
+        workspaceId: workspaceId,
+      ),
     );
   }
 

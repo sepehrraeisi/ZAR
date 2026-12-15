@@ -8,9 +8,11 @@ import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
 import 'zar_default_coa.dart';
 import 'zar_journal.dart';
+import 'zar_manufactured_purchase_authority.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
+import '../industry/zar_security_permissions.dart';
 
 class ZarAccountingOpenPeriod {
   ZarAccountingOpenPeriod({
@@ -45,6 +47,12 @@ class ZarAccountingLedgerStore {
 
   final String workspaceId;
   ZarAccountingPolicy policy;
+
+  /// Bound for E2-B3 manufactured purchase — resolves durable catalog/snapshots.
+  ZarManufacturedPurchaseAuthority? manufacturedPurchaseAuthority;
+
+  /// Session permissions for authoritative manufactured catalog/pricing reads.
+  ZarUserPermissionSnapshot? manufacturedAuthSession;
 
   final Map<String, ZarAccount> accounts = {};
   final Map<String, ZarAccountingEvent> events = {};

@@ -1981,6 +1981,107 @@ WHERE obligation_id = ? AND workspace_id = ?
     return _validatePricingSnapshotRow(rows.first);
   }
 
+  /// E2-B3: authoritative durable catalog + pricing for purchase binding.
+  ///
+  /// Caller maps are ignored — both rows must exist in SQLite and pass the
+  /// accepted B1/B2 hydrate / durable-row validators under [trustedPermissions].
+  ({
+    ZarManufacturedPieceRecord catalogPiece,
+    ZarManufacturedPricingSnapshot pricingSnapshot,
+  }) resolveAuthoritativeManufacturedPurchaseBinding({
+    required String boundWorkspaceId,
+    required String identityKey,
+    required String pricingSnapshotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    Map<String, Object?>? callerCatalogPiece,
+    Map<String, Object?>? callerPricingSnapshot,
+  }) {
+    final ws = boundWorkspaceId.trim();
+    final ik = identityKey.trim();
+    final sid = pricingSnapshotId.trim();
+    zarRequireManufacturedPricingRead(
+      boundWorkspaceId: ws,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    _requireManufacturedCatalogRead(
+      boundWorkspaceId: ws,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+
+    final catalog = _hydrateManufacturedCatalogRecords(ws);
+    final piece = catalog[ik];
+    if (piece == null) {
+      throw const FormatException(
+        'قطعه در کاتالوگ مهرشده یافت نشد؛ توافق خرید رد شد.',
+      );
+    }
+    if (piece.workspaceId.trim() != ws) {
+      throw const FormatException('قطعه متعلق به فضای کاری دیگری است.');
+    }
+
+    final rows = _db.select(
+      '''SELECT $_pricingSnapshotSelectCols
+         FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [ws, sid],
+    );
+    if (rows.isEmpty) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت مهرشده یافت نشد؛ توافق خرید رد شد.',
+      );
+    }
+    final snapshot = _validatePricingSnapshotRow(rows.first);
+    if (snapshot.identityKey != ik) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت به قطعهٔ دیگری پیوند خورده است.',
+      );
+    }
+    zarAssertPricingBoundToSealedCatalog(
+      catalogPiece: piece,
+      input: snapshot.pricing.policyInput,
+      pricing: snapshot.pricing,
+    );
+    final expectedSealedFp = zarManufacturedSealedAttributeFingerprint(piece);
+    if (expectedSealedFp != snapshot.sealedAttributeFingerprint) {
+      throw const FormatException(
+        'اثرانگشت ویژگی‌های مهرشده با کاتالوگ ناسازگار است.',
+      );
+    }
+
+    // Caller maps, if present, must match durable canonical content exactly.
+    if (callerCatalogPiece != null) {
+      final caller = ZarManufacturedPieceRecord.fromMap(
+        Map<String, Object?>.from(callerCatalogPiece),
+      );
+      final durableJson =
+          ZarCanonicalAccountingCommand.canonicalJson(piece.toMap());
+      final callerJson =
+          ZarCanonicalAccountingCommand.canonicalJson(caller.toMap());
+      if (durableJson != callerJson) {
+        throw const FormatException(
+          'payload کاتالوگ با رکورد پایدار هم‌خوان نیست.',
+        );
+      }
+    }
+    if (callerPricingSnapshot != null) {
+      final caller = ZarManufacturedPricingSnapshot.fromMap(
+        Map<String, Object?>.from(callerPricingSnapshot),
+      );
+      if (caller.contentFingerprint != snapshot.contentFingerprint ||
+          ZarCanonicalAccountingCommand.canonicalJson(caller.toMap()) !=
+              ZarCanonicalAccountingCommand.canonicalJson(snapshot.toMap())) {
+        throw const FormatException(
+          'payload اسنپ‌شات با رکورد پایدار هم‌خوان نیست.',
+        );
+      }
+    }
+
+    return (catalogPiece: piece, pricingSnapshot: snapshot);
+  }
+
   void saveUserPrefs(
     String workspaceId,
     String userId,
@@ -2677,6 +2778,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         'totalConsiderationToman': data['totalConsiderationToman'],
         'totalAssetQuantity': data['totalAssetQuantity'],
         'allocatedConsiderationToman': data['allocatedConsiderationToman'],
+        'pricingSnapshotId': data['pricingSnapshotId'],
+        'intendedCashboxId': data['intendedCashboxId'],
       };
       return {
         'obligation_id': obligationId,
