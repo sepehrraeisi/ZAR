@@ -1,6 +1,9 @@
+import 'dart:collection';
+
 import '../industry/zar_security_permissions.dart';
 import '../zar_domain_models.dart';
 import 'zar_asset_identity.dart';
+import 'zar_canonical_command.dart';
 import 'zar_manufactured_piece.dart';
 
 /// E2-B2 commercial labour mode (invoice worksheet only — no posting).
@@ -12,11 +15,28 @@ enum ZarManufacturedMarkupMode { none, fixed, percent }
 /// Hypothetical tax preview only — never posts tax liabilities (ACC-21 OPEN).
 enum ZarManufacturedTaxPreviewMode { none, percent }
 
-/// Explicit base for percentage labour / markup / tax preview.
+/// Explicit base for percentage labour / markup.
+///
+/// **Supported (B2):** [materialRef], [materialPlusNonMetal], [custom] where
+/// [custom] is an **explicit numeric toman base** supplied by the caller.
+/// **Deferred:** named formula bases, acquisition-cost bases, multi-component
+/// labour stacks, SKU-WAC bases. Do not silently substitute [custom] for a
+/// named deferred formula.
 enum ZarManufacturedPercentBase {
   materialRef,
   materialPlusNonMetal,
   custom,
+}
+
+/// Invoice-level discount allocation (B2). Per-line discount deferred.
+enum ZarManufacturedDiscountAllocationPolicy { invoiceLevel }
+
+/// Allocation component kinds for commercial worksheet reconciliation.
+enum ZarManufacturedAllocationKind {
+  contractualConsideration,
+  discount,
+  hypotheticalTax,
+  roundingResidual,
 }
 
 /// Pure deterministic manufactured commercial pricing (UI-independent).
@@ -24,15 +44,29 @@ enum ZarManufacturedPercentBase {
 /// Exact decimal / integer-scaled arithmetic only. One money round for material:
 /// `M_ref = round_half_up_toman(N × F × R_ref / F_ref)`.
 abstract final class ZarManufacturedPricingCalculator {
-  /// Half-up to whole toman from a non-negative ExactDecimal.
+  /// Max |provisionalSum − authoritative| allowed as rounding residual (toman
+  /// per line). Larger gaps are not ordinary half-up residuals.
+  static const int maxRoundingResidualPerLine = 1;
+
+  /// Product exact-integer digit ceiling (aligned with canonical commands).
+  static const int maxTomanDigits =
+      ZarCanonicalAccountingCommand.maxExactIntDigits;
+
+  /// Half-up to whole toman from a non-negative ExactDecimal — **BigInt only**.
+  /// Does not narrow through platform `int`.
   static BigInt roundHalfUpToman(ZarExactDecimal value) {
     if (value.unscaled.isNegative) {
       throw const FormatException('مبلغ تومان نمی‌تواند منفی باشد.');
     }
-    return BigInt.from(value.roundToWhole());
+    if (value.scale == 0) {
+      _assertTomanDigitLimit(value.unscaled);
+      return value.unscaled;
+    }
+    final divisor = BigInt.from(10).pow(value.scale);
+    return roundHalfUpQuotient(value.unscaled, divisor);
   }
 
-  /// Half-up integer division for positive rationals.
+  /// Half-up integer division for non-negative rationals (BigInt quotient/remainder).
   static BigInt roundHalfUpQuotient(BigInt numerator, BigInt denominator) {
     if (denominator <= BigInt.zero) {
       throw const FormatException('مخرج محاسبه نامعتبر است.');
@@ -42,13 +76,24 @@ abstract final class ZarManufacturedPricingCalculator {
     }
     final q = numerator ~/ denominator;
     final r = numerator.remainder(denominator);
-    if (r * BigInt.two >= denominator) {
-      return q + BigInt.one;
+    final out = r * BigInt.two >= denominator ? q + BigInt.one : q;
+    _assertTomanDigitLimit(out);
+    return out;
+  }
+
+  static void _assertTomanDigitLimit(BigInt amount) {
+    if (amount < BigInt.zero) {
+      throw const FormatException('مبلغ تومان نمی‌تواند منفی باشد.');
     }
-    return q;
+    if (amount.toString().length > maxTomanDigits) {
+      throw FormatException(
+        'مبلغ تومان از سقف ارقام دقیق محصول ($maxTomanDigits) بیشتر است.',
+      );
+    }
   }
 
   /// `M_ref = round_half_up_toman(N × F × R_ref / F_ref)` — exact rational then one round.
+  /// Monetary path never uses [netRefGrams] (display approximation only).
   static BigInt materialRefToman({
     required String netAlloyGrams,
     required String fineness,
@@ -58,6 +103,7 @@ abstract final class ZarManufacturedPricingCalculator {
     if (referenceRateTomanPerGram < BigInt.zero) {
       throw const FormatException('نرخ مرجع نمی‌تواند منفی باشد.');
     }
+    _assertTomanDigitLimit(referenceRateTomanPerGram);
     final n = ZarExactDecimal.parse(netAlloyGrams.trim());
     final f = ZarExactDecimal.parse(fineness.trim());
     final fRef = ZarExactDecimal.parse(referenceFineness.trim());
@@ -67,19 +113,14 @@ abstract final class ZarManufacturedPricingCalculator {
     if (fRef.unscaled <= BigInt.zero) {
       throw const FormatException('عیار مرجع باید مثبت باشد.');
     }
-    final cmp = f
-        .add(ZarExactDecimal.parseSigned('-1000'))
-        .unscaled;
+    final cmp = f.add(ZarExactDecimal.parseSigned('-1000')).unscaled;
     if (cmp > BigInt.zero) {
       throw const FormatException('عیار نمی‌تواند از ۱۰۰۰ بیشتر باشد.');
     }
-    final cmpRef = fRef
-        .add(ZarExactDecimal.parseSigned('-1000'))
-        .unscaled;
+    final cmpRef = fRef.add(ZarExactDecimal.parseSigned('-1000')).unscaled;
     if (cmpRef > BigInt.zero) {
       throw const FormatException('عیار مرجع نمی‌تواند از ۱۰۰۰ بیشتر باشد.');
     }
-    // (n.unscaled * f.unscaled * R * 10^fRef.scale) / (fRef.unscaled * 10^(n.scale+f.scale))
     final numerator = n.unscaled *
         f.unscaled *
         referenceRateTomanPerGram *
@@ -89,7 +130,9 @@ abstract final class ZarManufacturedPricingCalculator {
     return roundHalfUpQuotient(numerator, denominator);
   }
 
-  /// Exact `N_ref = N × F / F_ref` (ExactDecimal; no money round).
+  /// Display approximation of `N_ref = N × F / F_ref` at fixed decimal scale.
+  ///
+  /// **Not** a monetary input. [materialRefToman] is the sole money path.
   static String netRefGrams({
     required String netAlloyGrams,
     required String fineness,
@@ -101,11 +144,19 @@ abstract final class ZarManufacturedPricingCalculator {
     if (fRef.unscaled <= BigInt.zero) {
       throw const FormatException('عیار مرجع باید مثبت باشد.');
     }
-    // Keep high precision; tests compare exact expected strings where needed.
     return n
         .multiply(f)
         .divide(fRef, decimalPlaces: 24)
         .toString();
+  }
+
+  static bool exactDecimalEqual(String a, String b) {
+    final left = ZarExactDecimal.parse(a.trim());
+    final right = ZarExactDecimal.parse(b.trim());
+    final scale = left.scale > right.scale ? left.scale : right.scale;
+    final l = left.unscaled * BigInt.from(10).pow(scale - left.scale);
+    final r = right.unscaled * BigInt.from(10).pow(scale - right.scale);
+    return l == r;
   }
 
   static ZarManufacturedPricingResult compute(
@@ -128,7 +179,8 @@ abstract final class ZarManufacturedPricingCalculator {
       referenceRateTomanPerGram: input.referenceRateTomanPerGram,
     );
     final nonMetal = input.nonMetalCommercialToman;
-    final labour = _labourToman(input: input, material: material, nonMetal: nonMetal);
+    final labour =
+        _labourToman(input: input, material: material, nonMetal: nonMetal);
     final markup =
         _markupToman(input: input, material: material, nonMetal: nonMetal);
     final preDiscount = material + nonMetal + labour + markup;
@@ -140,11 +192,16 @@ abstract final class ZarManufacturedPricingCalculator {
     final preTax = preDiscount - input.discountToman;
     final tax = _taxPreviewToman(input: input, preTax: preTax);
     final previewInclusive = preTax + tax;
-    final lines = allocateLinesWithResidual(
+    final allocation = allocateLinesWithResidual(
       authoritativeTotal: previewInclusive,
       provisionalLineAmounts: input.provisionalLineAmounts,
+      contractualConsiderationToman: preTax,
+      discountToman: input.discountToman,
+      hypotheticalTaxToman: tax,
+      discountAllocationPolicy: input.discountAllocationPolicy,
     );
     return ZarManufacturedPricingResult(
+      policyInput: input.canonicalCopy(),
       identityKey: input.identity.key,
       netAlloyGrams: input.netAlloyGrams,
       fineness: input.fineness,
@@ -161,7 +218,7 @@ abstract final class ZarManufacturedPricingCalculator {
       preTaxCommercialToman: preTax,
       hypotheticalTaxToman: tax,
       taxInclusivePreviewToman: previewInclusive,
-      allocatedLineAmounts: lines,
+      allocation: allocation,
       labourMode: input.labourMode,
       markupMode: input.markupMode,
       taxPreviewMode: input.taxPreviewMode,
@@ -181,16 +238,24 @@ abstract final class ZarManufacturedPricingCalculator {
       case ZarManufacturedLabourMode.none:
         return BigInt.zero;
       case ZarManufacturedLabourMode.fixed:
-        final v = input.labourFixedToman ?? BigInt.zero;
+        final v = input.labourFixedToman;
+        if (v == null) {
+          throw const FormatException('اجرت ثابت الزامی است.');
+        }
         if (v < BigInt.zero) {
           throw const FormatException('اجرت ثابت نمی‌تواند منفی باشد.');
         }
+        _assertTomanDigitLimit(v);
         return v;
       case ZarManufacturedLabourMode.weight:
         final rate = input.labourRateTomanPerGram;
-        if (rate == null || rate < BigInt.zero) {
+        if (rate == null) {
+          throw const FormatException('نرخ اجرت وزنی الزامی است.');
+        }
+        if (rate < BigInt.zero) {
           throw const FormatException('نرخ اجرت وزنی نامعتبر است.');
         }
+        _assertTomanDigitLimit(rate);
         final n = ZarExactDecimal.parse(input.netAlloyGrams);
         final product = n.multiply(ZarExactDecimal.parse(rate.toString()));
         return roundHalfUpToman(product);
@@ -219,10 +284,14 @@ abstract final class ZarManufacturedPricingCalculator {
       case ZarManufacturedMarkupMode.none:
         return BigInt.zero;
       case ZarManufacturedMarkupMode.fixed:
-        final v = input.markupFixedToman ?? BigInt.zero;
+        final v = input.markupFixedToman;
+        if (v == null) {
+          throw const FormatException('مارکاپ ثابت الزامی است.');
+        }
         if (v < BigInt.zero) {
           throw const FormatException('مارکاپ ثابت نمی‌تواند منفی باشد.');
         }
+        _assertTomanDigitLimit(v);
         return v;
       case ZarManufacturedMarkupMode.percent:
         final pct = input.markupPercent;
@@ -252,12 +321,12 @@ abstract final class ZarManufacturedPricingCalculator {
         if (pct == null || pct.unscaled < BigInt.zero) {
           throw const FormatException('درصد مالیات فرضی نامعتبر است.');
         }
+        // B2: tax preview basis is pre-tax commercial consideration only.
         return _percentOf(preTax, pct);
     }
   }
 
   static BigInt _percentOf(BigInt base, ZarExactDecimal pct) {
-    // round_half_up(base * pct / 100)
     final numerator = base * pct.unscaled;
     final denominator = BigInt.from(100) * BigInt.from(10).pow(pct.scale);
     return roundHalfUpQuotient(numerator, denominator);
@@ -282,37 +351,103 @@ abstract final class ZarManufacturedPricingCalculator {
         if (custom == null || custom < BigInt.zero) {
           throw FormatException('مبنای سفارشی $label نامعتبر است.');
         }
+        _assertTomanDigitLimit(custom);
         return custom;
     }
   }
 
-  /// Deterministic multi-line allocation; residual toman on the last line.
-  static List<BigInt> allocateLinesWithResidual({
+  /// Deterministic multi-line allocation with bounded rounding residual only.
+  static ZarManufacturedPricingAllocation allocateLinesWithResidual({
     required BigInt authoritativeTotal,
     required List<BigInt>? provisionalLineAmounts,
+    required BigInt contractualConsiderationToman,
+    required BigInt discountToman,
+    required BigInt hypotheticalTaxToman,
+    required ZarManufacturedDiscountAllocationPolicy discountAllocationPolicy,
   }) {
-    if (authoritativeTotal < BigInt.zero) {
-      throw const FormatException('جمع فاکتور نمی‌تواند منفی باشد.');
+    if (authoritativeTotal < BigInt.zero ||
+        contractualConsiderationToman < BigInt.zero ||
+        discountToman < BigInt.zero ||
+        hypotheticalTaxToman < BigInt.zero) {
+      throw const FormatException('مبالغ تخصیص نمی‌توانند منفی باشند.');
     }
-    final lines = provisionalLineAmounts;
-    if (lines == null || lines.isEmpty) {
-      return [authoritativeTotal];
-    }
-    if (lines.any((l) => l < BigInt.zero)) {
-      throw const FormatException('مبلغ سطر نمی‌تواند منفی باشد.');
-    }
-    if (lines.length == 1) {
-      return [authoritativeTotal];
-    }
-    final head = lines.sublist(0, lines.length - 1);
-    final headSum = head.fold<BigInt>(BigInt.zero, (a, b) => a + b);
-    if (headSum > authoritativeTotal) {
-      throw const FormatException(
-        'جمع سطرهای تخصیص از مبلغ مرجع بیشتر است.',
+    _assertTomanDigitLimit(authoritativeTotal);
+
+    final provisional = provisionalLineAmounts == null
+        ? <BigInt>[]
+        : List<BigInt>.unmodifiable(
+            List<BigInt>.from(provisionalLineAmounts, growable: false),
+          );
+
+    if (provisional.isEmpty) {
+      return ZarManufacturedPricingAllocation(
+        provisionalLineAmounts: const [],
+        allocatedLineAmounts: List<BigInt>.unmodifiable([authoritativeTotal]),
+        contractualConsiderationToman: contractualConsiderationToman,
+        discountToman: discountToman,
+        hypotheticalTaxToman: hypotheticalTaxToman,
+        roundingResidualToman: BigInt.zero,
+        authoritativeTotalToman: authoritativeTotal,
+        discountAllocationPolicy: discountAllocationPolicy,
       );
     }
-    final last = authoritativeTotal - headSum;
-    return [...head, last];
+
+    if (provisional.any((l) => l < BigInt.zero)) {
+      throw const FormatException('مبلغ سطر نمی‌تواند منفی باشد.');
+    }
+    if (provisional.any((l) => l == BigInt.zero)) {
+      throw const FormatException('سطر با مبلغ صفر در تخصیص مجاز نیست.');
+    }
+
+    final provisionalSum =
+        provisional.fold<BigInt>(BigInt.zero, (a, b) => a + b);
+    final residual = authoritativeTotal - provisionalSum;
+    final maxAllowed =
+        BigInt.from(provisional.length * maxRoundingResidualPerLine);
+    if (residual.abs() > maxAllowed) {
+      throw const FormatException(
+        'اختلاف تخصیص از حد مجاز گرد کردن بیشتر است.',
+      );
+    }
+
+    if (provisional.length == 1) {
+      final only = provisional.first + residual;
+      if (only < BigInt.zero) {
+        throw const FormatException('مبلغ سطر پس از باقیمانده منفی شد.');
+      }
+      return ZarManufacturedPricingAllocation(
+        provisionalLineAmounts: provisional,
+        allocatedLineAmounts: List<BigInt>.unmodifiable([only]),
+        contractualConsiderationToman: contractualConsiderationToman,
+        discountToman: discountToman,
+        hypotheticalTaxToman: hypotheticalTaxToman,
+        roundingResidualToman: residual,
+        authoritativeTotalToman: authoritativeTotal,
+        discountAllocationPolicy: discountAllocationPolicy,
+      );
+    }
+
+    final head = provisional.sublist(0, provisional.length - 1);
+    final last = provisional.last + residual;
+    if (last < BigInt.zero) {
+      throw const FormatException('مبلغ سطر پس از باقیمانده منفی شد.');
+    }
+    final allocated = List<BigInt>.unmodifiable([...head, last]);
+    final check =
+        allocated.fold<BigInt>(BigInt.zero, (a, b) => a + b);
+    if (check != authoritativeTotal) {
+      throw const FormatException('جمع تخصیص با مبلغ مرجع برابر نیست.');
+    }
+    return ZarManufacturedPricingAllocation(
+      provisionalLineAmounts: provisional,
+      allocatedLineAmounts: allocated,
+      contractualConsiderationToman: contractualConsiderationToman,
+      discountToman: discountToman,
+      hypotheticalTaxToman: hypotheticalTaxToman,
+      roundingResidualToman: residual,
+      authoritativeTotalToman: authoritativeTotal,
+      discountAllocationPolicy: discountAllocationPolicy,
+    );
   }
 }
 
@@ -339,12 +474,19 @@ class ZarManufacturedPricingInput {
     this.markupPercentBase,
     this.markupCustomBaseToman,
     BigInt? discountToman,
+    this.discountAllocationPolicy =
+        ZarManufacturedDiscountAllocationPolicy.invoiceLevel,
     this.taxPreviewMode = ZarManufacturedTaxPreviewMode.none,
     this.taxPreviewPercent,
     this.taxPolicyVersion,
-    this.provisionalLineAmounts,
+    List<BigInt>? provisionalLineAmounts,
   })  : nonMetalCommercialToman = nonMetalCommercialToman ?? BigInt.zero,
-        discountToman = discountToman ?? BigInt.zero;
+        discountToman = discountToman ?? BigInt.zero,
+        provisionalLineAmounts = provisionalLineAmounts == null
+            ? null
+            : List<BigInt>.unmodifiable(
+                List<BigInt>.from(provisionalLineAmounts, growable: false),
+              );
 
   final ZarAssetIdentity identity;
   final String netAlloyGrams;
@@ -365,11 +507,148 @@ class ZarManufacturedPricingInput {
   final ZarManufacturedPercentBase? markupPercentBase;
   final BigInt? markupCustomBaseToman;
   final BigInt discountToman;
+  final ZarManufacturedDiscountAllocationPolicy discountAllocationPolicy;
   final ZarManufacturedTaxPreviewMode taxPreviewMode;
   final ZarExactDecimal? taxPreviewPercent;
   final String pricingPolicyVersion;
   final String? taxPolicyVersion;
   final List<BigInt>? provisionalLineAmounts;
+
+  ZarManufacturedPricingInput canonicalCopy() => ZarManufacturedPricingInput(
+        identity: identity,
+        netAlloyGrams: netAlloyGrams,
+        fineness: fineness,
+        referenceFineness: referenceFineness,
+        referenceRateTomanPerGram: referenceRateTomanPerGram,
+        pricingPolicyVersion: pricingPolicyVersion,
+        referenceWeightUnit: referenceWeightUnit,
+        nonMetalCommercialToman: nonMetalCommercialToman,
+        labourMode: labourMode,
+        labourFixedToman: labourFixedToman,
+        labourRateTomanPerGram: labourRateTomanPerGram,
+        labourPercent: labourPercent,
+        labourPercentBase: labourPercentBase,
+        labourCustomBaseToman: labourCustomBaseToman,
+        markupMode: markupMode,
+        markupFixedToman: markupFixedToman,
+        markupPercent: markupPercent,
+        markupPercentBase: markupPercentBase,
+        markupCustomBaseToman: markupCustomBaseToman,
+        discountToman: discountToman,
+        discountAllocationPolicy: discountAllocationPolicy,
+        taxPreviewMode: taxPreviewMode,
+        taxPreviewPercent: taxPreviewPercent,
+        taxPolicyVersion: taxPolicyVersion,
+        provisionalLineAmounts: provisionalLineAmounts == null
+            ? null
+            : List<BigInt>.from(provisionalLineAmounts!),
+      );
+
+  Map<String, Object?> toCanonicalMap() => {
+        'identityKey': identity.key,
+        'netAlloyGrams': netAlloyGrams,
+        'fineness': fineness,
+        'referenceFineness': referenceFineness,
+        'referenceWeightUnit': referenceWeightUnit,
+        'referenceRateTomanPerGram': referenceRateTomanPerGram.toString(),
+        'nonMetalCommercialToman': nonMetalCommercialToman.toString(),
+        'labourMode': labourMode.name,
+        'labourFixedToman': labourFixedToman?.toString(),
+        'labourRateTomanPerGram': labourRateTomanPerGram?.toString(),
+        'labourPercent': labourPercent?.toString(),
+        'labourPercentBase': labourPercentBase?.name,
+        'labourCustomBaseToman': labourCustomBaseToman?.toString(),
+        'markupMode': markupMode.name,
+        'markupFixedToman': markupFixedToman?.toString(),
+        'markupPercent': markupPercent?.toString(),
+        'markupPercentBase': markupPercentBase?.name,
+        'markupCustomBaseToman': markupCustomBaseToman?.toString(),
+        'discountToman': discountToman.toString(),
+        'discountAllocationPolicy': discountAllocationPolicy.name,
+        'taxPreviewMode': taxPreviewMode.name,
+        'taxPreviewPercent': taxPreviewPercent?.toString(),
+        'taxPolicyVersion': taxPolicyVersion,
+        'pricingPolicyVersion': pricingPolicyVersion,
+        'provisionalLineAmounts': provisionalLineAmounts == null
+            ? null
+            : [for (final a in provisionalLineAmounts!) a.toString()],
+        'roundingRule': 'round_half_up_toman',
+        'supportedPercentBases': [
+          for (final b in ZarManufacturedPercentBase.values) b.name,
+        ],
+        'deferred': [
+          'multiLabourComponents',
+          'perLineDiscountAllocation',
+          'namedFormulaBases',
+          'skuWacBases',
+          'postedTaxLiability',
+        ],
+      };
+
+  factory ZarManufacturedPricingInput.fromCanonicalMap(
+    Map<String, Object?> map,
+  ) {
+    List<BigInt>? provisional;
+    final rawLines = map['provisionalLineAmounts'];
+    if (rawLines is List) {
+      provisional = [for (final a in rawLines) BigInt.parse('$a')];
+    }
+    return ZarManufacturedPricingInput(
+      identity: ZarAssetIdentity.parse(map['identityKey']! as String),
+      netAlloyGrams: map['netAlloyGrams']! as String,
+      fineness: map['fineness']! as String,
+      referenceFineness: map['referenceFineness']! as String,
+      referenceWeightUnit: map['referenceWeightUnit']! as String,
+      referenceRateTomanPerGram:
+          BigInt.parse('${map['referenceRateTomanPerGram']}'),
+      nonMetalCommercialToman:
+          BigInt.parse('${map['nonMetalCommercialToman']}'),
+      labourMode:
+          ZarManufacturedLabourMode.values.byName(map['labourMode']! as String),
+      labourFixedToman: map['labourFixedToman'] == null
+          ? null
+          : BigInt.parse('${map['labourFixedToman']}'),
+      labourRateTomanPerGram: map['labourRateTomanPerGram'] == null
+          ? null
+          : BigInt.parse('${map['labourRateTomanPerGram']}'),
+      labourPercent: map['labourPercent'] == null
+          ? null
+          : ZarExactDecimal.parse('${map['labourPercent']}'),
+      labourPercentBase: map['labourPercentBase'] == null
+          ? null
+          : ZarManufacturedPercentBase.values
+              .byName(map['labourPercentBase']! as String),
+      labourCustomBaseToman: map['labourCustomBaseToman'] == null
+          ? null
+          : BigInt.parse('${map['labourCustomBaseToman']}'),
+      markupMode:
+          ZarManufacturedMarkupMode.values.byName(map['markupMode']! as String),
+      markupFixedToman: map['markupFixedToman'] == null
+          ? null
+          : BigInt.parse('${map['markupFixedToman']}'),
+      markupPercent: map['markupPercent'] == null
+          ? null
+          : ZarExactDecimal.parse('${map['markupPercent']}'),
+      markupPercentBase: map['markupPercentBase'] == null
+          ? null
+          : ZarManufacturedPercentBase.values
+              .byName(map['markupPercentBase']! as String),
+      markupCustomBaseToman: map['markupCustomBaseToman'] == null
+          ? null
+          : BigInt.parse('${map['markupCustomBaseToman']}'),
+      discountToman: BigInt.parse('${map['discountToman']}'),
+      discountAllocationPolicy: ZarManufacturedDiscountAllocationPolicy.values
+          .byName(map['discountAllocationPolicy']! as String),
+      taxPreviewMode: ZarManufacturedTaxPreviewMode.values
+          .byName(map['taxPreviewMode']! as String),
+      taxPreviewPercent: map['taxPreviewPercent'] == null
+          ? null
+          : ZarExactDecimal.parse('${map['taxPreviewPercent']}'),
+      taxPolicyVersion: map['taxPolicyVersion'] as String?,
+      pricingPolicyVersion: map['pricingPolicyVersion']! as String,
+      provisionalLineAmounts: provisional,
+    );
+  }
 
   void validate() {
     if (!identity.isManufacturedGold) {
@@ -388,13 +667,126 @@ class ZarManufacturedPricingInput {
     if (nonMetalCommercialToman < BigInt.zero || discountToman < BigInt.zero) {
       throw const FormatException('مبالغ تجاری نمی‌توانند منفی باشند.');
     }
+    ZarManufacturedPricingCalculator._assertTomanDigitLimit(
+      referenceRateTomanPerGram,
+    );
+    ZarManufacturedPricingCalculator._assertTomanDigitLimit(
+      nonMetalCommercialToman,
+    );
+    ZarManufacturedPricingCalculator._assertTomanDigitLimit(discountToman);
+
+    // Reject conflicting / leftover mode inputs.
+    switch (labourMode) {
+      case ZarManufacturedLabourMode.none:
+        if (labourFixedToman != null ||
+            labourRateTomanPerGram != null ||
+            labourPercent != null ||
+            labourPercentBase != null ||
+            labourCustomBaseToman != null) {
+          throw const FormatException(
+            'در حالت بدون اجرت نباید ورودی اجرت ارسال شود.',
+          );
+        }
+      case ZarManufacturedLabourMode.fixed:
+        if (labourFixedToman == null) {
+          throw const FormatException('اجرت ثابت الزامی است.');
+        }
+        if (labourRateTomanPerGram != null ||
+            labourPercent != null ||
+            labourPercentBase != null ||
+            labourCustomBaseToman != null) {
+          throw const FormatException('ورودی‌های اجرت با حالت ثابت ناسازگارند.');
+        }
+      case ZarManufacturedLabourMode.weight:
+        if (labourRateTomanPerGram == null) {
+          throw const FormatException('نرخ اجرت وزنی الزامی است.');
+        }
+        if (labourFixedToman != null ||
+            labourPercent != null ||
+            labourPercentBase != null ||
+            labourCustomBaseToman != null) {
+          throw const FormatException('ورودی‌های اجرت با حالت وزنی ناسازگارند.');
+        }
+      case ZarManufacturedLabourMode.percent:
+        if (labourPercent == null || labourPercentBase == null) {
+          throw const FormatException('درصد و مبنای اجرت الزامی است.');
+        }
+        if (labourFixedToman != null || labourRateTomanPerGram != null) {
+          throw const FormatException(
+            'ورودی‌های اجرت با حالت درصدی ناسازگارند.',
+          );
+        }
+        if (labourPercentBase == ZarManufacturedPercentBase.custom &&
+            labourCustomBaseToman == null) {
+          throw const FormatException('مبنای سفارشی اجرت الزامی است.');
+        }
+        if (labourPercentBase != ZarManufacturedPercentBase.custom &&
+            labourCustomBaseToman != null) {
+          throw const FormatException(
+            'مبنای سفارشی فقط با base=custom مجاز است.',
+          );
+        }
+    }
+
+    switch (markupMode) {
+      case ZarManufacturedMarkupMode.none:
+        if (markupFixedToman != null ||
+            markupPercent != null ||
+            markupPercentBase != null ||
+            markupCustomBaseToman != null) {
+          throw const FormatException(
+            'در حالت بدون مارکاپ نباید ورودی مارکاپ ارسال شود.',
+          );
+        }
+      case ZarManufacturedMarkupMode.fixed:
+        if (markupFixedToman == null) {
+          throw const FormatException('مارکاپ ثابت الزامی است.');
+        }
+        if (markupPercent != null ||
+            markupPercentBase != null ||
+            markupCustomBaseToman != null) {
+          throw const FormatException(
+            'ورودی‌های مارکاپ با حالت ثابت ناسازگارند.',
+          );
+        }
+      case ZarManufacturedMarkupMode.percent:
+        if (markupPercent == null || markupPercentBase == null) {
+          throw const FormatException('درصد و مبنای مارکاپ الزامی است.');
+        }
+        if (markupFixedToman != null) {
+          throw const FormatException(
+            'ورودی‌های مارکاپ با حالت درصدی ناسازگارند.',
+          );
+        }
+        if (markupPercentBase == ZarManufacturedPercentBase.custom &&
+            markupCustomBaseToman == null) {
+          throw const FormatException('مبنای سفارشی مارکاپ الزامی است.');
+        }
+        if (markupPercentBase != ZarManufacturedPercentBase.custom &&
+            markupCustomBaseToman != null) {
+          throw const FormatException(
+            'مبنای سفارشی فقط با base=custom مجاز است.',
+          );
+        }
+    }
+
     if (taxPreviewMode != ZarManufacturedTaxPreviewMode.none &&
         (taxPolicyVersion == null || taxPolicyVersion!.trim().isEmpty)) {
       throw const FormatException(
         'نسخه سیاست مالیات فرضی برای پیش‌نمایش الزامی است.',
       );
     }
-    // Validate weights/fineness via piece contract pure-metal path.
+    if (taxPreviewMode == ZarManufacturedTaxPreviewMode.none &&
+        taxPreviewPercent != null) {
+      throw const FormatException(
+        'در حالت بدون مالیات فرضی نباید درصد ارسال شود.',
+      );
+    }
+    if (taxPreviewMode == ZarManufacturedTaxPreviewMode.percent &&
+        taxPreviewPercent == null) {
+      throw const FormatException('درصد مالیات فرضی الزامی است.');
+    }
+
     ZarManufacturedPieceContract.computePureMetalGrams(
       netAlloyGrams: netAlloyGrams,
       fineness: fineness,
@@ -402,9 +794,87 @@ class ZarManufacturedPricingInput {
   }
 }
 
+/// Separated commercial allocation (consideration / discount / tax / residual).
+class ZarManufacturedPricingAllocation {
+  ZarManufacturedPricingAllocation({
+    required List<BigInt> provisionalLineAmounts,
+    required List<BigInt> allocatedLineAmounts,
+    required this.contractualConsiderationToman,
+    required this.discountToman,
+    required this.hypotheticalTaxToman,
+    required this.roundingResidualToman,
+    required this.authoritativeTotalToman,
+    required this.discountAllocationPolicy,
+  })  : provisionalLineAmounts = provisionalLineAmounts is UnmodifiableListView
+            ? provisionalLineAmounts
+            : List<BigInt>.unmodifiable(provisionalLineAmounts),
+        allocatedLineAmounts = allocatedLineAmounts is UnmodifiableListView
+            ? allocatedLineAmounts
+            : List<BigInt>.unmodifiable(allocatedLineAmounts);
+
+  final List<BigInt> provisionalLineAmounts;
+  final List<BigInt> allocatedLineAmounts;
+  final BigInt contractualConsiderationToman;
+  final BigInt discountToman;
+  final BigInt hypotheticalTaxToman;
+  final BigInt roundingResidualToman;
+  final BigInt authoritativeTotalToman;
+  final ZarManufacturedDiscountAllocationPolicy discountAllocationPolicy;
+
+  Map<String, Object?> toCanonicalMap() => {
+        'provisionalLineAmounts': [
+          for (final a in provisionalLineAmounts) a.toString(),
+        ],
+        'allocatedLineAmounts': [
+          for (final a in allocatedLineAmounts) a.toString(),
+        ],
+        'contractualConsiderationToman':
+            contractualConsiderationToman.toString(),
+        'discountToman': discountToman.toString(),
+        'hypotheticalTaxToman': hypotheticalTaxToman.toString(),
+        'roundingResidualToman': roundingResidualToman.toString(),
+        'authoritativeTotalToman': authoritativeTotalToman.toString(),
+        'discountAllocationPolicy': discountAllocationPolicy.name,
+        'kinds': {
+          ZarManufacturedAllocationKind.contractualConsideration.name:
+              contractualConsiderationToman.toString(),
+          ZarManufacturedAllocationKind.discount.name: discountToman.toString(),
+          ZarManufacturedAllocationKind.hypotheticalTax.name:
+              hypotheticalTaxToman.toString(),
+          ZarManufacturedAllocationKind.roundingResidual.name:
+              roundingResidualToman.toString(),
+        },
+      };
+
+  factory ZarManufacturedPricingAllocation.fromCanonicalMap(
+    Map<String, Object?> map,
+  ) {
+    return ZarManufacturedPricingAllocation(
+      provisionalLineAmounts: [
+        for (final a in map['provisionalLineAmounts']! as List)
+          BigInt.parse('$a'),
+      ],
+      allocatedLineAmounts: [
+        for (final a in map['allocatedLineAmounts']! as List)
+          BigInt.parse('$a'),
+      ],
+      contractualConsiderationToman:
+          BigInt.parse('${map['contractualConsiderationToman']}'),
+      discountToman: BigInt.parse('${map['discountToman']}'),
+      hypotheticalTaxToman: BigInt.parse('${map['hypotheticalTaxToman']}'),
+      roundingResidualToman: BigInt.parse('${map['roundingResidualToman']}'),
+      authoritativeTotalToman:
+          BigInt.parse('${map['authoritativeTotalToman']}'),
+      discountAllocationPolicy: ZarManufacturedDiscountAllocationPolicy.values
+          .byName(map['discountAllocationPolicy']! as String),
+    );
+  }
+}
+
 /// Deterministic pricing output — never an AccountingEvent / tax journal.
 class ZarManufacturedPricingResult {
-  const ZarManufacturedPricingResult({
+  ZarManufacturedPricingResult({
+    required this.policyInput,
     required this.identityKey,
     required this.netAlloyGrams,
     required this.fineness,
@@ -421,7 +891,7 @@ class ZarManufacturedPricingResult {
     required this.preTaxCommercialToman,
     required this.hypotheticalTaxToman,
     required this.taxInclusivePreviewToman,
-    required this.allocatedLineAmounts,
+    required this.allocation,
     required this.labourMode,
     required this.markupMode,
     required this.taxPreviewMode,
@@ -430,6 +900,8 @@ class ZarManufacturedPricingResult {
     required this.isHypotheticalTaxPreview,
   });
 
+  /// Complete immutable policy inputs used to produce this result.
+  final ZarManufacturedPricingInput policyInput;
   final String identityKey;
   final String netAlloyGrams;
   final String fineness;
@@ -437,6 +909,8 @@ class ZarManufacturedPricingResult {
   final String referenceFineness;
   final String referenceWeightUnit;
   final BigInt referenceRateTomanPerGram;
+
+  /// Display approximation only — not a monetary source.
   final String netRefGrams;
   final BigInt materialRefToman;
   final BigInt nonMetalCommercialToman;
@@ -446,7 +920,7 @@ class ZarManufacturedPricingResult {
   final BigInt preTaxCommercialToman;
   final BigInt hypotheticalTaxToman;
   final BigInt taxInclusivePreviewToman;
-  final List<BigInt> allocatedLineAmounts;
+  final ZarManufacturedPricingAllocation allocation;
   final ZarManufacturedLabourMode labourMode;
   final ZarManufacturedMarkupMode markupMode;
   final ZarManufacturedTaxPreviewMode taxPreviewMode;
@@ -454,7 +928,11 @@ class ZarManufacturedPricingResult {
   final String? taxPolicyVersion;
   final bool isHypotheticalTaxPreview;
 
+  /// Back-compat accessor — unmodifiable allocated line amounts.
+  List<BigInt> get allocatedLineAmounts => allocation.allocatedLineAmounts;
+
   Map<String, Object?> toMap() => {
+        'policyInput': policyInput.toCanonicalMap(),
         'identityKey': identityKey,
         'netAlloyGrams': netAlloyGrams,
         'fineness': fineness,
@@ -463,6 +941,7 @@ class ZarManufacturedPricingResult {
         'referenceWeightUnit': referenceWeightUnit,
         'referenceRateTomanPerGram': referenceRateTomanPerGram.toString(),
         'netRefGrams': netRefGrams,
+        'netRefGramsIsDisplayApproximation': true,
         'materialRefToman': materialRefToman.toString(),
         'nonMetalCommercialToman': nonMetalCommercialToman.toString(),
         'labourToman': labourToman.toString(),
@@ -474,6 +953,7 @@ class ZarManufacturedPricingResult {
         'allocatedLineAmounts': [
           for (final a in allocatedLineAmounts) a.toString(),
         ],
+        'allocation': allocation.toCanonicalMap(),
         'labourMode': labourMode.name,
         'markupMode': markupMode.name,
         'taxPreviewMode': taxPreviewMode.name,
@@ -483,12 +963,134 @@ class ZarManufacturedPricingResult {
         'roundingRule': 'round_half_up_toman',
         'notPostedTaxLiability': true,
         'notFinancialSale': true,
+        'acc21Open': true,
+        'acc20Open': true,
       };
+
+  static ZarManufacturedPricingResult fromMap(Map<String, Object?> map) {
+    final policy = ZarManufacturedPricingInput.fromCanonicalMap(
+      Map<String, Object?>.from(map['policyInput']! as Map),
+    );
+    final recomputed = ZarManufacturedPricingCalculator.compute(policy);
+    _assertResultMatchesStored(recomputed, map);
+    return recomputed;
+  }
+
+  static void _assertResultMatchesStored(
+    ZarManufacturedPricingResult expected,
+    Map<String, Object?> map,
+  ) {
+    void eq(String key, String actual) {
+      if ('${map[key]}' != actual) {
+        throw FormatException('خروجی قیمت ذخیره‌شده با محاسبه مجدد ناسازگار است ($key).');
+      }
+    }
+
+    eq('identityKey', expected.identityKey);
+    eq('netAlloyGrams', expected.netAlloyGrams);
+    eq('fineness', expected.fineness);
+    eq('pureMetalGrams', expected.pureMetalGrams);
+    eq('materialRefToman', expected.materialRefToman.toString());
+    eq('labourToman', expected.labourToman.toString());
+    eq('markupToman', expected.markupToman.toString());
+    eq('discountToman', expected.discountToman.toString());
+    eq('preTaxCommercialToman', expected.preTaxCommercialToman.toString());
+    eq('hypotheticalTaxToman', expected.hypotheticalTaxToman.toString());
+    eq(
+      'taxInclusivePreviewToman',
+      expected.taxInclusivePreviewToman.toString(),
+    );
+    final storedLines = [
+      for (final a in map['allocatedLineAmounts']! as List) BigInt.parse('$a'),
+    ];
+    if (storedLines.length != expected.allocatedLineAmounts.length) {
+      throw const FormatException('تعداد سطرهای تخصیص ناسازگار است.');
+    }
+    for (var i = 0; i < storedLines.length; i++) {
+      if (storedLines[i] != expected.allocatedLineAmounts[i]) {
+        throw const FormatException('مبالغ تخصیص ذخیره‌شده ناسازگار است.');
+      }
+    }
+  }
+}
+
+String zarManufacturedSealedAttributeFingerprint(
+  ZarManufacturedPieceRecord piece,
+) {
+  return [
+    piece.identity.key,
+    piece.netAlloyGrams,
+    piece.fineness,
+    piece.pureMetalGrams,
+    piece.grossGrams,
+    piece.nonMetalGrams,
+    '${piece.pieceCount}',
+    piece.cashboxId,
+    piece.ownership.name,
+    piece.skuId ?? '',
+  ].join('|');
+}
+
+/// Verifies pricing N/F/P and sealed attrs against authoritative catalog piece.
+void zarAssertPricingBoundToSealedCatalog({
+  required ZarManufacturedPieceRecord catalogPiece,
+  required ZarManufacturedPricingInput input,
+  ZarManufacturedPricingResult? pricing,
+}) {
+  if (catalogPiece.workspaceId.trim().isEmpty) {
+    throw const FormatException('قطعه کاتالوگ بدون workspace رد شد.');
+  }
+  if (catalogPiece.identity.key != input.identity.key) {
+    throw const FormatException('هویت قطعه کاتالوگ با ورودی قیمت ناسازگار است.');
+  }
+  if (!ZarManufacturedPricingCalculator.exactDecimalEqual(
+        catalogPiece.netAlloyGrams,
+        input.netAlloyGrams,
+      ) ||
+      !ZarManufacturedPricingCalculator.exactDecimalEqual(
+        catalogPiece.fineness,
+        input.fineness,
+      )) {
+    throw const FormatException(
+      'وزن/عیار قیمت با کاتالوگ مهرشده ناسازگار است.',
+    );
+  }
+  final expectedPure = ZarManufacturedPieceContract.computePureMetalGrams(
+    netAlloyGrams: catalogPiece.netAlloyGrams,
+    fineness: catalogPiece.fineness,
+  );
+  if (!ZarManufacturedPricingCalculator.exactDecimalEqual(
+        catalogPiece.pureMetalGrams,
+        expectedPure,
+      )) {
+    throw const FormatException('مقدار فلز خالص کاتالوگ ناسازگار است.');
+  }
+  if (pricing != null) {
+    if (pricing.identityKey != catalogPiece.identity.key) {
+      throw const FormatException('هویت نتیجه قیمت با کاتالوگ ناسازگار است.');
+    }
+    if (!ZarManufacturedPricingCalculator.exactDecimalEqual(
+          pricing.netAlloyGrams,
+          catalogPiece.netAlloyGrams,
+        ) ||
+        !ZarManufacturedPricingCalculator.exactDecimalEqual(
+          pricing.fineness,
+          catalogPiece.fineness,
+        ) ||
+        !ZarManufacturedPricingCalculator.exactDecimalEqual(
+          pricing.pureMetalGrams,
+          catalogPiece.pureMetalGrams,
+        )) {
+      throw const FormatException(
+        'خروجی قیمت با ویژگی‌های مهرشده کاتالوگ ناسازگار است.',
+      );
+    }
+  }
 }
 
 /// Immutable versioned commercial pricing snapshot (B2) — no financial side effects.
 class ZarManufacturedPricingSnapshot {
-  ZarManufacturedPricingSnapshot({
+  ZarManufacturedPricingSnapshot._({
     required this.workspaceId,
     required this.snapshotId,
     required this.identityKey,
@@ -497,17 +1099,7 @@ class ZarManufacturedPricingSnapshot {
     required this.capturedAt,
     required this.actorId,
     required this.contentFingerprint,
-  }) {
-    if (workspaceId.trim().isEmpty || snapshotId.trim().isEmpty) {
-      throw const FormatException('شناسه فضای کاری/اسنپ‌شات الزامی است.');
-    }
-    if (!ZarAssetIdentity.parse(identityKey).isManufacturedGold) {
-      throw const FormatException('اسنپ‌شات فقط برای هویت mgold مجاز است.');
-    }
-    if (pricing.identityKey != identityKey) {
-      throw const FormatException('هویت قیمت با اسنپ‌شات ناسازگار است.');
-    }
-  }
+  });
 
   final String workspaceId;
   final String snapshotId;
@@ -529,101 +1121,137 @@ class ZarManufacturedPricingSnapshot {
         'pricing': pricing.toMap(),
       };
 
-  factory ZarManufacturedPricingSnapshot.fromMap(Map<String, Object?> map) {
-    final pricingMap = Map<String, Object?>.from(map['pricing']! as Map);
-    final allocated = [
-      for (final a in pricingMap['allocatedLineAmounts']! as List)
-        BigInt.parse('$a'),
-    ];
-    final pricing = ZarManufacturedPricingResult(
-      identityKey: pricingMap['identityKey']! as String,
-      netAlloyGrams: pricingMap['netAlloyGrams']! as String,
-      fineness: pricingMap['fineness']! as String,
-      pureMetalGrams: pricingMap['pureMetalGrams']! as String,
-      referenceFineness: pricingMap['referenceFineness']! as String,
-      referenceWeightUnit: pricingMap['referenceWeightUnit']! as String,
-      referenceRateTomanPerGram:
-          BigInt.parse('${pricingMap['referenceRateTomanPerGram']}'),
-      netRefGrams: pricingMap['netRefGrams']! as String,
-      materialRefToman: BigInt.parse('${pricingMap['materialRefToman']}'),
-      nonMetalCommercialToman:
-          BigInt.parse('${pricingMap['nonMetalCommercialToman']}'),
-      labourToman: BigInt.parse('${pricingMap['labourToman']}'),
-      markupToman: BigInt.parse('${pricingMap['markupToman']}'),
-      discountToman: BigInt.parse('${pricingMap['discountToman']}'),
-      preTaxCommercialToman:
-          BigInt.parse('${pricingMap['preTaxCommercialToman']}'),
-      hypotheticalTaxToman:
-          BigInt.parse('${pricingMap['hypotheticalTaxToman']}'),
-      taxInclusivePreviewToman:
-          BigInt.parse('${pricingMap['taxInclusivePreviewToman']}'),
-      allocatedLineAmounts: allocated,
-      labourMode: ZarManufacturedLabourMode.values
-          .byName(pricingMap['labourMode']! as String),
-      markupMode: ZarManufacturedMarkupMode.values
-          .byName(pricingMap['markupMode']! as String),
-      taxPreviewMode: ZarManufacturedTaxPreviewMode.values
-          .byName(pricingMap['taxPreviewMode']! as String),
-      pricingPolicyVersion: pricingMap['pricingPolicyVersion']! as String,
-      taxPolicyVersion: pricingMap['taxPolicyVersion'] as String?,
-      isHypotheticalTaxPreview:
-          pricingMap['isHypotheticalTaxPreview'] == true,
-    );
-    return ZarManufacturedPricingSnapshot(
-      workspaceId: map['workspaceId']! as String,
-      snapshotId: map['snapshotId']! as String,
-      identityKey: map['identityKey']! as String,
-      pricing: pricing,
-      sealedAttributeFingerprint:
-          map['sealedAttributeFingerprint']! as String,
-      capturedAt: DateTime.parse(map['capturedAt']! as String),
-      actorId: map['actorId']! as String,
-      contentFingerprint: map['contentFingerprint']! as String,
-    );
+  /// Canonical body used to **derive** fingerprints (excludes contentFingerprint).
+  static Map<String, Object?> canonicalContentBody({
+    required String workspaceId,
+    required String snapshotId,
+    required String identityKey,
+    required String sealedAttributeFingerprint,
+    required DateTime capturedAt,
+    required String actorId,
+    required ZarManufacturedPricingResult pricing,
+  }) {
+    return {
+      'workspaceId': workspaceId.trim(),
+      'snapshotId': snapshotId.trim(),
+      'identityKey': identityKey,
+      'sealedAttributeFingerprint': sealedAttributeFingerprint,
+      'capturedAt': capturedAt.toUtc().toIso8601String(),
+      'actorId': actorId.trim(),
+      'pricing': pricing.toMap(),
+    };
   }
 
-  static String fingerprintPayload(Map<String, Object?> payload) {
-    // Stable deterministic JSON-ish string for duplicate detection.
-    return payload.toString();
+  static String deriveContentFingerprint(Map<String, Object?> body) {
+    return ZarCanonicalAccountingCommand.fingerprintEnvelope(body);
+  }
+
+  factory ZarManufacturedPricingSnapshot.fromMap(Map<String, Object?> map) {
+    final workspaceId = map['workspaceId']! as String;
+    final snapshotId = map['snapshotId']! as String;
+    final identityKey = map['identityKey']! as String;
+    final sealedFp = map['sealedAttributeFingerprint']! as String;
+    final actorId = map['actorId']! as String;
+    final capturedAt = DateTime.parse(map['capturedAt']! as String).toUtc();
+    final storedFp = map['contentFingerprint']! as String;
+    final pricingMap = Map<String, Object?>.from(map['pricing']! as Map);
+    // Recompute from stored policy — do not trust caller totals.
+    final pricing = ZarManufacturedPricingResult.fromMap(pricingMap);
+    if (pricing.identityKey != identityKey) {
+      throw const FormatException('هویت قیمت با اسنپ‌شات ناسازگار است.');
+    }
+    final body = canonicalContentBody(
+      workspaceId: workspaceId,
+      snapshotId: snapshotId,
+      identityKey: identityKey,
+      sealedAttributeFingerprint: sealedFp,
+      capturedAt: capturedAt,
+      actorId: actorId,
+      pricing: pricing,
+    );
+    final derived = deriveContentFingerprint(body);
+    if (derived != storedFp) {
+      throw const FormatException(
+        'اثرانگشت محتوا با بدنهٔ اسنپ‌شات ناسازگار است.',
+      );
+    }
+    return ZarManufacturedPricingSnapshot._(
+      workspaceId: workspaceId,
+      snapshotId: snapshotId,
+      identityKey: identityKey,
+      pricing: pricing,
+      sealedAttributeFingerprint: sealedFp,
+      capturedAt: capturedAt,
+      actorId: actorId,
+      contentFingerprint: derived,
+    );
   }
 }
 
-/// Builds an immutable snapshot from a computed result + sealed piece attrs.
+/// Builds an immutable snapshot bound to a sealed catalog piece.
+///
+/// [contentFingerprint] is always derived internally — never caller-supplied.
 ZarManufacturedPricingSnapshot zarBuildManufacturedPricingSnapshot({
   required String workspaceId,
   required String snapshotId,
   required ZarManufacturedPieceRecord sealedPiece,
-  required ZarManufacturedPricingResult pricing,
+  required ZarManufacturedPricingInput policyInput,
   required String actorId,
   DateTime? capturedAt,
+  ZarManufacturedPricingResult? pricing,
 }) {
-  if (sealedPiece.identity.key != pricing.identityKey) {
-    throw const FormatException('هویت قطعه با نتیجه قیمت ناسازگار است.');
+  if (workspaceId.trim().isEmpty || snapshotId.trim().isEmpty) {
+    throw const FormatException('شناسه فضای کاری/اسنپ‌شات الزامی است.');
   }
   if (sealedPiece.workspaceId.trim() != workspaceId.trim()) {
     throw const FormatException('قطعه متعلق به فضای کاری دیگری است.');
   }
-  final sealedFp =
-      '${sealedPiece.identity.key}|${sealedPiece.netAlloyGrams}|${sealedPiece.fineness}|${sealedPiece.pureMetalGrams}|${sealedPiece.grossGrams}|${sealedPiece.nonMetalGrams}|${sealedPiece.pieceCount}|${sealedPiece.cashboxId}|${sealedPiece.ownership.name}';
+  zarAssertPricingBoundToSealedCatalog(
+    catalogPiece: sealedPiece,
+    input: policyInput,
+  );
+  final computed = pricing ??
+      ZarManufacturedPricingCalculator.compute(policyInput);
+  zarAssertPricingBoundToSealedCatalog(
+    catalogPiece: sealedPiece,
+    input: policyInput,
+    pricing: computed,
+  );
+  // If caller passed a precomputed result, it must match recomputation.
+  if (pricing != null) {
+    final again = ZarManufacturedPricingCalculator.compute(policyInput);
+    if (again.materialRefToman != pricing.materialRefToman ||
+        again.labourToman != pricing.labourToman ||
+        again.markupToman != pricing.markupToman ||
+        again.preTaxCommercialToman != pricing.preTaxCommercialToman ||
+        again.taxInclusivePreviewToman != pricing.taxInclusivePreviewToman ||
+        again.allocatedLineAmounts.toString() !=
+            pricing.allocatedLineAmounts.toString()) {
+      throw const FormatException(
+        'نتیجه قیمت فراخوان با محاسبه مجدد ناسازگار است.',
+      );
+    }
+  }
+  final sealedFp = zarManufacturedSealedAttributeFingerprint(sealedPiece);
   final at = (capturedAt ?? DateTime.now()).toUtc();
-  final body = <String, Object?>{
-    'workspaceId': workspaceId,
-    'snapshotId': snapshotId,
-    'identityKey': pricing.identityKey,
-    'sealedAttributeFingerprint': sealedFp,
-    'capturedAt': at.toIso8601String(),
-    'actorId': actorId,
-    'pricing': pricing.toMap(),
-  };
-  final fp = ZarManufacturedPricingSnapshot.fingerprintPayload(body);
-  return ZarManufacturedPricingSnapshot(
+  final body = ZarManufacturedPricingSnapshot.canonicalContentBody(
     workspaceId: workspaceId,
     snapshotId: snapshotId,
-    identityKey: pricing.identityKey,
-    pricing: pricing,
+    identityKey: computed.identityKey,
     sealedAttributeFingerprint: sealedFp,
     capturedAt: at,
     actorId: actorId,
+    pricing: computed,
+  );
+  final fp = ZarManufacturedPricingSnapshot.deriveContentFingerprint(body);
+  return ZarManufacturedPricingSnapshot._(
+    workspaceId: workspaceId.trim(),
+    snapshotId: snapshotId.trim(),
+    identityKey: computed.identityKey,
+    pricing: computed,
+    sealedAttributeFingerprint: sealedFp,
+    capturedAt: at,
+    actorId: actorId.trim(),
     contentFingerprint: fp,
   );
 }

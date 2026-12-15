@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B1 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; residual impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`).  
 **Prior:** E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); impl `535a40f…`; CI tip `1b6263d…`; GLD-03/TX-14 coordination only; B3–B5 not authorized).
+**Current implementation package:** E2-B2 manufactured commercial pricing & versioned snapshots — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200); R1–R5 integrity closure in flight; GLD-03/TX-14 coordination only; B3–B5 not authorized).
 
 ---
 
