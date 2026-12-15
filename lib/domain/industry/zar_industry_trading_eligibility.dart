@@ -31,9 +31,12 @@ abstract final class ZarIndustryTradingEligibility {
     if (key.startsWith('currency:')) {
       return operational.contains(ZarBusinessActivity.currencyFx);
     }
+    // Melted vs manufactured are never interchangeable (E2-B1).
+    if (key.startsWith('mgold:')) {
+      return operational.contains(ZarBusinessActivity.manufacturedGold);
+    }
     if (key.startsWith('gold:')) {
-      return operational.contains(ZarBusinessActivity.meltedGold) ||
-          operational.contains(ZarBusinessActivity.manufacturedGold);
+      return operational.contains(ZarBusinessActivity.meltedGold);
     }
     if (key.startsWith('silver:')) {
       return operational.contains(ZarBusinessActivity.silver);

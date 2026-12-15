@@ -1,6 +1,15 @@
 import 'zar_reminder_plan.dart';
 
-enum ZarAssetType { gold, silver, currency, coin }
+enum ZarAssetType {
+  gold,
+  silver,
+  currency,
+  coin,
+
+  /// Manufactured gold identity family (`mgold:piece:` / `mgold:sku:`).
+  /// Distinct from melted [gold] (`gold:<fineness>`). Shared GL inventory_gold.
+  manufacturedGold,
+}
 
 /// Default silver market fineness for UI (sterling).
 const String zarDefaultSilverFineness = '925';
@@ -1163,6 +1172,10 @@ sealed class ZarAssetAmount {
           ZarGoldQuantity.fromMap(
             Map<String, Object?>.from(map['gold']! as Map),
           ),
+        );
+      case ZarAssetType.manufacturedGold:
+        throw const FormatException(
+          'مقدار طلای ساخته‌شده در شکل دامنهٔ قدیمی پشتیبانی نشده؛ از هویت mgold استفاده کنید.',
         );
       case ZarAssetType.silver:
         return ZarSilverAssetAmount(

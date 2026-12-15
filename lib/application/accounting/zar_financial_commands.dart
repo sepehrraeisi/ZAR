@@ -298,6 +298,14 @@ class ZarFinancialCommands {
     required ZarAssetIdentity asset,
     String? idempotencyKey,
   }) {
+    if (asset.isManufacturedGold &&
+        !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'manufactured_financial_unavailable',
+        denialFa:
+            'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+      );
+    }
     if (industryAuthority == null) {
       // No bound authority → treat as unconfigured harness / E1 fixture path.
       return ZarFinancialCommandResult.ok(null);
@@ -736,6 +744,17 @@ class ZarFinancialCommands {
     required String deliveredQuantity,
     BigInt? settledToman,
   }) {
+    if (asset.isManufacturedGold &&
+        !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled) {
+      return (
+        denial: ZarFinancialCommandResult.denied(
+          denialCode: 'manufactured_financial_unavailable',
+          denialFa:
+              'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+        ),
+        completeIdenticalReplay: false,
+      );
+    }
     if (industryAuthority == null) {
       return (denial: null, completeIdenticalReplay: false);
     }

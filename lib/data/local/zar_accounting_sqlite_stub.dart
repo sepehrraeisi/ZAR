@@ -1,4 +1,5 @@
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_security_permissions.dart';
 import 'zar_accounting_ddl.dart';
 import 'zar_local_database.dart';
 
@@ -113,6 +114,29 @@ class ZarAccountingSqlite {
       _webUnavailable();
 
   Map<String, Object?>? loadIndustryConfig(String workspaceId) =>
+      _webUnavailable();
+
+  ZarManufacturedPieceRecord insertAuthorizedManufacturedCatalogRow({
+    required ZarManufacturedPieceRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) =>
+      _webUnavailable();
+
+  ZarManufacturedPieceRecord? loadAuthorizedManufacturedCatalogRow({
+    required String boundWorkspaceId,
+    required String identityKey,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  Map<String, ZarManufacturedPieceRecord> loadAuthorizedManufacturedCatalog({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
       _webUnavailable();
 
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();

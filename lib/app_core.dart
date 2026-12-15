@@ -1710,6 +1710,10 @@ class PersonDetailScreen extends StatelessWidget {
         unit: bucket.isToman ? 'تومان' : bucket.currencyCode ?? 'ارز',
       ),
       ZarAssetType.gold => (amount: formatted, unit: 'گرم طلا'),
+      ZarAssetType.manufacturedGold => (
+        amount: formatted,
+        unit: 'گرم طلای ساخته‌شده',
+      ),
       ZarAssetType.silver => (amount: formatted, unit: 'گرم نقره'),
       ZarAssetType.coin => (amount: formatted, unit: 'عدد'),
     };
@@ -1723,6 +1727,7 @@ class PersonDetailScreen extends StatelessWidget {
         bucket.goldFineness == null
             ? 'طلای عیار نامشخص'
             : 'طلای عیار ${toPersianNumberText(bucket.goldFineness!)}',
+      ZarAssetType.manufacturedGold => 'طلای ساخته‌شده',
       ZarAssetType.silver =>
         bucket.silverFineness == null
             ? 'نقره عیار نامشخص'
@@ -4260,6 +4265,7 @@ String _shareBucketLine(ZarCustomerBalanceAssetBucket bucket) {
       '${zarCurrencyCodeLabel(bucket.currencyCode)} $amount'.trim(),
     ZarAssetType.gold =>
       'گرم طلا $amount — ${bucket.goldFineness == null ? 'عیار نامشخص' : 'عیار ${toPersianNumberText(bucket.goldFineness!)}'}',
+    ZarAssetType.manufacturedGold => 'گرم طلای ساخته‌شده $amount',
     ZarAssetType.silver =>
       'گرم نقره $amount — عیار ${toPersianNumberText(bucket.silverFineness ?? zarDefaultSilverFineness)}',
     ZarAssetType.coin => 'عدد $amount — ${bucket.displayName ?? 'سکه'}',

@@ -1,8 +1,9 @@
 /// Shared DDL for zar_acct_* tables (Drift schema 12 + sqlite3 lab openers).
 /// Schema 3 adds declarative FOREIGN KEY relationships (PRAGMA foreign_keys=ON).
 /// Schema 4 adds managerial market-rate quotes (no auto journals).
+/// Schema 5 adds manufactured gold piece/SKU catalog (E2-B1 foundation).
 abstract final class ZarAccountingDdl {
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   static const statements = <String>[
     '''
@@ -205,7 +206,17 @@ CREATE TABLE IF NOT EXISTS zar_acct_market_rates (
     'CREATE INDEX IF NOT EXISTS idx_acct_events_idem ON zar_acct_events (workspace_id, idempotency_key)',
     'CREATE INDEX IF NOT EXISTS idx_acct_obl_person ON zar_acct_obligations (workspace_id, person_id, direction)',
     'CREATE INDEX IF NOT EXISTS idx_acct_market_rates_ws_asset ON zar_acct_market_rates (workspace_id, asset_identity_key, quoted_at)',
-    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '4')",
-    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '4')",
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_mgold_catalog (
+  workspace_id TEXT NOT NULL,
+  identity_key TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  sealed_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, identity_key)
+)''',
+    'CREATE INDEX IF NOT EXISTS idx_acct_mgold_catalog_ws ON zar_acct_mgold_catalog (workspace_id)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '5')",
+    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '5')",
   ];
 }

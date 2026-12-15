@@ -196,6 +196,10 @@ class ZarFirestoreMapper {
             purity: map['goldPurity'] as String?,
           ),
         );
+      case ZarAssetType.manufacturedGold:
+        throw const FormatException(
+          'مقدار طلای ساخته‌شده در نگاشت Firestore پشتیبانی نشده.',
+        );
       case ZarAssetType.silver:
         return ZarSilverAssetAmount(
           ZarSilverQuantity(

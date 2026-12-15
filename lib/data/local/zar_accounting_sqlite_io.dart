@@ -5,6 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_security_permissions.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
@@ -1615,6 +1616,206 @@ WHERE obligation_id = ? AND workspace_id = ?
     return Map<String, Object?>.from(
       jsonDecode(rows.first['payload_json'] as String) as Map,
     );
+  }
+
+  /// E2-B1 authorized catalog write — typed mgold only; atomic vs existing
+  /// catalog integrity. Returns the verified sealed record (no post-commit
+  /// re-hydration of the full catalog).
+  ZarManufacturedPieceRecord insertAuthorizedManufacturedCatalogRow({
+    required ZarManufacturedPieceRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) {
+    _requireManufacturedCatalogOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+      record: record,
+    );
+    final identityKey = record.identity.key;
+    final workspaceId = boundWorkspaceId.trim();
+    final payload = record.toMap();
+    if (payload['workspaceId'] != workspaceId ||
+        payload['identityKey'] != identityKey) {
+      throw const FormatException(
+        'کلید هویت/فضای کاری با payload هم‌خوان نیست.',
+      );
+    }
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      // Validate existing durable rows before mutation — corrupt catalog
+      // fails closed without inserting the new piece.
+      final existing = _hydrateManufacturedCatalogRecords(workspaceId);
+      if (existing.containsKey(identityKey)) {
+        throw const FormatException('هویت قطعه تکراری است.');
+      }
+      _db.execute(
+        '''INSERT INTO zar_acct_mgold_catalog(
+             workspace_id, identity_key, payload_json, sealed_at, actor_id
+           ) VALUES (?,?,?,?,?)''',
+        [
+          workspaceId,
+          identityKey,
+          jsonEncode(payload),
+          record.sealedAt.toUtc().toIso8601String(),
+          actorId,
+        ],
+      );
+      final verify = _db.select(
+        '''SELECT payload_json FROM zar_acct_mgold_catalog
+           WHERE workspace_id = ? AND identity_key = ?''',
+        [workspaceId, identityKey],
+      );
+      if (verify.isEmpty) {
+        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+      }
+      final roundTrip = ZarManufacturedPieceRecord.fromMap(
+        Map<String, Object?>.from(
+          jsonDecode(verify.first['payload_json'] as String) as Map,
+        ),
+      );
+      if (roundTrip.identity.key != identityKey ||
+          roundTrip.workspaceId != workspaceId) {
+        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+      }
+      // Full catalog still hydrates after insert (atomic integrity).
+      _hydrateManufacturedCatalogRecords(workspaceId);
+      _db.execute('COMMIT');
+      return roundTrip;
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore rollback errors
+      }
+      rethrow;
+    }
+  }
+
+  /// Application-facing authorized single-row catalog read.
+  ZarManufacturedPieceRecord? loadAuthorizedManufacturedCatalogRow({
+    required String boundWorkspaceId,
+    required String identityKey,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireManufacturedCatalogRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final records = _hydrateManufacturedCatalogRecords(boundWorkspaceId.trim());
+    return records[identityKey.trim()];
+  }
+
+  /// Application-facing authorized catalog list/read.
+  Map<String, ZarManufacturedPieceRecord> loadAuthorizedManufacturedCatalog({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireManufacturedCatalogRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    return Map.unmodifiable(
+      _hydrateManufacturedCatalogRecords(boundWorkspaceId.trim()),
+    );
+  }
+
+  void _requireManufacturedCatalogRead({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    final ws = boundWorkspaceId.trim();
+    if (ws.isEmpty) {
+      throw const FormatException('شناسه فضای کاری نامعتبر است.');
+    }
+    if (actorId.trim().isEmpty) {
+      throw const FormatException('شناسهٔ عامل الزامی است.');
+    }
+    final bound = trustedPermissions.workspaceId;
+    if (bound == null || bound.trim().isEmpty) {
+      throw const FormatException('مجوز بدون workspace معتبر رد شد.');
+    }
+    if (bound.trim() != ws) {
+      throw const FormatException('دسترسی بین workspace مجاز نیست.');
+    }
+    if (trustedPermissions.userId.trim() != actorId.trim()) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    final role = trustedPermissions.role?.trim();
+    if (role == null || role.isEmpty) {
+      throw const FormatException('عضویت workspace معتبر نیست.');
+    }
+    if (!trustedPermissions.canViewSensitiveFinancial) {
+      throw const FormatException(
+        'دسترسی کاتالوگ طلای ساخته‌شده بدون مجوز مالی رد شد.',
+      );
+    }
+  }
+
+  void _requireManufacturedCatalogOwnerWrite({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required ZarManufacturedPieceRecord record,
+  }) {
+    _requireManufacturedCatalogRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    if (trustedPermissions.role != 'owner' ||
+        !trustedPermissions.canPostManualJournal) {
+      throw const FormatException(
+        'ایجاد کاتالوگ طلای ساخته‌شده فقط برای مالک مجاز است.',
+      );
+    }
+    if (!record.identity.isManufacturedGold) {
+      throw const FormatException(
+        'رکورد قطعه فقط برای هویت mgold مجاز است.',
+      );
+    }
+    if (record.workspaceId.trim() != boundWorkspaceId.trim()) {
+      throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
+    }
+  }
+
+  /// Fail-closed typed hydrate of durable catalog rows (internal).
+  Map<String, ZarManufacturedPieceRecord> _hydrateManufacturedCatalogRecords(
+    String workspaceId,
+  ) {
+    final rows = _db.select(
+      '''SELECT identity_key, payload_json FROM zar_acct_mgold_catalog
+         WHERE workspace_id = ?''',
+      [workspaceId],
+    );
+    final out = <String, ZarManufacturedPieceRecord>{};
+    for (final r in rows) {
+      final key = r['identity_key'] as String;
+      final id = ZarAssetIdentity.parse(key);
+      if (!id.isManufacturedGold) {
+        throw const FormatException(
+          'کلید کاتالوگ باید هویت mgold باشد.',
+        );
+      }
+      final map = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+      final record = ZarManufacturedPieceRecord.fromMap(map);
+      if (record.identity.key != key ||
+          record.workspaceId.trim() != workspaceId.trim()) {
+        throw const FormatException(
+          'هیدریشن کاتالوگ با کلید/workspace ناسازگار است.',
+        );
+      }
+      out[key] = record;
+    }
+    return out;
   }
 
   void saveUserPrefs(

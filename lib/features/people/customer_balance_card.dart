@@ -332,6 +332,7 @@ class CustomerBalanceCard extends StatelessWidget {
         bucket.goldFineness == null
             ? 'طلای عیار نامشخص'
             : 'طلای عیار ${_toPersianDigits(bucket.goldFineness!)}',
+      ZarAssetType.manufacturedGold => 'طلای ساخته‌شده',
       ZarAssetType.silver =>
         'نقره عیار ${_toPersianDigits(bucket.silverFineness ?? zarDefaultSilverFineness)}',
       ZarAssetType.coin => bucket.displayName ?? 'سکه',
@@ -351,6 +352,11 @@ class CustomerBalanceCard extends StatelessWidget {
         purity: null,
       ),
       ZarAssetType.gold => (amount: amount, unit: 'گرم طلا', purity: null),
+      ZarAssetType.manufacturedGold => (
+        amount: amount,
+        unit: 'گرم طلای ساخته‌شده',
+        purity: null,
+      ),
       ZarAssetType.silver => (amount: amount, unit: 'گرم نقره', purity: null),
       ZarAssetType.coin => (amount: amount, unit: 'عدد', purity: null),
     };

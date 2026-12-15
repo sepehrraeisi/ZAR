@@ -113,6 +113,10 @@ class ZarCanonicalCashProjector {
             purity: fineness == 'unknown' ? null : fineness,
           ),
         );
+      case ZarAssetType.manufacturedGold:
+        throw const FormatException(
+          'طلای ساخته‌شده در پروژکتور صندوق یکپارچه پشتیبانی نشده.',
+        );
       case ZarAssetType.silver:
         final fineness = id.key.substring('silver:'.length);
         return ZarSilverAssetAmount(
