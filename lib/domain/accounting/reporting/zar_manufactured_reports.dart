@@ -201,6 +201,17 @@ abstract final class ZarManufacturedReports {
         continue;
       }
 
+      // Unique-piece day-1 is SID only. A persisted non-SID method is corrupt
+      // evidence: do not disclose its carrying as a complete zero or a usable cost.
+      final method = store.costLayerForAsset(key)?.method;
+      if ((identity.isManufacturedPiece || identity.isManufacturedSku) &&
+          method != null &&
+          method != 'specific_identification') {
+        carryingAvailable = false;
+        carrying = BigInt.zero;
+        incomplete = true;
+      }
+
       rows.add(
         ZarManufacturedInventoryRow(
           asset: identity,
@@ -422,6 +433,15 @@ abstract final class ZarManufacturedReports {
         continue;
       }
       if (!identity.isMeltedGold && !identity.isManufacturedGold) continue;
+      if ((identity.isManufacturedPiece || identity.isManufacturedSku) &&
+          layer.method != 'specific_identification' &&
+          ZarExactDecimal.parse(layer.remainingQuantity).unscaled !=
+              BigInt.zero) {
+        available = false;
+        note =
+            'روش بهای مصنوعات شناسایی ویژه نیست؛ تطبیق GL موجود نیست.';
+        continue;
+      }
       final reconciled = ZarCostLayerReconciliation.reconcile(
         store: store,
         asset: identity,
