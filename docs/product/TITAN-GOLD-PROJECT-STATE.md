@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 manufactured reporting / PocketBase parity / Quick Add integration — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft PR to be opened from `feature/e2b5-manufactured-reporting-parity`).
+**Current implementation package:** E2-B5 manufactured reporting / PocketBase parity / Quick Add integration — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`).
 
 ---
 
@@ -91,6 +91,12 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B4 Draft PR | [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged; DEV acceptance ≠ merge |
 | E2-B4 evidence | `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` |
 | E2-B5 stacked branch | `feature/e2b5-manufactured-reporting-parity` — base `feature/e2b4-manufactured-sale-returns` @ accepted B4 — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** |
+| E2-B5 Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged |
+| E2-B5 evidence | `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md` |
+| E2-B5.1 reporting impl | `3803f09…` |
+| E2-B5.2 PB support impl | `6247b7a…` |
+| E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
+| E2-B5.4 parity addendum | `e0b7993…` (+ Quick Add snapshot gate `1a7d535…`) |
 
 ### CI trigger limitation and disposition
 
@@ -220,8 +226,11 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized).  
-Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Scope: manufactured reporting, PB parity, narrow Quick Add / Fixture P, manufactured C5 addendum.
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized; implementation complete pending independent review).  
+Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
+Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
+Scope (DEV candidate): B5.1 reporting + GL reconcile; B5.2 PB unique-piece DEV support; B5.3 Fixture P Quick Add + HTTP sync; B5.4 manufactured C5 addendum (Dart + PB aggregates).  
+Does **not** complete GLD-01…04 / RPT-14. Shared PB industry config remains E3. Broad financial flag and FeatureRegistry readiness stay off. ≠ product acceptance.
 
 ---
 

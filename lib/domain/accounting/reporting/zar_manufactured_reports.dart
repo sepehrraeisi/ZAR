@@ -20,7 +20,6 @@ abstract final class ZarManufacturedReports {
     Map<String, ZarManufacturedPieceRecord>? catalogByIdentityKey,
     DateTime? asOf,
   }) {
-    final engine = ZarReportingEngine(store, scope: scope);
     final inv = inventory(
       store: store,
       scope: scope,
@@ -498,12 +497,6 @@ abstract final class ZarManufacturedReports {
     for (final o in store.obligations.values) {
       if (o.linkedTradeId != tradeId) continue;
       if (o.assetIdentity.isManufacturedGold) return true;
-    }
-    for (final m in store.movements.values) {
-      // Movements don't carry tradeId; infer via obligations on same events.
-    }
-    for (final o in store.obligations.values) {
-      if (o.linkedTradeId != tradeId) continue;
       for (final m in store.movements.values) {
         if (m.eventId == o.eventId && m.assetIdentity.isManufacturedGold) {
           return true;
