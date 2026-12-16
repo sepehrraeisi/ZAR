@@ -801,7 +801,8 @@ class ZarFinancialCommands {
     String? pricingSnapshotId,
   }) {
     // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
-    // require the broad manufacturedFinancialPostingEnabled flag.
+    // require the broad manufacturedFinancialPostingEnabled flag. SKU and
+    // missing immutable pricing snapshot stay unavailable (B4 residual).
     if (asset.isManufacturedGold) {
       final isBuyOp = operation == 'خرید';
       final isSellOp = operation == 'فروش';
@@ -811,7 +812,9 @@ class ZarFinancialCommands {
       final saleOk =
           ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled ||
               ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
+      final snapOk = (pricingSnapshotId ?? '').trim().isNotEmpty;
       if (asset.isManufacturedSku ||
+          !snapOk ||
           (isBuyOp && !purchaseOk) ||
           (isSellOp && !saleOk) ||
           (!isBuyOp && !isSellOp)) {
