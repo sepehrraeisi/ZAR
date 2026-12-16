@@ -660,6 +660,7 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     String deliveredQuantity = '',
     BigInt? settledToman,
+    String? pricingSnapshotId,
     void Function()? opsWriter,
   }) {
     final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
@@ -708,6 +709,9 @@ class ZarFinancialCommands {
           denialFa: 'مبلغ معامله برای ثبت مالی الزامی است.',
         );
       }
+      if (asset.isManufacturedGold) {
+        writer.repo.bindManufacturedAuthSession(permissions);
+      }
       final compound = _evaluateQuickAddCompoundIndustryGate(
         workspaceId: workspaceId,
         asset: asset,
@@ -722,6 +726,7 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
+        pricingSnapshotId: pricingSnapshotId,
       );
       if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
@@ -747,6 +752,7 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
+        pricingSnapshotId: pricingSnapshotId,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
       ),
     );
@@ -792,17 +798,32 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String deliveredQuantity,
     BigInt? settledToman,
+    String? pricingSnapshotId,
   }) {
-    if (asset.isManufacturedGold &&
-        !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled) {
-      return (
-        denial: ZarFinancialCommandResult.denied(
-          denialCode: 'manufactured_financial_unavailable',
-          denialFa:
-              'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
-        ),
-        completeIdenticalReplay: false,
-      );
+    // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
+    // require the broad manufacturedFinancialPostingEnabled flag.
+    if (asset.isManufacturedGold) {
+      final isBuyOp = operation == 'خرید';
+      final isSellOp = operation == 'فروش';
+      final purchaseOk =
+          ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled ||
+              ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
+      final saleOk =
+          ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled ||
+              ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
+      if (asset.isManufacturedSku ||
+          (isBuyOp && !purchaseOk) ||
+          (isSellOp && !saleOk) ||
+          (!isBuyOp && !isSellOp)) {
+        return (
+          denial: ZarFinancialCommandResult.denied(
+            denialCode: 'manufactured_financial_unavailable',
+            denialFa:
+                'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+          ),
+          completeIdenticalReplay: false,
+        );
+      }
     }
     if (industryAuthority == null) {
       return (denial: null, completeIdenticalReplay: false);
@@ -832,6 +853,7 @@ class ZarFinancialCommands {
         cashboxId: cashboxId,
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
+        pricingSnapshotId: pricingSnapshotId,
       );
     } on FormatException catch (e) {
       return (
@@ -858,14 +880,11 @@ class ZarFinancialCommands {
       return (denial: null, completeIdenticalReplay: true);
     }
 
-    final industry = industryAuthority!.denyNewTradingIfRestricted(
-      workspaceId: workspaceId,
-      asset: asset,
-      ledger: store,
-    );
-    if (industry.allowed) {
-      return (denial: null, completeIdenticalReplay: false);
-    }
+    // Manufactured unique-piece Quick Add uses the same E2-A configured
+    // activity + tradingAssets eligibility as B4 DEV sales — without requiring
+    // FeatureRegistry readiness promotion.
+    // Non-identical requests against an existing compound root are conflicts
+    // (subset / extension / changed child) — including when industry still allows.
     if (persisted.isNotEmpty) {
       return (
         denial: ZarFinancialCommandResult.denied(
@@ -875,6 +894,19 @@ class ZarFinancialCommands {
         ),
         completeIdenticalReplay: false,
       );
+    }
+    final industry = asset.isManufacturedPiece
+        ? industryAuthority!.denyIfManufacturedDevSaleNotConfigured(
+            workspaceId: workspaceId,
+            asset: asset,
+          )
+        : industryAuthority!.denyNewTradingIfRestricted(
+            workspaceId: workspaceId,
+            asset: asset,
+            ledger: store,
+          );
+    if (industry.allowed) {
+      return (denial: null, completeIdenticalReplay: false);
     }
     return (denial: industry, completeIdenticalReplay: false);
   }
