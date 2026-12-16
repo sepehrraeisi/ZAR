@@ -83,6 +83,36 @@ routerAdd(
   $apis.bodyLimit(64 * 1024),
 );
 
+// Disposable-lab only. Seeds authoritative manufactured catalog + snapshot.
+// Requires foundation + ZAR_MANUFACTURED_FINANCIAL_DEV + test-inject lab gate.
+// Not production industry authorization (E3 deferred).
+routerAdd(
+  'POST',
+  '/api/zar/accounting/test/manufactured-seed',
+  (e) => {
+    const acct = require(`${__hooks}/zar_accounting.js`);
+    try {
+      return acct.seedManufactured(e);
+    } catch (err) {
+      const msg = err && err.message ? String(err.message) : String(err);
+      const name = err && err.name ? String(err.name) : typeof err;
+      console.log('zar_accounting manufactured-seed error:', name, msg);
+      if (
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError ||
+        err instanceof UnauthorizedError ||
+        err instanceof NotFoundError ||
+        err instanceof ApiError
+      ) {
+        throw err;
+      }
+      throw new BadRequestError('manufactured seed failed.');
+    }
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
 function zarAccountingDenyRecordApi(e) {
   throw new ForbiddenError(
     'Accounting collections are hook-only; use /api/zar/accounting/post.',
@@ -100,6 +130,8 @@ const zarAcctDenied = [
   'zar_accounting_accounts',
   'zar_accounting_policies',
   'zar_accounting_cost_basis',
+  'zar_manufactured_catalog',
+  'zar_manufactured_pricing_snapshots',
 ];
 
 for (const name of zarAcctDenied) {
