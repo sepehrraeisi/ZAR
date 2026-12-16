@@ -17,7 +17,7 @@
 | مهندسی قبلی (پنج چک SUCCESS) | `09860e29a417efca0abeaae18f6470e0e478824c` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **پیاده‌سازی بستن یکپارچه‌سازی (محلی)** | پس از commit بستهٔ R1–R3 روی همین شاخه — جدا از HEAD بازبینی‌شدهٔ CI تا سبز شدن پنج چک |
+| **پیاده‌سازی بستن یکپارچه‌سازی (محلی)** | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` — جدا از HEAD بازبینی/CI تا سبز شدن پنج چک روی همین tip |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)

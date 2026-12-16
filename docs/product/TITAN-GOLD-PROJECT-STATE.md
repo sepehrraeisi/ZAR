@@ -99,7 +99,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5.4 parity addendum | `e0b7993…` (+ Quick Add snapshot gate `1a7d535…`) |
 | E2-B5 prior CI-tested HEAD | `09860e29a417efca0abeaae18f6470e0e478824c` — five checks SUCCESS; Phase A2 `49761852883`; Supply Chain `49761852843` |
 | E2-B5 prior tip (docs pin) | `c1c455410c4f5c349b59bbf1c5a80d8694da6285` |
-| **E2-B5 R1–R3 integration** | App five-path + historical obligations + returnOf + GL union; offline compound HTTP remap; shared A–D-full PB oracle + hydrate; web `--release` — **local PASS**; tip SHA after commit; five CI checks pending |
+| **E2-B5 R1–R3 implementation HEAD** | **`34252d48820ddff4a2fc09d317e5b22de3d9ab20`** — local PASS (910/4 Flutter, compound+staged HTTP, A–D-full PB); five CI checks pending; **NOT ACCEPTED** |
 
 ### CI trigger limitation and disposition
 
