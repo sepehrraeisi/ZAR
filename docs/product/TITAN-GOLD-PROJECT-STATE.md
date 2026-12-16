@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B3 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; reviewed HEAD `f4fbbed…`; impl `14bc4ce…`; prior integrity `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`).  
 **Prior:** E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (baseline impl `787a7ce…`; residual R1/R2 `5edac303757b072605bf60c852d2650ca22684ab`; CI `49740808580` / `49740808531`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
+**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (baseline impl `787a7ce…`; residual R1/R2 `5edac30…`; local eligibility closure impl `269f92d092d15d399c41f0f8c50a23f6b6120d30`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
 
 ---
 
@@ -32,7 +32,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 7. **E2-B1** identity/piece foundation — **ACCEPTED — DEV SCOPE ONLY** (impl `deb39f9…`; reviewed/CI `c6c5c27…`; evidence `f9ac61f…`; Draft [#199](https://github.com/sepehrraeisi/ZAR/pull/199) Draft/unmerged). Does **not** complete GLD-01/02.  
 8. **E2-B2** commercial pricing & versioned snapshots — **ACCEPTED — DEV SCOPE ONLY** (impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`; Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) Draft/unmerged). Does **not** complete GLD-03/TX-14.  
 9. **E2-B3** purchase / receiving / SID cost layers — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `f4fbbedee81d4672575351a70fd2ec72cf67e0be`; impl `14bc4ce…`; R1–R6 `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`; evidence `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`; Draft [#201](https://github.com/sepehrraeisi/ZAR/pull/201) Draft/unmerged). Does **not** complete GLD-01/02/04. Do not reopen without concrete integrity defect.  
-10. **E2-B4** manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** on `feature/e2b4-manufactured-sale-returns` (impl `787a7ce…`; base B3). B5 / E2-C…H remain unauthorized until separately approved.
+10. **E2-B4** manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** on `feature/e2b4-manufactured-sale-returns` (eligibility closure `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; base B3). B5 / E2-C…H remain unauthorized until separately approved.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -83,7 +83,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-A evidence | `docs/stabilization/E2A-INDUSTRY-CAPABILITIES-EVIDENCE-2026-12-14.md` |
 | E2-B design contract | `docs/stabilization/E2B-MANUFACTURED-GOLD-DESIGN-CONTRACT-2026-12-14.md` — **DESIGN REVIEW; NOT IMPLEMENTATION** |
 | E2-B3 Draft PR | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged; **ACCEPTED — DEV SCOPE ONLY** |
-| E2-B4 stacked branch | `feature/e2b4-manufactured-sale-returns` — base `feature/e2b3-manufactured-purchase`; impl `787a7ce…`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** |
+| E2-B4 stacked branch | `feature/e2b4-manufactured-sale-returns` — base `feature/e2b3-manufactured-purchase`; eligibility `269f92d…`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** |
 
 ### CI trigger limitation and disposition
 
@@ -208,11 +208,12 @@ Does **not** complete GLD-01/02/04/TX-14. ≠ product acceptance. Do not reopen 
 
 **E2-B4 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
 Baseline impl: `787a7cea92c569428769df167a5c225ec0e46f26`. Residual R1/R2: `5edac303757b072605bf60c852d2650ca22684ab`.  
+Local eligibility closure impl: `269f92d092d15d399c41f0f8c50a23f6b6120d30` (E2-A tradingAssets + fail-closed missing config/authority; A–E regressions).  
 Branch: `feature/e2b4-manufactured-sale-returns` (base `feature/e2b3-manufactured-purchase`). Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged.  
 Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` (Persian).  
-Scope (DEV candidate): application sale boundary + unique-piece return/SID integrity residuals; fixtures E–M preserved.  
+Scope (DEV candidate): application sale eligibility aligned with E2-A; sale boundary + unique-piece return/SID residuals; fixtures E–M preserved.  
 Does **not** complete GLD-01/02/03/04/TX-14. Fixture P / Quick Add deferred. No B5. ≠ product acceptance.  
-Five required CI checks SUCCESS on residual HEAD `5edac30…` (Phase A2 `49740808580`; Supply Chain `49740808531`).
+Five required CI checks: record on final pushed HEAD after eligibility closure (see evidence / PR #202).
 
 ---
 
