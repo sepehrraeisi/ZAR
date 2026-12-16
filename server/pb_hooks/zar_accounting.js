@@ -1280,6 +1280,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       if (manufacturedBind) {
         assetObl.intendedCashboxId = manufacturedBind.intendedCashboxId;
         assetObl.pricingSnapshotId = manufacturedBind.snapshotId;
+        assetObl.unitLabel = 'g';
+      } else if (payload.unit || payload.unitLabel) {
+        assetObl.unitLabel = String(payload.unit || payload.unitLabel);
       }
       return {
         journals: [],
@@ -1295,6 +1298,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
             linkedTradeId: payload.tradeId || payload.dealId || null,
             totalConsiderationToman: consideration,
             totalAssetQuantity: qty,
+            unitLabel: 'TOMAN',
           },
         ],
       };
@@ -2582,6 +2586,9 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
     totalConsiderationToman: obl.totalConsiderationToman || null,
     totalAssetQuantity: obl.totalAssetQuantity || null,
   };
+  if (obl.unitLabel) {
+    oblData.unitLabel = String(obl.unitLabel);
+  }
   if (obl.intendedCashboxId) {
     oblData.intendedCashboxId = String(obl.intendedCashboxId);
   }

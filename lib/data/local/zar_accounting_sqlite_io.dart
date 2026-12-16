@@ -2219,7 +2219,10 @@ WHERE obligation_id = ? AND workspace_id = ?
     _db.execute('BEGIN IMMEDIATE');
     try {
       _restoreBackupInOpenTxn(backup, targetWorkspaceId: workspaceId);
-      _mergeInsertBackupRows(keep);
+      // Drop keep fulfilments whose obligation was replaced by a different
+      // server id (chained local delivery rejected / not remapped). Blind
+      // merge caused FOREIGN KEY 787 after manufactured agreement+delivery.
+      _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -2229,6 +2232,35 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       rethrow;
     }
+  }
+
+  /// Keep-local rejected/pending fulfilments must not FK-break restore when
+  /// their opening obligation id was superseded by the server mint.
+  Map<String, Object?> _filterKeepFulfilmentsToExistingObligations(
+    Map<String, Object?> keep,
+  ) {
+    final keepOblIds = <String>{
+      for (final raw in ((keep['obligations'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['obligation_id'] is String)
+          raw['obligation_id'] as String,
+    };
+    final dbOblIds = <String>{
+      for (final r in _db.select('SELECT obligation_id FROM zar_acct_obligations'))
+        r['obligation_id'] as String,
+    };
+    final allowed = keepOblIds.union(dbOblIds);
+    final fulBlock = keep['fulfilments'] as Map?;
+    final fulRows = (fulBlock?['rows'] as List?) ?? const [];
+    final filtered = <Map<String, Object?>>[
+      for (final raw in fulRows)
+        if (raw is Map &&
+            allowed.contains(raw['obligation_id'] as String?))
+          Map<String, Object?>.from(raw),
+    ];
+    return {
+      ...keep,
+      'fulfilments': {'rows': filtered},
+    };
   }
 
   Map<String, Object?> _exportLocalEventsNotOnServer(
@@ -2759,6 +2791,22 @@ WHERE obligation_id = ? AND workspace_id = ?
         data['openedAt'] ?? data['effectiveAt'],
         'obligation.openedAt',
       );
+      final unitLabel = () {
+        final raw = '${data['unitLabel'] ?? data['unit'] ?? ''}'.trim();
+        if (raw.isNotEmpty && raw.toLowerCase() != 'unit') return raw;
+        // Server rows historically omitted unitLabel; never hydrate metal as
+        // the sentinel "unit" (breaks manufactured delivery posting).
+        if (assetKey.startsWith('mgold:') ||
+            assetKey.startsWith('gold:') ||
+            assetKey.startsWith('silver:')) {
+          return 'g';
+        }
+        if (assetKey.startsWith('currency:')) {
+          return assetKey.substring('currency:'.length);
+        }
+        if (assetKey.startsWith('coin:')) return 'piece';
+        return raw.isEmpty ? 'unit' : raw;
+      }();
       final payload = <String, Object?>{
         'obligationId': obligationId,
         'workspaceId': workspaceId,
@@ -2768,7 +2816,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         'assetIdentity': assetKey,
         'originalQuantity': opened,
         'remainingQuantity': remaining,
-        'unitLabel': data['unitLabel'] ?? 'unit',
+        'unitLabel': unitLabel,
         'openedAt': openedAt,
         'closedAt': data['closedAt'],
         'sourceDealId': data['sourceDealId'],
