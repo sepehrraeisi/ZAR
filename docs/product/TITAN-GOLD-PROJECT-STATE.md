@@ -236,7 +236,7 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Semantic Fidelity & Compound Recovery residual; five CI checks SUCCESS on impl `0da4bf9…` and docs tip `d2b227c…`; independent review pending).  
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (H1/H2 Exact Hydration & Remap Error Closure; five CI checks SUCCESS on `8c018d1…`; independent review pending).  
 Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
 Scope (DEV candidate): preserve F1–F3 progress; F2 identity-preserving cross-engine semantic + negatives; F3-D full Quick Add replay after HTTP; F3-B ack→remap recovery; F3-E real period-lock HTTP reject.  
