@@ -16,9 +16,11 @@
 | Reviewed tip پیش از H1/H2 | `ca610a633b47c7cab49a9e7fc53927e0dd533a24` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **Implementation SHA (H1/H2)** | *(پس از commit مهندسی ثبت می‌شود)* |
-| **Final CI-tested HEAD** | *(پس از پنج چک SUCCESS ثبت می‌شود)* |
-| Phase A2 / Supply (بازبینی ورودی) | `49865436217` / `49865436720` SUCCESS |
+| **Implementation SHA (H1/H2)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** |
+| **Final CI-tested HEAD (مهندسی)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — پنج چک SUCCESS |
+| Phase A2 (H1/H2) | **`49878491180`** SUCCESS |
+| Supply Chain (H1/H2) | **`49878491306`** SUCCESS |
+| Phase A2 / Supply (بازبینی ورودی `ca610a6`) | `49865436217` / `49865436720` SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)

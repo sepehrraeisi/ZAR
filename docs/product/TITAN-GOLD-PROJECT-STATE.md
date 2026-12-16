@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 Exact Hydration & Remap Error Closure (H1/H2) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). Reviewed tip pre-H1/H2 `ca610a6…` (Phase A2 `49865436217` / Supply `49865436720`); prior Semantic Fidelity impl `0da4bf9…`. H1/H2 implementation SHA pending this commit’s CI.
+**Current implementation package:** E2-B5 Exact Hydration & Remap Error Closure (H1/H2) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). H1/H2 Implementation/CI HEAD `8c018d1…` (Phase A2 `49878491180` / Supply `49878491306`); reviewed tip pre-H1/H2 `ca610a6…`; prior Semantic Fidelity impl `0da4bf9…`.
 
 ---
 
@@ -105,8 +105,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 reviewed tip (pre-residual) | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
 | **E2-B5 Semantic Fidelity Implementation SHA** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
 | **E2-B5 reviewed tip (pre-H1/H2)** | **`ca610a633b47c7cab49a9e7fc53927e0dd533a24`** — five checks SUCCESS; Phase A2 `49865436217`; Supply Chain `49865436720` |
-| **E2-B5 H1/H2 Implementation SHA** | *(pending commit + CI)* |
-| **E2-B5 Final CI-tested HEAD** | *(pending five checks on H1/H2 HEAD)* — **NOT ACCEPTED** |
+| **E2-B5 H1/H2 Implementation SHA** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** |
+| **E2-B5 Final CI-tested HEAD** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — five checks SUCCESS; Phase A2 `49878491180`; Supply Chain `49878491306`; **NOT ACCEPTED** |
 
 ### CI trigger limitation and disposition
 
