@@ -74,10 +74,16 @@ class ZarLocalIndustryTradingAuthority {
     return ZarFinancialCommandResult.ok(null);
   }
 
-  /// E2-B4 DEV sale eligibility: require persisted **configured** manufactured
-  /// activity for unique pieces. Does **not** promote FeatureRegistry readiness
-  /// or unlock Quick Add / SKU-WAC. Flag alone cannot bypass melted-only / disabled
-  /// manufactured configuration.
+  /// E2-B4 DEV sale eligibility for unique manufactured pieces.
+  ///
+  /// Requires authoritative persisted workspace configuration with:
+  /// - configured manufactured activity, and
+  /// - the exact piece identity enabled in [ZarEnabledTradingAssets]
+  ///   (`mgold:piece:<id>` membership — not `gold:750`, not historical
+  ///   visibility, and not FeatureRegistry readiness).
+  ///
+  /// Missing / malformed / unavailable configuration fail closed. Does **not**
+  /// promote FeatureRegistry readiness or unlock Quick Add / SKU-WAC.
   ZarFinancialCommandResult<void> denyIfManufacturedDevSaleNotConfigured({
     required String workspaceId,
     required ZarAssetIdentity asset,
@@ -110,12 +116,23 @@ class ZarLocalIndustryTradingAuthority {
       );
     }
     if (caps == null) {
-      // Legitimate legacy / unconfigured workspace — no industry restriction.
-      return ZarFinancialCommandResult.ok(null);
+      // New manufactured application sales are not a legacy/unconfigured path.
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'پیکربندی صنفی فضای کاری برای فروش مصنوعات موجود نیست.',
+      );
     }
     if (!caps.configuredActivities.contains(
       ZarBusinessActivity.manufacturedGold,
     )) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+    // Explicit enabled-asset restriction (E2-A). Historical keys alone never
+    // authorize new trading; gold:750 does not equate to manufactured pieces.
+    if (!caps.tradingAssets.isEnabled(asset)) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'industry_asset_unavailable',
         denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',

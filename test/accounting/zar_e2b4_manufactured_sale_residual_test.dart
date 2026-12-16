@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_app/application/accounting/zar_financial_commands.dart';
+import 'package:flutter_app/application/industry/zar_industry_configuration_commands.dart';
 import 'package:flutter_app/application/industry/zar_local_industry_trading_authority.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
@@ -106,10 +107,12 @@ void main() {
         ZarCanonicalLiveWriter live,
         ZarUserPermissionSnapshot owner,
         ZarSqliteIndustryConfigurationRepository conf,
+        ZarIndustryConfigurationCommands cfgCmds,
         ZarFinancialCommands cmds,
       })> bootFile({
     BigInt? seedCash,
     ZarWorkspaceCapabilities? caps,
+    bool bindIndustryAuthority = true,
   }) async {
     final dir = await Directory.systemTemp.createTemp('e2b4-r-');
     final path = '${dir.path}/acct.db';
@@ -152,11 +155,14 @@ void main() {
       final ok = await conf.saveWorkspaceCapabilities(ws, caps);
       expect(ok, isTrue);
     }
+    final cfgCmds = ZarIndustryConfigurationCommands(repository: conf);
     final cmds = ZarFinancialCommands(
       writer: live,
-      industryAuthority: ZarLocalIndustryTradingAuthority(
-        loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
-      ),
+      industryAuthority: bindIndustryAuthority
+          ? ZarLocalIndustryTradingAuthority(
+              loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
+            )
+          : null,
     );
     return (
       db: db,
@@ -164,6 +170,7 @@ void main() {
       live: live,
       owner: owner,
       conf: conf,
+      cfgCmds: cfgCmds,
       cmds: cmds,
     );
   }
@@ -260,52 +267,432 @@ void main() {
     );
   }
 
-  ZarWorkspaceCapabilities manufacturedConfigured() => ZarWorkspaceCapabilities(
-        enabledActivities: {
-          ZarBusinessActivity.manufacturedGold,
-          ZarBusinessActivity.meltedGold,
-        },
-        tradingAssets: ZarEnabledTradingAssets(
-          identities: [
-            ZarAssetIdentity.gold(fineness: '750'),
-          ],
-          defaultTradingAssetKey: 'gold:750',
-          displayOrderKeys: const ['gold:750'],
-        ),
-      );
+  /// Explicit unique-piece eligibility: each `mgold:piece:<id>` must be listed
+  /// in authoritative tradingAssets. `gold:750` never substitutes.
+  ZarWorkspaceCapabilities manufacturedConfigured(
+    List<ZarAssetIdentity> eligiblePieces, {
+    Set<String> historicallySeen = const {},
+  }) {
+    final identities = <ZarAssetIdentity>[
+      ZarAssetIdentity.gold(fineness: '750'),
+      ...eligiblePieces,
+    ];
+    final keys = identities.map((e) => e.key).toList(growable: false);
+    return ZarWorkspaceCapabilities(
+      enabledActivities: {
+        ZarBusinessActivity.manufacturedGold,
+        ZarBusinessActivity.meltedGold,
+      },
+      tradingAssets: ZarEnabledTradingAssets(
+        identities: identities,
+        defaultTradingAssetKey: 'gold:750',
+        displayOrderKeys: keys,
+      ),
+      historicallySeenAssetKeys: historicallySeen,
+    );
+  }
 
   ZarWorkspaceCapabilities meltedOnly() =>
       ZarWorkspaceCapabilities.meltedGoldOnly();
 
-  group('B4-R1 application sale boundary', () {
-    test('authorized postSaleAgreement + rejects + disable + replay', () async {
+  group('B4 eligibility closure A–E', () {
+    test('A explicit eligible asset sale succeeds', () async {
+      final piece = sealedPiece(pieceId: 'pA', n: '6.000');
       final b = await bootFile(
         seedCash: BigInt.from(59000000),
-        caps: manufacturedConfigured(),
+        caps: manufacturedConfigured([piece.identity]),
       );
       addTearDown(b.db.closeAsync);
-      final piece = sealedPiece(pieceId: 'pApp', n: '6.000');
       sealAndSnap(
         db: b.db,
         owner: b.owner,
         piece: piece,
-        snapshotId: 'snap-app',
+        snapshotId: 'snap-A',
       );
       acquireOwned(
         live: b.live,
         db: b.db,
         owner: b.owner,
         piece: piece,
-        snapshotId: 'snap-app',
-        tradeId: 'BUY-app',
+        snapshotId: 'snap-A',
+        tradeId: 'BUY-A',
         consideration: BigInt.from(9000000),
         at: day.subtract(const Duration(hours: 2)),
       );
       b.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
-
       final snap = b.db.loadAuthorizedManufacturedPricingSnapshot(
         boundWorkspaceId: ws,
-        snapshotId: 'snap-app',
+        snapshotId: 'snap-A',
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      final cat = b.db.loadAuthorizedManufacturedCatalogRow(
+        boundWorkspaceId: ws,
+        identityKey: piece.identity.key,
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      final ok = b.cmds.postSaleAgreement(
+        permissions: b.owner,
+        workspaceId: ws,
+        personId: customer,
+        asset: piece.identity,
+        quantity: '6.000',
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-A',
+        idempotencyKey: 'sell-A',
+        pricingSnapshotId: 'snap-A',
+        catalogPiece: cat.toMap(),
+        pricingSnapshot: snap.toMap(),
+      );
+      expect(ok.allowed, isTrue);
+      expect(ok.value!.replayed, isFalse);
+    });
+
+    test('B disable asset keep activity — new sale denied durable', () async {
+      final piece1 = sealedPiece(pieceId: 'pB1', n: '6.000');
+      final piece2 = sealedPiece(pieceId: 'pB2', n: '5.000', g: '6.000');
+      final b = await bootFile(
+        seedCash: BigInt.from(59000000),
+        caps: manufacturedConfigured([piece1.identity, piece2.identity]),
+      );
+      addTearDown(b.db.closeAsync);
+      for (final entry in [
+        (piece1, 'snap-B1', 'BUY-B1', BigInt.from(9000000)),
+        (piece2, 'snap-B2', 'BUY-B2', BigInt.from(8000000)),
+      ]) {
+        sealAndSnap(
+          db: b.db,
+          owner: b.owner,
+          piece: entry.$1,
+          snapshotId: entry.$2,
+        );
+        acquireOwned(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: entry.$1,
+          snapshotId: entry.$2,
+          tradeId: entry.$3,
+          consideration: entry.$4,
+          at: day.subtract(const Duration(hours: 2)),
+        );
+      }
+      b.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
+
+      final disabled = await b.cfgCmds.disableAssetForNewTrading(
+        workspaceId: ws,
+        actorId: actor,
+        trustedPermissions: b.owner,
+        assetKey: piece2.identity.key,
+        boundUserId: actor,
+      );
+      expect(disabled.allowed, isTrue);
+      expect(
+        disabled.value!.configuredActivities.contains(
+          ZarBusinessActivity.manufacturedGold,
+        ),
+        isTrue,
+      );
+      expect(disabled.value!.tradingAssets.isEnabled(piece2.identity), isFalse);
+      expect(disabled.value!.tradingAssets.isEnabled(piece1.identity), isTrue);
+      expect(
+        disabled.value!.historicallySeenAssetKeys.contains(piece2.identity.key),
+        isTrue,
+      );
+
+      final before = durableCanonical(b.db);
+      final snap2 = b.db
+          .loadAuthorizedManufacturedPricingSnapshot(
+            boundWorkspaceId: ws,
+            snapshotId: 'snap-B2',
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      final cat2 = b.db
+          .loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: ws,
+            identityKey: piece2.identity.key,
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      final denied = b.cmds.postSaleAgreement(
+        permissions: b.owner,
+        workspaceId: ws,
+        personId: customer,
+        asset: piece2.identity,
+        quantity: '5.000',
+        amountToman: BigInt.from(8000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-B-deny',
+        idempotencyKey: 'sell-B-deny',
+        pricingSnapshotId: 'snap-B2',
+        catalogPiece: cat2,
+        pricingSnapshot: snap2,
+      );
+      expect(denied.allowed, isFalse);
+      expect(denied.denialCode, 'industry_asset_unavailable');
+      expect(durableCanonical(b.db), before);
+    });
+
+    test('C missing/malformed/missing-authority denied without mutation', () async {
+      final piece = sealedPiece(pieceId: 'pC', n: '6.000');
+      // Missing persisted config.
+      final missing = await bootFile(seedCash: BigInt.from(59000000));
+      addTearDown(missing.db.closeAsync);
+      sealAndSnap(
+        db: missing.db,
+        owner: missing.owner,
+        piece: piece,
+        snapshotId: 'snap-C',
+      );
+      acquireOwned(
+        live: missing.live,
+        db: missing.db,
+        owner: missing.owner,
+        piece: piece,
+        snapshotId: 'snap-C',
+        tradeId: 'BUY-C',
+        consideration: BigInt.from(9000000),
+        at: day.subtract(const Duration(hours: 1)),
+      );
+      final snap = missing.db
+          .loadAuthorizedManufacturedPricingSnapshot(
+            boundWorkspaceId: ws,
+            snapshotId: 'snap-C',
+            actorId: actor,
+            trustedPermissions: missing.owner,
+          )!
+          .toMap();
+      final cat = missing.db
+          .loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: ws,
+            identityKey: piece.identity.key,
+            actorId: actor,
+            trustedPermissions: missing.owner,
+          )!
+          .toMap();
+      final beforeMissing = durableCanonical(missing.db);
+      expect(
+        missing.cmds
+            .postSaleAgreement(
+              permissions: missing.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: piece.identity,
+              quantity: '6.000',
+              amountToman: BigInt.from(11000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'SELL-C-miss',
+              idempotencyKey: 'sell-C-miss',
+              pricingSnapshotId: 'snap-C',
+              catalogPiece: cat,
+              pricingSnapshot: snap,
+            )
+            .denialCode,
+        'industry_config_unavailable',
+      );
+      expect(durableCanonical(missing.db), beforeMissing);
+
+      // Historical visibility alone is not new-trading eligibility.
+      expect(
+        await missing.conf.saveWorkspaceCapabilities(
+          ws,
+          manufacturedConfigured(
+            const [],
+            historicallySeen: {piece.identity.key},
+          ),
+        ),
+        isTrue,
+      );
+      final beforeHist = durableCanonical(missing.db);
+      expect(
+        missing.cmds
+            .postSaleAgreement(
+              permissions: missing.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: piece.identity,
+              quantity: '6.000',
+              amountToman: BigInt.from(11000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'SELL-C-hist',
+              idempotencyKey: 'sell-C-hist',
+              pricingSnapshotId: 'snap-C',
+              catalogPiece: cat,
+              pricingSnapshot: snap,
+            )
+            .denialCode,
+        'industry_asset_unavailable',
+      );
+      expect(durableCanonical(missing.db), beforeHist);
+
+      // Malformed config fail-closed.
+      missing.db.saveIndustryConfig(ws, {
+        'enabledActivities': ['notARealActivity'],
+        'tradingAssets': {
+          'identities': ['gold:750'],
+          'defaultTradingAssetKey': 'gold:750',
+          'displayOrderKeys': ['gold:750'],
+        },
+      });
+      final beforeMal = durableCanonical(missing.db);
+      expect(
+        missing.cmds
+            .postSaleAgreement(
+              permissions: missing.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: piece.identity,
+              quantity: '6.000',
+              amountToman: BigInt.from(11000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'SELL-C-mal',
+              idempotencyKey: 'sell-C-mal',
+              pricingSnapshotId: 'snap-C',
+              catalogPiece: cat,
+              pricingSnapshot: snap,
+            )
+            .denialCode,
+        'industry_config_unavailable',
+      );
+      expect(durableCanonical(missing.db), beforeMal);
+
+      // Missing application authority.
+      final noAuth = await bootFile(
+        seedCash: BigInt.from(59000000),
+        caps: manufacturedConfigured([piece.identity]),
+        bindIndustryAuthority: false,
+      );
+      addTearDown(noAuth.db.closeAsync);
+      sealAndSnap(
+        db: noAuth.db,
+        owner: noAuth.owner,
+        piece: piece,
+        snapshotId: 'snap-C2',
+      );
+      acquireOwned(
+        live: noAuth.live,
+        db: noAuth.db,
+        owner: noAuth.owner,
+        piece: piece,
+        snapshotId: 'snap-C2',
+        tradeId: 'BUY-C2',
+        consideration: BigInt.from(9000000),
+        at: day.subtract(const Duration(hours: 1)),
+      );
+      final snap2 = noAuth.db
+          .loadAuthorizedManufacturedPricingSnapshot(
+            boundWorkspaceId: ws,
+            snapshotId: 'snap-C2',
+            actorId: actor,
+            trustedPermissions: noAuth.owner,
+          )!
+          .toMap();
+      final cat2 = noAuth.db
+          .loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: ws,
+            identityKey: piece.identity.key,
+            actorId: actor,
+            trustedPermissions: noAuth.owner,
+          )!
+          .toMap();
+      final beforeAuth = durableCanonical(noAuth.db);
+      expect(
+        noAuth.cmds
+            .postSaleAgreement(
+              permissions: noAuth.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: piece.identity,
+              quantity: '6.000',
+              amountToman: BigInt.from(11000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'SELL-C-auth',
+              idempotencyKey: 'sell-C-auth',
+              pricingSnapshotId: 'snap-C2',
+              catalogPiece: cat2,
+              pricingSnapshot: snap2,
+            )
+            .denialCode,
+        'industry_config_unavailable',
+      );
+      expect(durableCanonical(noAuth.db), beforeAuth);
+
+      // Unrelated accepted legacy melted gold still posts without industry auth.
+      final legacy = ZarFinancialCommands(writer: noAuth.live);
+      expect(
+        legacy
+            .postSaleAgreement(
+              permissions: noAuth.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: ZarAssetIdentity.gold(fineness: '750'),
+              quantity: '1.000',
+              amountToman: BigInt.from(3000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'SELL-legacy',
+              idempotencyKey: 'sell-legacy',
+            )
+            .allowed,
+        isTrue,
+      );
+    });
+
+    test('D post-disable delivery/collection/return still complete', () async {
+      final piece = sealedPiece(pieceId: 'pD', n: '6.000');
+      final pieceOther = sealedPiece(pieceId: 'pD2', n: '5.000', g: '6.000');
+      final b = await bootFile(
+        seedCash: BigInt.from(59000000),
+        caps: manufacturedConfigured([piece.identity, pieceOther.identity]),
+      );
+      addTearDown(b.db.closeAsync);
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-D',
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: pieceOther,
+        snapshotId: 'snap-D2',
+      );
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-D',
+        tradeId: 'BUY-D',
+        consideration: BigInt.from(9000000),
+        at: day.subtract(const Duration(hours: 2)),
+      );
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pieceOther,
+        snapshotId: 'snap-D2',
+        tradeId: 'BUY-D2',
+        consideration: BigInt.from(8000000),
+        at: day.subtract(const Duration(hours: 2)),
+      );
+      b.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
+      final snap = b.db.loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: ws,
+        snapshotId: 'snap-D',
         actorId: actor,
         trustedPermissions: b.owner,
       )!;
@@ -316,8 +703,8 @@ void main() {
         trustedPermissions: b.owner,
       )!;
 
-      // 1) Authorized configured manufactured sale succeeds via application cmd.
-      final ok = b.cmds.postSaleAgreement(
+      // Valid sale while eligible.
+      final sale = b.cmds.postSaleAgreement(
         permissions: b.owner,
         workspaceId: ws,
         personId: customer,
@@ -326,59 +713,86 @@ void main() {
         amountToman: BigInt.from(11000000),
         actorId: actor,
         effectiveAt: day,
-        tradeId: 'SELL-app',
-        idempotencyKey: 'sell-app-exact',
-        pricingSnapshotId: 'snap-app',
+        tradeId: 'SELL-D',
+        idempotencyKey: 'sell-D',
+        pricingSnapshotId: 'snap-D',
         catalogPiece: cat.toMap(),
         pricingSnapshot: snap.toMap(),
       );
-      expect(ok.allowed, isTrue);
-      expect(ok.value!.replayed, isFalse);
+      expect(sale.allowed, isTrue);
 
-      // 10) Exact replay — no new economic effects.
-      final afterAgr = durableCanonical(b.db);
-      final replay = b.cmds.postSaleAgreement(
-        permissions: b.owner,
+      // Disable asset before delivery — activity remains configured.
+      final disabled = await b.cfgCmds.disableAssetForNewTrading(
         workspaceId: ws,
-        personId: customer,
-        asset: piece.identity,
-        quantity: '6.000',
-        amountToman: BigInt.from(11000000),
         actorId: actor,
-        effectiveAt: day,
-        tradeId: 'SELL-app',
-        idempotencyKey: 'sell-app-exact',
-        pricingSnapshotId: 'snap-app',
-        catalogPiece: cat.toMap(),
-        pricingSnapshot: snap.toMap(),
+        trustedPermissions: b.owner,
+        assetKey: piece.identity.key,
+        boundUserId: actor,
       );
-      expect(replay.allowed, isTrue);
-      expect(replay.value!.replayed, isTrue);
-      expect(durableCanonical(b.db), afterAgr);
-
-      // Changed payload conflict.
-      final conflict = b.cmds.postSaleAgreement(
-        permissions: b.owner,
-        workspaceId: ws,
-        personId: customer,
-        asset: piece.identity,
-        quantity: '6.000',
-        amountToman: BigInt.from(12000000),
-        actorId: actor,
-        effectiveAt: day,
-        tradeId: 'SELL-app',
-        idempotencyKey: 'sell-app-exact',
-        pricingSnapshotId: 'snap-app',
-        catalogPiece: cat.toMap(),
-        pricingSnapshot: snap.toMap(),
+      expect(disabled.allowed, isTrue);
+      expect(
+        disabled.value!.configuredActivities.contains(
+          ZarBusinessActivity.manufacturedGold,
+        ),
+        isTrue,
       );
-      expect(conflict.allowed, isFalse);
-      expect(durableCanonical(b.db), afterAgr);
 
-      // Deliver + collect so we can test post-disable settlement.
+      // New sale remains denied.
+      final beforeNew = durableCanonical(b.db);
+      final snapOther = b.db
+          .loadAuthorizedManufacturedPricingSnapshot(
+            boundWorkspaceId: ws,
+            snapshotId: 'snap-D2',
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      final catOther = b.db
+          .loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: ws,
+            identityKey: pieceOther.identity.key,
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      // Also disable other piece so only completion of existing obl is tested.
+      expect(
+        (await b.cfgCmds.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: b.owner,
+          assetKey: pieceOther.identity.key,
+          boundUserId: actor,
+        ))
+            .allowed,
+        isTrue,
+      );
+      expect(
+        b.cmds
+            .postSaleAgreement(
+              permissions: b.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: pieceOther.identity,
+              quantity: '5.000',
+              amountToman: BigInt.from(8000000),
+              actorId: actor,
+              effectiveAt: day.add(const Duration(minutes: 1)),
+              tradeId: 'SELL-D-new',
+              idempotencyKey: 'sell-D-new',
+              pricingSnapshotId: 'snap-D2',
+              catalogPiece: catOther,
+              pricingSnapshot: snapOther,
+            )
+            .denialCode,
+        'industry_asset_unavailable',
+      );
+      expect(durableCanonical(b.db), beforeNew);
+
+      // Existing authorized delivery succeeds after disable.
       final obl = b.repo.memoryStore.obligations.values.firstWhere(
         (o) =>
-            o.linkedTradeId == 'SELL-app' &&
+            o.linkedTradeId == 'SELL-D' &&
             o.direction == ZarObligationDirection.deliver &&
             o.isOpen,
       );
@@ -389,12 +803,14 @@ void main() {
         quantity: '6.000',
         cashboxId: cash,
         actorId: actor,
-        effectiveAt: day.add(const Duration(minutes: 1)),
-        idempotencyKey: 'dlv-app',
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'dlv-D',
       );
       expect(dlv.allowed, isTrue);
+
+      // Existing receivable collection succeeds.
       final ar = b.repo.memoryStore.obligations.values.firstWhere(
-        (o) => o.linkedTradeId == 'SELL-app' && o.isOpen && o.isRecognizedReceivable,
+        (o) => o.linkedTradeId == 'SELL-D' && o.isOpen && o.isRecognizedReceivable,
       );
       expect(
         b.cmds
@@ -405,62 +821,15 @@ void main() {
               cashboxId: cash,
               amountToman: BigInt.from(11000000),
               actorId: actor,
-              effectiveAt: day.add(const Duration(minutes: 2)),
+              effectiveAt: day.add(const Duration(minutes: 3)),
               obligationId: ar.obligationId,
-              idempotencyKey: 'col-app',
+              idempotencyKey: 'col-D',
             )
             .allowed,
         isTrue,
       );
 
-      // 3) Disable manufactured trading — new sale denied.
-      final disabled = ZarWorkspaceCapabilities(
-        enabledActivities: {ZarBusinessActivity.meltedGold},
-        tradingAssets: ZarEnabledTradingAssets(
-          identities: [ZarAssetIdentity.gold(fineness: '750')],
-          defaultTradingAssetKey: 'gold:750',
-          displayOrderKeys: const ['gold:750'],
-        ),
-        historicallySeenAssetKeys: {piece.identity.key},
-      );
-      expect(await b.conf.saveWorkspaceCapabilities(ws, disabled), isTrue);
-      final piece2 = sealedPiece(pieceId: 'pApp2', n: '5.000', g: '6.000');
-      sealAndSnap(
-        db: b.db,
-        owner: b.owner,
-        piece: piece2,
-        snapshotId: 'snap-app2',
-      );
-      // Seed owned via writer (purchase still needs purchase gate + config).
-      // For disable test we only need to prove new sale agreement is denied.
-      final beforeDeny = durableCanonical(b.db);
-      final deniedNew = b.cmds.postSaleAgreement(
-        permissions: b.owner,
-        workspaceId: ws,
-        personId: customer,
-        asset: piece2.identity,
-        quantity: '5.000',
-        amountToman: BigInt.from(8000000),
-        actorId: actor,
-        effectiveAt: day.add(const Duration(hours: 1)),
-        tradeId: 'SELL-denied',
-        idempotencyKey: 'sell-denied',
-        pricingSnapshotId: 'snap-app2',
-        catalogPiece: piece2.toMap(),
-        pricingSnapshot: b.db
-            .loadAuthorizedManufacturedPricingSnapshot(
-              boundWorkspaceId: ws,
-              snapshotId: 'snap-app2',
-              actorId: actor,
-              trustedPermissions: b.owner,
-            )!
-            .toMap(),
-      );
-      expect(deniedNew.allowed, isFalse);
-      expect(deniedNew.denialCode, 'industry_asset_unavailable');
-      expect(durableCanonical(b.db), beforeDeny);
-
-      // 6) Existing return still allowed after disabling new trading.
+      // Legitimate complete return succeeds.
       expect(
         b.cmds
             .postSaleReturn(
@@ -471,10 +840,10 @@ void main() {
               quantity: '6.000',
               cashboxId: cash,
               actorId: actor,
-              effectiveAt: day.add(const Duration(hours: 2)),
+              effectiveAt: day.add(const Duration(minutes: 4)),
               reason: 'full-return',
               assetIdentityKey: piece.identity.key,
-              idempotencyKey: 'sret-app',
+              idempotencyKey: 'sret-D',
             )
             .allowed,
         isTrue,
@@ -485,13 +854,207 @@ void main() {
       );
     });
 
-    test('fabricated/foreign/melted-only/purchase-only/QA/authz rejects', () async {
+    test('E replay after disable; conflict; re-enable new sale', () async {
+      final piece = sealedPiece(pieceId: 'pE', n: '6.000');
+      final piece2 = sealedPiece(pieceId: 'pE2', n: '5.000', g: '6.000');
       final b = await bootFile(
         seedCash: BigInt.from(59000000),
-        caps: manufacturedConfigured(),
+        caps: manufacturedConfigured([piece.identity, piece2.identity]),
       );
       addTearDown(b.db.closeAsync);
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-E',
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece2,
+        snapshotId: 'snap-E2',
+      );
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-E',
+        tradeId: 'BUY-E',
+        consideration: BigInt.from(9000000),
+        at: day.subtract(const Duration(hours: 2)),
+      );
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece2,
+        snapshotId: 'snap-E2',
+        tradeId: 'BUY-E2',
+        consideration: BigInt.from(8000000),
+        at: day.subtract(const Duration(hours: 2)),
+      );
+      b.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
+      final snap = b.db.loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: ws,
+        snapshotId: 'snap-E',
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      final cat = b.db.loadAuthorizedManufacturedCatalogRow(
+        boundWorkspaceId: ws,
+        identityKey: piece.identity.key,
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+
+      final ok = b.cmds.postSaleAgreement(
+        permissions: b.owner,
+        workspaceId: ws,
+        personId: customer,
+        asset: piece.identity,
+        quantity: '6.000',
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-E',
+        idempotencyKey: 'sell-E-exact',
+        pricingSnapshotId: 'snap-E',
+        catalogPiece: cat.toMap(),
+        pricingSnapshot: snap.toMap(),
+      );
+      expect(ok.allowed, isTrue);
+      final afterAgr = durableCanonical(b.db);
+
+      expect(
+        (await b.cfgCmds.disableAssetForNewTrading(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: b.owner,
+          assetKey: piece.identity.key,
+          boundUserId: actor,
+        ))
+            .allowed,
+        isTrue,
+      );
+
+      // Exact accepted agreement replay after disable — no economic mutation.
+      final replay = b.cmds.postSaleAgreement(
+        permissions: b.owner,
+        workspaceId: ws,
+        personId: customer,
+        asset: piece.identity,
+        quantity: '6.000',
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-E',
+        idempotencyKey: 'sell-E-exact',
+        pricingSnapshotId: 'snap-E',
+        catalogPiece: cat.toMap(),
+        pricingSnapshot: snap.toMap(),
+      );
+      expect(replay.allowed, isTrue);
+      expect(replay.value!.replayed, isTrue);
+      expect(durableCanonical(b.db), afterAgr);
+
+      // Changed payload must conflict.
+      final conflict = b.cmds.postSaleAgreement(
+        permissions: b.owner,
+        workspaceId: ws,
+        personId: customer,
+        asset: piece.identity,
+        quantity: '6.000',
+        amountToman: BigInt.from(12000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-E',
+        idempotencyKey: 'sell-E-exact',
+        pricingSnapshotId: 'snap-E',
+        catalogPiece: cat.toMap(),
+        pricingSnapshot: snap.toMap(),
+      );
+      expect(conflict.allowed, isFalse);
+      expect(durableCanonical(b.db), afterAgr);
+
+      // Re-enable eligible trading through authorized configuration path.
+      final current = (await b.conf.loadWorkspaceCapabilities(ws))!;
+      final reEnabled = ZarWorkspaceCapabilities(
+        enabledActivities: current.configuredActivities,
+        tradingAssets: ZarEnabledTradingAssets(
+          identities: [
+            ZarAssetIdentity.gold(fineness: '750'),
+            piece2.identity,
+          ],
+          defaultTradingAssetKey: 'gold:750',
+          displayOrderKeys: [
+            'gold:750',
+            piece2.identity.key,
+          ],
+        ),
+        historicallySeenAssetKeys: {
+          ...current.historicallySeenAssetKeys,
+          piece.identity.key,
+          piece2.identity.key,
+        },
+      );
+      expect(
+        (await b.cfgCmds.saveWorkspaceCapabilities(
+          workspaceId: ws,
+          actorId: actor,
+          trustedPermissions: b.owner,
+          capabilities: reEnabled,
+          boundUserId: actor,
+        ))
+            .allowed,
+        isTrue,
+      );
+
+      final snap2 = b.db
+          .loadAuthorizedManufacturedPricingSnapshot(
+            boundWorkspaceId: ws,
+            snapshotId: 'snap-E2',
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      final cat2 = b.db
+          .loadAuthorizedManufacturedCatalogRow(
+            boundWorkspaceId: ws,
+            identityKey: piece2.identity.key,
+            actorId: actor,
+            trustedPermissions: b.owner,
+          )!
+          .toMap();
+      expect(
+        b.cmds
+            .postSaleAgreement(
+              permissions: b.owner,
+              workspaceId: ws,
+              personId: customer,
+              asset: piece2.identity,
+              quantity: '5.000',
+              amountToman: BigInt.from(8000000),
+              actorId: actor,
+              effectiveAt: day.add(const Duration(hours: 1)),
+              tradeId: 'SELL-E2',
+              idempotencyKey: 'sell-E2',
+              pricingSnapshotId: 'snap-E2',
+              catalogPiece: cat2,
+              pricingSnapshot: snap2,
+            )
+            .allowed,
+        isTrue,
+      );
+    });
+
+    test('fabricated/foreign/melted-only/purchase-only/QA/authz rejects', () async {
       final piece = sealedPiece(pieceId: 'pGate', n: '6.000');
+      final b = await bootFile(
+        seedCash: BigInt.from(59000000),
+        caps: manufacturedConfigured([piece.identity]),
+      );
+      addTearDown(b.db.closeAsync);
       sealAndSnap(
         db: b.db,
         owner: b.owner,
@@ -526,7 +1089,6 @@ void main() {
           .toMap();
       final before = durableCanonical(b.db);
 
-      // 2) Fabricated / missing snapshot
       expect(
         b.cmds
             .postSaleAgreement(
@@ -567,17 +1129,15 @@ void main() {
         isFalse,
       );
 
-      // 5) Stale/foreign caller profile cannot bypass authoritative config —
-      // restore melted-only and try with stale manufactured profile.
       expect(await b.conf.saveWorkspaceCapabilities(ws, meltedOnly()), isTrue);
       final stale = ZarBusinessProfile(
         workspaceId: ws,
-        capabilities: manufacturedConfigured(),
+        capabilities: manufacturedConfigured([piece.identity]),
         userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
       );
       final foreign = ZarBusinessProfile(
         workspaceId: 'ws-other',
-        capabilities: manufacturedConfigured(),
+        capabilities: manufacturedConfigured([piece.identity]),
         userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
       );
       expect(
@@ -622,17 +1182,16 @@ void main() {
             .denialCode,
         'industry_asset_unavailable',
       );
-
-      // 4) Melted-only already denying above.
       expect(durableCanonical(b.db), before);
 
-      // Restore manufactured config for authz / purchase-only / QA checks.
       expect(
-        await b.conf.saveWorkspaceCapabilities(ws, manufacturedConfigured()),
+        await b.conf.saveWorkspaceCapabilities(
+          ws,
+          manufacturedConfigured([piece.identity]),
+        ),
         isTrue,
       );
 
-      // 7) Cross-workspace actor denied.
       final foreignOwner = ZarUserPermissionSnapshot.localOwner(
         userId: actor,
         workspaceId: 'ws-other',
@@ -658,7 +1217,6 @@ void main() {
         isFalse,
       );
 
-      // 8) Purchase-only flag does not permit sale.
       ZarAccountingFeatureFlags.resetToSafeDefaults();
       ZarAccountingFeatureFlags.enableManufacturedPurchaseForIsolatedTests();
       expect(
@@ -682,7 +1240,6 @@ void main() {
         'manufactured_financial_unavailable',
       );
 
-      // 9) Broad Quick Add / SKU remain denied under B4 flags.
       ZarAccountingFeatureFlags.enableManufacturedSaleReturnsForIsolatedTests();
       final qa = b.cmds.postQuickAdd(
         permissions: b.owner,

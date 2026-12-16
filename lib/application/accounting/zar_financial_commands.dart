@@ -314,7 +314,19 @@ class ZarFinancialCommands {
             'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
       );
     }
+    final b4ManufacturedSalePath = asset.isManufacturedGold &&
+        allowManufacturedSaleReturns &&
+        ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled;
     if (industryAuthority == null) {
+      if (b4ManufacturedSalePath) {
+        // Missing bound authority must not reopen an unconfigured legacy path
+        // for new manufactured application sales. Isolated canonical fixtures
+        // continue to use the live writer directly.
+        return ZarFinancialCommandResult.denied(
+          denialCode: 'industry_config_unavailable',
+          denialFa: 'مرجع پیکربندی صنفی برای فروش مصنوعات متصل نیست.',
+        );
+      }
       // No bound authority → treat as unconfigured harness / E1 fixture path.
       return ZarFinancialCommandResult.ok(null);
     }
@@ -326,11 +338,10 @@ class ZarFinancialCommands {
       // Already-accepted identical replay is not a new economic transaction.
       return ZarFinancialCommandResult.ok(null);
     }
-    // B4 DEV: unique-piece sale uses configured manufactured activity without
-    // promoting FeatureRegistry readiness or unlocking Quick Add / SKU-WAC.
-    if (asset.isManufacturedGold &&
-        allowManufacturedSaleReturns &&
-        ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled) {
+    // B4 DEV: unique-piece sale uses configured manufactured activity + explicit
+    // enabled trading asset without promoting FeatureRegistry readiness or
+    // unlocking Quick Add / SKU-WAC.
+    if (b4ManufacturedSalePath) {
       return industryAuthority!.denyIfManufacturedDevSaleNotConfigured(
         workspaceId: workspaceId,
         asset: asset,
