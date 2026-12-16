@@ -170,6 +170,21 @@ class ZarAccountingSqlite {
   }) =>
       _webUnavailable();
 
+  void remapPendingDeliveryAtomically({
+    required String outboxId,
+    required String eventId,
+    required String localObligationId,
+    required String serverObligationId,
+    required String newFingerprint,
+  }) =>
+      _webUnavailable();
+
+  bool recoverPendingDeliveryRemapIfNeeded({
+    required String outboxId,
+    required String eventId,
+  }) =>
+      _webUnavailable();
+
   ({
     String linkedTradeId,
     String assetIdentityKey,

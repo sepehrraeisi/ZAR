@@ -2205,19 +2205,238 @@ WHERE obligation_id = ? AND workspace_id = ?
       jsonDecode(row['payload_json'] as String) as Map,
     );
     payload['obligationId'] = sid;
+    payload.remove('localObligationIdPrior');
     _db.execute(
       '''UPDATE zar_acct_events
          SET payload_json = ?, payload_fingerprint = ?
          WHERE event_id = ?''',
       [jsonEncode(payload), fp, eid],
     );
-    // Keep fulfilment FK aligned with remapped obligation when still present.
-    _db.execute(
-      '''UPDATE zar_acct_obligation_fulfilments
-         SET obligation_id = ?
-         WHERE event_id = ? AND obligation_id != ?''',
-      [sid, eid, sid],
+    // Keep fulfilment FK aligned only when the target obligation row exists.
+    final oblExists = _db.select(
+      'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [sid],
     );
+    if (oblExists.isNotEmpty) {
+      _db.execute(
+        '''UPDATE zar_acct_obligation_fulfilments
+           SET obligation_id = ?
+           WHERE event_id = ? AND obligation_id != ?''',
+        [sid, eid, sid],
+      );
+    }
+  }
+
+  /// Atomically remaps pending delivery outbox payload + provisional event
+  /// fingerprint + fulfilment FK in one SQLite transaction (unified DB).
+  void remapPendingDeliveryAtomically({
+    required String outboxId,
+    required String eventId,
+    required String localObligationId,
+    required String serverObligationId,
+    required String newFingerprint,
+  }) {
+    final oid = outboxId.trim();
+    final eid = eventId.trim();
+    final local = localObligationId.trim();
+    final sid = serverObligationId.trim();
+    final fp = newFingerprint.trim();
+    if (oid.isEmpty || eid.isEmpty || local.isEmpty || sid.isEmpty || fp.isEmpty) {
+      throw const FormatException('remap اتمی: شناسه خالی است.');
+    }
+    if (local == sid) return;
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final outRows = _db.select(
+        '''SELECT payload_json, entity_type, status
+           FROM zar_sync_outbox_entries WHERE id = ?''',
+        [oid],
+      );
+      if (outRows.isEmpty) {
+        throw FormatException('ردیف outbox برای remap یافت نشد: $oid');
+      }
+      final out = outRows.first;
+      if (out['entity_type'] != 'accounting_event') {
+        throw FormatException('نوع outbox برای remap نامعتبر: ${out['entity_type']}');
+      }
+      if ((out['status'] as String?) != 'pending') {
+        throw FormatException(
+          'remap فقط برای outbox pending مجاز است: ${out['status']}',
+        );
+      }
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(out['payload_json'] as String) as Map,
+      );
+      final command = Map<String, Object?>.from(envelope['command'] as Map);
+      if (command['economicType'] != 'delivery') {
+        throw FormatException(
+          'فقط فرمان delivery قابل remap است: ${command['economicType']}',
+        );
+      }
+      final payload = Map<String, Object?>.from(command['payload'] as Map);
+      final prior = (payload['obligationId'] as String?)?.trim() ?? '';
+      if (prior != local && prior != sid) {
+        throw FormatException(
+          'obligationId outbox با شناسه محلی مورد انتظار هم‌خوان نیست: $prior',
+        );
+      }
+      // Transport command payload stays fingerprint-identical to server shape.
+      payload['obligationId'] = sid;
+      payload.remove('localObligationIdPrior');
+      command['payload'] = payload;
+      envelope['command'] = command;
+      envelope['localObligationIdPrior'] = local;
+      final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+      _db.execute(
+        '''UPDATE zar_sync_outbox_entries
+           SET payload_json = ?, updated_at_micros = ?
+           WHERE id = ?''',
+        [jsonEncode(envelope), now, oid],
+      );
+
+      final evRows = _db.select(
+        '''SELECT payload_json, sync_status, economic_type
+           FROM zar_acct_events WHERE event_id = ?''',
+        [eid],
+      );
+      if (evRows.isEmpty) {
+        throw FormatException('رویداد provisional برای remap یافت نشد: $eid');
+      }
+      final ev = evRows.first;
+      if (ev['economic_type'] != 'delivery') {
+        throw FormatException(
+          'فقط رویداد delivery قابل remap است: ${ev['economic_type']}',
+        );
+      }
+      final status = (ev['sync_status'] as String?) ?? '';
+      if (status == ZarAccountingLedgerStore.syncAcknowledged ||
+          status == ZarAccountingLedgerStore.syncRejected ||
+          status == ZarAccountingLedgerStore.syncConflict) {
+        throw FormatException(
+          'remap فقط برای رویداد provisional مجاز است: $status',
+        );
+      }
+      final evPayload = Map<String, Object?>.from(
+        jsonDecode(ev['payload_json'] as String) as Map,
+      );
+      // Event payload mirrors transport command (no local-only keys).
+      evPayload['obligationId'] = sid;
+      evPayload.remove('localObligationIdPrior');
+      _db.execute(
+        '''UPDATE zar_acct_events
+           SET payload_json = ?, payload_fingerprint = ?
+           WHERE event_id = ?''',
+        [jsonEncode(evPayload), fp, eid],
+      );
+      // Fulfilment FK can only move onto an already-present obligation row
+      // (authoritative snapshot / agreement apply). Otherwise leave the local
+      // fulfilment id; outbox+event still remapped for transport.
+      final oblExists = _db.select(
+        'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+        [sid],
+      );
+      if (oblExists.isNotEmpty) {
+        _db.execute(
+          '''UPDATE zar_acct_obligation_fulfilments
+             SET obligation_id = ?
+             WHERE event_id = ? AND obligation_id = ?''',
+          [sid, eid, local],
+        );
+      }
+      _db.execute('COMMIT');
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  /// Repairs a half-applied remap after crash: if outbox already has the
+  /// server id but the provisional event still references the local id (or
+  /// vice versa), align both to the authoritative server id when recoverable.
+  bool recoverPendingDeliveryRemapIfNeeded({
+    required String outboxId,
+    required String eventId,
+  }) {
+    final oid = outboxId.trim();
+    final eid = eventId.trim();
+    if (oid.isEmpty || eid.isEmpty) return false;
+    final outRows = _db.select(
+      'SELECT payload_json, status FROM zar_sync_outbox_entries WHERE id = ?',
+      [oid],
+    );
+    final evRows = _db.select(
+      '''SELECT payload_json, sync_status, payload_fingerprint, economic_type
+         FROM zar_acct_events WHERE event_id = ?''',
+      [eid],
+    );
+    if (outRows.isEmpty || evRows.isEmpty) return false;
+    if ((outRows.first['status'] as String?) != 'pending') return false;
+    final ev = evRows.first;
+    if (ev['economic_type'] != 'delivery') return false;
+    final status = (ev['sync_status'] as String?) ?? '';
+    if (status == ZarAccountingLedgerStore.syncAcknowledged ||
+        status == ZarAccountingLedgerStore.syncRejected ||
+        status == ZarAccountingLedgerStore.syncConflict) {
+      return false;
+    }
+    final envelope = Map<String, Object?>.from(
+      jsonDecode(outRows.first['payload_json'] as String) as Map,
+    );
+    final command = Map<String, Object?>.from(envelope['command'] as Map);
+    final outPayload = Map<String, Object?>.from(command['payload'] as Map);
+    final evPayload = Map<String, Object?>.from(
+      jsonDecode(ev['payload_json'] as String) as Map,
+    );
+    final outObl = (outPayload['obligationId'] as String?)?.trim() ?? '';
+    final evObl = (evPayload['obligationId'] as String?)?.trim() ?? '';
+    final prior = (envelope['localObligationIdPrior'] as String?)?.trim() ?? '';
+    if (outObl.isEmpty || evObl.isEmpty) return false;
+    if (outObl == evObl) {
+      // Already aligned; ensure prior correspondence is recorded.
+      if (prior.isEmpty) return false;
+      return false;
+    }
+    // Half-applied: prefer server id already present on either side, using
+    // recorded prior local id when available.
+    final String server;
+    final String local;
+    if (prior.isNotEmpty) {
+      if (outObl == prior && evObl != prior) {
+        local = prior;
+        server = evObl;
+      } else if (evObl == prior && outObl != prior) {
+        local = prior;
+        server = outObl;
+      } else {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    final at = (command['effectiveAt'] as String?)?.trim() ?? '';
+    final ws = (command['workspaceId'] as String?)?.trim() ?? '';
+    if (at.isEmpty || ws.isEmpty) return false;
+    final remapped = Map<String, Object?>.from(outPayload)
+      ..['obligationId'] = server
+      ..remove('localObligationIdPrior');
+    final fp = ZarCanonicalAccountingCommand.fingerprint(
+      workspaceId: ws,
+      economicType: ZarSettlementEconomicType.delivery,
+      effectiveAt: DateTime.parse(at).toUtc(),
+      payload: remapped,
+    );
+    remapPendingDeliveryAtomically(
+      outboxId: oid,
+      eventId: eid,
+      localObligationId: local,
+      serverObligationId: server,
+      newFingerprint: fp,
+    );
+    return true;
   }
 
   /// Reads durable obligation correlation keys for a local obligation id.
@@ -2266,6 +2485,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     final wantTrade = linkedTradeId.trim();
     final wantAsset = assetIdentityKey.trim();
     final wantDir = direction.trim();
+    final matches = <String>[];
     for (final r in rows) {
       final rem = (r['remaining_quantity'] as String?) ?? '0';
       if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
@@ -2289,42 +2509,13 @@ WHERE obligation_id = ? AND workspace_id = ?
           (r['direction'] as String?)?.trim() ??
           '';
       if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
-        return r['obligation_id'] as String?;
+        final oid = (r['obligation_id'] as String?)?.trim() ?? '';
+        if (oid.isNotEmpty) matches.add(oid);
       }
     }
-    // Last-resort: unique open asset+direction match when trade linkage is
-    // present on only one candidate (server mint after agreement ack).
-    String? unique;
-    for (final r in rows) {
-      final rem = (r['remaining_quantity'] as String?) ?? '0';
-      if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
-      final openRaw = r['is_open'];
-      final isOpen = openRaw == 1 ||
-          openRaw == true ||
-          openRaw == '1' ||
-          openRaw == 'true';
-      if (!isOpen) continue;
-      final map = Map<String, Object?>.from(
-        jsonDecode(r['payload_json'] as String) as Map,
-      );
-      final linked = (map['linkedTradeId'] as String?)?.trim() ??
-          (map['sourceDealId'] as String?)?.trim() ??
-          '';
-      final asset = (map['assetIdentity'] as String?)?.trim() ??
-          (map['assetIdentityKey'] as String?)?.trim() ??
-          (r['asset_identity_key'] as String?)?.trim() ??
-          '';
-      final dir = (map['direction'] as String?)?.trim() ??
-          (r['direction'] as String?)?.trim() ??
-          '';
-      if (asset != wantAsset || dir != wantDir) continue;
-      if (wantTrade.isNotEmpty && linked.isNotEmpty && linked != wantTrade) {
-        continue;
-      }
-      if (unique != null) return null;
-      unique = r['obligation_id'] as String?;
-    }
-    return unique;
+    // Missing or ambiguous correlation stays unresolved — never guess.
+    if (matches.length != 1) return null;
+    return matches.single;
   }
 
   /// True when durable effects exist for [eventId].

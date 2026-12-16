@@ -415,9 +415,28 @@ class ZarCloudOfflineRepository
             final envelope = Map<String, Object?>.from(
               jsonDecode(fresh.payloadJson) as Map,
             );
-            final command = Map<String, Object?>.from(
+            var command = Map<String, Object?>.from(
               envelope['command'] as Map,
             );
+            // Recover half-applied delivery remaps before POST.
+            if ('${command['economicType'] ?? ''}' == 'delivery') {
+              final recovered = _accounting?.recoverPendingDeliveryRemapIfNeeded(
+                    outboxId: entry.id,
+                    eventId: entry.entityId,
+                  ) ??
+                  false;
+              if (recovered) {
+                final refreshed = await (_local.database.select(
+                      _local.database.zarSyncOutboxEntries,
+                    )..where((r) => r.id.equals(entry.id)))
+                    .get();
+                if (refreshed.isEmpty) continue;
+                final env2 = Map<String, Object?>.from(
+                  jsonDecode(refreshed.single.payloadJson) as Map,
+                );
+                command = Map<String, Object?>.from(env2['command'] as Map);
+              }
+            }
             await _outbox.markAttempt(entry.id, attempts: fresh.attempts + 1);
             late final Map<String, Object?> response;
             try {
@@ -697,23 +716,23 @@ class ZarCloudOfflineRepository
       var linked = '';
       var asset = '';
       var direction = '';
+      // Require durable local obligation correlation — never invent linkage
+      // from the just-acked agreement when the dependency identity is missing.
       final keys = accounting.obligationCorrelationKeys(localObl);
-      if (keys != null) {
-        linked = keys.linkedTradeId;
-        asset = keys.assetIdentityKey;
-        direction = keys.direction;
-      } else if (agrTrade.isNotEmpty && agrAsset.isNotEmpty) {
-        // Fall back to the just-acked agreement command when the local
-        // obligation row is already unavailable.
-        linked = agrTrade;
-        asset = agrAsset;
-        direction = agrDirection;
-      } else {
+      if (keys == null) {
+        debugPrint(
+          'delivery remap deferred: missing local obligation correlation '
+          'for $localObl (outbox=${entry.id})',
+        );
         continue;
       }
+      linked = keys.linkedTradeId;
+      asset = keys.assetIdentityKey;
+      direction = keys.direction;
       // Only remap deliveries that belong to this agreement trade/asset.
-      if (agrTrade.isNotEmpty && linked != agrTrade) continue;
-      if (agrAsset.isNotEmpty && asset != agrAsset) continue;
+      if (agrTrade.isEmpty || linked != agrTrade) continue;
+      if (agrAsset.isEmpty || asset != agrAsset) continue;
+      if (direction != agrDirection) continue;
       final ws = (command['workspaceId'] as String?)?.trim() ?? '';
       final at = (command['effectiveAt'] as String?)?.trim() ?? '';
       final localEventId =
@@ -749,7 +768,6 @@ class ZarCloudOfflineRepository
   ) async {
     final accounting = _accounting;
     if (accounting == null || pendingRemaps.isEmpty) return;
-    final acctOutbox = ZarAccountingOutbox(_local.database);
     for (final item in pendingRemaps) {
       final serverObl = accounting.findObligationIdByCorrelation(
         workspaceId: item.workspaceId,
@@ -770,20 +788,21 @@ class ZarCloudOfflineRepository
         'delivery remap ${item.localObligationId} -> $serverObl '
         'outbox=${item.outboxId}',
       );
+      // Fingerprint must match the transport command (no local-only keys).
       final remappedPayload = Map<String, Object?>.from(item.payload)
-        ..['obligationId'] = serverObl;
+        ..['obligationId'] = serverObl
+        ..remove('localObligationIdPrior');
       final fp = ZarCanonicalAccountingCommand.fingerprint(
         workspaceId: item.workspaceId,
         economicType: ZarSettlementEconomicType.delivery,
         effectiveAt: DateTime.parse(item.effectiveAt).toUtc(),
         payload: remappedPayload,
       );
-      await acctOutbox.rewritePendingDeliveryObligationId(
+      // Single SQLite transaction: outbox + provisional event + fulfilment.
+      accounting.remapPendingDeliveryAtomically(
         outboxId: item.outboxId,
-        serverObligationId: serverObl,
-      );
-      accounting.rewriteProvisionalDeliveryObligation(
         eventId: item.localEventId,
+        localObligationId: item.localObligationId,
         serverObligationId: serverObl,
         newFingerprint: fp,
       );

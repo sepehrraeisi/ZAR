@@ -1,141 +1,153 @@
-# E2-B5 — بستن یکپارچه‌سازی هدفمند (Targeted Integration Closure)
+# E2-B5 — بستن نهایی شواهد، هیدریشن و یکپارچگی همگام‌سازی
 
 **وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
-**نه:** پذیرش محصولی، تکمیل کامل GLD-01…04 / RPT-14، فعال‌سازی تولید، SKU-WAC، پیکربندی مشترک صنعت روی سرور (E3)، ارتقای readiness رجیستری، استقرار تولید، ادغام در master.
+**نه:** پذیرش محصولی، تکمیل کامل GLD-01…04 / RPT-14، فعال‌سازی تولید، SKU-WAC، پیکربندی مشترک صنعت روی سرور (E3)، ارتقای readiness رجیستری، استقرار تولید، ادغام در master، force-push.
 
 **شناسه‌های نیازمندی (هماهنگی فقط):** GLD-01، GLD-02، GLD-03، GLD-04، RPT-01…13، ACC/TX/SYS مرتبط — **ناقص تا شواهد مستقل بستهٔ بعدی / E3**.  
 **ACC-20 / ACC-21:** همچنان **OPEN**.  
-**GATE-05 محصولی / GATE-06 / P6-I1:** OPEN. **ECC:** FALLBACK.
+**GATE-05 محصولی / GATE-06 / P6-I1:** OPEN. **ECC:** FALLBACK.  
+**پیگیری C5:** follow-up تحقق at/effectiveAt برای E3/E5.
 
 ## پایهٔ حکمرانی (immutable)
 
 | نقش | SHA / شناسه دقیق |
 | --- | --- |
 | **E2-B4 HEAD بازبینی‌شدهٔ پذیرفته** | `62e4afa98ce6363d6baa078b393f11f242085ed5` |
-| B4 governance baseline | `449f7b69f1a645464fc211b8ef4f514d33625788` |
-| بازبینی نهایی قبلی (پیش از R1–R3) | `c1c455410c4f5c349b59bbf1c5a80d8694da6285` |
 | مهندسی قبلی (پنج چک SUCCESS) | `09860e29a417efca0abeaae18f6470e0e478824c` |
+| پیاده‌سازی R1–R3 | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` |
+| HEAD بازبینی‌شدهٔ قبلی (شکست هیدریشن CI) | `26b84967749eef5eb8c874c39dc19018524165e9` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **پیاده‌سازی بستن یکپارچه‌سازی (محلی)** | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` — جدا از HEAD بازبینی/CI تا سبز شدن پنج چک روی همین tip |
-| ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
+| **پیاده‌سازی بستن نهایی شواهد (این بسته)** | *(پس از commit محلی؛ تا سبز شدن پنج چک CI روی tip نهایی = Final CI-tested HEAD)* |
+| ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus / acceptance / CSV byte-stable برای InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
 
-**E2-B5 — NOT ACCEPTED — TARGETED INTEGRATION CLOSURE** روی Draft #203.  
-سه مانع یکپارچه‌سازی محدود: **B5-R1**، **B5-R2**، **B5-R3** + بازگردانی **web --release**.
-
-کار تأییدشدهٔ قبلی (پنج چک روی `09860e2`، ۹۰۷/۱ Flutter، aggregates، Fixture P محلی، staged HTTP، C5 اصلی، fail-closed) حفظ شده است. پیاده‌سازی مالی پذیرفتهٔ B1–B4 و فیکسچرهای عددی بازنویسی نشده‌اند.
-
----
-
-## B5-R1 — یکپارچه‌سازی گزارش و مسیرهای برنامه
-
-### R1.1 — مسیرهای واقعی برنامه
-- داشبورد مصنوعات دیگر از melted کپی نمی‌شود؛ از `ZarFinancialQueries` / `ZarManufacturedReports` با وضعیت unavailable/incomplete صادقانه.
-- Quick Add shell: تشخیص manufactured + `pricingSnapshotId` الزامی + `assetType`/`pricingKind` = `manufacturedGold` (نه ذوب‌شدهٔ عمومی).
-- هاب گزارش: کارت‌های خلاصهٔ مصنوعات از گزارش canonical.
-- پنج مسیر از طریق آداپترهای مجاز (نه فقط writer مستقیم): داشبورد، موجودی/صندوق، خرید، فروش، گزارش‌ها.
-
-### R1.2 — تعهد تاریخی با `asOf`
-- AR/AP تاریخی از `ZarObligationScope.remaining` (قرارداد پذیرفتهٔ E1) — نه از `remainingQuantity` جاری به‌تنهایی.
-- شمارش تعهد خرید/فروش manufactured بر اساس جهت فیزیکی دارایی؛ طرف تومان جداگانه به‌عنوان فروش/خرید manufactured شمرده نمی‌شود.
-- مثال اجباری: فروش روز۱ → AR ۱۱M؛ وصول روز۵؛ داشبورد asOf روز۳ = ۱۱M؛ پس از روز۵ = صفر. موارد خرید/AP و تحقق موقت معادل نیز پوشش داده شده‌اند.
-
-### R1.3 — انتساب سودآوری دقیق
-- بازگشت با پیوند `returnOf=` به رویداد فروش اصلی؛ فروش مجدد پس از بازگشت هویت فروش جدید.
-- فیکسچر فروش → بازگشت کامل → فروش مجدد.
-
-### R1.4 — کامل بودن تطبیق GL
-- اتحاد هویت‌های موجودی + مالکیت + شواهد هزینه؛ نبود لایهٔ هزینه برای قطعهٔ ملکی → incomplete (نه صفر خاموش).
-- `inventory_gold = melted owned + manufactured owned` حفظ شده است.
+**E2-B5 — NOT ACCEPTED — FINAL EVIDENCE & SYNC INTEGRITY CLOSURE** روی Draft #203.  
+سه مانع محدود: **F1** (ورودی هیدریشن CI)، **F2** (مقایسهٔ معنایی واقعی)، **F3** (یکپارچگی remap ترکیبی).  
+کار تأییدشدهٔ R1–R3 و oracleهای A–D/M حفظ شده‌اند. B1–B4 بازگشایی نشده‌اند.
 
 ---
 
-## B5-R2 — sync ترکیبی آفلاین Fixture P
+## F1 — تولید/مصرف اسنپ‌شات هیدریشن در همان job فلاتر
 
-### ریشهٔ نقص قبلی
-- پس از ack توافق، `_persistRevisionMap` روی ردیف ops با `manufacturedGold` پرتاب می‌کرد و **قبل از remap** مسیر را قطع می‌کرد؛ delivery با `tob-…` محلی به سرور می‌رفت → «Delivery obligation not found».
+### ریشه
+- اسکریپت پاریتی PB اسنپ‌شات‌ها را در job دیگر می‌نوشت؛ job فلاتر با `ZAR_B5_REQUIRE_SYNC=1` فایل `A-D-full` را نداشت → FAILURE.
 
 ### اصلاح
-- پس از ack توافق: capture همبستگی → snapshot → **remap** `obligationId` در outbox و رویداد provisional → سپس persist revision (best-effort).
-- ترتیب drain: `tradeAgreement` قبل از delivery.
-- خواندن تازهٔ payload قبل از POST.
-- decode ops manufactured برای snapshot محلی (بهای کل؛ assay placeholder) تا revision map نشکند.
-- آزمایش HTTP ترکیبی: یک Quick Add آفلاین → ۲ outbox → بستن/بازگشایی DB → یک drain → هر دو confirmed؛ AP ۵M؛ نقد ۵۰M؛ بدون اثر تکراری.
-- lab جدا برای compound و staged (دو نمونهٔ disposable PB) تا تداخل دوره/SID/نقد رخ ندهد.
-- staged HTTP قبلی به‌عنوان رگرسیون حفظ شده است.
+- در `.github/workflows/phase_a2_ci.yml` قبل از `flutter test`:
+  1. `flutter test …shared_parity_test` → `dart-results.json`
+  2. `pocketbase_manufactured_b5_parity_test.py` با `ZAR_B5_REQUIRE_DART_RESULTS=1` → اسنپ‌شات تازه + `pb-results.json`
+- هیدریشن اجباری A–D و M از `build/manufactured-b5/snapshots/*.json` (بدون فیکسچر commit‌شدهٔ کهنه؛ بدون شل کردن REQUIRE_SYNC).
+
+### مشاهدهٔ محلی
+- هیدریشن A–D: pA ۱۲٫۸M / pB ۱۹٫۲M؛ SID؛ GL ۲۳۲M؛ mfg ۳۲M؛ melted ۲۰۰M؛ AP/advance صفر.
+- هیدریشن M: درآمد ۳۵M؛ COGS ۳۲M؛ GP ۳M؛ mfg ۰؛ melted ۲۰۰M؛ GL ۲۰۰M.
 
 ---
 
-## B5-R3 — پاریتی معنایی مشترک
+## F2 — مقایسهٔ معنایی واقعی (نه پرچم اعلامی)
 
-- قرارداد مشترک: `test/fixtures/accounting_manufactured_b5_scenarios.json` (۳۴ سناریوی E1-C5 دست‌نخورده).
-- oracle کامل A–D هفت‌رویدادی روی PocketBase: حمل pA ۱۲٫۸M / pB ۱۹٫۲M؛ mfg ۳۲M؛ melted ۲۰۰M؛ GL ۲۳۲M؛ نقد ۱۸M؛ AP ۰.
-- aggregates مشترک A–D و M؛ rejectهای Q=۳؛ O/P فقط application.
-- hydrate اسنپ‌شات سرور A–D به دفتر Dart.
-- fail-closed / DEV enablement / legacy حفظ شده‌اند.
+### ریشه
+- `shared_parity_test` قبلاً `matched/aggregateMatched/semanticMatched` را hard-code می‌کرد؛ PB `semanticComparisons: 0`.
+
+### اصلاح
+- runner مشترک: `test/accounting/e2b5_manufactured_parity_support.dart` — اجرای واقعی موتور posting؛ پرچم‌ها از مقایسه با expect مستقل.
+- سند معنایی با معماری E1-C5 (`e1c5SemanticDocument`) + ساختار (تراز ژورنال، ref تعهد، fulfilment حل‌شده، انواع رویداد لازم).
+- قرارداد مشترک ۱۳ سناریو (engines dart+pocketbase): A–D، M، E–I، J/K، L-cancel/unpaid/paid، Q. O/P فقط application؛ SKU-WAC و… policyBlocked.
+- PB: ۱۳ سناریو با semantic واقعی؛ cross با dart پس از نرمال‌سازی هویت‌های lab.
+
+### شمارش مشاهده‌شده (محلی، تازه)
+
+| متریک | Dart | PocketBase | Cross |
+| --- | ---: | ---: | ---: |
+| sharedScenarios | ۱۳ | ۱۳ | — |
+| aggregateComparisons | ۱۳ | ۱۳ | ۱۳ |
+| semanticComparisons | ۱۳ | ۱۳ | ۱۳ |
+| durableRejection (PB primary) | — | ۳ | — |
+
+Oracleهای حفظ‌شده: A–D (۷ رویداد؛ pA ۱۲٫۸M؛ pB ۱۹٫۲M؛ mfg ۳۲M؛ melted ۲۰۰M؛ GL ۲۳۲M؛ نقد ۱۸M؛ AP ۰) و M (۳۵/۳۲/۳ GP؛ نقد ۵۳M؛ mfg ۰؛ GL ۲۰۰M).
+
+اصلاح محدود سرور برای return خرید: نرمال‌سازی اعشار کمیت لایه در `zar_accounting_corrections.js` (`4` ≡ `4.000`) — بدون موتور دوم.
 
 ---
 
-## Web release
+## F3 — یکپارچگی remap ترکیبی (محدود)
 
-- CI: `flutter build web --release` (نه debug به‌جای release).
-- تأیید محلی: `√ Built build\web`.
+### اصلاح منبع
+- حذف fallback توافق تازه / حدس asset+direction وقتی همبستگی محلی غایب است.
+- `remapPendingDeliveryAtomically` (BEGIN IMMEDIATE): outbox + رویداد provisional + fulfilment (فقط اگر ردیف تعهد سرور موجود باشد).
+- `recoverPendingDeliveryRemapIfNeeded` برای نیمه‌اعمال پس از crash/reopen.
+- `findObligationIdByCorrelation` فقط با تطابق یکتا؛ مبهم/غایب → null.
+- prior محلی روی envelope (نه payload اثرانگشت).
 
----
-
-## شمارش شواهد (جداگانه)
-
-| کلاس | نتیجه |
+### رگرسیون‌ها (`zar_e2b5_remap_integrity_test.dart`)
+| ID | نتیجه |
 | --- | --- |
-| Dart-only (گزارش R1 + C5 addendum + shared contract + hydration gate) | ۱۸+ PASS در برش R3؛ Fixture P محلی جدا |
-| PocketBase-only support | PASS |
-| PocketBase fail-closed | ۹ reject + کنترل‌های مثبت legacy — PASS |
-| Shared scenarios (قرارداد) | A–D-full، M، Q (+ J/K Dart؛ O/P application-only) |
-| Cross-engine aggregate | A–D-full و M — تطبیق اعداد مستقل |
-| Cross-engine semantic | از طریق hydrate + قرارداد هویت پایدار؛ موتور گزارش سرور ادعایی نیست |
-| Hydration | A–D snapshot → Dart PASS (هنگام حضور اسنپ‌شات) |
-| HTTP sync ترکیبی Fixture P | PASS (`compound-sync-result.json`) |
-| HTTP sync staged | PASS (`sync-result.json`) |
-| Durable rejection | PB Q=۳؛ fail-closed manufactured؛ period-lock staged |
-| Flutter کامل + `ZAR_B5_REQUIRE_SYNC=1` | **۹۱۰ PASS / ۴ SKIP** |
-| Analyze | exit 0 / ۲۵ infos |
-| Web --release | SUCCESS |
-| E1-C5 اصلی ۳۴/۳۴ | حفظ‌شده (بدون تغییر سناریو) |
-| B4 / B3 / B1 / B2 / E2-A | بدون بازگشایی مالی پذیرفته |
+| A Fixture P HTTP (marker) | PASS در sync lab |
+| B بازیابی نیمه‌اعمال پس از reopen | PASS |
+| C چند توافق؛ همبستگی مبهم/غایب امن | PASS |
+| D replay یکسان پس از remap؛ payload تغییر یافته conflict | PASS |
+| E رویداد rejected remap نمی‌شود | PASS |
 
-۴ SKIP: آزمایش‌های اختیاری بدون فایل اسنپ‌شات acceptance / lab جدا (سیاست قبلی؛ نه تضعیف انتظار).
+Fixture P ترکیبی و staged HTTP همچنان PASS (lab جداگانه).
 
 ---
 
-## اعداد مستقل حفظ‌شده
+## حفظ R1 (گزارش)
 
-| فیکسچر | انتظار |
+بدون بازگشایی گزارش: binding پوسته‌ای manufactured، بدون جایگزینی melted→manufactured، تعهد تاریخی، `returnOf`، اتحاد هویت/هزینه، incomplete صادقانه، قراردادهای مجوز. **پذیرش UI نهایی ادعا نشده.**
+
+---
+
+## تأیید اجباری (محلی)
+
+| مورد | نتیجه |
 | --- | --- |
-| A–D نهایی | pA ۱۲٫۸M؛ pB ۱۹٫۲M؛ mfg ۳۲M؛ melted ۲۰۰M؛ GL ۲۳۲M؛ نقد ۱۸M؛ AP ۰ |
-| M | درآمد ۳۵M؛ COGS ۳۲M؛ GP ۳M؛ GP قطعه pA ۲٫۲M / pB ۰٫۸M |
-| Fixture P پس از sync | حمل SID ۵M؛ AP ۵M؛ نقد ۵۰M؛ یک deal عملیاتی |
-| J/K / H | مطابق جدول قبلی B5.4 |
+| Shared manufactured semantic (Dart+PB+cross) | ۱۳/۱۳ |
+| هیدریشن اجباری از اسنپ‌شات تازه | A–D + M PASS |
+| Remap integrity A–E | PASS |
+| Compound + staged HTTP sync lab | PASS |
+| Flutter کامل + `ZAR_B5_REQUIRE_SYNC=1` | **۹۱۶ PASS / ۴ SKIP** |
+| Analyze (`--no-fatal-infos`) | فقط infoهای از پیش؛ بدون error/warning جدید |
+| E1-C5 parity | ۳۴/۳۴ aggregate+semantic؛ cross ۳۴/۳۴ |
+| E1-C5 corruption | ۱۳/۱۳ |
+| Legacy outbox sync (داخل C5) | PASS |
+| Manufactured PB support / fail-closed | PASS |
+| Web `--release` | SUCCESS (`build/web`) |
+| پنج چک CI روی tip نهایی | **پس از push — در انتظار** |
+
+### دلیل هر SKIP (محلی بدون env کامل CI)
+
+1. `zar_accounting_sync_acceptance_test` — `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE` در این invocation ست نشده (در CI ست می‌شود).
+2. `zar_e1_c5_server_hydration_test` — پوشهٔ اسنپ‌شات C5 در همان invocation تولید نشده بود (در pipeline CI قبل از flutter test تولید می‌شود).
+3. `zar_e1_c5_sync_roundtrip_test` — lab همگام C5 در این invocation درخواست نشده بود (CI با `ZAR_C5_RUN_DART_SYNC=1` اجرا می‌کند).
+4. `zar_backup_v11_live_drain_test` — نیازمند `ZAR_LAB_EMAIL`/`ZAR_LAB_PASSWORD`؛ پذیرش فیزیکی جداگانه.
+
+**هیچ SKIP جدیدی برای سبز کردن B5 اضافه نشده است.**
 
 ---
 
-## شکاف‌ها / موکول (صادقانه)
+## تفکیک شواهد
 
-- پیکربندی صنعت مشترک PocketBase → **E3**.
-- SKU-WAC، custody acquisition، transfer manufactured، openingInventory → unsupported.
-- RPT-14 UI نهایی، ACC-20/21، GATE-05/06، P6-I1 → OPEN.
-- device force-stop / backup-v11 live drain → جداگانه.
-- follow-up fulfilment at/effectiveAt → E3/E5.
-- readiness manufactured در FeatureRegistry ارتقا نیافته.
-- پنج چک CI روی HEAD جدید بستهٔ R1–R3 تا پس از push — جدا از تأیید محلی.
+| لایه | وضعیت |
+| --- | --- |
+| Implementation SHA | tip پس از commit این بسته |
+| Final CI-tested HEAD | تا سبز شدن پنج چک روی tip — جدا از Implementation |
+| نتایج مشاهده‌شدهٔ تازه | جدول‌های بالا |
+| انتظارات مستقل | `accounting_manufactured_b5_scenarios.json` + oracleهای E2-B §۸ |
+| شواهد پشتیبانی‌نشده / جدا | O/P application؛ E3 industry config؛ device فیزیکی؛ backup-v11 live drain؛ RPT-14 UI نهایی |
 
-## عدم‌ادعا
+---
 
-- ≠ پذیرش محصولی / تجاری / تولید / merge.
-- GLD-01…04 و RPT کامل نشده‌اند.
-- گزارش سرور مستقل ادعا نمی‌شود.
-- ده تست Dart ≠ ده سناریوی مشترک Dart/PB؛ فقط سناریوهای صریح `sharedScenarios` مشترک‌اند.
-- Draftهای #۱۹۸…#۲۰۳ Draft/unmerged.
+## Scope freeze (بدون تغییر)
 
-**Disposition:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
+بدون بازگشایی B1–B4؛ بدون E2-C؛ بدون پیکربندی مشترک PB؛ بدون SKU-WAC / custody / transfer / openingInventory؛ بدون سیاست حسابداری جدید؛ بدون موتور دوم؛ بدون ارتقای readiness؛ بدون redesign UI؛ بدون merge/force/prod.
+
+**توقف:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
+
+---
+
+## تاریخچهٔ R1–R3 (حفظ‌شده)
+
+بستهٔ قبلی Targeted Integration Closure روی `34252d4…` / بازبینی `26b8496…` شامل R1 گزارش پنج‌مسیره، R2 compound HTTP، R3 قرارداد مشترک اولیه است و در این بستن نهایی بازنویسی نشده؛ فقط F1–F3 و شواهد معنایی/هیدریشن/remap تکمیل شده‌اند.
