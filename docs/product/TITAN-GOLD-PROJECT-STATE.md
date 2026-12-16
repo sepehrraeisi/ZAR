@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 Semantic Fidelity & Compound Recovery Closure — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). Implementation/CI HEAD `0da4bf9…`; prior tip `490e501…`; Final Evidence impl `b3c11d0…`; prior FAIL `26b8496…`. Five required CI checks SUCCESS (Phase A2 `49862052635`; Supply Chain `49862052896`).
+**Current implementation package:** E2-B5 Semantic Fidelity & Compound Recovery Closure — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). Implementation SHA `0da4bf9…`; docs tip `d2b227c…`; prior tip `490e501…`; Final Evidence impl `b3c11d0…`; prior FAIL `26b8496…`. Five required CI checks SUCCESS on impl (Phase A2 `49862052635`; Supply Chain `49862052896`) and on docs tip (Phase A2 `49863784243`; Supply Chain `49863784233`).
 
 ---
 
@@ -104,7 +104,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 Final Evidence implementation | `b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382` |
 | E2-B5 reviewed tip (pre-residual) | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
 | **E2-B5 Semantic Fidelity Implementation SHA** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
-| **E2-B5 Final CI-tested HEAD** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** — five checks SUCCESS; Phase A2 `49862052635`; Supply Chain `49862052896`; **NOT ACCEPTED** |
+| **E2-B5 Final CI-tested HEAD (engineering)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** — five checks SUCCESS; Phase A2 `49862052635`; Supply Chain `49862052896`; **NOT ACCEPTED** |
+| **E2-B5 docs tip (evidence pin)** | **`d2b227c5914e998986b18e155afcf0f1406ef9e9`** — five checks SUCCESS; Phase A2 `49863784243`; Supply Chain `49863784233` |
 
 ### CI trigger limitation and disposition
 
@@ -234,11 +235,11 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Semantic Fidelity & Compound Recovery residual; five CI checks SUCCESS on `0da4bf9…`; independent review pending).  
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Semantic Fidelity & Compound Recovery residual; five CI checks SUCCESS on impl `0da4bf9…` and docs tip `d2b227c…`; independent review pending).  
 Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
 Scope (DEV candidate): preserve F1–F3 progress; F2 identity-preserving cross-engine semantic + negatives; F3-D full Quick Add replay after HTTP; F3-B ack→remap recovery; F3-E real period-lock HTTP reject.  
-CI: Phase A2 `49862052635` SUCCESS; Supply Chain `49862052896` SUCCESS; mandatory manufactured parity/negatives/sync-lab/hydration-producer/full-test/web steps SUCCESS.  
+CI: Phase A2 `49862052635` / `49863784243` SUCCESS; Supply Chain `49862052896` / `49863784233` SUCCESS; mandatory manufactured parity/negatives/sync-lab/hydration-producer/full-test/web steps SUCCESS.  
 Does **not** complete GLD-01…04 / RPT-14. Shared PB industry config remains E3. Broad financial flag and FeatureRegistry readiness stay off. ≠ product acceptance.
 
 ---

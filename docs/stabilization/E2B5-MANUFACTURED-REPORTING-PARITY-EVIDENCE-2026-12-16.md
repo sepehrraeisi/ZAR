@@ -20,9 +20,12 @@
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
 | **Implementation SHA (Semantic Fidelity / Compound Recovery)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
-| **Final CI-tested HEAD** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** (پنج چک SUCCESS؛ در صورت commit پین اسناد بعدی، HEAD نهایی جداگانه تأیید می‌شود) |
-| Phase A2 run | **`49862052635`** SUCCESS |
-| Supply Chain run | **`49862052896`** SUCCESS |
+| **Final CI-tested HEAD (مهندسی)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** — پنج چک SUCCESS |
+| **Docs tip (پین شواهد؛ پنج چک SUCCESS)** | **`d2b227c5914e998986b18e155afcf0f1406ef9e9`** |
+| Phase A2 run (impl) | **`49862052635`** SUCCESS |
+| Supply Chain run (impl) | **`49862052896`** SUCCESS |
+| Phase A2 run (docs tip) | **`49863784243`** SUCCESS |
+| Supply Chain run (docs tip) | **`49863784233`** SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus / acceptance / CSV byte-stable برای InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
@@ -93,8 +96,9 @@ Oracleهای A–D و M حفظ شده‌اند.
 
 ---
 
-## تأیید اجباری CI روی Implementation SHA `0da4bf9…`
+## تأیید اجباری CI
 
+### Implementation SHA `0da4bf9…`
 | چک | نتیجه |
 | --- | --- |
 | flutter-checks | SUCCESS |
@@ -104,6 +108,13 @@ Oracleهای A–D و M حفظ شده‌اند.
 | GitGuardian Security Checks | SUCCESS |
 | Phase A2 | `49862052635` SUCCESS |
 | Supply Chain | `49862052896` SUCCESS |
+
+### Docs tip `d2b227c…` (پین شواهد)
+| چک | نتیجه |
+| --- | --- |
+| پنج چک الزامی | SUCCESS |
+| Phase A2 | `49863784243` SUCCESS |
+| Supply Chain | `49863784233` SUCCESS |
 
 ### گام‌های اجباری داخل flutter-checks (همه conclusion=success)
 
