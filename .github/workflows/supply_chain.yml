@@ -24,6 +24,8 @@ on:
       - feature/e2b1-manufactured-identity
       - feature/e2b2-manufactured-pricing
       - feature/e2b3-manufactured-purchase
+      - feature/e2b4-manufactured-sale-returns
+      - feature/e2b5-manufactured-reporting-parity
 
 concurrency:
   group: supply-chain-${{ github.event.pull_request.number || github.ref }}

@@ -1,4 +1,5 @@
 import 'reporting/zar_capital_reports.dart';
+import 'reporting/zar_manufactured_reports.dart';
 import 'reporting/zar_market_rate_quote.dart';
 import 'reporting/zar_report_models.dart';
 import 'reporting/zar_report_period.dart';
@@ -7,8 +8,10 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_journal.dart';
+import 'zar_manufactured_piece.dart';
 
 export 'reporting/zar_capital_reports.dart';
+export 'reporting/zar_manufactured_reports.dart';
 export 'reporting/zar_market_rate_quote.dart';
 export 'reporting/zar_report_models.dart';
 export 'reporting/zar_report_period.dart';
@@ -199,6 +202,46 @@ class ZarAccountingReports {
       engine.inventoryValuation(
         asOf: asOf,
         marketUnitPriceByAssetKey: marketUnitPriceByAssetKey,
+      );
+
+  /// B5.1 manufactured dashboard / inventory / profitability / GL split.
+  ZarManufacturedDashboardReport manufacturedDashboard({
+    Map<String, ZarManufacturedPieceRecord>? catalogByIdentityKey,
+    DateTime? asOf,
+  }) =>
+      ZarManufacturedReports.dashboard(
+        store: store,
+        scope: engine.scope,
+        catalogByIdentityKey: catalogByIdentityKey,
+        asOf: asOf,
+      );
+
+  ZarManufacturedInventoryReport manufacturedInventory({
+    Map<String, ZarManufacturedPieceRecord>? catalogByIdentityKey,
+    DateTime? asOf,
+  }) =>
+      ZarManufacturedReports.inventory(
+        store: store,
+        scope: engine.scope,
+        catalogByIdentityKey: catalogByIdentityKey,
+        asOf: asOf,
+      );
+
+  ZarManufacturedProfitabilityReport manufacturedProfitability({
+    ZarReportPeriod? period,
+    DateTime? asOf,
+  }) =>
+      ZarManufacturedReports.pieceProfitability(
+        store: store,
+        scope: engine.scope,
+        period: period,
+        asOf: asOf,
+      );
+
+  ZarManufacturedGlReconciliationReport manufacturedGoldGlReconciliation() =>
+      ZarManufacturedReports.goldInventoryGlReconciliation(
+        store: store,
+        scope: engine.scope,
       );
 
   ZarCapitalReporting get capital =>
