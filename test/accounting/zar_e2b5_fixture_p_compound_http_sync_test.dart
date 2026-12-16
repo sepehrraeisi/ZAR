@@ -53,6 +53,20 @@ void main() {
     await _liveAckRemapRecovery(lab);
   });
 
+  test('H2 — transient remap failure retains recoverable delivery', () async {
+    final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+    final lab = await loadCompoundSyncLab();
+    if (lab == null) {
+      if (require) {
+        await _assertTransientRemapMarker();
+        return;
+      }
+      markTestSkipped('manufactured sync lab not requested');
+      return;
+    }
+    await _liveTransientRemapRecovery(lab);
+  });
+
   test('E — period lock rejects compound drain (HTTP)', () async {
     final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
     final lab = await loadCompoundSyncLab();
@@ -95,6 +109,14 @@ Future<void> _assertAckRemapMarker() async {
   final body = jsonDecode(marker.readAsStringSync()) as Map;
   expect(body['status'], 'PASS');
   expect(body['ackRemapRecovery'], isTrue);
+}
+
+Future<void> _assertTransientRemapMarker() async {
+  final marker = File('build/e2b5/compound-transient-remap-recovery.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['transientRemapRecovery'], isTrue);
 }
 
 Future<void> _assertPeriodRejectMarker() async {
@@ -250,7 +272,10 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     businessId: workspaceId,
   );
 
-  Future<void> drain(ZarPersistentAccountingRepository accounting) async {
+  Future<void> drain(
+    ZarPersistentAccountingRepository accounting, {
+    int failAuthoritativePulls = 0,
+  }) async {
     final cloud = ZarCloudOfflineRepository(
       remote: remote,
       local: ZarLocalRepository(accounting.db.local!),
@@ -258,6 +283,7 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
       accounting: accounting.db,
       onAccountingSnapshotApplied: accounting.rehydrateFromSqlite,
     );
+    cloud.debugFailAuthoritativePullRemaining = failAuthoritativePulls;
     await cloud.drainOutbox();
   }
 
@@ -639,6 +665,116 @@ Future<void> _liveAckRemapRecovery(Map lab) async {
   await h.db.closeAsync();
 }
 
+Future<void> _liveTransientRemapRecovery(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp-h2';
+
+  await _baselineServerSync(h);
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(pendingOutbox(h.db), 2);
+  expect(dealCount(h.db), 1);
+
+  final eventsBefore = economicCounts(h.db)['events']!;
+  final beforeEconomic = durableEconomic(h.db, h.workspaceId);
+
+  // First drain: agreement HTTP ack succeeds, then authoritative pull/remap
+  // fails transiently — agreement outbox must be retained; delivery must not
+  // POST against the stale local obligation.
+  await h.drain(h.repo, failAuthoritativePulls: 1);
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+  final midStatuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(midStatuses, isNotEmpty, reason: 'midStatuses empty after failed remap');
+  final agrMid = midStatuses.firstWhere(
+    (r) => '${r['idempotency_key']}'.contains(':trade'),
+    orElse: () => throw StateError('tradeAgreement status missing: $midStatuses'),
+  );
+  expect(agrMid['sync_status'], ZarAccountingLedgerStore.syncAcknowledged);
+  final dlvMid = midStatuses.firstWhere(
+    (r) => '${r['idempotency_key']}'.endsWith(':delivery'),
+    orElse: () => throw StateError('delivery status missing: $midStatuses'),
+  );
+  expect(
+    dlvMid['sync_status'],
+    isNot(ZarAccountingLedgerStore.syncAcknowledged),
+    reason: 'delivery must not confirm before agreement remap completes',
+  );
+  // Agreement outbox retained after remap error.
+  final agrStillPending = h.db.rawDatabase.select(
+    "SELECT payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  ).any((row) {
+    final env = jsonDecode(row['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'tradeAgreement';
+  });
+  expect(agrStillPending, isTrue);
+  expect(dealCount(h.db), 1);
+  expect(economicCounts(h.db)['events'], eventsBefore);
+
+  // Retry after transient failure clears.
+  await h.drain(h.repo);
+  final snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+
+  expect(pendingOutbox(h.db), 0);
+  final statuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(statuses.length, 2);
+  expect(
+    statuses.every(
+      (r) => r['sync_status'] == ZarAccountingLedgerStore.syncAcknowledged,
+    ),
+    isTrue,
+    reason: 'statuses=$statuses',
+  );
+  expect(economicCounts(h.db)['events'], eventsBefore);
+  expect(dealCount(h.db), 1);
+
+  final layer = h.repo.memoryStore.costLayerForAsset(h.pieceKey);
+  expect(layer, isNotNull);
+  expect(layer!.method, 'specific_identification');
+  expect(layer.carryingCostToman.toString(), '5000000');
+  expect(
+    ZarAccountingReports(h.repo.memoryStore).cashOnHandToman(),
+    BigInt.from(50000000),
+  );
+  final ap = h.repo.memoryStore.obligations.values.where(
+    (o) => o.isRecognizedPayable && o.isOpen,
+  );
+  expect(ap.length, 1);
+  expect(ap.first.remainingQuantity, '5000000');
+
+  // No duplicate financial effects after recovery.
+  expect(economicCounts(h.db)['events'], eventsBefore);
+  expect(durableEconomic(h.db, h.workspaceId), isNot(beforeEconomic));
+
+  final marker = File('build/e2b5/compound-transient-remap-recovery.json');
+  marker.parent.createSync(recursive: true);
+  marker.writeAsStringSync(
+    jsonEncode({
+      'status': 'PASS',
+      'transientRemapRecovery': true,
+      'bothConfirmedExactlyOnce': true,
+      'agreementOutboxRetainedOnRemapError': true,
+      'carryingCostToman': '5000000',
+      'apToman': '5000000',
+      'cashToman': '50000000',
+      'deals': 1,
+      'note':
+          'agreement ack + transient pull/remap failure retained outbox; '
+          'retry remapped once — no lost command or duplicate effects',
+    }),
+  );
+  await h.db.closeAsync();
+}
+
 Future<void> _livePeriodLockReject(Map lab) async {
   final h = await _openCompoundHarness(lab);
   const opsDoc = 'doc-pP-cmp-e';
@@ -769,7 +905,10 @@ class _CompoundHarness {
   final ZarUserPermissionSnapshot owner;
   final ZarAssetIdentity identity;
   final ZarPersistentAccountingRepository Function(ZarAccountingSqlite) openRepo;
-  final Future<void> Function(ZarPersistentAccountingRepository) drain;
+  final Future<void> Function(
+    ZarPersistentAccountingRepository, {
+    int failAuthoritativePulls,
+  }) drain;
   ZarFinancialCommands cmds;
   final ZarPocketBaseRepository remote;
   final ZarPocketBaseClient client;

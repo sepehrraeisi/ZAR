@@ -252,6 +252,18 @@ def main() -> int:
     )
     _run_one_lab(
         pocketbase=pocketbase,
+        lab_out=out.parent / "sync-lab-compound-h2.json",
+        piece_id="pCmpH2",
+        snapshot_id="snap-cmp-h2",
+        flutter_label="compound transient remap failure recovery",
+        flutter_test=compound_test,
+        flutter_name="transient remap failure retains recoverable",
+        marker_name="compound-transient-remap-recovery.json",
+        required_marker_flags={"transientRemapRecovery": "transientRemapRecovery"},
+        skip_flutter=args.skip_flutter,
+    )
+    _run_one_lab(
+        pocketbase=pocketbase,
         lab_out=out.parent / "sync-lab-compound-e.json",
         piece_id="pCmpE",
         snapshot_id="snap-cmp-e",

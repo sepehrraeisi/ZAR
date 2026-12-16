@@ -1,4 +1,4 @@
-# E2-B5 — وفاداری معنایی و بازیابی ترکیبی (Semantic Fidelity & Compound Recovery)
+# E2-B5 — Exact Hydration & Remap Error Closure (H1/H2)
 
 **وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
 **نه:** پذیرش محصولی، تکمیل کامل GLD-01…04 / RPT-14، فعال‌سازی تولید، SKU-WAC، پیکربندی مشترک صنعت روی سرور (E3)، ارتقای readiness رجیستری، استقرار تولید، ادغام در master، force-push.
@@ -12,27 +12,36 @@
 | نقش | SHA / شناسه دقیق |
 | --- | --- |
 | **E2-B4 HEAD بازبینی‌شدهٔ پذیرفته** | `62e4afa98ce6363d6baa078b393f11f242085ed5` |
-| مهندسی قبلی (پنج چک SUCCESS) | `09860e29a417efca0abeaae18f6470e0e478824c` |
-| پیاده‌سازی R1–R3 | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` |
-| HEAD بازبینی‌شدهٔ قبلی (شکست هیدریشن CI) | `26b84967749eef5eb8c874c39dc19018524165e9` |
-| پیاده‌سازی Final Evidence F1–F3 | `b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382` |
-| tip بازبینی‌شدهٔ ورودی این residual | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
+| Semantic Fidelity impl (بازبینی‌شدهٔ ورودی) | `0da4bf9c2b3892747b45cf04d320b4878b16dd5b` |
+| Reviewed tip پیش از H1/H2 | `ca610a633b47c7cab49a9e7fc53927e0dd533a24` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **Implementation SHA (Semantic Fidelity / Compound Recovery)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
-| **Final CI-tested HEAD (مهندسی)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** — پنج چک SUCCESS |
-| **Docs tip (پین شواهد؛ پنج چک SUCCESS)** | **`d2b227c5914e998986b18e155afcf0f1406ef9e9`** |
-| Phase A2 run (impl) | **`49862052635`** SUCCESS |
-| Supply Chain run (impl) | **`49862052896`** SUCCESS |
-| Phase A2 run (docs tip) | **`49863784243`** SUCCESS |
-| Supply Chain run (docs tip) | **`49863784233`** SUCCESS |
-| ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus / acceptance / CSV byte-stable برای InitialStatus |
+| **Implementation SHA (H1/H2)** | *(پس از commit مهندسی ثبت می‌شود)* |
+| **Final CI-tested HEAD** | *(پس از پنج چک SUCCESS ثبت می‌شود)* |
+| Phase A2 / Supply (بازبینی ورودی) | `49865436217` / `49865436720` SUCCESS |
+| ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
 
-**E2-B5 — NOT ACCEPTED — SEMANTIC FIDELITY & COMPOUND RECOVERY ONLY** روی Draft #203.  
-پیشرفت تأییدشدهٔ F1–F3 حفظ شد. فقط شکاف‌های باقی‌مانده: **F2** (هویت معنایی در مقایسهٔ cross-engine + کنترل منفی) و **F3-D/E/B** (replay کامل Quick Add پس از HTTP، رد واقعی period-lock، بازیابی ack→remap).  
-B1–B4، R1 گزارش، مسیر موفق Fixture P، و سیزده سناریوی lifecycle بازگشایی نشده‌اند.
+**E2-B5 — NOT ACCEPTED — TWO NARROW CLOSURE ITEMS ONLY (H1/H2)** روی Draft #203.  
+پیشرفت Semantic Fidelity / Compound Recovery حفظ شد. فقط: **H1** برابری معنایی کامل هیدریشن + کنترل منفی؛ **H2** حفظ outbox توافق هنگام خطای remap.  
+B1–B4، سیزده سناریو، مسیرهای موفق compound D/B/E بازگشایی نشده‌اند.
+
+---
+
+## H1 — هیدریشن معنایی دقیق
+
+- تحت `ZAR_B5_REQUIRE_SYNC=1` نبودن artifact معنایی PB → **fail** (نه return خاموش).
+- قرارداد canonical: `jsonEncode(hydrated) == jsonEncode(pbSemantic)` (همان E1-C5).
+- حفظ اعداد A–D / M.
+- کنترل منفی متمرکز: اختلاف هویت (person) با شمارش‌های برابر → شکست مقایسه.
+
+## H2 — recoverability روی خطای remap
+
+- پس از ack توافق، اگر capture/pull/remap کامل نشود → outbox توافق **حفظ** می‌شود.
+- delivery تا اتمام remap توافق POST نمی‌شود (جلوگیری از مرجع محلی کهنه).
+- رگرسیون Fixture P: شکست گذرای pull → نگهداشت → retry → هر دو یک‌بار تأیید؛ AP 5M / SID 5M / cash 50M / یک deal.
+- marker: `compound-transient-remap-recovery.json`؛ lab جدا در sync lab.
 
 ---
 

@@ -58,6 +58,11 @@ class ZarCloudOfflineRepository
   /// in-memory ledger / UI store can re-hydrate from SQLite.
   void Function()? onAccountingSnapshotApplied;
 
+  /// Lab-only: force the next N authoritative accounting pulls used by the
+  /// agreement ack→remap path to fail so retention-until-remap can be tested.
+  @visibleForTesting
+  int debugFailAuthoritativePullRemaining = 0;
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -422,6 +427,16 @@ class ZarCloudOfflineRepository
             // obligation ids when agreement was already acked but dependent
             // remap was interrupted before the delivery POST.
             if ('${command['economicType'] ?? ''}' == 'delivery') {
+              // If agreement outbox is still pending (e.g. ack→remap failed),
+              // do not remap/POST delivery in this drain — retain recoverability.
+              if (await _deliveryStillWaitingAgreementRemap()) {
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError: 'waiting for agreement obligation remap',
+                );
+                continue;
+              }
               final recovered = _accounting?.recoverPendingDeliveryRemapIfNeeded(
                     outboxId: entry.id,
                     eventId: entry.entityId,
@@ -491,12 +506,28 @@ class ZarCloudOfflineRepository
                     await _capturePendingDeliveryObligationRemaps(
                   agreementCommand: command,
                 );
-                await _pullAuthoritativeAccounting();
-                await _applyPendingDeliveryObligationRemaps(pendingRemaps);
+                // Agreement-only (no dependent delivery) needs no snapshot remap.
+                if (pendingRemaps.isNotEmpty) {
+                  await _pullAuthoritativeAccountingForRemap();
+                  await _applyPendingDeliveryObligationRemaps(pendingRemaps);
+                  if (!await _pendingDeliveryRemapsApplied(pendingRemaps)) {
+                    throw StateError(
+                      'dependent delivery remap incomplete after agreement ack',
+                    );
+                  }
+                }
               } catch (error, stack) {
                 debugPrint(
                   'chained delivery remap after agreement failed: $error\n$stack',
                 );
+                // Retain agreement outbox — remap did not complete. Dependent
+                // delivery must not proceed on a stale local obligation id.
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError: 'agreement remap incomplete: $error',
+                );
+                continue;
               }
             }
             await acctOutbox.markStatus(
@@ -899,32 +930,8 @@ class ZarCloudOfflineRepository
   }
 
   Future<void> _pullAuthoritativeAccounting() async {
-    final accounting = _accounting;
-    if (accounting == null) return;
     try {
-      final snap = await _remote.fetchAccountingSnapshot();
-      if (snap['complete'] == false || snap['truncated'] == true) {
-        throw const FormatException(
-          'اسنپ‌شات حسابداری ناقص/truncated است؛ رد شد.',
-        );
-      }
-      final snapWs = snap['workspaceId'];
-      if (snapWs is! String || snapWs != _remote.workspaceId) {
-        throw const FormatException('اسنپ‌شات متعلق به این فضا نیست.');
-      }
-      accounting.applyServerAccountingSnapshot(
-        snap,
-        workspaceId: _remote.workspaceId,
-      );
-      // Snapshot is durable in SQLite — clear degrade even if in-memory
-      // rehydrate below fails (otherwise banner sticks forever).
-      _clearAccountingSyncError();
-      try {
-        onAccountingSnapshotApplied?.call();
-      } catch (error, stack) {
-        debugPrint('accounting rehydrate after snapshot failed: $error\n$stack');
-      }
-      _markOnline();
+      await _pullAuthoritativeAccountingForRemap();
     } catch (error) {
       if (_isTransport(error)) {
         _markOffline();
@@ -933,6 +940,94 @@ class ZarCloudOfflineRepository
       _markDegraded('accounting snapshot failed: $error');
       // Do not claim online/synced for accounting after a mapping/server fault.
     }
+  }
+
+  /// Authoritative pull that surfaces failures to the agreement ack→remap path
+  /// so the agreement outbox is retained until remap can complete.
+  Future<void> _pullAuthoritativeAccountingForRemap() async {
+    final accounting = _accounting;
+    if (accounting == null) return;
+    if (debugFailAuthoritativePullRemaining > 0) {
+      debugFailAuthoritativePullRemaining -= 1;
+      throw StateError('debug forced authoritative pull failure');
+    }
+    final snap = await _remote.fetchAccountingSnapshot();
+    if (snap['complete'] == false || snap['truncated'] == true) {
+      throw const FormatException(
+        'اسنپ‌شات حسابداری ناقص/truncated است؛ رد شد.',
+      );
+    }
+    final snapWs = snap['workspaceId'];
+    if (snapWs is! String || snapWs != _remote.workspaceId) {
+      throw const FormatException('اسنپ‌شات متعلق به این فضا نیست.');
+    }
+    accounting.applyServerAccountingSnapshot(
+      snap,
+      workspaceId: _remote.workspaceId,
+    );
+    // Snapshot is durable in SQLite — clear degrade even if in-memory
+    // rehydrate below fails (otherwise banner sticks forever).
+    _clearAccountingSyncError();
+    try {
+      onAccountingSnapshotApplied?.call();
+    } catch (error, stack) {
+      debugPrint('accounting rehydrate after snapshot failed: $error\n$stack');
+    }
+    _markOnline();
+  }
+
+  /// True when a tradeAgreement outbox row is still pending — delivery must
+  /// wait so a failed agreement ack→remap cannot race a stale local POST.
+  Future<bool> _deliveryStillWaitingAgreementRemap() async {
+    final pending = await _outbox.pending();
+    for (final row in pending) {
+      if (row.entityType != ZarAccountingOutbox.entityType) continue;
+      try {
+        final envelope = Map<String, Object?>.from(
+          jsonDecode(row.payloadJson) as Map,
+        );
+        final peer = Map<String, Object?>.from(envelope['command'] as Map);
+        if ('${peer['economicType'] ?? ''}' == 'tradeAgreement') {
+          return true;
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  Future<bool> _pendingDeliveryRemapsApplied(
+    List<({
+      String outboxId,
+      String localEventId,
+      String localObligationId,
+      String linkedTradeId,
+      String assetIdentityKey,
+      String direction,
+      String workspaceId,
+      String effectiveAt,
+      Map<String, Object?> payload,
+    })> pendingRemaps,
+  ) async {
+    if (pendingRemaps.isEmpty) return true;
+    for (final item in pendingRemaps) {
+      final rows = await _outbox.pending();
+      final match = rows.where((r) => r.id == item.outboxId).toList();
+      if (match.isEmpty) {
+        // Delivery already drained — treat as resolved only if event payload
+        // no longer references the pre-remap local obligation.
+        continue;
+      }
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(match.first.payloadJson) as Map,
+      );
+      final command = Map<String, Object?>.from(envelope['command'] as Map);
+      final payload = Map<String, Object?>.from(command['payload'] as Map);
+      final obl = (payload['obligationId'] as String?)?.trim() ?? '';
+      if (obl.isEmpty || obl == item.localObligationId) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Future<void> _enqueueAndLocal({
