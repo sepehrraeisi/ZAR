@@ -13,6 +13,7 @@ import 'zar_correction_posting.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_manufactured_purchase_binding.dart';
+import 'zar_manufactured_sale_binding.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -1442,10 +1443,13 @@ class ZarPostAccountingEvent {
         'دریافت امانی طلای ساخته‌شده خارج از محدوده B3 است؛ انتقال کنترل الزامی است.',
       );
     }
+    // Purchase receive: no immediate settle in B3/B4. Sale deliver may settle
+    // under B4 with full AR + cash-against-AR structure (not a net shortcut).
     if (target.assetIdentity.isManufacturedGold &&
+        target.direction == ZarObligationDirection.receive &&
         command.payload['settleAmountToman'] != null) {
       throw const FormatException(
-        'تسویه هم‌زمان روی تحویل طلای ساخته‌شده در B3 پشتیبانی نمی‌شود.',
+        'تسویه هم‌زمان روی دریافت خرید طلای ساخته‌شده پشتیبانی نمی‌شود.',
       );
     }
     final qty = ZarAssetPostingValidation.requireValidPostingQuantity(
@@ -1460,7 +1464,8 @@ class ZarPostAccountingEvent {
     if (headroom.unscaled < BigInt.zero || take.unscaled <= BigInt.zero) {
       throw const FormatException('مقدار تحویل از مانده تعهد بیشتر است.');
     }
-    if (target.direction == ZarObligationDirection.receive) {
+    if (target.direction == ZarObligationDirection.receive ||
+        target.direction == ZarObligationDirection.deliver) {
       ZarManufacturedPurchaseBinding.assertCompleteUniquePieceReceipt(
         asset: target.assetIdentity,
         deliveryQuantity: qty,
@@ -1468,19 +1473,21 @@ class ZarPostAccountingEvent {
       );
       if (target.assetIdentity.isManufacturedPiece) {
         if (target.economicKind != ZarObligationEconomicKind.executoryTrade) {
-          throw const FormatException(
-            'دریافت طلای ساخته‌شده فقط روی تعهد خرید اجرایی باز مجاز است.',
+          throw FormatException(
+            target.direction == ZarObligationDirection.receive
+                ? 'دریافت طلای ساخته‌شده فقط روی تعهد خرید اجرایی باز مجاز است.'
+                : 'تحویل فروش طلای ساخته‌شده فقط روی تعهد فروش اجرایی باز مجاز است.',
           );
         }
         final intended = target.intendedCashboxId?.trim();
         if (intended == null || intended.isEmpty) {
           throw const FormatException(
-            'مکان دریافت مهرشده برای قطعه الزامی است.',
+            'مکان مهرشده برای قطعه الزامی است.',
           );
         }
         if (intended != cashboxId.trim()) {
           throw const FormatException(
-            'مکان دریافت با صندوق مقصد مهرشده قطعه هم‌خوان نیست.',
+            'مکان تحویل با صندوق مهرشده قطعه هم‌خوان نیست.',
           );
         }
       }
@@ -1864,6 +1871,33 @@ class ZarPostAccountingEvent {
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
       );
     }
+    // B4-R2: unique-piece SID must remain reliable at financial delivery.
+    if (assetObl.assetIdentity.isManufacturedPiece) {
+      if (layer.method != 'specific_identification') {
+        throw const FormatException(
+          'تحویل فروش قطعه ساخته‌شده فقط با لایه شناسایی ویژه مجاز است.',
+        );
+      }
+      if (layer.carryingCostToman <= BigInt.zero) {
+        throw const FormatException(
+          'بهای حمل SID برای تحویل فروش قطعه قابل اتکا نیست.',
+        );
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).toString() !=
+          ZarExactDecimal.parse(qty).toString()) {
+        throw const FormatException(
+          'مقدار لایه SID با تحویل کامل قطعه یکتا هم‌خوان نیست.',
+        );
+      }
+      final intended = assetObl.intendedCashboxId?.trim();
+      if (intended != null &&
+          intended.isNotEmpty &&
+          intended != cashboxId.trim()) {
+        throw const FormatException(
+          'مکان تحویل فروش با مکان مهرشده قطعه هم‌خوان نیست.',
+        );
+      }
+    }
     // Full operational reconciliation — equal quantity is not enough.
     // Contaminated, mismatched, or unavailable carrying blocks COGS.
     // Provisional evidence may sell only when this contract still discloses carrying.
@@ -2166,11 +2200,15 @@ class ZarPostAccountingEvent {
     final toman = _requirePositiveToman(command.payload['amountToman']);
     final explicitTradeId = (command.payload['tradeId'] as String?)?.trim() ??
         (command.payload['dealId'] as String?)?.trim();
-    // Manufactured purchase lines require an explicit stable tradeId (B3-R3).
-    final tradeId = (asset.isManufacturedGold && side == 'buy')
+    // Manufactured purchase/sale lines require an explicit stable tradeId.
+    final manufacturedLine = asset.isManufacturedGold &&
+        (side == 'buy' || side == 'sell');
+    final tradeId = manufacturedLine
         ? (explicitTradeId == null || explicitTradeId.isEmpty
-            ? (throw const FormatException(
-                'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.',
+            ? (throw FormatException(
+                side == 'buy'
+                    ? 'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.'
+                    : 'شناسه پایدار خط فروش طلای ساخته‌شده الزامی است.',
               ))
             : explicitTradeId)
         : (explicitTradeId == null || explicitTradeId.isEmpty
@@ -2192,9 +2230,9 @@ class ZarPostAccountingEvent {
         'شناسه معامله طلای ساخته‌شده قابل استفاده مجدد نیست.',
       );
     }
-    if (asset.isManufacturedGold && side == 'buy' && priorWithTradeId.isNotEmpty) {
+    if (manufacturedLine && priorWithTradeId.isNotEmpty) {
       throw const FormatException(
-        'شناسه معامله خرید طلای ساخته‌شده تکراری یا مبهم است.',
+        'شناسه معامله طلای ساخته‌شده تکراری یا مبهم است.',
       );
     }
 
@@ -2208,6 +2246,16 @@ class ZarPostAccountingEvent {
         quantity: quantity,
         acquisitionConsiderationToman: toman,
         tradeId: tradeId,
+      );
+      pricingSnapshotId = bound.snapshotId;
+      intendedCashboxId = bound.intendedCashboxId;
+    } else if (asset.isManufacturedGold && side == 'sell') {
+      final bound = _bindManufacturedSaleAgreement(
+        event: event,
+        command: command,
+        asset: asset,
+        quantity: quantity,
+        saleConsiderationToman: toman,
       );
       pricingSnapshotId = bound.snapshotId;
       intendedCashboxId = bound.intendedCashboxId;
@@ -2349,6 +2397,55 @@ class ZarPostAccountingEvent {
       );
     }
     return (snapshotId: snapshotId, intendedCashboxId: piece.cashboxId);
+  }
+
+  /// Authoritative catalog + B2 snapshot + owned SID inventory for sale.
+  ({String snapshotId, String intendedCashboxId}) _bindManufacturedSaleAgreement({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarAssetIdentity asset,
+    required String quantity,
+    required BigInt saleConsiderationToman,
+  }) {
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    if (snapshotId == null || snapshotId.isEmpty) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت مهرشده برای توافق فروش طلای ساخته‌شده الزامی است.',
+      );
+    }
+    final authority = store.manufacturedPurchaseAuthority;
+    final session = store.manufacturedAuthSession;
+    if (authority == null || session == null) {
+      throw const FormatException(
+        'مرجع معتبر کاتالوگ/اسنپ‌شات برای توافق فروش طلای ساخته‌شده پیکربندی نشده است.',
+      );
+    }
+    final pieceMap = command.payload['catalogPiece'];
+    final snapMap = command.payload['pricingSnapshot'];
+    final resolved = authority.resolveAuthoritativeBinding(
+      workspaceId: event.workspaceId,
+      identityKey: asset.key,
+      pricingSnapshotId: snapshotId,
+      actorId: command.actorId,
+      trustedPermissions: session,
+      callerCatalogPiece:
+          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
+      callerPricingSnapshot:
+          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
+    );
+    ZarManufacturedSaleBinding.validateSaleAgreement(
+      workspaceId: event.workspaceId,
+      asset: asset,
+      quantity: quantity,
+      saleConsiderationToman: saleConsiderationToman,
+      catalogPiece: resolved.catalogPiece,
+      pricingSnapshot: resolved.pricingSnapshot,
+      store: store,
+    );
+    return (
+      snapshotId: snapshotId,
+      intendedCashboxId: resolved.catalogPiece.cashboxId,
+    );
   }
 
 }

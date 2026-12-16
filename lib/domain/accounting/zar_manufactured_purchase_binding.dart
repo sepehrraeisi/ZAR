@@ -110,7 +110,7 @@ abstract final class ZarManufacturedPurchaseBinding {
     final rem = ZarExactDecimal.parse(remainingQuantity);
     if (take.toString() != rem.toString()) {
       throw const FormatException(
-        'دریافت جزئی قطعه یکتا مجاز نیست؛ باید کامل تحویل شود.',
+        'تحویل جزئی قطعه یکتا مجاز نیست؛ باید کامل باشد.',
       );
     }
   }

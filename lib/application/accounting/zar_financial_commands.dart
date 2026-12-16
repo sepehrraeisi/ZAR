@@ -294,25 +294,39 @@ class ZarFinancialCommands {
   /// Authoritative local industry gate. [industryProfileHint] is ignored for
   /// operational permission (may be stale/foreign/omitted).
   ///
-  /// When [allowManufacturedPurchaseReceive] is true, the narrow E2-B3 purchase
-  /// flag may authorize manufactured buy paths without unlocking sales/QA.
+  /// Narrow gates: B3 purchase and/or B4 sale/returns — never broad QA alone.
   ZarFinancialCommandResult<void> _denyIfIndustryNewTradingBlocked({
     required String workspaceId,
     required ZarAssetIdentity asset,
     String? idempotencyKey,
     bool allowManufacturedPurchaseReceive = false,
+    bool allowManufacturedSaleReturns = false,
   }) {
     if (asset.isManufacturedGold &&
         !ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled &&
         !(allowManufacturedPurchaseReceive &&
-            ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled)) {
+            ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled) &&
+        !(allowManufacturedSaleReturns &&
+            ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled)) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'manufactured_financial_unavailable',
         denialFa:
             'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
       );
     }
+    final b4ManufacturedSalePath = asset.isManufacturedGold &&
+        allowManufacturedSaleReturns &&
+        ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled;
     if (industryAuthority == null) {
+      if (b4ManufacturedSalePath) {
+        // Missing bound authority must not reopen an unconfigured legacy path
+        // for new manufactured application sales. Isolated canonical fixtures
+        // continue to use the live writer directly.
+        return ZarFinancialCommandResult.denied(
+          denialCode: 'industry_config_unavailable',
+          denialFa: 'مرجع پیکربندی صنفی برای فروش مصنوعات متصل نیست.',
+        );
+      }
       // No bound authority → treat as unconfigured harness / E1 fixture path.
       return ZarFinancialCommandResult.ok(null);
     }
@@ -323,6 +337,15 @@ class ZarFinancialCommands {
         )) {
       // Already-accepted identical replay is not a new economic transaction.
       return ZarFinancialCommandResult.ok(null);
+    }
+    // B4 DEV: unique-piece sale uses configured manufactured activity + explicit
+    // enabled trading asset without promoting FeatureRegistry readiness or
+    // unlocking Quick Add / SKU-WAC.
+    if (b4ManufacturedSalePath) {
+      return industryAuthority!.denyIfManufacturedDevSaleNotConfigured(
+        workspaceId: workspaceId,
+        asset: asset,
+      );
     }
     return industryAuthority!.denyNewTradingIfRestricted(
       workspaceId: workspaceId,
@@ -404,6 +427,9 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    String? pricingSnapshotId,
+    Map<String, Object?>? catalogPiece,
+    Map<String, Object?>? pricingSnapshot,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -423,12 +449,16 @@ class ZarFinancialCommands {
       workspaceId: workspaceId,
       asset: asset,
       idempotencyKey: idempotencyKey,
+      allowManufacturedSaleReturns: true,
     );
     if (!industryGate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: industryGate.denialCode!,
         denialFa: industryGate.denialFa!,
       );
+    }
+    if (asset.isManufacturedGold) {
+      writer.repo.bindManufacturedAuthSession(permissions);
     }
     return _captureDomainWrite(
       () => writer.postTradeAgreement(
@@ -441,6 +471,9 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         tradeId: tradeId,
         idempotencyKey: idempotencyKey,
+        pricingSnapshotId: pricingSnapshotId,
+        catalogPiece: catalogPiece,
+        pricingSnapshot: pricingSnapshot,
       ),
     );
   }
