@@ -101,7 +101,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 prior tip (docs pin) | `c1c455410c4f5c349b59bbf1c5a80d8694da6285` |
 | E2-B5 R1–R3 implementation HEAD | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` |
 | E2-B5 reviewed FAIL HEAD (hydration) | `26b84967749eef5eb8c874c39dc19018524165e9` — Flutter job FAIL (A-D-full snapshot missing under REQUIRE_SYNC); Phase A2 `49808542310` |
-| **E2-B5 Final Evidence implementation** | tip after F1–F3 commit — local PASS (916/4 Flutter + REQUIRE_SYNC; shared 13/13 Dart+PB semantic; hydrate A–D/M; remap A–E; compound+staged; C5 34/34; corruption 13/13; web release); five CI checks pending; **NOT ACCEPTED** |
+| **E2-B5 Final Evidence implementation** | **`b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382`** — local PASS (916/4 Flutter + REQUIRE_SYNC; shared 13/13 Dart+PB semantic; hydrate A–D/M; remap A–E; compound+staged; C5 34/34; corruption 13/13; web release); five CI checks pending; **NOT ACCEPTED** |
 
 ### CI trigger limitation and disposition
 

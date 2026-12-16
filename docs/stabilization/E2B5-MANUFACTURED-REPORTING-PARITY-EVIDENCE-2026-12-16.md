@@ -18,7 +18,7 @@
 | HEAD بازبینی‌شدهٔ قبلی (شکست هیدریشن CI) | `26b84967749eef5eb8c874c39dc19018524165e9` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **پیاده‌سازی بستن نهایی شواهد (این بسته)** | *(پس از commit محلی؛ تا سبز شدن پنج چک CI روی tip نهایی = Final CI-tested HEAD)* |
+| **پیاده‌سازی بستن نهایی شواهد (این بسته)** | `b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382` — تا سبز شدن پنج چک CI روی tip نهایی ≠ Final CI-tested HEAD |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus / acceptance / CSV byte-stable برای InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
