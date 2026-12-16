@@ -333,6 +333,44 @@ abstract final class ZarCorrectionPosting {
         'مقدار برگشت از مانده معامله اصلی بیشتر است.',
       );
     }
+    // B4-R2: unique manufactured pieces are indivisible — reject before mutation.
+    if (asset.isManufacturedPiece) {
+      if (ZarExactDecimal.parse(alreadyQty).unscaled > BigInt.zero) {
+        throw const FormatException(
+          'برگشت تکراری قطعه یکتا رد شد.',
+        );
+      }
+      if (take.toString() != ZarExactDecimal.parse(originalQty).toString()) {
+        throw const FormatException(
+          'برگشت جزئی قطعه یکتا مجاز نیست؛ باید کامل باشد.',
+        );
+      }
+      if (cashboxId.trim() != movement.cashboxId.trim()) {
+        throw const FormatException(
+          'مکان برگشت با مکان تحویل اصلی قطعه هم‌خوان نیست؛ انتقال ساخته‌شده پشتیبانی نمی‌شود.',
+        );
+      }
+      if (sale) {
+        final existingOwned = store.cashboxQuantity(
+          cashboxId: cashboxId,
+          identity: asset,
+          ownershipFilter: ZarOwnershipKind.owned,
+        );
+        if (ZarExactDecimal.parse(existingOwned).unscaled > BigInt.zero) {
+          throw const FormatException(
+            'بازگردانی قطعه یکتا روی موجودی مالک‌شدهٔ ناسازگار رد شد.',
+          );
+        }
+        final existingLayer = store.costLayerForAsset(asset.key);
+        if (existingLayer != null &&
+            ZarExactDecimal.parse(existingLayer.remainingQuantity).unscaled >
+                BigInt.zero) {
+          throw const FormatException(
+            'لایه بهای SID فعال برای قطعه برگشتی نباید از قبل وجود داشته باشد.',
+          );
+        }
+      }
+    }
     final costPortion = zarProportionalConsideration(
       totalQuantity: originalQty,
       portionQuantity: take,
@@ -360,8 +398,19 @@ abstract final class ZarCorrectionPosting {
     );
     late final ZarCostBasisLayer nextLayer;
     if (sale) {
+      // Unique manufactured pieces restore SID only — never melted WAC fallback.
+      final restoreMethod = asset.isManufacturedPiece
+          ? 'specific_identification'
+          : (layer?.method ?? store.policy.meltedGoldCostMethod);
+      if (asset.isManufacturedPiece &&
+          layer != null &&
+          layer.method != 'specific_identification') {
+        throw const FormatException(
+          'بازگردانی بهای قطعه ساخته‌شده فقط با شناسایی ویژه مجاز است.',
+        );
+      }
       nextLayer = ZarMovingWeightedAverage.acquireOnto(
-        existing: layer,
+        existing: asset.isManufacturedPiece ? null : layer,
         workspaceId: event.workspaceId,
         asset: asset,
         acquiredQuantity: take,
@@ -369,7 +418,7 @@ abstract final class ZarCorrectionPosting {
         acquisitionEventId: layer?.acquisitionEventId ?? event.eventId,
         effectiveAt: event.effectiveAt,
         policy: store.policy,
-        method: layer?.method ?? store.policy.meltedGoldCostMethod,
+        method: restoreMethod,
       );
     } else {
       if (layer == null) {

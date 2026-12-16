@@ -326,6 +326,16 @@ class ZarFinancialCommands {
       // Already-accepted identical replay is not a new economic transaction.
       return ZarFinancialCommandResult.ok(null);
     }
+    // B4 DEV: unique-piece sale uses configured manufactured activity without
+    // promoting FeatureRegistry readiness or unlocking Quick Add / SKU-WAC.
+    if (asset.isManufacturedGold &&
+        allowManufacturedSaleReturns &&
+        ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled) {
+      return industryAuthority!.denyIfManufacturedDevSaleNotConfigured(
+        workspaceId: workspaceId,
+        asset: asset,
+      );
+    }
     return industryAuthority!.denyNewTradingIfRestricted(
       workspaceId: workspaceId,
       asset: asset,
@@ -406,6 +416,9 @@ class ZarFinancialCommands {
     required DateTime effectiveAt,
     required String tradeId,
     String? idempotencyKey,
+    String? pricingSnapshotId,
+    Map<String, Object?>? catalogPiece,
+    Map<String, Object?>? pricingSnapshot,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -425,12 +438,16 @@ class ZarFinancialCommands {
       workspaceId: workspaceId,
       asset: asset,
       idempotencyKey: idempotencyKey,
+      allowManufacturedSaleReturns: true,
     );
     if (!industryGate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: industryGate.denialCode!,
         denialFa: industryGate.denialFa!,
       );
+    }
+    if (asset.isManufacturedGold) {
+      writer.repo.bindManufacturedAuthSession(permissions);
     }
     return _captureDomainWrite(
       () => writer.postTradeAgreement(
@@ -443,6 +460,9 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         tradeId: tradeId,
         idempotencyKey: idempotencyKey,
+        pricingSnapshotId: pricingSnapshotId,
+        catalogPiece: catalogPiece,
+        pricingSnapshot: pricingSnapshot,
       ),
     );
   }

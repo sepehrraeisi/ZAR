@@ -1871,6 +1871,33 @@ class ZarPostAccountingEvent {
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
       );
     }
+    // B4-R2: unique-piece SID must remain reliable at financial delivery.
+    if (assetObl.assetIdentity.isManufacturedPiece) {
+      if (layer.method != 'specific_identification') {
+        throw const FormatException(
+          'تحویل فروش قطعه ساخته‌شده فقط با لایه شناسایی ویژه مجاز است.',
+        );
+      }
+      if (layer.carryingCostToman <= BigInt.zero) {
+        throw const FormatException(
+          'بهای حمل SID برای تحویل فروش قطعه قابل اتکا نیست.',
+        );
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).toString() !=
+          ZarExactDecimal.parse(qty).toString()) {
+        throw const FormatException(
+          'مقدار لایه SID با تحویل کامل قطعه یکتا هم‌خوان نیست.',
+        );
+      }
+      final intended = assetObl.intendedCashboxId?.trim();
+      if (intended != null &&
+          intended.isNotEmpty &&
+          intended != cashboxId.trim()) {
+        throw const FormatException(
+          'مکان تحویل فروش با مکان مهرشده قطعه هم‌خوان نیست.',
+        );
+      }
+    }
     // Full operational reconciliation — equal quantity is not enough.
     // Contaminated, mismatched, or unavailable carrying blocks COGS.
     // Provisional evidence may sell only when this contract still discloses carrying.

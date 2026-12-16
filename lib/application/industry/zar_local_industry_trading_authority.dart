@@ -1,6 +1,7 @@
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_asset_identity.dart';
 import '../../domain/industry/zar_business_profile.dart';
+import '../../domain/industry/zar_industry_types.dart';
 import '../../domain/industry/zar_operational_capability_query.dart';
 import '../../domain/industry/zar_user_experience_preferences.dart';
 import '../../domain/industry/zar_workspace_capabilities.dart';
@@ -65,6 +66,56 @@ class ZarLocalIndustryTradingAuthority {
       ledger: ledger,
     );
     if (!snap.allowsNewTradingFor(asset)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+    return ZarFinancialCommandResult.ok(null);
+  }
+
+  /// E2-B4 DEV sale eligibility: require persisted **configured** manufactured
+  /// activity for unique pieces. Does **not** promote FeatureRegistry readiness
+  /// or unlock Quick Add / SKU-WAC. Flag alone cannot bypass melted-only / disabled
+  /// manufactured configuration.
+  ZarFinancialCommandResult<void> denyIfManufacturedDevSaleNotConfigured({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+  }) {
+    if (!asset.isManufacturedPiece) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'manufactured_sku_unavailable',
+        denialFa: 'فروش SKU-WAC طلای ساخته‌شده در این بسته مجاز نیست.',
+      );
+    }
+    final ws = workspaceId.trim();
+    if (ws.isEmpty) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'شناسه فضای کاری برای پیکربندی صنفی نامعتبر است.',
+      );
+    }
+    late final ZarWorkspaceCapabilities? caps;
+    try {
+      caps = _loadCapabilities(ws);
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: e.message,
+      );
+    } catch (_) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'پیکربندی صنفی فضای کاری در دسترس نیست.',
+      );
+    }
+    if (caps == null) {
+      // Legitimate legacy / unconfigured workspace — no industry restriction.
+      return ZarFinancialCommandResult.ok(null);
+    }
+    if (!caps.configuredActivities.contains(
+      ZarBusinessActivity.manufacturedGold,
+    )) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'industry_asset_unavailable',
         denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
