@@ -17,12 +17,15 @@
 | پیاده‌سازی residual B4-R1/R2 | `5edac303757b072605bf60c852d2650ca22684ab` |
 | HEAD شواهد residual (docs) | `91feecf32519745db8dda4a459b6218697169a47` |
 | پیاده‌سازی بستن واجدشرایطی محلی (eligibility) | `269f92d092d15d399c41f0f8c50a23f6b6120d30` |
+| HEAD شواهد eligibility (docs tip با CI سبز) | `ab3cafb19d7f12c8232d38dd15f3ebcb35b61d09` |
+| Phase A2 CI (روی `ab3cafb…`) | `49745717274` |
+| Supply Chain CI (روی `ab3cafb…`) | `49745717513` |
 | HEAD بررسی‌شدهٔ B3 (immutable) | `f4fbbedee81d4672575351a70fd2ec72cf67e0be` |
 | پیاده‌سازی پذیرفتهٔ B3 | `14bc4cefa6e12eb209500988bfb2ef2ae1458cd4` |
 | Draft PR پایه | [#201](https://github.com/sepehrraeisi/ZAR/pull/201) — Draft/unmerged |
 | Draft PR این بسته | [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged؛ base `feature/e2b3-manufactured-purchase` |
 
-پذیرش بسته همچنان **معلق بازبینی مستقل** است. CI پنج‌گانه روی HEAD نهایی پس از push ثبت می‌شود.
+پنج چک اجباری روی `ab3cafb…` SUCCESS. پذیرش بسته همچنان **معلق بازبینی مستقل** است.
 
 ## بستن واجدشرایطی محلی (Final Local Eligibility Closure)
 

@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B3 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; reviewed HEAD `f4fbbed…`; impl `14bc4ce…`; prior integrity `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`).  
 **Prior:** E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (baseline impl `787a7ce…`; residual R1/R2 `5edac30…`; local eligibility closure impl `269f92d092d15d399c41f0f8c50a23f6b6120d30`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
+**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (baseline impl `787a7ce…`; residual R1/R2 `5edac30…`; local eligibility closure impl `269f92d092d15d399c41f0f8c50a23f6b6120d30`; evidence/CI tip `ab3cafb19d7f12c8232d38dd15f3ebcb35b61d09`; CI `49745717274` / `49745717513`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
 
 ---
 
@@ -213,7 +213,7 @@ Branch: `feature/e2b4-manufactured-sale-returns` (base `feature/e2b3-manufacture
 Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` (Persian).  
 Scope (DEV candidate): application sale eligibility aligned with E2-A; sale boundary + unique-piece return/SID residuals; fixtures E–M preserved.  
 Does **not** complete GLD-01/02/03/04/TX-14. Fixture P / Quick Add deferred. No B5. ≠ product acceptance.  
-Five required CI checks: record on final pushed HEAD after eligibility closure (see evidence / PR #202).
+Five required CI checks SUCCESS on evidence tip `ab3cafb…` (Phase A2 `49745717274`; Supply Chain `49745717513`).
 
 ---
 
