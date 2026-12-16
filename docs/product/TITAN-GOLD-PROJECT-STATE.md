@@ -97,6 +97,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
 | E2-B5.4 parity addendum | `e0b7993…` (+ Quick Add snapshot gate `1a7d535…`) |
+| **E2-B5 CI-tested HEAD** | **`09860e29a417efca0abeaae18f6470e0e478824c`** — five checks SUCCESS; Phase A2 `49761852883`; Supply Chain `49761852843` — **NOT ACCEPTED** |
 
 ### CI trigger limitation and disposition
 

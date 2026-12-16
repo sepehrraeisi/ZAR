@@ -22,10 +22,13 @@
 | پیاده‌سازی B5.3 Fixture P | `969740e…` |
 | پیاده‌سازی B5.3 sync HTTP | `d1172ae…` |
 | پیاده‌سازی B5.4 parity addendum | `e0b7993…` |
-| اصلاح دروازهٔ Quick Add (snapshot الزامی) | `1a7d535…` |
-| **HEAD نهایی بررسی/CI (پس از بستن اسنادی ثبت می‌شود)** | جدا از این سند تا پس از پنج چک SUCCESS |
+| اصلاح دروازهٔ Quick Add (snapshot الزامی) | `1a7d535618e3a95036bad7a6bb226f509dbe21ea` |
+| بستن اسنادی + harden sync | `09860e29a417efca0abeaae18f6470e0e478824c` |
+| **HEAD نهایی CI-tested (پنج چک SUCCESS)** | `09860e29a417efca0abeaae18f6470e0e478824c` |
+| Phase A2 CI | `49761852883` |
+| Supply Chain CI | `49761852843` |
 
-پنج چک اجباری روی HEAD نهایی باید SUCCESS باشند. بستن اسنادی جایگزین SHA بازبینی‌شده نیست.
+پنج چک اجباری روی HEAD `09860e2…` SUCCESS. بستن اسنادی بعدی جایگزین این SHA نیست مگر CI مجدد.
 
 ## دامنهٔ B5 (DEV)
 
@@ -64,9 +67,12 @@
 | PB fail-closed | ۹ reject + ۲ کنترل مثبت legacy |
 | B4 ترکیبی | ۲۵/۲۵ PASS |
 | B3/B1/B2/E2-A (industry+compound) | PASS |
-| Analyze | ۲۵ infos (بدون warning جدید) |
-| E1-C5 اصلی / hydration / corruption | باید روی HEAD نهایی تأیید شود |
-| Flutter کامل / web / پنج چک CI | روی HEAD نهایی |
+| Analyze | exit 0 / ۲۵ infos |
+| E1-C5 Dart/PB | ۳۴/۳۴ aggregate+semantic؛ sync PASS؛ rejection ۱۹ |
+| Server corruption | ۱۳/۱۳ |
+| Flutter کامل | **۹۰۷ PASS / ۱ SKIP** |
+| Web debug | SUCCESS |
+| پنج چک CI روی `09860e2…` | SUCCESS |
 
 ## اعداد مستقل حفظ‌شده
 
