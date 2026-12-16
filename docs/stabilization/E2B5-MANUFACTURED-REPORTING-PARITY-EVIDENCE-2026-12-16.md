@@ -19,7 +19,10 @@
 | tip بازبینی‌شدهٔ ورودی این residual | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **پیاده‌سازی Semantic Fidelity / Compound Recovery (این بسته)** | *working tree محلی تأیید شده — Implementation SHA پس از commit درخواستی مالک* |
+| **Implementation SHA (Semantic Fidelity / Compound Recovery)** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
+| **Final CI-tested HEAD** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** (پنج چک SUCCESS؛ در صورت commit پین اسناد بعدی، HEAD نهایی جداگانه تأیید می‌شود) |
+| Phase A2 run | **`49862052635`** SUCCESS |
+| Supply Chain run | **`49862052896`** SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus / acceptance / CSV byte-stable برای InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
@@ -90,27 +93,45 @@ Oracleهای A–D و M حفظ شده‌اند.
 
 ---
 
-## تأیید اجباری (محلی، تازه)
+## تأیید اجباری CI روی Implementation SHA `0da4bf9…`
 
-| مورد | نتیجه |
+| چک | نتیجه |
 | --- | --- |
-| Comparator منفی | PASS (۶ کنترل) |
-| Shared ۱۳ سناریو Dart+PB+cross | ۱۳/۱۳ aggregate + ۱۳/۱۳ semantic |
-| هیدریشن اجباری A–D / M | PASS |
-| Compound D/B/E + staged HTTP | PASS |
-| Remap integrity (واحد) | PASS |
-| Flutter کامل + `ZAR_B5_REQUIRE_SYNC=1` | **۹۱۹ PASS / ۳ SKIP** |
-| Analyze (`--no-fatal-infos`) | فقط infoهای از پیش؛ بدون error/warning جدید |
-| E1-C5 Dart | ۳۴/۳۴ |
-| E1-C5 PB + cross | ۳۴/۳۴ aggregate+semantic |
-| E1-C5 corruption / negatives | ۱۳/۱۳ و ۹/۹ |
-| B4 / B1 / E2-A regression slice | PASS (در isolation؛ suite کامل در Flutter کامل) |
-| Web `--release` | SUCCESS (`build/web`) |
-| پنج چک CI روی tip نهایی | **پس از commit+push — در انتظار** |
+| flutter-checks | SUCCESS |
+| pocketbase-authorization | SUCCESS |
+| secrets-scan | SUCCESS |
+| dependency-sbom | SUCCESS |
+| GitGuardian Security Checks | SUCCESS |
+| Phase A2 | `49862052635` SUCCESS |
+| Supply Chain | `49862052896` SUCCESS |
 
-### SKIPهای مشاهده‌شده (صادقانه)
+### گام‌های اجباری داخل flutter-checks (همه conclusion=success)
 
-در اجرای کامل با `ZAR_B5_REQUIRE_SYNC=1`: **۳ SKIP** (کاهش نسبت به ۴ SKIP قبلی چون هیدریشن manufactured و markerهای compound در همان tree موجود بودند). SKIPهای باقی‌مانده مربوط به env ناقص CI محلی‌اند (sync acceptance / C5 sync lab / backup-v11 credentials) — **SKIP جدید برای سبز کردن B5 اضافه نشده**.
+| گام CI | نتیجه |
+| --- | --- |
+| Analyze | SUCCESS |
+| Run Dart parity fixtures (E1-C5) | SUCCESS |
+| Run PocketBase parity, hydration source, and sync round trip | SUCCESS |
+| Run manufactured B5 sync lab | SUCCESS |
+| Run manufactured B5 Dart shared parity | SUCCESS |
+| Run manufactured B5 semantic comparator negatives | SUCCESS |
+| Generate manufactured B5 parity snapshots for hydration | SUCCESS |
+| Run tests (full Flutter + REQUIRE_SYNC) | SUCCESS |
+| Build default ZAR+ web preview | SUCCESS |
+
+**شمارش عددی دقیق PASS/SKIP از لاگ خام CI:** دانلود لاگ Actions بدون `gh` auth → HTTP 403؛ بنابراین شمارش خط‌به‌خط لاگ CI اینجا جایگزین نتایج محلی نشده است. فقط conclusion گام‌ها و پنج چک ثبت می‌شود.
+
+### تأیید محلی پیش از push (جدا از CI — جایگزین CI نیست)
+
+| مورد | نتیجه محلی |
+| --- | --- |
+| Comparator منفی | ۶/۶ PASS |
+| Shared ۱۳ Dart+PB+cross | ۱۳/۱۳ aggregate + ۱۳/۱۳ semantic |
+| هیدریشن A–D / M | PASS |
+| Compound D/B/E + staged | PASS |
+| Flutter + REQUIRE_SYNC | ۹۱۹ PASS / ۳ SKIP |
+| E1-C5 Dart/PB cross | ۳۴/۳۴ |
+| Web `--release` | SUCCESS |
 
 ---
 
