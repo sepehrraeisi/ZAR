@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B3 **ACCEPTED — DEV SCOPE ONLY** (2026-12-15; reviewed HEAD `f4fbbed…`; impl `14bc4ce…`; prior integrity `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`).  
 **Prior:** E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (impl `787a7cea92c569428769df167a5c225ec0e46f26`; CI tip `aee46dca0847…` runs `49541032555` / `49541032418`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
+**Current implementation package:** E2-B4 manufactured sale / SID COGS / settlement / returns — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (baseline impl `787a7ce…`; residual R1/R2 `5edac303757b072605bf60c852d2650ca22684ab`; CI `49740808580` / `49740808531`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202); evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).
 
 ---
 
@@ -207,11 +207,12 @@ Scope (DEV): authoritative purchase/receive/SID/prepay/payable; R1–R6 + F1/F2;
 Does **not** complete GLD-01/02/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B4 is a separate authorized package.
 
 **E2-B4 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW.**  
-Implementation: `787a7cea92c569428769df167a5c225ec0e46f26`. Branch: `feature/e2b4-manufactured-sale-returns` (base `feature/e2b3-manufactured-purchase`).  
-Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged. Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` (Persian).  
-Scope (DEV candidate): narrow sale/returns gate; SID COGS; settlement; full-piece sale/purchase returns; fixtures E–M + integrity.  
+Baseline impl: `787a7cea92c569428769df167a5c225ec0e46f26`. Residual R1/R2: `5edac303757b072605bf60c852d2650ca22684ab`.  
+Branch: `feature/e2b4-manufactured-sale-returns` (base `feature/e2b3-manufactured-purchase`). Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged.  
+Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` (Persian).  
+Scope (DEV candidate): application sale boundary + unique-piece return/SID integrity residuals; fixtures E–M preserved.  
 Does **not** complete GLD-01/02/03/04/TX-14. Fixture P / Quick Add deferred. No B5. ≠ product acceptance.  
-Five required CI checks SUCCESS on `aee46dca08478d21fb48b67db673875f21edc3b6` (Phase A2 `49541032555`; Supply Chain `49541032418`).
+Five required CI checks SUCCESS on residual HEAD `5edac30…` (Phase A2 `49740808580`; Supply Chain `49740808531`).
 
 ---
 
