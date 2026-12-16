@@ -14,6 +14,8 @@ import '../local/zar_local_database.dart';
 import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
+import '../../domain/accounting/zar_accounting_types.dart';
+import '../../domain/accounting/zar_canonical_command.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
@@ -366,18 +368,57 @@ class ZarCloudOfflineRepository
 
   Future<void> drainOutbox() async {
     final pending = await _outbox.pending();
-    for (final entry in pending) {
+    // Prefer tradeAgreement before dependent delivery/payment children so
+    // chained offline compounds can remap obligation ids after agreement ack.
+    final ordered = [...pending]..sort((a, b) {
+      int rank(ZarSyncOutboxEntryRow e) {
+        if (e.entityType != ZarAccountingOutbox.entityType) return 1;
+        try {
+          final envelope = Map<String, Object?>.from(
+            jsonDecode(e.payloadJson) as Map,
+          );
+          final command = Map<String, Object?>.from(
+            envelope['command'] as Map,
+          );
+          final t = '${command['economicType'] ?? ''}';
+          if (t == 'tradeAgreement') return 0;
+          if (t == 'delivery' ||
+              t == 'supplierPrepayment' ||
+              t == 'customerAdvance' ||
+              t == 'payablePayment' ||
+              t == 'collection') {
+            return 2;
+          }
+        } catch (_) {}
+        return 1;
+      }
+
+      final ra = rank(a);
+      final rb = rank(b);
+      if (ra != rb) return ra.compareTo(rb);
+      return a.createdAtMicros.compareTo(b.createdAtMicros);
+    });
+    for (final entry in ordered) {
       try {
         if (entry.entityType == ZarAccountingOutbox.entityType) {
           final acctOutbox = ZarAccountingOutbox(_local.database);
           try {
+            // Always re-read payload — chained remap may have rewritten
+            // obligationId after a prior tradeAgreement ack in this drain.
+            final freshRows = await (_local.database.select(
+                  _local.database.zarSyncOutboxEntries,
+                )..where((r) => r.id.equals(entry.id)))
+                .get();
+            if (freshRows.isEmpty) continue;
+            final fresh = freshRows.single;
+            if (fresh.status != ZarSyncOutbox.statusPending) continue;
             final envelope = Map<String, Object?>.from(
-              jsonDecode(entry.payloadJson) as Map,
+              jsonDecode(fresh.payloadJson) as Map,
             );
             final command = Map<String, Object?>.from(
               envelope['command'] as Map,
             );
-            await _outbox.markAttempt(entry.id, attempts: entry.attempts + 1);
+            await _outbox.markAttempt(entry.id, attempts: fresh.attempts + 1);
             late final Map<String, Object?> response;
             try {
               response = await _remote.syncAccountingPost(command);
@@ -414,8 +455,32 @@ class ZarCloudOfflineRepository
               ZarAccountingSyncStatus.acknowledged,
             );
             await _outbox.remove(entry.id);
-            await _persistRevisionMap();
             _markOnline();
+            // Chained offline compound: remap BEFORE revision-map persist so a
+            // manufactured ops-deal decode fault cannot skip obligation remap.
+            final economicType = '${command['economicType'] ?? ''}';
+            if (economicType == 'tradeAgreement') {
+              try {
+                final pendingRemaps =
+                    await _capturePendingDeliveryObligationRemaps(
+                  agreementCommand: command,
+                );
+                await _pullAuthoritativeAccounting();
+                await _applyPendingDeliveryObligationRemaps(pendingRemaps);
+              } catch (error, stack) {
+                debugPrint(
+                  'chained delivery remap after agreement failed: $error\n$stack',
+                );
+              }
+            }
+            // Ops revision map is best-effort — never block accounting ack/remap.
+            try {
+              await _persistRevisionMap();
+            } catch (error, stack) {
+              debugPrint(
+                'persistRevisionMap after accounting ack failed: $error\n$stack',
+              );
+            }
           } on ZarAccountingOutboxRejected catch (error) {
             await acctOutbox.markStatus(
               entry.id,
@@ -579,6 +644,155 @@ class ZarCloudOfflineRepository
       return false;
     }
     return true;
+  }
+
+  /// Capture local obligation correlation for pending delivery outbox rows
+  /// before an agreement snapshot supersedes locally minted ids.
+  Future<List<({
+    String outboxId,
+    String localEventId,
+    String localObligationId,
+    String linkedTradeId,
+    String assetIdentityKey,
+    String direction,
+    String workspaceId,
+    String effectiveAt,
+    Map<String, Object?> payload,
+  })>> _capturePendingDeliveryObligationRemaps({
+    required Map<String, Object?> agreementCommand,
+  }) async {
+    final accounting = _accounting;
+    if (accounting == null) return const [];
+    final agrPayload = Map<String, Object?>.from(
+      (agreementCommand['payload'] as Map?) ?? const {},
+    );
+    final agrTrade = (agrPayload['tradeId'] as String?)?.trim() ??
+        (agrPayload['dealId'] as String?)?.trim() ??
+        '';
+    final agrAsset = (agrPayload['assetIdentityKey'] as String?)?.trim() ?? '';
+    final agrSide = (agrPayload['side'] as String?)?.trim() ?? '';
+    final agrDirection = agrSide == 'sell' ? 'deliver' : 'receive';
+    final pending = await _outbox.pending();
+    final out = <({
+      String outboxId,
+      String localEventId,
+      String localObligationId,
+      String linkedTradeId,
+      String assetIdentityKey,
+      String direction,
+      String workspaceId,
+      String effectiveAt,
+      Map<String, Object?> payload,
+    })>[];
+    for (final entry in pending) {
+      if (entry.entityType != ZarAccountingOutbox.entityType) continue;
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(entry.payloadJson) as Map,
+      );
+      final command = Map<String, Object?>.from(envelope['command'] as Map);
+      if (command['economicType'] != 'delivery') continue;
+      final payload = Map<String, Object?>.from(command['payload'] as Map);
+      final localObl = (payload['obligationId'] as String?)?.trim() ?? '';
+      if (localObl.isEmpty) continue;
+      var linked = '';
+      var asset = '';
+      var direction = '';
+      final keys = accounting.obligationCorrelationKeys(localObl);
+      if (keys != null) {
+        linked = keys.linkedTradeId;
+        asset = keys.assetIdentityKey;
+        direction = keys.direction;
+      } else if (agrTrade.isNotEmpty && agrAsset.isNotEmpty) {
+        // Fall back to the just-acked agreement command when the local
+        // obligation row is already unavailable.
+        linked = agrTrade;
+        asset = agrAsset;
+        direction = agrDirection;
+      } else {
+        continue;
+      }
+      // Only remap deliveries that belong to this agreement trade/asset.
+      if (agrTrade.isNotEmpty && linked != agrTrade) continue;
+      if (agrAsset.isNotEmpty && asset != agrAsset) continue;
+      final ws = (command['workspaceId'] as String?)?.trim() ?? '';
+      final at = (command['effectiveAt'] as String?)?.trim() ?? '';
+      final localEventId =
+          (command['localEventId'] as String?)?.trim() ?? entry.entityId;
+      if (ws.isEmpty || at.isEmpty || localEventId.isEmpty) continue;
+      out.add((
+        outboxId: entry.id,
+        localEventId: localEventId,
+        localObligationId: localObl,
+        linkedTradeId: linked,
+        assetIdentityKey: asset,
+        direction: direction,
+        workspaceId: ws,
+        effectiveAt: at,
+        payload: payload,
+      ));
+    }
+    return out;
+  }
+
+  Future<void> _applyPendingDeliveryObligationRemaps(
+    List<({
+      String outboxId,
+      String localEventId,
+      String localObligationId,
+      String linkedTradeId,
+      String assetIdentityKey,
+      String direction,
+      String workspaceId,
+      String effectiveAt,
+      Map<String, Object?> payload,
+    })> pendingRemaps,
+  ) async {
+    final accounting = _accounting;
+    if (accounting == null || pendingRemaps.isEmpty) return;
+    final acctOutbox = ZarAccountingOutbox(_local.database);
+    for (final item in pendingRemaps) {
+      final serverObl = accounting.findObligationIdByCorrelation(
+        workspaceId: item.workspaceId,
+        linkedTradeId: item.linkedTradeId,
+        assetIdentityKey: item.assetIdentityKey,
+        direction: item.direction,
+      );
+      if (serverObl == null || serverObl.trim().isEmpty) {
+        debugPrint(
+          'delivery remap deferred: no server obligation for '
+          '${item.linkedTradeId}/${item.assetIdentityKey}/${item.direction} '
+          'ws=${item.workspaceId} localObl=${item.localObligationId}',
+        );
+        continue;
+      }
+      if (serverObl == item.localObligationId) continue;
+      debugPrint(
+        'delivery remap ${item.localObligationId} -> $serverObl '
+        'outbox=${item.outboxId}',
+      );
+      final remappedPayload = Map<String, Object?>.from(item.payload)
+        ..['obligationId'] = serverObl;
+      final fp = ZarCanonicalAccountingCommand.fingerprint(
+        workspaceId: item.workspaceId,
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: DateTime.parse(item.effectiveAt).toUtc(),
+        payload: remappedPayload,
+      );
+      await acctOutbox.rewritePendingDeliveryObligationId(
+        outboxId: item.outboxId,
+        serverObligationId: serverObl,
+      );
+      accounting.rewriteProvisionalDeliveryObligation(
+        eventId: item.localEventId,
+        serverObligationId: serverObl,
+        newFingerprint: fp,
+      );
+    }
+    try {
+      onAccountingSnapshotApplied?.call();
+    } catch (error, stack) {
+      debugPrint('accounting rehydrate after delivery remap failed: $error\n$stack');
+    }
   }
 
   Future<void> _pullAuthoritativeAccounting() async {

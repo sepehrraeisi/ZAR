@@ -1,7 +1,7 @@
-"""Bootstrap disposable PocketBase lab JSON for B5.3 manufactured sync roundtrip.
+"""Bootstrap disposable PocketBase labs for B5 manufactured sync roundtrips.
 
-Writes build/e2b5/sync-lab.json consumed by
-test/accounting/zar_e2b5_manufactured_sync_roundtrip_test.dart.
+Runs compound Fixture P and staged sync against **separate** disposable
+PocketBase instances so baselines, periods, and SID acquisitions never collide.
 
 Production defaults remain disabled. Shared industry config remains E3.
 """
@@ -36,30 +36,17 @@ from pocketbase_test_users import auth_superuser, ensure_superuser, signup_publi
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--pocketbase", required=True, type=Path)
-    parser.add_argument(
-        "--out",
-        type=Path,
-        default=ROOT / "build" / "e2b5" / "sync-lab.json",
-    )
-    parser.add_argument(
-        "--hold-seconds",
-        type=int,
-        default=0,
-        help="Optional extra hold after Flutter (default: run Flutter then exit).",
-    )
-    parser.add_argument(
-        "--skip-flutter",
-        action="store_true",
-        help="Only write lab JSON and hold — do not invoke Flutter.",
-    )
-    args = parser.parse_args()
-    pocketbase = args.pocketbase.resolve()
-    out = args.out.resolve()
-    out.parent.mkdir(parents=True, exist_ok=True)
-
+def _run_one_lab(
+    *,
+    pocketbase: Path,
+    lab_out: Path,
+    piece_id: str,
+    snapshot_id: str,
+    flutter_label: str,
+    flutter_test: str,
+    marker_name: str,
+    skip_flutter: bool,
+) -> None:
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
     temp_root = Path(tempfile.mkdtemp(prefix="titan-b5-sync-"))
@@ -114,7 +101,7 @@ def main() -> int:
                 base_url,
                 "POST",
                 "/api/zar/bootstrap/workspace",
-                body={"displayName": "Manufactured B5 Sync Lab"},
+                body={"displayName": f"Manufactured B5 {flutter_label}"},
                 token=token,
             )
             if status != 200:
@@ -131,7 +118,7 @@ def main() -> int:
                 body={
                     "workspaceId": ws,
                     "id": period_id,
-                    "label": "manufactured b5 sync open",
+                    "label": f"{flutter_label} open",
                     "startsAt": "2026-06-01T00:00:00.000Z",
                     "endsAt": "2026-06-30T23:59:59.000Z",
                     "locked": False,
@@ -144,8 +131,8 @@ def main() -> int:
                 base_url,
                 token,
                 ws,
-                piece_id="pSync",
-                snapshot_id="snap-sync",
+                piece_id=piece_id,
+                snapshot_id=snapshot_id,
                 net="3.000",
                 consideration="5000000",
             )
@@ -158,41 +145,37 @@ def main() -> int:
                 "periodId": period_id,
                 "startsAt": "2026-06-01T00:00:00.000Z",
                 "endsAt": "2026-06-30T23:59:59.000Z",
-                "pieceIdentityKey": "mgold:piece:pSync",
-                "pricingSnapshotId": "snap-sync",
+                "pieceIdentityKey": f"mgold:piece:{piece_id}",
+                "pricingSnapshotId": snapshot_id,
+                "compoundPieceIdentityKey": f"mgold:piece:{piece_id}",
+                "compoundPricingSnapshotId": snapshot_id,
                 "supplierId": "sup-1",
                 "cashboxId": "main",
                 "note": "DEV fixture only — not production authorization",
             }
-            out.write_text(json.dumps(lab, indent=2), encoding="utf-8")
-            print(f"WROTE {out}")
-            if not args.skip_flutter:
-                flutter = shutil.which("flutter") or "flutter"
-                env = os.environ.copy()
-                env["ZAR_B5_SYNC_LAB"] = str(out)
-                print("RUN flutter manufactured sync roundtrip...")
-                flutter_proc = subprocess.run(
-                    [
-                        flutter,
-                        "test",
-                        "test/accounting/zar_e2b5_manufactured_sync_roundtrip_test.dart",
-                    ],
-                    cwd=str(ROOT),
-                    env=env,
-                    check=False,
+            lab_out.parent.mkdir(parents=True, exist_ok=True)
+            lab_out.write_text(json.dumps(lab, indent=2), encoding="utf-8")
+            print(f"WROTE {lab_out}")
+            if skip_flutter:
+                return
+            flutter = shutil.which("flutter") or "flutter"
+            print(f"RUN flutter {flutter_label}...")
+            env = os.environ.copy()
+            env["ZAR_B5_SYNC_LAB"] = str(lab_out)
+            flutter_proc = subprocess.run(
+                [flutter, "test", flutter_test],
+                cwd=str(ROOT),
+                env=env,
+                check=False,
+            )
+            if flutter_proc.returncode != 0:
+                raise RuntimeError(
+                    f"flutter {flutter_label} failed with code {flutter_proc.returncode}"
                 )
-                if flutter_proc.returncode != 0:
-                    raise RuntimeError(
-                        f"flutter sync test failed with code {flutter_proc.returncode}"
-                    )
-                marker = ROOT / "build" / "e2b5" / "sync-result.json"
-                if not marker.is_file():
-                    raise RuntimeError("sync-result.json missing after flutter PASS")
-                print(f"FLUTTER PASS marker={marker}")
-            if args.hold_seconds > 0:
-                print(f"HOLD {args.hold_seconds}s...")
-                time.sleep(args.hold_seconds)
-            print("PASS manufactured B5 sync lab")
+            marker = ROOT / "build" / "e2b5" / marker_name
+            if not marker.is_file():
+                raise RuntimeError(f"{marker_name} missing after flutter PASS")
+            print(f"FLUTTER PASS marker={marker}")
         finally:
             proc.terminate()
             try:
@@ -200,6 +183,57 @@ def main() -> int:
             except Exception:
                 proc.kill()
             shutil.rmtree(temp_root, ignore_errors=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pocketbase", required=True, type=Path)
+    parser.add_argument(
+        "--out",
+        type=Path,
+        default=ROOT / "build" / "e2b5" / "sync-lab.json",
+    )
+    parser.add_argument(
+        "--hold-seconds",
+        type=int,
+        default=0,
+        help="Optional extra hold after Flutter (default: run Flutter then exit).",
+    )
+    parser.add_argument(
+        "--skip-flutter",
+        action="store_true",
+        help="Only write lab JSON and hold — do not invoke Flutter.",
+    )
+    args = parser.parse_args()
+    pocketbase = args.pocketbase.resolve()
+    out = args.out.resolve()
+    out_compound = out.parent / "sync-lab-compound.json"
+
+    # Compound first (historical order); each gets an isolated PB instance.
+    _run_one_lab(
+        pocketbase=pocketbase,
+        lab_out=out_compound,
+        piece_id="pCmp",
+        snapshot_id="snap-cmp",
+        flutter_label="compound Fixture P HTTP sync",
+        flutter_test="test/accounting/zar_e2b5_fixture_p_compound_http_sync_test.dart",
+        marker_name="compound-sync-result.json",
+        skip_flutter=args.skip_flutter,
+    )
+    _run_one_lab(
+        pocketbase=pocketbase,
+        lab_out=out,
+        piece_id="pSync",
+        snapshot_id="snap-sync",
+        flutter_label="staged sync roundtrip",
+        flutter_test="test/accounting/zar_e2b5_manufactured_sync_roundtrip_test.dart",
+        marker_name="sync-result.json",
+        skip_flutter=args.skip_flutter,
+    )
+    if args.hold_seconds > 0:
+        print(f"HOLD {args.hold_seconds}s...")
+        time.sleep(args.hold_seconds)
+    print("PASS manufactured B5 sync lab")
     return 0
 
 

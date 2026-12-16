@@ -146,6 +146,7 @@ def _seed_catalog_snapshot(
     snapshot_id: str,
     net: str,
     consideration: str,
+    cashbox_id: str = "main",
 ) -> None:
     identity = f"mgold:piece:{piece_id}"
     # Matches Dart zarManufacturedSealedAttributeFingerprint field order.
@@ -158,7 +159,7 @@ def _seed_catalog_snapshot(
             "5.000",
             "1.000",
             "1",
-            "main",
+            cashbox_id,
             "owned",
             "",
         ]
@@ -176,7 +177,7 @@ def _seed_catalog_snapshot(
             gross,
             stone,
             "1",
-            "main",
+            cashbox_id,
             "owned",
             "",
         ]
@@ -196,7 +197,7 @@ def _seed_catalog_snapshot(
             "fineness": "750",
             "pureMetalGrams": pure,
             "ownership": "owned",
-            "cashboxId": "main",
+            "cashboxId": cashbox_id,
             "snapshotId": snapshot_id,
             "sealedAttributeFingerprint": sealed_fp,
             "policyVersion": "lab-b2",

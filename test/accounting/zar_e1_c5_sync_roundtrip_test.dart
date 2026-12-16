@@ -33,6 +33,7 @@ void main() {
         return;
       }
       markTestSkipped('server sync lab not requested in this invocation');
+      return;
     }
     await _live(labPath);
   });

@@ -1981,6 +1981,29 @@ WHERE obligation_id = ? AND workspace_id = ?
     return _validatePricingSnapshotRow(rows.first);
   }
 
+  /// Latest sealed pricing snapshot id for a manufactured identity (newest first).
+  String? latestAuthorizedManufacturedPricingSnapshotId({
+    required String boundWorkspaceId,
+    required String identityKey,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    zarRequireManufacturedPricingRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final rows = _db.select(
+      '''SELECT snapshot_id FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND identity_key = ?
+         ORDER BY sealed_at DESC, snapshot_id DESC
+         LIMIT 1''',
+      [boundWorkspaceId.trim(), identityKey.trim()],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['snapshot_id'] as String?;
+  }
+
   /// E2-B3: authoritative durable catalog + pricing for purchase binding.
   ///
   /// Caller maps are ignored — both rows must exist in SQLite and pass the
@@ -2139,6 +2162,169 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
     if (rows.isEmpty) return null;
     return rows.first['payload_fingerprint'] as String?;
+  }
+
+  /// Updates provisional delivery event payload + fingerprint after obligation
+  /// remap. Does not change economic meaning beyond the server-minted id.
+  void rewriteProvisionalDeliveryObligation({
+    required String eventId,
+    required String serverObligationId,
+    required String newFingerprint,
+  }) {
+    final eid = eventId.trim();
+    final sid = serverObligationId.trim();
+    final fp = newFingerprint.trim();
+    if (eid.isEmpty || sid.isEmpty || fp.isEmpty) {
+      throw const FormatException('remap تحویل: شناسه یا اثرانگشت خالی است.');
+    }
+    final rows = _db.select(
+      '''SELECT payload_json, sync_status, economic_type, idempotency_key
+         FROM zar_acct_events WHERE event_id = ?''',
+      [eid],
+    );
+    if (rows.isEmpty) {
+      throw FormatException('رویداد provisional برای remap یافت نشد: $eid');
+    }
+    final row = rows.first;
+    if (row['economic_type'] != 'delivery') {
+      throw FormatException(
+        'فقط رویداد delivery قابل remap است: ${row['economic_type']}',
+      );
+    }
+    final status = (row['sync_status'] as String?) ?? '';
+    // Remap is allowed while still provisional/pending confirmation. Rejected
+    // or already-acknowledged rows must not change economic fingerprint.
+    if (status == ZarAccountingLedgerStore.syncAcknowledged ||
+        status == ZarAccountingLedgerStore.syncRejected ||
+        status == ZarAccountingLedgerStore.syncConflict) {
+      throw FormatException(
+        'remap فقط برای رویداد provisional مجاز است: $status',
+      );
+    }
+    final payload = Map<String, Object?>.from(
+      jsonDecode(row['payload_json'] as String) as Map,
+    );
+    payload['obligationId'] = sid;
+    _db.execute(
+      '''UPDATE zar_acct_events
+         SET payload_json = ?, payload_fingerprint = ?
+         WHERE event_id = ?''',
+      [jsonEncode(payload), fp, eid],
+    );
+    // Keep fulfilment FK aligned with remapped obligation when still present.
+    _db.execute(
+      '''UPDATE zar_acct_obligation_fulfilments
+         SET obligation_id = ?
+         WHERE event_id = ? AND obligation_id != ?''',
+      [sid, eid, sid],
+    );
+  }
+
+  /// Reads durable obligation correlation keys for a local obligation id.
+  ({
+    String linkedTradeId,
+    String assetIdentityKey,
+    String direction,
+  })? obligationCorrelationKeys(String obligationId) {
+    final oid = obligationId.trim();
+    if (oid.isEmpty) return null;
+    final rows = _db.select(
+      '''SELECT payload_json FROM zar_acct_obligations
+         WHERE obligation_id = ? LIMIT 1''',
+      [oid],
+    );
+    if (rows.isEmpty) return null;
+    final map = Map<String, Object?>.from(
+      jsonDecode(rows.first['payload_json'] as String) as Map,
+    );
+    final linked = (map['linkedTradeId'] as String?)?.trim() ??
+        (map['sourceDealId'] as String?)?.trim() ??
+        '';
+    final asset = (map['assetIdentity'] as String?)?.trim() ?? '';
+    final direction = (map['direction'] as String?)?.trim() ?? '';
+    if (linked.isEmpty || asset.isEmpty || direction.isEmpty) return null;
+    return (
+      linkedTradeId: linked,
+      assetIdentityKey: asset,
+      direction: direction,
+    );
+  }
+
+  /// Finds the authoritative open obligation matching trade/asset/direction.
+  String? findObligationIdByCorrelation({
+    required String workspaceId,
+    required String linkedTradeId,
+    required String assetIdentityKey,
+    required String direction,
+  }) {
+    final rows = _db.select(
+      '''SELECT obligation_id, payload_json, remaining_quantity, is_open,
+                asset_identity_key, direction
+         FROM zar_acct_obligations WHERE workspace_id = ?''',
+      [workspaceId.trim()],
+    );
+    final wantTrade = linkedTradeId.trim();
+    final wantAsset = assetIdentityKey.trim();
+    final wantDir = direction.trim();
+    for (final r in rows) {
+      final rem = (r['remaining_quantity'] as String?) ?? '0';
+      if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
+      final openRaw = r['is_open'];
+      final isOpen = openRaw == 1 ||
+          openRaw == true ||
+          openRaw == '1' ||
+          openRaw == 'true';
+      if (!isOpen) continue;
+      final map = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+      final linked = (map['linkedTradeId'] as String?)?.trim() ??
+          (map['sourceDealId'] as String?)?.trim() ??
+          '';
+      final asset = (map['assetIdentity'] as String?)?.trim() ??
+          (map['assetIdentityKey'] as String?)?.trim() ??
+          (r['asset_identity_key'] as String?)?.trim() ??
+          '';
+      final dir = (map['direction'] as String?)?.trim() ??
+          (r['direction'] as String?)?.trim() ??
+          '';
+      if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
+        return r['obligation_id'] as String?;
+      }
+    }
+    // Last-resort: unique open asset+direction match when trade linkage is
+    // present on only one candidate (server mint after agreement ack).
+    String? unique;
+    for (final r in rows) {
+      final rem = (r['remaining_quantity'] as String?) ?? '0';
+      if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
+      final openRaw = r['is_open'];
+      final isOpen = openRaw == 1 ||
+          openRaw == true ||
+          openRaw == '1' ||
+          openRaw == 'true';
+      if (!isOpen) continue;
+      final map = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+      final linked = (map['linkedTradeId'] as String?)?.trim() ??
+          (map['sourceDealId'] as String?)?.trim() ??
+          '';
+      final asset = (map['assetIdentity'] as String?)?.trim() ??
+          (map['assetIdentityKey'] as String?)?.trim() ??
+          (r['asset_identity_key'] as String?)?.trim() ??
+          '';
+      final dir = (map['direction'] as String?)?.trim() ??
+          (r['direction'] as String?)?.trim() ??
+          '';
+      if (asset != wantAsset || dir != wantDir) continue;
+      if (wantTrade.isNotEmpty && linked.isNotEmpty && linked != wantTrade) {
+        continue;
+      }
+      if (unique != null) return null;
+      unique = r['obligation_id'] as String?;
+    }
+    return unique;
   }
 
   /// True when durable effects exist for [eventId].

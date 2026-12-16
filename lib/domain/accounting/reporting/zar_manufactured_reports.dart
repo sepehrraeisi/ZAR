@@ -4,6 +4,7 @@ import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
 import '../zar_cost_layer_reconciliation.dart';
 import '../zar_manufactured_piece.dart';
+import '../zar_obligation_scope.dart';
 import 'zar_report_models.dart';
 import 'zar_report_period.dart';
 import 'zar_reporting_engine.dart';
@@ -54,33 +55,46 @@ abstract final class ZarManufacturedReports {
     var openSale = 0;
     var ar = BigInt.zero;
     var ap = BigInt.zero;
+    var obligationIncomplete = false;
     for (final o in store.obligations.values) {
       if (o.workspaceId != store.workspaceId) continue;
       if (!store.includesEvent(o.eventId, scope)) continue;
-      if (asOf != null && o.openedAt.isAfter(asOf)) continue;
-      if (!o.isOpen) continue;
-      final asset = o.assetIdentity;
       final linkedMfg = _linkedManufacturedTrade(store, o.linkedTradeId);
-      if (asset.isManufacturedGold || linkedMfg) {
-        if (o.direction == ZarObligationDirection.receive &&
-            o.economicKind == ZarObligationEconomicKind.executoryTrade) {
+      final assetIsMfg = o.assetIdentity.isManufacturedGold;
+      if (!assetIsMfg && !linkedMfg) continue;
+
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: o,
+        scope: scope,
+        asOf: asOf,
+      );
+      if (scoped.isUnsafe) {
+        obligationIncomplete = true;
+        continue;
+      }
+      if (scoped.remainingUnscaled == BigInt.zero) continue;
+
+      // Open purchase/sale counts use the physical manufactured asset direction —
+      // never the TOMAN counterpart of the same trade.
+      if (assetIsMfg &&
+          o.economicKind == ZarObligationEconomicKind.executoryTrade) {
+        if (o.direction == ZarObligationDirection.receive) {
           openPurchase++;
-        }
-        if (o.direction == ZarObligationDirection.deliver &&
-            o.economicKind == ZarObligationEconomicKind.executoryTrade) {
+        } else if (o.direction == ZarObligationDirection.deliver) {
           openSale++;
         }
       }
       if (o.assetIdentity.key == 'currency:TOMAN' && linkedMfg) {
-        final rem = BigInt.tryParse(o.remainingQuantity) ?? BigInt.zero;
-        if (o.isRecognizedReceivable) ar += rem;
-        if (o.isRecognizedPayable) ap += rem;
+        if (o.isRecognizedReceivable) ar += scoped.remainingUnscaled;
+        if (o.isRecognizedPayable) ap += scoped.remainingUnscaled;
       }
     }
 
     final sold = profitability.soldPieceCount;
     final returned = profitability.returnedPieceCount;
     final incomplete = !carryingAvailable ||
+        obligationIncomplete ||
         inv.completeness != ZarReportCompleteness.complete ||
         profitability.completeness != ZarReportCompleteness.complete ||
         store.hasProvisionalEvents;
@@ -318,14 +332,24 @@ abstract final class ZarManufacturedReports {
         agg.saleEventIds.add(event.eventId);
         agg.effectiveAt = event.effectiveAt;
       } else if (event.economicType == ZarSettlementEconomicType.saleReturn) {
+        // Exact canonical linkage: journal memo returnOf=<original delivery id>.
+        final originalId = _returnOfOriginalEventId(store, event.eventId);
+        if (originalId == null || originalId.isEmpty) {
+          incomplete = true;
+          continue;
+        }
+        final original = store.events[originalId];
+        if (original == null ||
+            original.economicType != ZarSettlementEconomicType.delivery) {
+          incomplete = true;
+          continue;
+        }
         // Returns reverse revenue (debit) and COGS (credit) → signed into rev/cogs.
         agg.salesReturns += rev < BigInt.zero ? -rev : rev;
         agg.cogsReversals += cogs < BigInt.zero ? -cogs : cogs;
         agg.returned = true;
         agg.returnEventIds.add(event.eventId);
-        // Linkage to prior sale events on the same piece (payload originalEventId
-        // is not a first-class event field — use same-piece sale event ids).
-        agg.originalEventIds.addAll(agg.saleEventIds);
+        agg.originalEventIds.add(originalId);
       }
     }
 
@@ -421,8 +445,19 @@ abstract final class ZarManufacturedReports {
     var available = invAcct != null;
     String? note;
 
+    // Authoritative union: every owned melted/manufactured identity from
+    // movements OR cost layers must have attributable carrying evidence.
+    final identityKeys = <String>{};
     for (final layer in store.costLayers.values) {
-      final key = layer.assetIdentityKey;
+      identityKeys.add(layer.assetIdentityKey);
+    }
+    for (final m in store.movements.values) {
+      if (!store.includesEvent(m.eventId, scope)) continue;
+      if (m.assetIdentity.isMeltedGold || m.assetIdentity.isManufacturedGold) {
+        identityKeys.add(m.assetIdentity.key);
+      }
+    }
+    for (final key in identityKeys) {
       ZarAssetIdentity identity;
       try {
         identity = ZarAssetIdentity.parse(key);
@@ -432,7 +467,9 @@ abstract final class ZarManufacturedReports {
         continue;
       }
       if (!identity.isMeltedGold && !identity.isManufacturedGold) continue;
+      final layer = store.costLayerForAsset(key);
       if ((identity.isManufacturedPiece || identity.isManufacturedSku) &&
+          layer != null &&
           layer.method != 'specific_identification' &&
           ZarExactDecimal.parse(layer.remainingQuantity).unscaled !=
               BigInt.zero) {
@@ -451,7 +488,7 @@ abstract final class ZarManufacturedReports {
           reconciled.quantityMatched &&
           !reconciled.contaminated;
       if (!disclosed) {
-        if (owned != BigInt.zero || reconciled.contaminated) {
+        if (owned != BigInt.zero || reconciled.contaminated || layer == null) {
           available = false;
           note = 'بهای زیرمجموعه برای تطبیق GL موجود نیست.';
         }
@@ -504,6 +541,23 @@ abstract final class ZarManufacturedReports {
       }
     }
     return false;
+  }
+
+  /// Durable sale-return linkage from correction journal memo `returnOf=…`.
+  static String? _returnOfOriginalEventId(
+    ZarAccountingLedgerStore store,
+    String returnEventId,
+  ) {
+    for (final j in store.journals.values) {
+      if (j.eventId != returnEventId) continue;
+      final memo = j.memo ?? '';
+      final match = RegExp(r'returnOf=([^;]+)').firstMatch(memo);
+      if (match != null) {
+        final id = match.group(1)?.trim() ?? '';
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return null;
   }
 
   static BigInt _signedGl(

@@ -237,6 +237,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
               'هزینه‌هایم چقدر بوده؟',
               _money(pl.operatingExpenses, definitive: definitive),
             ),
+            ..._manufacturedSummaryCards(context),
             if (!definitive)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -403,6 +404,48 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _manufacturedSummaryCards(BuildContext context) {
+    if (!_mayViewSensitive) return const [];
+    final reports = ZarAccountingReports(widget.store);
+    final dash = reports.manufacturedDashboard();
+    final incomplete =
+        dash.completeness != ZarReportCompleteness.complete;
+    final carry = dash.carryingAvailable
+        ? _money(dash.ownedCarryingCostToman, definitive: !incomplete)
+        : 'ناموجود';
+    return [
+      const SizedBox(height: 8),
+      Text(
+        'مصنوعات (دفتر یکتا)',
+        key: const ValueKey('manufactured-report-section'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      _card(
+        context,
+        'بهای دفتری مصنوعات ملکی',
+        carry,
+      ),
+      _card(
+        context,
+        'درآمد شناسایی‌شده مصنوعات',
+        _money(dash.recognizedRevenueToman, definitive: !incomplete),
+      ),
+      _card(
+        context,
+        'سود ناخالص حسابداری مصنوعات',
+        _money(dash.grossProfitToman, definitive: !incomplete),
+      ),
+      if (incomplete && dash.note != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            dash.note!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+    ];
   }
 
   Widget _card(BuildContext context, String q, String a) {

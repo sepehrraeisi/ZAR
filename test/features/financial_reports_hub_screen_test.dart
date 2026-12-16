@@ -67,10 +67,11 @@ void main() {
     expect(profitText.data, '-۱۰۰٬۰۰۰');
     expect(find.text('-۱۰۰٬۰۰۰'), findsWidgets);
     expect(find.text('۱۰۰٬۰۰۰'), findsWidgets); // operating expense
-    final p6Finder = find.byKey(
-      const ValueKey('p6-ui-deferred-note'),
-      skipOffstage: false,
-    );
+    // Manufactured summary cards lengthen the ListView; scroll to the deferred
+    // P6 note so the lazy child is built before asserting.
+    final p6Finder = find.byKey(const ValueKey('p6-ui-deferred-note'));
+    await tester.scrollUntilVisible(p6Finder, 200);
+    await tester.pumpAndSettle();
     expect(p6Finder, findsOneWidget);
     final p6 = tester.widget<Text>(p6Finder);
     expect(p6.data, contains('P6'));

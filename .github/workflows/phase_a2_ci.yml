@@ -160,7 +160,7 @@ jobs:
         run: flutter test
 
       - name: Build default ZAR+ web preview
-        run: flutter build web --debug
+        run: flutter build web --release
 
       - name: Upload ZAR+ web preview
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

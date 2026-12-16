@@ -72,6 +72,55 @@ class ZarAccountingOutbox {
     return ZarSyncOutbox(_db).pending(limit: limit);
   }
 
+  /// Rewrites a pending delivery command's `obligationId` after authoritative
+  /// server obligation mint (chained offline agreement → delivery).
+  ///
+  /// Preserves outbox row id / idempotency key. Caller must also update the
+  /// provisional event fingerprint to match the remapped payload.
+  Future<void> rewritePendingDeliveryObligationId({
+    required String outboxId,
+    required String serverObligationId,
+  }) async {
+    final sid = serverObligationId.trim();
+    if (sid.isEmpty) {
+      throw const FormatException('شناسه تعهد سرور برای remap خالی است.');
+    }
+    final rows = await (_db.select(_db.zarSyncOutboxEntries)
+          ..where((r) => r.id.equals(outboxId)))
+        .get();
+    if (rows.isEmpty) {
+      throw FormatException('ردیف outbox برای remap یافت نشد: $outboxId');
+    }
+    final row = rows.single;
+    if (row.entityType != entityType) {
+      throw FormatException('نوع outbox برای remap نامعتبر: ${row.entityType}');
+    }
+    final envelope = Map<String, Object?>.from(
+      jsonDecode(row.payloadJson) as Map,
+    );
+    final command = Map<String, Object?>.from(envelope['command'] as Map);
+    if (command['economicType'] != 'delivery') {
+      throw FormatException(
+        'فقط فرمان delivery قابل remap است: ${command['economicType']}',
+      );
+    }
+    final payload = Map<String, Object?>.from(command['payload'] as Map);
+    final prior = (payload['obligationId'] as String?)?.trim() ?? '';
+    if (prior == sid) return;
+    payload['obligationId'] = sid;
+    command['payload'] = payload;
+    envelope['command'] = command;
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    await (_db.update(_db.zarSyncOutboxEntries)
+          ..where((r) => r.id.equals(outboxId)))
+        .write(
+          ZarSyncOutboxEntriesCompanion(
+            payloadJson: Value(jsonEncode(envelope)),
+            updatedAtMicros: Value(now),
+          ),
+        );
+  }
+
   /// Posts one pending accounting_event row via [transport].
   /// Returns server JSON (including replayed) and updates local status.
   Future<Map<String, Object?>> drainOne({

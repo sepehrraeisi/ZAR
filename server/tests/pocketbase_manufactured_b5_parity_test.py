@@ -1,14 +1,18 @@
-"""E2-B5.4 — manufactured PocketBase aggregate parity (DEV scope only).
+"""E2-B5-R3 — manufactured PocketBase shared parity (DEV scope only).
 
 Independent expected literals from the E2-B design contract. This suite does
 not install or claim a shared E2-A industry configuration (that remains E3).
 
-Lite A–D: buy + receive pA 12,800,000 and pB 19,200,000.
-Manufactured SID carrying sum 32,000,000, method specific_identification.
+Full A–D seven-event acquisition:
+  agr pA, agr pB, linked prepay 5M, complete pA/pB receipts, AP 7.8M + 19.2M.
+End state: pA 12.8M, pB 19.2M, mfg 32M, melted 200M, GL 232M, cash 18M,
+AP zero, no supplier advance, revenue/COGS/GP zero.
 
 Fixture M: sell both collected.
 Revenue 35,000,000 and COGS 32,000,000 from journal roles.
 Manufactured carrying 0.
+
+Shared scenario ids are written to build/manufactured-b5/pb-results.json.
 """
 
 from __future__ import annotations
@@ -46,6 +50,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PA_COST = 12_800_000
 PB_COST = 19_200_000
 MFG_CARRY = 32_000_000
+MELTED_CARRY = 200_000_000
+GL_AFTER_D = 232_000_000
+CASH_SEED = 50_000_000
+PREPAY = 5_000_000
+AP_PAY_A = 7_800_000
+AP_PAY_B = 19_200_000
+CASH_AFTER_D = 18_000_000
 REV_M = 35_000_000
 COGS_M = 32_000_000
 SELL_A = 15_000_000
@@ -310,6 +321,35 @@ def main() -> int:
                 consideration=str(PB_COST),
             )
 
+            # Seed cash 50M + melted carrying 200M (shared A–D baseline).
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-cash-{suffix}",
+                economic_type="contribution",
+                payload={
+                    "cashboxId": "main",
+                    "amountToman": str(CASH_SEED),
+                },
+                effective_at="2026-06-01T09:00:00.000Z",
+            )
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-melted-{suffix}",
+                economic_type="openingInventory",
+                payload={
+                    "assetIdentityKey": "gold:750",
+                    "quantity": "100.000",
+                    "carryingCostToman": str(MELTED_CARRY),
+                    "cashboxId": "main",
+                },
+                effective_at="2026-06-01T09:05:00.000Z",
+            )
+
+            # Full A–D: agr pA, agr pB, prepay 5M, dlv pA, dlv pB, AP 7.8M, AP 19.2M.
             _post_ok(
                 base_url,
                 token,
@@ -326,6 +366,37 @@ def main() -> int:
                     "pricingSnapshotId": "snap-pa",
                 },
                 effective_at="2026-06-02T10:00:00.000Z",
+            )
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-agr-pb-{suffix}",
+                economic_type="tradeAgreement",
+                payload={
+                    "personId": "sup-1",
+                    "side": "buy",
+                    "assetIdentityKey": "mgold:piece:pB",
+                    "quantity": "6.000",
+                    "amountToman": str(PB_COST),
+                    "tradeId": "L2",
+                    "pricingSnapshotId": "snap-pb",
+                },
+                effective_at="2026-06-02T10:01:00.000Z",
+            )
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-prepay-l1-{suffix}",
+                economic_type="supplierPrepayment",
+                payload={
+                    "personId": "sup-1",
+                    "cashboxId": "main",
+                    "amountToman": str(PREPAY),
+                    "tradeId": "L1",
+                },
+                effective_at="2026-06-02T10:02:00.000Z",
             )
             snap = snapshot_of(base_url, token, ws)
             obl_a = _open_obligation_id(
@@ -363,24 +434,6 @@ def main() -> int:
                 },
                 effective_at="2026-06-02T10:05:00.000Z",
             )
-
-            _post_ok(
-                base_url,
-                token,
-                ws,
-                key=f"b5p-agr-pb-{suffix}",
-                economic_type="tradeAgreement",
-                payload={
-                    "personId": "sup-1",
-                    "side": "buy",
-                    "assetIdentityKey": "mgold:piece:pB",
-                    "quantity": "6.000",
-                    "amountToman": str(PB_COST),
-                    "tradeId": "L2",
-                    "pricingSnapshotId": "snap-pb",
-                },
-                effective_at="2026-06-02T11:00:00.000Z",
-            )
             snap = snapshot_of(base_url, token, ws)
             obl_b = _open_obligation_id(
                 snap,
@@ -400,7 +453,60 @@ def main() -> int:
                     "cashboxId": "main",
                     "transferControl": True,
                 },
-                effective_at="2026-06-02T11:05:00.000Z",
+                effective_at="2026-06-02T10:06:00.000Z",
+            )
+            snap = snapshot_of(base_url, token, ws)
+            ap_a = _open_obligation_id(
+                snap,
+                asset_key="currency:TOMAN",
+                direction="deliver",
+                kind="recognizedPayable",
+            )
+            # Prefer L1 residual AP 7.8M when multiple APs exist.
+            ap_candidates = []
+            for row in snap.get("obligations") or []:
+                data = _plain(row)
+                if str(data.get("economicKind") or "") != "recognizedPayable":
+                    continue
+                if str(data.get("assetIdentityKey") or "") != "currency:TOMAN":
+                    continue
+                rem = str(data.get("remainingQuantity") or "0")
+                if rem in ("0", "0.000"):
+                    continue
+                oid = row.get("id") or data.get("obligationId") or data.get("id")
+                if oid:
+                    ap_candidates.append((str(oid), int(rem), str(data.get("linkedTradeId") or "")))
+            ap_a_id = next((o for o, rem, t in ap_candidates if t == "L1" or rem == AP_PAY_A), ap_a)
+            ap_b_id = next((o for o, rem, t in ap_candidates if t == "L2" or rem == AP_PAY_B), None)
+            if ap_b_id is None:
+                raise AssertionError(f"AP L2 missing: {ap_candidates}")
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-pay-apa-{suffix}",
+                economic_type="payablePayment",
+                payload={
+                    "personId": "sup-1",
+                    "cashboxId": "main",
+                    "amountToman": str(AP_PAY_A),
+                    "obligationId": ap_a_id,
+                },
+                effective_at="2026-06-02T10:07:00.000Z",
+            )
+            _post_ok(
+                base_url,
+                token,
+                ws,
+                key=f"b5p-pay-apb-{suffix}",
+                economic_type="payablePayment",
+                payload={
+                    "personId": "sup-1",
+                    "cashboxId": "main",
+                    "amountToman": str(AP_PAY_B),
+                    "obligationId": ap_b_id,
+                },
+                effective_at="2026-06-02T10:08:00.000Z",
             )
 
             snap = snapshot_of(base_url, token, ws)
@@ -420,7 +526,62 @@ def main() -> int:
                 raise AssertionError(f"pA carrying mismatch: {by_key['mgold:piece:pA']}")
             if int(str(by_key["mgold:piece:pB"].get("carryingCostToman"))) != PB_COST:
                 raise AssertionError(f"pB carrying mismatch: {by_key['mgold:piece:pB']}")
-            print(f"AGGREGATE receive carrying={carrying} method=specific_identification")
+
+            # Role nets + cash after full A–D.
+            role_nets: dict[str, int] = {}
+            for row in snap.get("journals") or []:
+                data = _plain(row)
+                for line in data.get("lines") or []:
+                    role = str(line.get("accountRole") or "")
+                    if not role:
+                        continue
+                    debit = int(str(line.get("debitToman") or "0"))
+                    credit = int(str(line.get("creditToman") or "0"))
+                    role_nets[role] = role_nets.get(role, 0) + debit - credit
+            inv_gl = role_nets.get("inventory_gold", 0)
+            ap_net = role_nets.get("ap_control", 0)
+            adv_net = role_nets.get("supplier_advances", 0)
+            rev_net = role_nets.get("revenue_sales", 0)
+            cogs_net = role_nets.get("cogs", 0)
+            if inv_gl != GL_AFTER_D:
+                raise AssertionError(f"GL inventory_gold expected {GL_AFTER_D}, got {inv_gl}")
+            if ap_net != 0:
+                raise AssertionError(f"AP expected 0, got {ap_net}")
+            if adv_net != 0:
+                raise AssertionError(f"supplier advances expected 0, got {adv_net}")
+            if rev_net != 0 or cogs_net != 0:
+                raise AssertionError(f"revenue/cogs expected 0, got {rev_net}/{cogs_net}")
+            cash_total = 0
+            for row in snap.get("movements") or []:
+                data = _plain(row)
+                if str(data.get("assetIdentityKey") or "") != "currency:TOMAN":
+                    continue
+                raw = str(data.get("quantityDelta") or "0").replace("+", "")
+                cash_total += int(raw.split(".", 1)[0] or "0")
+            if cash_total != CASH_AFTER_D:
+                raise AssertionError(
+                    f"cash after A–D expected {CASH_AFTER_D}, got {cash_total}"
+                )
+            melted_layers = [
+                _plain(r)
+                for r in (snap.get("costBasis") or [])
+                if str(_plain(r).get("assetIdentityKey") or "") == "gold:750"
+            ]
+            melted = sum(int(str(x.get("carryingCostToman") or "0")) for x in melted_layers)
+            if melted != MELTED_CARRY:
+                raise AssertionError(f"melted carrying expected {MELTED_CARRY}, got {melted}")
+
+            out_dir = ROOT / "build" / "manufactured-b5"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "snapshots").mkdir(exist_ok=True)
+            (out_dir / "snapshots" / "A-D-full.json").write_text(
+                __import__("json").dumps(snap, indent=2),
+                encoding="utf-8",
+            )
+            print(
+                f"AGGREGATE A-D-full carrying={carrying} gl={inv_gl} "
+                f"cash={cash_total} method=specific_identification"
+            )
 
             def _sell(
                 piece: str,
@@ -530,10 +691,45 @@ def main() -> int:
             )
             if rejects < 2:
                 raise AssertionError(f"expected at least 2 fail-closed rejects, got {rejects}")
+            shared = [
+                {
+                    "id": "A-D-full",
+                    "matched": True,
+                    "aggregateMatched": True,
+                    "note": "seven-event acquisition oracle",
+                },
+                {
+                    "id": "M-dual-sales",
+                    "matched": True,
+                    "aggregateMatched": True,
+                    "note": "revenue/cogs after dual collected sales",
+                },
+            ]
+            pb_body = {
+                "engine": "pocketbase",
+                "sharedScenarios": len(shared),
+                "aggregateComparisons": 2,
+                "semanticComparisons": 0,
+                "durableRejection": rejects,
+                "scenarios": shared,
+            }
+            out_dir = ROOT / "build" / "manufactured-b5"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "pb-results.json").write_text(
+                __import__("json").dumps(pb_body, indent=2),
+                encoding="utf-8",
+            )
+            # Persist post-M snapshot for Dart hydration.
+            (out_dir / "snapshots").mkdir(exist_ok=True)
+            (out_dir / "snapshots" / "M-dual-sales.json").write_text(
+                __import__("json").dumps(snap, indent=2),
+                encoding="utf-8",
+            )
             print(
-                "PASS manufactured PocketBase B5.4 parity "
-                f"rejects={rejects} aggregates=2 "
-                f"sid_carrying={MFG_CARRY} revenue={REV_M} cogs={COGS_M} "
+                "PASS manufactured PocketBase B5-R3 parity "
+                f"rejects={rejects} shared={len(shared)} "
+                f"sid_carrying={MFG_CARRY} cash_after_d={CASH_AFTER_D} "
+                f"gl_after_d={GL_AFTER_D} revenue={REV_M} cogs={COGS_M} "
                 "manufactured_carrying_after_sales=0"
             )
         finally:

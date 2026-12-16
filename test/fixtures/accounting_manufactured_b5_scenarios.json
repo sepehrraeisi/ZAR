@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "manufactured-b5-scenarios-v1",
+  "note": "Shared manufactured semantic/aggregate contract for Dart + PocketBase. Does not modify the original 34 E1-C5 scenarios. O/P remain application-only (not server parity). Shared PocketBase industry configuration remains E3.",
+  "applicationOnly": [
+    {"id": "O-industry-config", "disposition": "application-only"},
+    {"id": "P-compound-quick-add", "disposition": "application-only", "evidence": "Fixture P + compound HTTP sync"}
+  ],
+  "policyBlocked": [
+    {"id": "sku-wac", "disposition": "rejected"},
+    {"id": "manufactured-custody-acquisition", "disposition": "unsupported"},
+    {"id": "manufactured-transfer", "disposition": "unsupported"},
+    {"id": "manufactured-openingInventory", "disposition": "unsupported"},
+    {"id": "server-report-engine", "disposition": "not-invented"}
+  ],
+  "sharedScenarios": [
+    {
+      "id": "A-D-full",
+      "engines": ["dart", "pocketbase"],
+      "note": "Seven-event acquisition lifecycle oracle",
+      "expect": {
+        "lifecycleEvents": 7,
+        "layers": [
+          {"asset": "mgold:piece:pA", "carrying": "12800000", "method": "specific_identification"},
+          {"asset": "mgold:piece:pB", "carrying": "19200000", "method": "specific_identification"},
+          {"asset": "gold:750", "carrying": "200000000"}
+        ],
+        "roleNets": {
+          "inventory_gold": "232000000",
+          "ap_control": "0",
+          "supplier_advances": "0",
+          "revenue_sales": "0",
+          "cogs": "0"
+        },
+        "cashToman": "18000000",
+        "manufacturedCarrying": "32000000",
+        "reports": {
+          "revenue": "0",
+          "cogs": "0",
+          "grossProfit": "0",
+          "ownedPieceCount": 2
+        }
+      }
+    },
+    {
+      "id": "M-dual-sales",
+      "engines": ["dart", "pocketbase"],
+      "dependsOn": "A-D-full",
+      "expect": {
+        "revenue": "35000000",
+        "cogs": "32000000",
+        "grossProfit": "3000000",
+        "manufacturedCarrying": "0",
+        "pieceGross": {"mgold:piece:pA": "2200000", "mgold:piece:pB": "800000"}
+      }
+    },
+    {
+      "id": "J-full-return",
+      "engines": ["dart"],
+      "note": "Full sale return/refund — Dart addendum; PB hydration compares when snapshot present",
+      "expect": {"completeness": "complete"}
+    },
+    {
+      "id": "K-partial-return",
+      "engines": ["dart"],
+      "note": "Partial collection return — Dart addendum",
+      "expect": {"completeness": "complete"}
+    },
+    {
+      "id": "Q-identity-controls",
+      "engines": ["dart", "pocketbase"],
+      "note": "SKU-WAC / missing snapshot / fractional piece fail-closed",
+      "expect": {"rejects": 3}
+    }
+  ]
+}

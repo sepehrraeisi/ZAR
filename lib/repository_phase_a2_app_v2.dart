@@ -1103,7 +1103,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
     final isCurrency = draft.asset == 'ارز' || draft.asset == 'وجه نقد';
     final isSilver = draft.asset == 'نقره';
-    final isWeightMetal = draft.asset == 'طلا' || isSilver;
+    final isManufactured = draft.asset == 'طلای ساخته‌شده' ||
+        draft.asset.startsWith('mgold:piece:') ||
+        draft.asset.startsWith('mgold:sku:');
+    final isWeightMetal =
+        draft.asset == 'طلا' || isSilver || isManufactured;
     final currencyCode = draft.currencyCode;
 
     if (isCurrency && currencyCode == null) {
@@ -1143,6 +1147,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ),
           pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
         ).totalToman.wholeTomans;
+      } else if (isManufactured) {
+        // Manufactured unique-piece Quick Add uses sealed consideration
+        // (tomanRate / totalToman) — not melted gold rate×weight pricing.
+        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
+          totalToman = int.parse(
+            normalizeDecimal(draft.totalToman!).split('.').first,
+          );
+        } else {
+          totalToman = int.parse(normalizeDecimal(tomanRate).split('.').first);
+        }
       } else {
         totalToman = ZarGoldDealPricing.calculate(
           fineness: draft.goldFineness!,
@@ -1185,6 +1199,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ? 'وجه نقد'
           : isCurrency
           ? 'ارز'
+          : isManufactured
+          ? 'طلای ساخته‌شده'
           : isSilver
           ? 'گرم نقره'
           : 'گرم طلا',
@@ -1260,22 +1276,53 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             'منبع مالی ناموجود یا دسترسی مجاز نیست؛ Quick Add متوقف شد.',
           );
         }
+        String? pricingSnapshotId;
+        var assetLabelForPost = draft.asset;
+        String? goldFinenessForPost = draft.goldFineness;
+        if (isManufactured) {
+          ZarAssetIdentity mfgAsset;
+          try {
+            mfgAsset = ZarQuickAddCanonicalBridge.assetFromDraft(
+              assetLabel: draft.asset,
+              currencyCode: currencyCode,
+              goldFineness: draft.goldFineness,
+            );
+          } on FormatException catch (e) {
+            throw FormatException(e.message);
+          }
+          assetLabelForPost = mfgAsset.key;
+          goldFinenessForPost = mfgAsset.manufacturedId;
+          final perms = _resolveFinancialPermissions();
+          pricingSnapshotId = _accountingRepo!.db
+              .latestAuthorizedManufacturedPricingSnapshotId(
+            boundWorkspaceId: widget.businessId,
+            identityKey: mfgAsset.key,
+            actorId: _actorId,
+            trustedPermissions: perms,
+          );
+          if (pricingSnapshotId == null || pricingSnapshotId.trim().isEmpty) {
+            throw const FormatException(
+              'قیمت‌گذاری مجاز مصنوعات برای این قطعه موجود نیست.',
+            );
+          }
+        }
         final posted = cmds.postQuickAdd(
           permissions: _resolveFinancialPermissions(),
           workspaceId: widget.businessId,
           opsDocumentId: record.id,
           operation: draft.operation,
-          assetLabel: draft.asset,
+          assetLabel: assetLabelForPost,
           personId: draft.personId,
           amount: qtyCanonical,
           currencyCode: currencyCode,
-          goldFineness: draft.goldFineness,
+          goldFineness: goldFinenessForPost,
           totalToman: total,
           cashboxId: draft.cashboxId,
           actorId: _actorId,
           effectiveAt: effectiveAt,
           deliveredQuantity: deliveredCanonical,
           settledToman: settled,
+          pricingSnapshotId: pricingSnapshotId,
           opsWriter: () {
             // Same SQLite txn as accounting+outbox (unified local DB).
             if (isSettlement) {
@@ -1294,10 +1341,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     draft.operation == 'دریافت' ? 'receive' : 'deliver',
                 assetType: isCurrency
                     ? 'currency'
-                    : (isSilver ? 'silver' : 'gold'),
+                    : isManufactured
+                        ? 'manufacturedGold'
+                        : (isSilver ? 'silver' : 'gold'),
                 goldDecimal: isWeightMetal ? qtyCanonical : null,
                 goldUnit: isWeightMetal ? 'gram' : null,
-                goldPurity: isWeightMetal ? draft.goldFineness : null,
+                goldPurity: isManufactured
+                    ? (goldFinenessForPost ?? draft.goldFineness)
+                    : (isWeightMetal ? draft.goldFineness : null),
                 currencyCode: isCurrency ? currencyCode : null,
                 currencyMinorUnits: isCurrency
                     ? ZarAmountParser.currency(
@@ -1327,10 +1378,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               personId: draft.personId,
               assetType: isCurrency
                   ? 'currency'
-                  : (isSilver ? 'silver' : 'gold'),
+                  : isManufactured
+                      ? 'manufacturedGold'
+                      : (isSilver ? 'silver' : 'gold'),
               goldDecimal: isWeightMetal ? qtyCanonical : null,
               goldUnit: isWeightMetal ? 'gram' : null,
-              goldPurity: isWeightMetal ? draft.goldFineness : null,
+              goldPurity: isManufactured
+                  ? (goldFinenessForPost ?? draft.goldFineness)
+                  : (isWeightMetal ? draft.goldFineness : null),
               currencyCode: isCurrency ? currencyCode : null,
               currencyMinorUnits: isCurrency
                   ? ZarAmountParser.currency(
@@ -1344,10 +1399,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   : null,
               pricingKind: isCurrency
                   ? 'currency'
-                  : (isSilver ? 'silver' : 'gold'),
-              goldFinenessDecimal: isWeightMetal ? draft.goldFineness : null,
-              goldPriceReferenceFineness:
-                  isWeightMetal ? draft.goldPriceReferenceFineness : null,
+                  : isManufactured
+                      ? 'manufacturedGold'
+                      : (isSilver ? 'silver' : 'gold'),
+              goldFinenessDecimal: isManufactured
+                  ? (goldFinenessForPost ?? draft.goldFineness)
+                  : (isWeightMetal ? draft.goldFineness : null),
+              goldPriceReferenceFineness: isManufactured
+                  ? null
+                  : (isWeightMetal ? draft.goldPriceReferenceFineness : null),
               goldInputDecimal: isWeightMetal ? qtyCanonical : null,
               goldInputUnit: isWeightMetal ? 'gram' : null,
               tomanRateDecimal: draft.tomanRate,
@@ -2695,10 +2755,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final syncWarning =
         sync == ZarCloudSyncStatus.offline || sync == ZarCloudSyncStatus.degraded;
 
-    // Inventory widgets: under foundation, financial gold comes from canonical
-    // movements (exact identity). Manufactured vs melted split remains deferred
-    // (no distinct asset identity yet) — do not reuse one operational summary
-    // as both financial industry claims.
+    // Inventory widgets: under foundation, melted and manufactured use distinct
+    // canonical projections — never copy melted into manufactured.
     String meltedGoldFa;
     String manufacturedGoldFa;
     String fxFa;
@@ -2723,8 +2781,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               )
               .value ??
           '—';
-      // Manufactured gold lacks distinct asset identity until E2.
-      manufacturedGoldFa = 'ناموجود';
+      manufacturedGoldFa = q
+              .projectCanonicalManufacturedInventorySummary(
+                foundationEnabled: true,
+                accountingRepo: _accountingRepo,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                cashboxId: _homeActiveCashboxId,
+              )
+              .value ??
+          'ناموجود';
       fxFa = q
               .projectCanonicalFxInventorySummary(
                 foundationEnabled: true,
@@ -2761,7 +2828,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               .take(2)
               .map((g) => '${g.grams}g ${g.fineness ?? ''}'.trim())
               .join(' · ');
-      manufacturedGoldFa = meltedGoldFa;
+      // Legacy ops path has no manufactured identity — do not copy melted.
+      manufacturedGoldFa = 'ناموجود';
       fxFa = inventory.currencyInventory.isEmpty
           ? '—'
           : inventory.currencyInventory

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_app/application/accounting/zar_financial_queries.dart';
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
 import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
 import 'package:flutter_app/domain/accounting/zar_accounting.dart';
@@ -1315,22 +1316,37 @@ void main() {
       ackAll(store);
       final cat = catalogOf(b.db, b.owner);
       final reports = ZarAccountingReports(store);
+      const queries = ZarFinancialQueries();
 
-      // Path 1 — dashboard.
-      final dash = reports.manufacturedDashboard(catalogByIdentityKey: cat);
+      // Path 1 — dashboard (application query adapter).
+      final dashRead = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(dashRead.hasValue, isTrue, reason: dashRead.reasonFa);
+      final dash = dashRead.value!;
       expect(dash.ownedPieceCount, 2);
       expect(dash.ownedCarryingCostToman, mfgCarry);
       expect(dash.recognizedRevenueToman, BigInt.zero);
       expect(dash.grossProfitToman, BigInt.zero);
       expect(dash.completeness, ZarReportCompleteness.complete);
 
-      // Path 2 — cashbox / inventory projection.
+      // Path 2 — cashbox / inventory projection via adapters.
       final boxes = reports.cashboxTomanBalances(cashboxIds: const [cash]);
       expect(
         BigInt.parse(ZarExactDecimal.parse(boxes[cash]!).toString()),
         cashAfterD,
       );
-      final inv = reports.manufacturedInventory(catalogByIdentityKey: cat);
+      final invRead = queries.projectManufacturedInventory(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(invRead.hasValue, isTrue, reason: invRead.reasonFa);
+      final inv = invRead.value!;
       expect(inv.completeness, ZarReportCompleteness.complete);
       expect(inv.rows.length, 2);
       expect(
@@ -1340,6 +1356,25 @@ void main() {
             ),
         mfgCarry,
       );
+      final mfgSummary = queries.projectCanonicalManufacturedInventorySummary(
+        foundationEnabled: true,
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+      );
+      expect(mfgSummary.hasValue, isTrue, reason: mfgSummary.reasonFa);
+      expect(mfgSummary.value, isNot(contains('ناموجود')));
+      final meltedSummary = queries.projectCanonicalGoldInventorySummary(
+        foundationEnabled: true,
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+      );
+      expect(meltedSummary.value, isNot(equals(mfgSummary.value)));
       final valuation = reports.inventoryValuation();
       final meltedRow = valuation.rows.where((r) => r.asset.isMeltedGold).single;
       expect(meltedRow.carryingCostToman, meltedCarry);
@@ -1394,8 +1429,15 @@ void main() {
       expect(saleDash.actualSidCogsToman, cogsM);
       expect(saleDash.grossProfitToman, gpM);
 
-      // Path 5 — reports.
-      final profit = reports.manufacturedProfitability();
+      // Path 5 — reports (application profitability adapter).
+      final profitRead = queries.projectManufacturedProfitability(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(profitRead.hasValue, isTrue, reason: profitRead.reasonFa);
+      final profit = profitRead.value!;
       expect(profit.totalRevenueToman, revM);
       expect(profit.totalCogsToman, cogsM);
       expect(profit.totalGrossProfitToman, gpM);

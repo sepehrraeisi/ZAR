@@ -453,5 +453,199 @@ void main() {
       expect(dash.completeness, ZarReportCompleteness.incomplete);
       expect(dash.note, isNotNull);
     });
+
+    test('R1.2 historical AR asOf — Day3 open / Day5 closed', () async {
+      final b = await boot(seedCash: BigInt.from(50000000));
+      addTearDown(b.db.closeAsync);
+      final pA = sealedPiece(pieceId: 'pHist', n: '4.000');
+      sealAndSnap(db: b.db, owner: b.owner, piece: pA, snapshotId: 'snap-hist');
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pA,
+        snapshotId: 'snap-hist',
+        tradeId: 'BUY-hist',
+        consideration: BigInt.from(12800000),
+        at: day.subtract(const Duration(days: 10)),
+      );
+      final day1 = day.subtract(const Duration(days: 4));
+      final day3 = day.subtract(const Duration(days: 2));
+      final day5 = day;
+      // Sale delivery Day1 creates AR 11M (uncollected).
+      b.repo.bindManufacturedAuthSession(b.owner);
+      b.live.postTradeAgreement(
+        personId: customer,
+        side: 'sell',
+        asset: pA.identity,
+        quantity: pA.netAlloyGrams,
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day1,
+        tradeId: 'SELL-hist',
+        idempotencyKey: 'agr-sell-hist',
+        pricingSnapshotId: 'snap-hist',
+      );
+      final sellObl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-hist' &&
+            o.assetIdentity.key == pA.identity.key &&
+            o.direction == ZarObligationDirection.deliver,
+      );
+      b.live.postDelivery(
+        obligationId: sellObl.obligationId,
+        quantity: pA.netAlloyGrams,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day1.add(const Duration(minutes: 1)),
+        idempotencyKey: 'dlv-sell-hist',
+      );
+      ackAll(b.repo.memoryStore);
+      final cat = catalogOf(b.db, b.owner);
+      final asOfDay3 = ZarManufacturedReports.dashboard(
+        store: b.repo.memoryStore,
+        catalogByIdentityKey: cat,
+        asOf: day3,
+      );
+      expect(asOfDay3.recognizedReceivableToman, BigInt.from(11000000));
+
+      final ar = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) => o.linkedTradeId == 'SELL-hist' && o.isRecognizedReceivable,
+      );
+      b.live.postCollection(
+        personId: customer,
+        cashboxId: cash,
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day5,
+        obligationId: ar.obligationId,
+        idempotencyKey: 'col-hist',
+      );
+      ackAll(b.repo.memoryStore);
+      final asOfNow = ZarManufacturedReports.dashboard(
+        store: b.repo.memoryStore,
+        catalogByIdentityKey: cat,
+        asOf: day5.add(const Duration(hours: 1)),
+      );
+      expect(asOfNow.recognizedReceivableToman, BigInt.zero);
+      // Historical asOf still shows AR open before collection.
+      final asOfDay3After = ZarManufacturedReports.dashboard(
+        store: b.repo.memoryStore,
+        catalogByIdentityKey: cat,
+        asOf: day3,
+      );
+      expect(asOfDay3After.recognizedReceivableToman, BigInt.from(11000000));
+    });
+
+    test('R1.3 sale → return → resale uses exact returnOf original sale', () async {
+      final b = await boot(seedCash: BigInt.from(50000000));
+      addTearDown(b.db.closeAsync);
+      final pA = sealedPiece(pieceId: 'pRet', n: '4.000');
+      sealAndSnap(db: b.db, owner: b.owner, piece: pA, snapshotId: 'snap-ret');
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pA,
+        snapshotId: 'snap-ret',
+        tradeId: 'BUY-ret',
+        consideration: BigInt.from(10000000),
+        at: day.subtract(const Duration(days: 2)),
+      );
+      sellCollected(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pA,
+        snapshotId: 'snap-ret',
+        tradeId: 'SELL-ret-1',
+        revenue: BigInt.from(12000000),
+        at: day.subtract(const Duration(days: 1)),
+      );
+      final store = b.repo.memoryStore;
+      final saleDeliveryId = store.events.values
+          .where((e) => e.economicType == ZarSettlementEconomicType.delivery)
+          .where((e) {
+            final moves = store.movements.values.where(
+              (m) =>
+                  m.eventId == e.eventId &&
+                  m.assetIdentity.key == pA.identity.key,
+            );
+            return moves.any((m) => m.quantityDelta.trim().startsWith('-'));
+          })
+          .map((e) => e.eventId)
+          .last;
+      b.live.postSaleReturn(
+        originalEventId: saleDeliveryId,
+        personId: customer,
+        quantity: pA.netAlloyGrams,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        reason: 'full-return',
+        assetIdentityKey: pA.identity.key,
+        idempotencyKey: 'ret-1',
+      );
+      // Resale after return — new sale identity.
+      sellCollected(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pA,
+        snapshotId: 'snap-ret',
+        tradeId: 'SELL-ret-2',
+        revenue: BigInt.from(13000000),
+        at: day.add(const Duration(hours: 2)),
+      );
+      ackAll(store);
+      final profit = ZarManufacturedReports.pieceProfitability(store: store);
+      final row = profit.rows.singleWhere((r) => r.asset.key == pA.identity.key);
+      expect(row.originalEventIds, contains(saleDeliveryId));
+      expect(row.returnEventIds, isNotEmpty);
+      expect(row.saleEventIds.length, greaterThanOrEqualTo(2));
+      expect(row.originalEventIds, isNot(contains(row.saleEventIds.last)));
+    });
+
+    test('R1.4 missing cost layer for owned piece → GL incomplete', () async {
+      final b = await boot(seedCash: BigInt.from(50000000));
+      addTearDown(b.db.closeAsync);
+      final pA = sealedPiece(pieceId: 'pGap', n: '4.000');
+      sealAndSnap(db: b.db, owner: b.owner, piece: pA, snapshotId: 'snap-gap');
+      acquireOwned(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pA,
+        snapshotId: 'snap-gap',
+        tradeId: 'BUY-gap',
+        consideration: BigInt.from(12800000),
+        at: day,
+      );
+      ackAll(b.repo.memoryStore);
+      // Strip cost layer while leaving owned movement evidence.
+      expect(
+        b.repo.memoryStore.costLayerForAsset(pA.identity.key),
+        isNotNull,
+      );
+      b.repo.memoryStore.costLayers.removeWhere(
+        (_, layer) => layer.assetIdentityKey == pA.identity.key,
+      );
+      expect(
+        b.repo.memoryStore.costLayerForAsset(pA.identity.key),
+        isNull,
+      );
+      final ownedQty = b.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: pA.identity,
+        ownershipFilter: ZarOwnershipKind.owned,
+      );
+      expect(ownedQty, isNot(anyOf('0', '0.000', '')));
+      final gl = ZarManufacturedReports.goldInventoryGlReconciliation(
+        store: b.repo.memoryStore,
+      );
+      expect(gl.available, isFalse);
+      expect(gl.completeness, ZarReportCompleteness.incomplete);
+      expect(gl.note, isNotNull);
+    });
   });
 }

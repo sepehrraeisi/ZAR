@@ -25,6 +25,9 @@ class ZarCanonicalCashProjector {
       if (cashboxId != null && m.cashboxId != cashboxId) continue;
       if (ownershipFilter != null && m.ownership != ownershipFilter) continue;
       if (!store.includesEvent(m.eventId, scope)) continue;
+      // Manufactured piece inventory is projected via ZarManufacturedReports —
+      // do not collapse it into the melted legacy cash amount shape.
+      if (m.assetIdentity.isManufacturedGold) continue;
       final key = m.assetIdentity.key;
       final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
       totals[key] = (totals[key] ?? ZarExactDecimal.parse('0')).add(delta);
