@@ -23,6 +23,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,12 @@ from pocketbase_test_users import (
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_PATH = ROOT / "test" / "fixtures" / "accounting_manufactured_b5_scenarios.json"
 BUILD_DIR = ROOT / "build" / "manufactured-b5"
+
+
+def _iso_plus(iso: str, minutes: int) -> str:
+    dt = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    return (dt + timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
 
 # Design literals — not copied from a prior engine response.
 PA_COST = 12_800_000
@@ -95,9 +102,12 @@ def _plain(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def _load_fixture() -> dict[str, Any]:
+    return json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+
+
 def _fixture_expect(scenario_id: str) -> dict[str, Any]:
-    spec = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
-    for row in spec.get("sharedScenarios") or []:
+    for row in _load_fixture().get("sharedScenarios") or []:
         if str(row.get("id") or "") == scenario_id:
             return dict((row.get("expect") or {}))
     raise KeyError(scenario_id)
@@ -283,8 +293,9 @@ def _build_scenario_record(
     independent_expect: dict[str, Any],
     *,
     required_event_types: list[str] | None = None,
+    reverse: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    semantic_doc = semantic(snap, {})
+    semantic_doc = semantic(snap, reverse or {})
     agg_err = _compare_expect(projection, independent_expect)
     sem_err = _semantic_ok(semantic_doc, required_event_types)
     aggregate_matched = agg_err is None
@@ -296,6 +307,7 @@ def _build_scenario_record(
         "matched": matched,
         "aggregateMatched": aggregate_matched,
         "semanticMatched": semantic_matched,
+        "aggregateExpectKeys": sorted(str(k) for k in independent_expect.keys()),
         "projection": projection if aggregate_matched else {},
         "semantic": semantic_doc if semantic_matched else {},
     }
@@ -306,13 +318,22 @@ def _build_scenario_record(
 
 
 def _projection_cross_match(
-    pocketbase: dict[str, Any], dart: dict[str, Any]
+    pocketbase: dict[str, Any],
+    dart: dict[str, Any],
+    *,
+    mandatory_keys: list[str] | None = None,
 ) -> bool:
-    keys = set(pocketbase) | set(dart)
-    for key in keys:
-        if key in pocketbase and key in dart:
-            if str(pocketbase[key]) != str(dart[key]):
-                return False
+    """Require complete key equality — missing keys fail (no intersection soft-pass)."""
+    required = set(mandatory_keys or [])
+    required |= set(pocketbase.keys())
+    required |= set(dart.keys())
+    if not required:
+        return False
+    for key in sorted(required):
+        if key not in pocketbase or key not in dart:
+            return False
+        if str(pocketbase[key]) != str(dart[key]):
+            return False
     return True
 
 
@@ -422,6 +443,11 @@ def _bootstrap_workspace(
         "customerId": customer_id,
         "suffix": suffix,
         "token": token,
+        "reverse": {
+            cashbox_id: "main",
+            supplier_id: "sup-1",
+            customer_id: "cust-1",
+        },
     }
 
 
@@ -442,7 +468,7 @@ def _seed_baseline_cash_melted(
         key=f"b5-cash-{suffix}",
         economic_type="contribution",
         payload={"cashboxId": cashbox_id, "amountToman": str(cash)},
-        effective_at="2026-06-01T09:00:00.000Z",
+        effective_at="2026-06-01T16:00:00.000Z",
     )
     if with_melted:
         _post_ok(
@@ -457,7 +483,7 @@ def _seed_baseline_cash_melted(
                 "carryingCostToman": str(MELTED_CARRY),
                 "cashboxId": cashbox_id,
             },
-            effective_at="2026-06-01T09:05:00.000Z",
+            effective_at="2026-06-02T16:00:00.000Z",
         )
 
 
@@ -534,7 +560,7 @@ def _post_fixture_ad(
             "assetIdentityKey": "mgold:piece:pA", "quantity": "4.000",
             "amountToman": str(PA_COST), "tradeId": "L1", "pricingSnapshotId": snap_pa,
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     _post_ok(
         base_url, token, ws,
@@ -545,7 +571,7 @@ def _post_fixture_ad(
             "assetIdentityKey": "mgold:piece:pB", "quantity": "6.000",
             "amountToman": str(PB_COST), "tradeId": "L2", "pricingSnapshotId": snap_pb,
         },
-        effective_at="2026-06-02T10:01:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     _post_ok(
         base_url, token, ws,
@@ -555,7 +581,7 @@ def _post_fixture_ad(
             "personId": supplier_id, "cashboxId": cashbox_id,
             "amountToman": str(PREPAY), "tradeId": "L1",
         },
-        effective_at="2026-06-02T10:02:00.000Z",
+        effective_at="2026-06-04T16:02:00.000Z",
     )
     snap = snapshot_of(base_url, token, ws)
     obl_a = _open_obligation_id(
@@ -569,7 +595,7 @@ def _post_fixture_ad(
             "obligationId": obl_a, "quantity": "4.000",
             "cashboxId": cashbox_id, "transferControl": True,
         },
-        effective_at="2026-06-02T10:05:00.000Z",
+        effective_at="2026-06-04T16:03:00.000Z",
     )
     snap = snapshot_of(base_url, token, ws)
     obl_b = _open_obligation_id(
@@ -583,7 +609,7 @@ def _post_fixture_ad(
             "obligationId": obl_b, "quantity": "6.000",
             "cashboxId": cashbox_id, "transferControl": True,
         },
-        effective_at="2026-06-02T10:06:00.000Z",
+        effective_at="2026-06-04T16:04:00.000Z",
     )
     snap = snapshot_of(base_url, token, ws)
     ap_candidates: list[tuple[str, int, str]] = []
@@ -616,7 +642,7 @@ def _post_fixture_ad(
             "personId": supplier_id, "cashboxId": cashbox_id,
             "amountToman": str(AP_PAY_A), "obligationId": ap_a_id,
         },
-        effective_at="2026-06-02T10:07:00.000Z",
+        effective_at="2026-06-04T16:05:00.000Z",
     )
     _post_ok(
         base_url, token, ws,
@@ -626,7 +652,7 @@ def _post_fixture_ad(
             "personId": supplier_id, "cashboxId": cashbox_id,
             "amountToman": str(AP_PAY_B), "obligationId": ap_b_id,
         },
-        effective_at="2026-06-02T10:08:00.000Z",
+        effective_at="2026-06-04T16:06:00.000Z",
     )
 
 
@@ -746,7 +772,7 @@ def _acquire_paid(
             "obligationId": obl, "quantity": net,
             "cashboxId": cashbox_id, "transferControl": True,
         },
-        effective_at=agree_at,
+        effective_at=_iso_plus(agree_at, 1),
     )
     snap = snapshot_of(base_url, token, ws)
     ap_id = _open_obligation_id(
@@ -764,7 +790,7 @@ def _acquire_paid(
             "personId": supplier_id, "cashboxId": cashbox_id,
             "amountToman": str(consideration), "obligationId": ap_id,
         },
-        effective_at=agree_at,
+        effective_at=_iso_plus(agree_at, 2),
     )
 
 
@@ -773,15 +799,22 @@ def _projection_ad(snap: dict[str, Any]) -> dict[str, Any]:
     layers = _manufactured_layers(snap)
     by_key = {str(layer.get("assetIdentityKey")): layer for layer in layers}
     revenue, cogs = _role_amounts(snap)
+    melted = sum(
+        int(str(_plain(r).get("carryingCostToman") or "0"))
+        for r in (snap.get("costBasis") or [])
+        if str(_plain(r).get("assetIdentityKey") or "") == "gold:750"
+    )
     return {
         "lifecycleEvents": _lifecycle_event_count(snap),
         "cashToman": str(_cash_total(snap)),
         "manufacturedCarrying": str(_carrying_sum(layers)),
+        "meltedCarrying": str(melted),
         "inventoryGold": str(nets.get("inventory_gold", 0)),
         "ap": str(nets.get("ap_control", 0)),
         "supplierAdvances": str(nets.get("supplier_advances", 0)),
         "revenue": str(revenue),
         "cogs": str(cogs),
+        "grossProfit": str(revenue - cogs),
         "pA": str(by_key.get("mgold:piece:pA", {}).get("carryingCostToman", "0")),
         "pB": str(by_key.get("mgold:piece:pB", {}).get("carryingCostToman", "0")),
         "pAMethod": str(by_key.get("mgold:piece:pA", {}).get("method", "")),
@@ -791,15 +824,18 @@ def _projection_ad(snap: dict[str, Any]) -> dict[str, Any]:
 
 def _independent_ad(expect: dict[str, Any]) -> dict[str, Any]:
     role_nets = expect.get("roleNets") or {}
+    reports = expect.get("reports") or {}
     return {
         "lifecycleEvents": expect.get("lifecycleEvents"),
         "cashToman": expect.get("cashToman"),
         "manufacturedCarrying": expect.get("manufacturedCarrying"),
+        "meltedCarrying": "200000000",
         "inventoryGold": role_nets.get("inventory_gold"),
         "ap": role_nets.get("ap_control"),
         "supplierAdvances": role_nets.get("supplier_advances"),
         "revenue": role_nets.get("revenue_sales"),
         "cogs": role_nets.get("cogs"),
+        "grossProfit": reports.get("grossProfit", "0"),
         "pA": "12800000",
         "pB": "19200000",
         "pAMethod": "specific_identification",
@@ -854,7 +890,7 @@ def _run_q_scenario(
             "assetIdentityKey": "mgold:piece:pQ", "quantity": "4.000",
             "amountToman": str(PA_COST), "tradeId": "Q-frac", "pricingSnapshotId": "snap-Q",
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     obl = _open_obligation_id(
@@ -877,6 +913,7 @@ def _run_q_scenario(
         snap,
         {"rejects": rejects},
         {"rejects": expect.get("rejects", 3)},
+        reverse=lab["reverse"],
     )
 
 
@@ -898,9 +935,9 @@ def _run_isolated_shared_scenarios(
         base_url, tok, ws, suffix,
         piece="pA", trade="SELL-E", amount=12_800_000,
         snap_id=f"snap-pa-{suffix}", qty="4.000",
-        agree_at="2026-06-03T10:00:00.000Z",
-        deliver_at="2026-06-03T10:10:00.000Z",
-        collect_at="2026-06-03T10:20:00.000Z",
+        agree_at="2026-06-04T17:00:00.000Z",
+        deliver_at="2026-06-04T17:01:00.000Z",
+        collect_at="2026-06-04T17:02:00.000Z",
         cashbox_id=cb, customer_id=cust,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -927,6 +964,7 @@ def _run_isolated_shared_scenarios(
                 "remainingCarrying": expect.get("remainingCarrying"),
             },
             required_event_types=["tradeAgreement", "delivery", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -941,15 +979,15 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pC", snap_id="snap-pC", net="5.000", consideration=15_000_000,
-        trade_id="BUY-pC", agree_at="2026-06-01T10:00:00.000Z",
+        trade_id="BUY-pC", agree_at="2026-06-04T15:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _sell_collected(
         base_url, tok, ws, suffix,
         piece="pC", trade="SELL-pC", amount=16_000_000, snap_id="snap-pC", qty="5.000",
-        agree_at="2026-06-02T10:00:00.000Z",
-        deliver_at="2026-06-02T10:10:00.000Z",
-        collect_at="2026-06-02T10:20:00.000Z",
+        agree_at="2026-06-04T16:00:00.000Z",
+        deliver_at="2026-06-04T16:01:00.000Z",
+        collect_at="2026-06-04T16:02:00.000Z",
         cashbox_id=cb, customer_id=cust,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -974,6 +1012,7 @@ def _run_isolated_shared_scenarios(
                 "manufacturedCarrying": expect.get("manufacturedCarrying"),
             },
             required_event_types=["tradeAgreement", "delivery", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -988,15 +1027,15 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pD", snap_id="snap-pD", net="5.000", consideration=18_000_000,
-        trade_id="BUY-pD", agree_at="2026-06-01T10:00:00.000Z",
+        trade_id="BUY-pD", agree_at="2026-06-04T15:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _sell_collected(
         base_url, tok, ws, suffix,
         piece="pD", trade="SELL-pD", amount=22_000_000, snap_id="snap-pD", qty="5.000",
-        agree_at="2026-06-02T10:00:00.000Z",
-        deliver_at="2026-06-02T10:10:00.000Z",
-        collect_at="2026-06-02T10:20:00.000Z",
+        agree_at="2026-06-04T16:00:00.000Z",
+        deliver_at="2026-06-04T16:01:00.000Z",
+        collect_at="2026-06-04T16:02:00.000Z",
         cashbox_id=cb, customer_id=cust,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -1021,6 +1060,7 @@ def _run_isolated_shared_scenarios(
                 "manufacturedCarrying": expect.get("manufacturedCarrying"),
             },
             required_event_types=["tradeAgreement", "delivery", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1035,15 +1075,15 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pE", snap_id="snap-E", net="4.000", consideration=10_000_000,
-        trade_id="BUY-E", agree_at="2026-06-01T10:00:00.000Z",
+        trade_id="BUY-E", agree_at="2026-06-04T15:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _sell_collected(
         base_url, tok, ws, suffix,
         piece="pE", trade="SELL-E", amount=18_000_000, snap_id="snap-E", qty="4.000",
-        agree_at="2026-06-02T10:00:00.000Z",
-        deliver_at="2026-06-02T10:10:00.000Z",
-        collect_at="2026-06-02T10:20:00.000Z",
+        agree_at="2026-06-04T16:00:00.000Z",
+        deliver_at="2026-06-04T16:01:00.000Z",
+        collect_at="2026-06-04T16:02:00.000Z",
         cashbox_id=cb, customer_id=cust,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -1068,6 +1108,7 @@ def _run_isolated_shared_scenarios(
                 "taxGlPresent": expect.get("taxGlPresent", False),
             },
             required_event_types=["tradeAgreement", "delivery", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1082,21 +1123,21 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pI1", snap_id="snap-I1", net="8.000", consideration=10_000_000,
-        trade_id="BUY-I1", agree_at="2026-06-01T08:00:00.000Z",
+        trade_id="BUY-I1", agree_at="2026-06-04T14:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pI2", snap_id="snap-I2", net="8.000", consideration=14_000_000,
-        trade_id="BUY-I2", agree_at="2026-06-01T09:00:00.000Z",
+        trade_id="BUY-I2", agree_at="2026-06-04T15:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _sell_collected(
         base_url, tok, ws, suffix,
         piece="pI1", trade="SELL-I1", amount=10_000_000, snap_id="snap-I1", qty="8.000",
-        agree_at="2026-06-02T10:00:00.000Z",
-        deliver_at="2026-06-02T10:10:00.000Z",
-        collect_at="2026-06-02T10:20:00.000Z",
+        agree_at="2026-06-04T16:00:00.000Z",
+        deliver_at="2026-06-04T16:01:00.000Z",
+        collect_at="2026-06-04T16:02:00.000Z",
         cashbox_id=cb, customer_id=cust,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -1122,6 +1163,7 @@ def _run_isolated_shared_scenarios(
                 "soldGone": True,
             },
             required_event_types=["tradeAgreement", "delivery", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1136,7 +1178,7 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pJ", snap_id="snap-J", net="6.000", consideration=9_000_000,
-        trade_id="BUY-J", agree_at="2026-06-01T08:00:00.000Z",
+        trade_id="BUY-J", agree_at="2026-06-04T14:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _post_ok(
@@ -1148,7 +1190,7 @@ def _run_isolated_shared_scenarios(
             "assetIdentityKey": "mgold:piece:pJ", "quantity": "6.000",
             "amountToman": "11000000", "tradeId": "SELL-J", "pricingSnapshotId": "snap-J",
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     dlv_obl = _open_obligation_id(
@@ -1163,7 +1205,7 @@ def _run_isolated_shared_scenarios(
             "obligationId": dlv_obl, "quantity": "6.000",
             "cashboxId": cb, "transferControl": True,
         },
-        effective_at="2026-06-02T10:10:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     dlv_event = _event_id_for_key(snap, f"b5-dlv-J-{suffix}")
@@ -1179,7 +1221,7 @@ def _run_isolated_shared_scenarios(
             "personId": cust, "cashboxId": cb,
             "amountToman": "11000000", "obligationId": ar_id,
         },
-        effective_at="2026-06-02T10:20:00.000Z",
+        effective_at="2026-06-04T16:02:00.000Z",
     )
     _post_ok(
         base_url, tok, ws,
@@ -1191,7 +1233,7 @@ def _run_isolated_shared_scenarios(
             "cashboxId": cb, "reason": "full-return",
             "assetIdentityKey": "mgold:piece:pJ",
         },
-        effective_at="2026-06-02T10:30:00.000Z",
+        effective_at="2026-06-04T16:03:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     refund_id = _open_obligation_id(
@@ -1206,7 +1248,7 @@ def _run_isolated_shared_scenarios(
             "personId": cust, "cashboxId": cb,
             "amountToman": "11000000", "obligationId": refund_id,
         },
-        effective_at="2026-06-02T10:40:00.000Z",
+        effective_at="2026-06-04T16:04:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     sem = semantic(snap, {})
@@ -1233,6 +1275,7 @@ def _run_isolated_shared_scenarios(
                 "returnLinks": expect.get("returnLinks"),
             },
             required_event_types=["saleReturn", "collection", "payablePayment"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1247,7 +1290,7 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pPart", snap_id="snap-part", net="6.000", consideration=9_000_000,
-        trade_id="BUY-part", agree_at="2026-06-01T08:00:00.000Z",
+        trade_id="BUY-part", agree_at="2026-06-04T14:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     _post_ok(
@@ -1260,7 +1303,7 @@ def _run_isolated_shared_scenarios(
             "amountToman": "11000000", "tradeId": "SELL-part",
             "pricingSnapshotId": "snap-part",
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     dlv_obl = _open_obligation_id(
@@ -1275,7 +1318,7 @@ def _run_isolated_shared_scenarios(
             "obligationId": dlv_obl, "quantity": "6.000",
             "cashboxId": cb, "transferControl": True,
         },
-        effective_at="2026-06-02T10:10:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     dlv_event = _event_id_for_key(snap, f"b5-dlv-part-{suffix}")
@@ -1291,7 +1334,7 @@ def _run_isolated_shared_scenarios(
             "personId": cust, "cashboxId": cb,
             "amountToman": "4000000", "obligationId": ar_id,
         },
-        effective_at="2026-06-02T10:20:00.000Z",
+        effective_at="2026-06-04T16:02:00.000Z",
     )
     _post_ok(
         base_url, tok, ws,
@@ -1303,7 +1346,7 @@ def _run_isolated_shared_scenarios(
             "cashboxId": cb, "reason": "partial-collected",
             "assetIdentityKey": "mgold:piece:pPart",
         },
-        effective_at="2026-06-02T10:30:00.000Z",
+        effective_at="2026-06-04T16:03:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     open_ar = 0
@@ -1348,6 +1391,7 @@ def _run_isolated_shared_scenarios(
                 "restoredCarrying": expect.get("restoredCarrying"),
             },
             required_event_types=["saleReturn", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1373,14 +1417,14 @@ def _run_isolated_shared_scenarios(
             "assetIdentityKey": "mgold:piece:pL0", "quantity": "3.000",
             "amountToman": "5000000", "tradeId": "L0", "pricingSnapshotId": snap_l0,
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     _post_ok(
         base_url, tok, ws,
         key=f"b5-cancel-L0-{suffix}",
         economic_type="agreementCancellation",
         payload={"tradeId": "L0", "reason": "executory-cancel"},
-        effective_at="2026-06-02T10:01:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     expect = _fixture_expect("L-cancel")
@@ -1397,6 +1441,7 @@ def _run_isolated_shared_scenarios(
                 "openExecutory": expect.get("openExecutory"),
             },
             required_event_types=["tradeAgreement", "agreementCancellation"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1422,7 +1467,7 @@ def _run_isolated_shared_scenarios(
             "assetIdentityKey": "mgold:piece:pL1", "quantity": "4.000",
             "amountToman": "7000000", "tradeId": "L1u", "pricingSnapshotId": snap_l1,
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     obl = _open_obligation_id(
@@ -1437,7 +1482,7 @@ def _run_isolated_shared_scenarios(
             "obligationId": obl, "quantity": "4.000",
             "cashboxId": cb, "transferControl": True,
         },
-        effective_at="2026-06-02T10:01:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     dlv_event = _event_id_for_key(snap, f"b5-dlv-L1u-{suffix}")
@@ -1451,7 +1496,7 @@ def _run_isolated_shared_scenarios(
             "cashboxId": cb, "reason": "unpaid-return",
             "assetIdentityKey": "mgold:piece:pL1",
         },
-        effective_at="2026-06-02T10:02:00.000Z",
+        effective_at="2026-06-04T16:02:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     nets = _role_nets(snap)
@@ -1471,6 +1516,7 @@ def _run_isolated_shared_scenarios(
                 "manufacturedCarrying": expect.get("manufacturedCarrying"),
             },
             required_event_types=["purchaseReturn"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1485,7 +1531,7 @@ def _run_isolated_shared_scenarios(
     _acquire_paid(
         base_url, tok, ws, suffix,
         piece_id="pL2", snap_id="snap-L2", net="4.000", consideration=7_000_000,
-        trade_id="L2p", agree_at="2026-06-01T10:00:00.000Z",
+        trade_id="L2p", agree_at="2026-06-04T15:00:00.000Z",
         cashbox_id=cb, supplier_id=sup,
     )
     snap = snapshot_of(base_url, tok, ws)
@@ -1500,7 +1546,7 @@ def _run_isolated_shared_scenarios(
             "cashboxId": cb, "reason": "paid-return",
             "assetIdentityKey": "mgold:piece:pL2",
         },
-        effective_at="2026-06-02T10:00:00.000Z",
+        effective_at="2026-06-04T16:00:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     ar_id = _open_obligation_id(
@@ -1515,7 +1561,7 @@ def _run_isolated_shared_scenarios(
             "personId": sup, "cashboxId": cb,
             "amountToman": "7000000", "obligationId": ar_id,
         },
-        effective_at="2026-06-02T10:01:00.000Z",
+        effective_at="2026-06-04T16:01:00.000Z",
     )
     snap = snapshot_of(base_url, tok, ws)
     nets = _role_nets(snap)
@@ -1535,6 +1581,7 @@ def _run_isolated_shared_scenarios(
                 "manufacturedCarrying": expect.get("manufacturedCarrying"),
             },
             required_event_types=["purchaseReturn", "collection"],
+            reverse=lab["reverse"],
         )
     )
 
@@ -1543,96 +1590,242 @@ def _run_isolated_shared_scenarios(
 
 
 def _semantic_for_cross_engine(doc: dict[str, Any] | None) -> dict[str, Any]:
-    """Normalize lab-specific ids/timestamps for Dart vs PocketBase semantic parity."""
+    """Canonicalize lab-generated IDs while preserving economic identity.
+
+    Reuses the E1-C5 stable-identity approach:
+      - event steps → distinct type#ordinal (never many→one `_`)
+      - timestamps → T# ordinal (equal clocks stay equal; order preserved)
+      - persons / cashboxes stay as reverse-mapped fixture identities
+        (no collapsing distinct actors/locations onto one placeholder)
+      - empty depleted layers (qty=0 and carrying=0) dropped symmetrically
+      - non-empty cost layers are never collapsed or de-duplicated
+    """
     if not doc:
         return {}
-    payload: Any = json.loads(json.dumps(doc))
+    payload: dict[str, Any] = json.loads(json.dumps(doc))
 
-    def _walk(node: Any) -> None:
-        if isinstance(node, dict):
-            for key in list(node.keys()):
-                if key in ("step", "creationStep", "eventStep", "acquisitionStep", "originalStep"):
-                    node[key] = "_"
-                elif key == "obligationRef" and isinstance(node[key], str) and "|" in node[key]:
-                    parts = node[key].split("|")
-                    if parts:
-                        parts[0] = "_"
-                    if len(parts) > 4:
-                        parts[4] = "_"
-                    node[key] = "|".join(parts)
-                elif key == "role" and isinstance(node[key], str) and node[key].startswith(
-                    "cashbox:"
-                ):
-                    node[key] = "cashbox:_"
-                elif key in ("effectiveAt", "openedAt"):
-                    node.pop(key, None)
-                elif key in ("person", "cashbox") and node[key]:
-                    node[key] = "_"
-                elif key in ("_id", "ref"):
-                    node.pop(key, None)
-                else:
-                    _walk(node[key])
-        elif isinstance(node, list):
-            for item in node:
-                _walk(item)
+    events = [
+        dict(item)
+        for item in (payload.get("events") or [])
+        if isinstance(item, dict)
+    ]
+    events.sort(
+        key=lambda e: f"{e.get('effectiveAt') or ''}|{e.get('type') or ''}|{e.get('step') or ''}"
+    )
 
-    _walk(payload)
-    if isinstance(payload.get("events"), list):
-        payload["events"].sort(key=lambda e: str(e.get("type") or ""))
-    if isinstance(payload.get("journals"), list):
-        payload["journals"].sort(
-            key=lambda j: tuple(
-                sorted(
-                    (str(ln.get("role")), str(ln.get("debit")), str(ln.get("credit")))
-                    for ln in j.get("lines") or []
-                )
-            )
-        )
-    if isinstance(payload.get("movements"), list):
-        payload["movements"].sort(
-            key=lambda m: "|".join(
-                str(m.get(k) or "") for k in ("asset", "quantity", "ownership", "cashbox")
-            )
-        )
-    if isinstance(payload.get("layers"), list):
-        by_asset: dict[str, list[dict[str, Any]]] = {}
-        for layer in payload["layers"]:
-            if not isinstance(layer, dict):
+
+    type_counts: dict[str, int] = {}
+    step_map: dict[str, str] = {}
+    for e in events:
+        step = str(e.get("step") or "")
+        etype = str(e.get("type") or "unknown")
+        type_counts[etype] = type_counts.get(etype, 0) + 1
+        canon = f"{etype}#{type_counts[etype]}"
+        if step:
+            if step in step_map and step_map[step] != canon:
+                raise AssertionError(f"ambiguous step identity collision: {step}")
+            step_map[step] = canon
+        e["step"] = canon
+        e["effectiveAt"] = str(e.get("effectiveAt") or "")
+        e["type"] = etype
+    payload["events"] = events
+
+    def _map_step(raw: Any) -> str:
+        s = str(raw or "")
+        if not s:
+            return ""
+        return step_map.get(s, s)
+
+    def _map_time(raw: Any) -> str:
+        return str(raw or "")
+
+    def _map_obligation_ref(raw: Any) -> str:
+        ref = str(raw or "")
+        if not ref:
+            return ""
+        parts = ref.split("|")
+        if not parts:
+            return ref
+        parts[0] = _map_step(parts[0])
+        return "|".join(parts)
+
+    def _person(raw: Any) -> str:
+        return str(raw or "")
+
+    def _cashbox(raw: Any) -> str:
+        return str(raw or "")
+
+    journals = []
+    for row in payload.get("journals") or []:
+        if not isinstance(row, dict):
+            continue
+        lines = []
+        for line in row.get("lines") or []:
+            if not isinstance(line, dict):
                 continue
-            asset = str(layer.get("asset") or "")
-            by_asset.setdefault(asset, []).append(layer)
-        collapsed: list[dict[str, Any]] = []
-        for asset in sorted(by_asset):
-            rows = by_asset[asset]
-            nonzero = [
-                row
-                for row in rows
-                if str(row.get("quantity") or "0") not in ("0", "0.000")
-            ]
-            collapsed.extend(nonzero if nonzero else rows[:1])
-        payload["layers"] = collapsed
-    if isinstance(payload.get("obligations"), list):
-        payload["obligations"].sort(
-            key=lambda o: "|".join(
-                str(o.get(k) or "")
-                for k in (
-                    "kind",
-                    "direction",
-                    "asset",
-                    "tradeId",
-                    "original",
-                    "remaining",
-                )
+            role = str(line.get("role") or "")
+            if role.startswith("cashbox:"):
+                role = f"cashbox:{_cashbox(role.split(':', 1)[1])}"
+            lines.append(
+                {
+                    "role": role,
+                    "debit": str(line.get("debit") or "0"),
+                    "credit": str(line.get("credit") or "0"),
+                    "person": _person(line.get("person")),
+                    "cashbox": _cashbox(line.get("cashbox")),
+                }
+            )
+        lines.sort(
+            key=lambda ln: f"{ln['role']}|{ln['debit']}|{ln['credit']}|{ln['person']}|{ln['cashbox']}"
+        )
+        journals.append(
+            {
+                "step": _map_step(row.get("step")),
+                "effectiveAt": _map_time(row.get("effectiveAt")),
+                "status": str(row.get("status") or "posted"),
+                "lines": lines,
+            }
+        )
+    journals.sort(key=lambda j: f"{j['effectiveAt']}|{j['step']}")
+    payload["journals"] = journals
+
+    movements = []
+    for row in payload.get("movements") or []:
+        if not isinstance(row, dict):
+            continue
+        movements.append(
+            {
+                "step": _map_step(row.get("step")),
+                "cashbox": _cashbox(row.get("cashbox")),
+                "asset": str(row.get("asset") or ""),
+                "quantity": str(row.get("quantity") or ""),
+                "ownership": str(row.get("ownership") or ""),
+                "effectiveAt": _map_time(row.get("effectiveAt")),
+            }
+        )
+    movements.sort(
+        key=lambda m: f"{m['effectiveAt']}|{m['step']}|{m['cashbox']}|{m['asset']}|{m['quantity']}"
+    )
+    payload["movements"] = movements
+
+    obligations = []
+    for row in payload.get("obligations") or []:
+        if not isinstance(row, dict):
+            continue
+        mapped = {
+            "creationStep": _map_step(row.get("creationStep")),
+            "kind": str(row.get("kind") or ""),
+            "direction": str(row.get("direction") or ""),
+            "asset": str(row.get("asset") or ""),
+            "original": str(row.get("original") or ""),
+            "remaining": str(row.get("remaining") or ""),
+            "person": _person(row.get("person")),
+            "tradeId": str(row.get("tradeId") or ""),
+            "openedAt": _map_time(row.get("openedAt")),
+            "open": bool(row.get("open")),
+        }
+        mapped["ref"] = (
+            _map_obligation_ref(row.get("ref"))
+            if row.get("ref")
+            else (
+                f"{mapped['creationStep']}|{mapped['kind']}|{mapped['direction']}|"
+                f"{mapped['asset']}|{mapped['person']}|{mapped['tradeId']}|{mapped['original']}"
             )
         )
-    if isinstance(payload.get("fulfilments"), list):
-        payload["fulfilments"].sort(
-            key=lambda f: "|".join(
-                str(f.get(k) or "")
-                for k in ("obligationRef", "kind", "direction", "asset", "quantity", "tradeId")
-            )
+        obligations.append(mapped)
+    obligations.sort(
+        key=lambda o: f"{o['creationStep']}|{o['openedAt']}|{o['kind']}|{o['direction']}|"
+        f"{o['asset']}|{o['person']}|{o['tradeId']}|{o['original']}|{o['remaining']}"
+    )
+    payload["obligations"] = obligations
+
+    fulfilments = []
+    for row in payload.get("fulfilments") or []:
+        if not isinstance(row, dict):
+            continue
+        fulfilments.append(
+            {
+                "eventStep": _map_step(row.get("eventStep")),
+                "obligationRef": _map_obligation_ref(row.get("obligationRef")),
+                "kind": str(row.get("kind") or ""),
+                "direction": str(row.get("direction") or ""),
+                "asset": str(row.get("asset") or ""),
+                "person": _person(row.get("person")),
+                "tradeId": str(row.get("tradeId") or ""),
+                "openedAt": _map_time(row.get("openedAt")),
+                "original": str(row.get("original") or ""),
+                "quantity": str(row.get("quantity") or ""),
+                "effectiveAt": _map_time(row.get("effectiveAt")),
+                **({"unresolved": True} if row.get("unresolved") is True else {}),
+            }
         )
+    fulfilments.sort(
+        key=lambda f: f"{f['effectiveAt']}|{f['eventStep']}|{f['obligationRef']}|{f['quantity']}"
+    )
+    payload["fulfilments"] = fulfilments
+
+    layers = []
+    for row in payload.get("layers") or []:
+        if not isinstance(row, dict):
+            continue
+        qty = str(row.get("quantity") or "")
+        carrying = str(row.get("carrying") or "0")
+        # Symmetric empty-slot filter only — never collapse distinct non-empty layers.
+        if qty in ("0", "0.000", "0.00", "0.0") and carrying in ("0", "0.000", "0.00", "0.0"):
+            continue
+        layers.append(
+            {
+                "asset": str(row.get("asset") or ""),
+                "quantity": qty,
+                "carrying": carrying,
+                "acquisitionStep": _map_step(row.get("acquisitionStep")),
+            }
+        )
+    layers.sort(
+        key=lambda layer: f"{layer['asset']}|{layer['acquisitionStep']}|"
+        f"{layer['quantity']}|{layer['carrying']}"
+    )
+    payload["layers"] = layers
+
+    receipts = []
+    for row in payload.get("receipts") or []:
+        if not isinstance(row, dict):
+            continue
+        receipts.append(
+            {
+                "step": _map_step(row.get("step")),
+                "replayed": bool(row.get("replayed")),
+            }
+        )
+    receipts.sort(key=lambda r: str(r.get("step") or ""))
+    payload["receipts"] = receipts
+
+    links = payload.get("links") if isinstance(payload.get("links"), dict) else {}
+    returns = []
+    for row in links.get("returns") or []:
+        if not isinstance(row, dict):
+            continue
+        returns.append(
+            {
+                "step": _map_step(row.get("step")),
+                "originalStep": _map_step(row.get("originalStep")),
+            }
+        )
+    returns.sort(key=lambda r: str(r.get("step") or ""))
+    reversals = []
+    for row in links.get("reversals") or []:
+        if not isinstance(row, dict):
+            continue
+        reversals.append(
+            {
+                "step": _map_step(row.get("step")),
+                "originalStep": _map_step(row.get("originalStep")),
+            }
+        )
+    reversals.sort(key=lambda r: str(r.get("step") or ""))
+    payload["links"] = {"returns": returns, "reversals": reversals}
     return payload
+
 
 
 def _apply_dart_cross_compare(results: list[dict[str, Any]]) -> tuple[int | None, int | None]:
@@ -1648,6 +1841,12 @@ def _apply_dart_cross_compare(results: list[dict[str, Any]]) -> tuple[int | None
         return cross_aggregate, cross_semantic
     dart = json.loads(dart_path.read_text(encoding="utf-8"))
     dart_by_id = {str(item.get("id")): item for item in dart.get("scenarios") or []}
+    fixture = _load_fixture()
+    expect_by_id = {
+        str(s.get("id")): dict(s.get("expect") or {})
+        for s in fixture.get("sharedScenarios") or []
+        if isinstance(s, dict)
+    }
     cross_aggregate = 0
     cross_semantic = 0
     for item in results:
@@ -1667,20 +1866,33 @@ def _apply_dart_cross_compare(results: list[dict[str, Any]]) -> tuple[int | None
             continue
         pb_proj = item.get("projection") or {}
         dart_proj = dart_item.get("projection") or {}
-        if _projection_cross_match(pb_proj, dart_proj):
+        # Mandatory fields come from each engine's independent aggregate expect —
+        # never the soft intersection of whichever keys happened to be emitted.
+        mandatory = sorted(
+            set(item.get("aggregateExpectKeys") or [])
+            | set(dart_item.get("aggregateExpectKeys") or [])
+        )
+        if not mandatory:
+            mandatory = sorted(set(pb_proj.keys()) | set(dart_proj.keys()))
+        if _projection_cross_match(pb_proj, dart_proj, mandatory_keys=mandatory):
             cross_aggregate += 1
+            item["crossAggregateMatched"] = True
         else:
             item["matched"] = False
+            item["crossAggregateMatched"] = False
             item["error"] = f"dart and pocketbase projections differ for {scenario_id}"
-        if same(
-            _semantic_for_cross_engine(item.get("semantic") or {}),
-            _semantic_for_cross_engine(dart_item.get("semantic") or {}),
-        ):
+        pb_sem = _semantic_for_cross_engine(item.get("semantic") or {})
+        dart_sem = _semantic_for_cross_engine(dart_item.get("semantic") or {})
+        if same(pb_sem, dart_sem):
             cross_semantic += 1
+            item["crossSemanticMatched"] = True
         elif item.get("matched"):
             item["matched"] = False
             item["semanticMatched"] = False
+            item["crossSemanticMatched"] = False
             item["error"] = f"dart and pocketbase semantic differ for {scenario_id}"
+        else:
+            item["crossSemanticMatched"] = False
     return cross_aggregate, cross_semantic
 
 
@@ -1882,7 +2094,7 @@ def main() -> int:
                     "tradeId": "L1",
                     "pricingSnapshotId": "snap-pa",
                 },
-                effective_at="2026-06-02T10:00:00.000Z",
+                effective_at="2026-06-04T16:00:00.000Z",
             )
             _post_ok(
                 base_url,
@@ -1899,7 +2111,7 @@ def main() -> int:
                     "tradeId": "L2",
                     "pricingSnapshotId": "snap-pb",
                 },
-                effective_at="2026-06-02T10:01:00.000Z",
+                effective_at="2026-06-04T16:01:00.000Z",
             )
             _post_ok(
                 base_url,
@@ -1913,7 +2125,7 @@ def main() -> int:
                     "amountToman": str(PREPAY),
                     "tradeId": "L1",
                 },
-                effective_at="2026-06-02T10:02:00.000Z",
+                effective_at="2026-06-04T16:02:00.000Z",
             )
             snap = snapshot_of(base_url, token, ws)
             obl_a = _open_obligation_id(
@@ -1949,7 +2161,7 @@ def main() -> int:
                     "cashboxId": "main",
                     "transferControl": True,
                 },
-                effective_at="2026-06-02T10:05:00.000Z",
+                effective_at="2026-06-04T16:03:00.000Z",
             )
             snap = snapshot_of(base_url, token, ws)
             obl_b = _open_obligation_id(
@@ -1970,7 +2182,7 @@ def main() -> int:
                     "cashboxId": "main",
                     "transferControl": True,
                 },
-                effective_at="2026-06-02T10:06:00.000Z",
+                effective_at="2026-06-04T16:04:00.000Z",
             )
             snap = snapshot_of(base_url, token, ws)
             ap_candidates: list[tuple[str, int, str]] = []
@@ -2015,7 +2227,7 @@ def main() -> int:
                     "amountToman": str(AP_PAY_A),
                     "obligationId": ap_a_id,
                 },
-                effective_at="2026-06-02T10:07:00.000Z",
+                effective_at="2026-06-04T16:05:00.000Z",
             )
             _post_ok(
                 base_url,
@@ -2029,7 +2241,7 @@ def main() -> int:
                     "amountToman": str(AP_PAY_B),
                     "obligationId": ap_b_id,
                 },
-                effective_at="2026-06-02T10:08:00.000Z",
+                effective_at="2026-06-04T16:06:00.000Z",
             )
             snap = snapshot_of(base_url, token, ws)
             layers = _manufactured_layers(snap)
@@ -2085,7 +2297,7 @@ def main() -> int:
                 json.dumps(snap_ad, indent=2),
                 encoding="utf-8",
             )
-            sem_ad = semantic(snap_ad, {})
+            sem_ad = semantic(snap_ad, {"main": "main", "sup-1": "sup-1", "cust-1": "cust-1"})
             (BUILD_DIR / "semantics" / "pb-A-D-full.json").write_text(
                 json.dumps(sem_ad, ensure_ascii=False, indent=2),
                 encoding="utf-8",
@@ -2107,21 +2319,22 @@ def main() -> int:
                     "delivery",
                     "payablePayment",
                 ],
-            )
+            reverse={"main": "main", "sup-1": "sup-1", "cust-1": "cust-1"},
+        )
 
             _sell_collected(
                 base_url, token, ws, suffix,
                 piece="pA", trade="SELL-A", amount=SELL_A, snap_id="snap-pa", qty="4.000",
-                agree_at="2026-06-03T10:00:00.000Z",
-                deliver_at="2026-06-03T10:10:00.000Z",
-                collect_at="2026-06-03T10:20:00.000Z",
+                agree_at="2026-06-04T17:00:00.000Z",
+                deliver_at="2026-06-04T17:01:00.000Z",
+                collect_at="2026-06-04T17:02:00.000Z",
             )
             _sell_collected(
                 base_url, token, ws, suffix,
                 piece="pB", trade="SELL-B", amount=SELL_B, snap_id="snap-pb", qty="6.000",
-                agree_at="2026-06-03T12:00:00.000Z",
-                deliver_at="2026-06-03T12:10:00.000Z",
-                collect_at="2026-06-03T12:20:00.000Z",
+                agree_at="2026-06-04T18:00:00.000Z",
+                deliver_at="2026-06-04T18:01:00.000Z",
+                collect_at="2026-06-04T18:02:00.000Z",
             )
 
             snap_m = snapshot_of(base_url, token, ws)
@@ -2140,7 +2353,7 @@ def main() -> int:
                 f"AGGREGATE sale revenue={revenue} cogs={cogs} manufactured_carrying={remaining}"
             )
 
-            sem_m = semantic(snap_m, {})
+            sem_m = semantic(snap_m, {"main": "main", "sup-1": "sup-1", "cust-1": "cust-1"})
             (BUILD_DIR / "snapshots" / "M-dual-sales.json").write_text(
                 json.dumps(snap_m, indent=2),
                 encoding="utf-8",
@@ -2172,7 +2385,8 @@ def main() -> int:
                     "cashToman": "53000000",
                 },
                 required_event_types=["tradeAgreement", "delivery", "collection"],
-            )
+            reverse={"main": "main", "sup-1": "sup-1", "cust-1": "cust-1"},
+        )
 
             if rejects < 3:
                 raise AssertionError(f"expected at least 3 fail-closed rejects, got {rejects}")

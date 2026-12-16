@@ -15,8 +15,7 @@ import 'package:flutter_app/domain/industry/zar_industry.dart';
 import 'package:flutter_app/features/industry/zar_industry_configuration_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// E2-B5-R2 — offline Fixture P compound (agreement+delivery already persisted)
-/// drains through one HTTP path with obligation remap. Not a staged post.
+/// E2-B5-R2 / F3 — offline Fixture P compound HTTP sync + residual paths.
 ///
 /// Requires [ZAR_B5_SYNC_LAB]. When absent and [ZAR_B5_REQUIRE_SYNC] unset, skips.
 void main() {
@@ -27,42 +26,83 @@ void main() {
   tearDown(() => ZarAccountingFeatureFlags.resetToSafeDefaults());
 
   test('Fixture P offline compound → single drain remap → confirmed once', () async {
-    final labPath = Platform.environment['ZAR_B5_SYNC_LAB']?.trim() ?? '';
     final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
-
-    Future<void> assertMarker() async {
-      final marker = File('build/e2b5/compound-sync-result.json');
-      expect(
-        marker.existsSync(),
-        isTrue,
-        reason: 'compound Fixture P HTTP sync was not executed',
-      );
-      final body = jsonDecode(marker.readAsStringSync()) as Map;
-      expect(body['status'], 'PASS');
-      expect(body['bothConfirmed'], isTrue);
-      expect(body['noUnresolved'], isTrue);
-    }
-
-    if (labPath.isEmpty || !File(labPath).existsSync()) {
+    final lab = await loadCompoundSyncLab();
+    if (lab == null) {
       if (require) {
-        await assertMarker();
+        await _assertMainMarker(replayAfterSync: true);
         return;
       }
       markTestSkipped('manufactured sync lab not requested');
       return;
     }
-    final lab = jsonDecode(File(labPath).readAsStringSync()) as Map;
-    final baseUrl = '${lab['baseUrl'] ?? ''}'.trim();
-    if (baseUrl.isEmpty || !await _labReachable(baseUrl)) {
+    await _liveCompoundSuccess(lab);
+  });
+
+  test('B — ack-to-remap interruption recovery after agreement-only ack', () async {
+    final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+    final lab = await loadCompoundSyncLab();
+    if (lab == null) {
       if (require) {
-        await assertMarker();
+        await _assertAckRemapMarker();
         return;
       }
-      markTestSkipped('manufactured sync lab not live at $baseUrl');
+      markTestSkipped('manufactured sync lab not requested');
       return;
     }
-    await _liveCompound(lab);
+    await _liveAckRemapRecovery(lab);
   });
+
+  test('E — period lock rejects compound drain (HTTP)', () async {
+    final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+    final lab = await loadCompoundSyncLab();
+    if (lab == null) {
+      if (require) {
+        await _assertPeriodRejectMarker();
+        return;
+      }
+      markTestSkipped('manufactured sync lab not requested');
+      return;
+    }
+    await _livePeriodLockReject(lab);
+  });
+}
+
+Future<Map?> loadCompoundSyncLab() async {
+  final labPath = Platform.environment['ZAR_B5_SYNC_LAB']?.trim() ?? '';
+  if (labPath.isEmpty || !File(labPath).existsSync()) return null;
+  final lab = jsonDecode(File(labPath).readAsStringSync()) as Map;
+  final baseUrl = '${lab['baseUrl'] ?? ''}'.trim();
+  if (baseUrl.isEmpty || !await _labReachable(baseUrl)) return null;
+  return lab;
+}
+
+Future<void> _assertMainMarker({bool replayAfterSync = false}) async {
+  final marker = File('build/e2b5/compound-sync-result.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['bothConfirmed'], isTrue);
+  expect(body['noUnresolved'], isTrue);
+  if (replayAfterSync) {
+    expect(body['replayAfterSync'], isTrue);
+  }
+}
+
+Future<void> _assertAckRemapMarker() async {
+  final marker = File('build/e2b5/compound-ack-remap-recovery.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['ackRemapRecovery'], isTrue);
+}
+
+Future<void> _assertPeriodRejectMarker() async {
+  final marker = File('build/e2b5/compound-period-lock-reject.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['periodLockReject'], isTrue);
 }
 
 Future<bool> _labReachable(String baseUrl) async {
@@ -80,7 +120,7 @@ Future<bool> _labReachable(String baseUrl) async {
   }
 }
 
-Future<void> _liveCompound(Map lab) async {
+Future<_CompoundHarness> _openCompoundHarness(Map lab) async {
   final baseUrl = lab['baseUrl']! as String;
   final token = lab['token']! as String;
   final workspaceId = lab['workspaceId']! as String;
@@ -221,20 +261,6 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     await cloud.drainOutbox();
   }
 
-  // Authoritative baseline on server before the offline compound (cash + melted).
-  await drain(repo);
-  final baselineSnap = await remote.fetchAccountingSnapshot();
-  repo.db.applyServerAccountingSnapshot(
-    baselineSnap,
-    workspaceId: workspaceId,
-  );
-  repo.rehydrateFromSqlite();
-  db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
-  expect(
-    ZarAccountingReports(repo.memoryStore).cashOnHandToman(),
-    BigInt.from(50000000),
-  );
-
   final cmds = ZarFinancialCommands(
     writer: live,
     industryAuthority: ZarLocalIndustryTradingAuthority(
@@ -242,88 +268,140 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     ),
   );
 
-  const opsDoc = 'doc-pP-cmp';
-  var opsInvoked = 0;
-  final posted = cmds.postQuickAdd(
-    permissions: owner,
+  return _CompoundHarness(
+    lab: lab,
+    pieceId: pieceId,
+    pieceKey: pieceKey,
+    snapshotId: snapshotId,
+    supplierId: supplierId,
+    cashboxId: cashboxId,
     workspaceId: workspaceId,
+    userId: userId,
+    at: at,
+    path: path,
+    db: db,
+    repo: repo,
+    owner: owner,
+    identity: identity,
+    openRepo: openRepo,
+    drain: drain,
+    cmds: cmds,
+    remote: remote,
+    client: client,
+  );
+}
+
+Future<void> _baselineServerSync(_CompoundHarness h) async {
+  await h.drain(h.repo);
+  final baselineSnap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(
+    baselineSnap,
+    workspaceId: h.workspaceId,
+  );
+  h.repo.rehydrateFromSqlite();
+  h.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
+  expect(
+    ZarAccountingReports(h.repo.memoryStore).cashOnHandToman(),
+    BigInt.from(50000000),
+  );
+}
+
+Future<_QuickAddPost> _postFixturePQuickAdd(
+  _CompoundHarness h, {
+  required String opsDoc,
+}) async {
+  var opsInvoked = 0;
+  final posted = h.cmds.postQuickAdd(
+    permissions: h.owner,
+    workspaceId: h.workspaceId,
     opsDocumentId: opsDoc,
     operation: 'خرید',
-    assetLabel: identity.key,
-    personId: supplierId,
+    assetLabel: h.identity.key,
+    personId: h.supplierId,
     amount: '3.000',
     currencyCode: null,
     goldFineness: null,
     totalToman: BigInt.from(5000000),
-    cashboxId: cashboxId,
-    actorId: userId,
-    effectiveAt: at,
+    cashboxId: h.cashboxId,
+    actorId: h.userId,
+    effectiveAt: h.at,
     deliveredQuantity: '3.000',
     settledToman: BigInt.zero,
-    pricingSnapshotId: snapshotId,
+    pricingSnapshotId: h.snapshotId,
     opsWriter: () {
       opsInvoked++;
-      repo.insertOpsDealRaw(
+      h.repo.insertOpsDealRaw(
         id: opsDoc,
-        businessId: workspaceId,
+        businessId: h.workspaceId,
         type: 'buy',
-        personId: supplierId,
+        personId: h.supplierId,
         assetType: 'manufacturedGold',
         goldDecimal: '3.000',
         goldUnit: 'gram',
-        goldPurity: pieceId,
+        goldPurity: h.pieceId,
         pricingKind: 'manufacturedGold',
         totalToman: 5000000,
-        dealAtMicros: at.microsecondsSinceEpoch,
+        dealAtMicros: h.at.microsecondsSinceEpoch,
         status: 'active',
-        createdBy: userId,
-        createdAtMicros: at.microsecondsSinceEpoch,
-        updatedAtMicros: at.microsecondsSinceEpoch,
-        cashboxId: cashboxId,
+        createdBy: h.userId,
+        createdAtMicros: h.at.microsecondsSinceEpoch,
+        updatedAtMicros: h.at.microsecondsSinceEpoch,
+        cashboxId: h.cashboxId,
       );
     },
   );
-  expect(posted.allowed, isTrue, reason: posted.denialFa);
-  expect(opsInvoked, 1);
-  expect(posted.value!.receipts.length, 2);
-  expect(pendingOutbox(db), 2);
-  expect(dealCount(db), 1);
-  expect(
-    repo.memoryStore.costLayerForAsset(pieceKey)!.carryingCostToman.toString(),
-    '5000000',
-  );
-  expect(
-    repo.memoryStore.cashboxQuantity(
-      cashboxId: cashboxId,
-      identity: ZarAssetIdentity.currency('TOMAN'),
+  return _QuickAddPost(posted: posted, opsInvoked: opsInvoked);
+}
+
+Future<void> _reopenHarness(_CompoundHarness h) async {
+  await h.db.closeAsync();
+  h.db = await ZarAccountingSqlite.openUnifiedFile(h.path);
+  h.repo = h.openRepo(h.db);
+  h.repo.bindManufacturedAuthSession(h.owner);
+  h.repo.rehydrateFromSqlite();
+  // Rebuild command surface against the reopened SQLite — the prior
+  // ZarCanonicalLiveWriter still points at the closed connection.
+  final conf = ZarSqliteIndustryConfigurationRepository(h.db);
+  h.cmds = ZarFinancialCommands(
+    writer: ZarCanonicalLiveWriter(h.repo),
+    industryAuthority: ZarLocalIndustryTradingAuthority(
+      loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
     ),
-    '50000000',
   );
+}
 
-  // Close and reopen before first compound drain (durable offline compound).
-  await db.closeAsync();
-  db = await ZarAccountingSqlite.openUnifiedFile(path);
-  repo = openRepo(db);
-  repo.bindManufacturedAuthSession(owner);
-  repo.rehydrateFromSqlite();
-  expect(pendingOutbox(db), 2);
-  expect(dealCount(db), 1);
+Future<void> _liveCompoundSuccess(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp';
 
-  await drain(repo);
-  final snap = await remote.fetchAccountingSnapshot();
-  repo.db.applyServerAccountingSnapshot(snap, workspaceId: workspaceId);
-  repo.rehydrateFromSqlite();
+  await _baselineServerSync(h);
 
-  final outboxRows = db.rawDatabase.select(
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(first.opsInvoked, 1);
+  expect(first.posted.value!.receipts.length, 2);
+  expect(pendingOutbox(h.db), 2);
+  expect(dealCount(h.db), 1);
+
+  await _reopenHarness(h);
+  expect(pendingOutbox(h.db), 2);
+  expect(dealCount(h.db), 1);
+
+  await h.drain(h.repo);
+  final snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+
+  final outboxRows = h.db.rawDatabase.select(
     'SELECT id, status, last_error, payload_json FROM zar_sync_outbox_entries',
   );
-  final statuses = db.rawDatabase.select(
+  final statuses = h.db.rawDatabase.select(
     '''SELECT idempotency_key, sync_status, event_id FROM zar_acct_events
        WHERE idempotency_key LIKE ?''',
     ['qa:$opsDoc:%'],
   );
   expect(
-    pendingOutbox(db),
+    pendingOutbox(h.db),
     0,
     reason:
         'both compound commands must drain; outbox=$outboxRows statuses=$statuses',
@@ -337,26 +415,80 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     reason: 'statuses=$statuses outbox=$outboxRows',
   );
 
-  final layer = repo.memoryStore.costLayerForAsset(pieceKey);
+  final layer = h.repo.memoryStore.costLayerForAsset(h.pieceKey);
   expect(layer, isNotNull);
   expect(layer!.method, 'specific_identification');
   expect(layer.carryingCostToman.toString(), '5000000');
   expect(
-    ZarAccountingReports(repo.memoryStore).cashOnHandToman(),
+    ZarAccountingReports(h.repo.memoryStore).cashOnHandToman(),
     BigInt.from(50000000),
   );
-  final ap = repo.memoryStore.obligations.values.where(
+  final ap = h.repo.memoryStore.obligations.values.where(
     (o) => o.isRecognizedPayable && o.isOpen,
   );
   expect(ap.length, 1);
   expect(ap.first.remainingQuantity, '5000000');
-  expect(dealCount(db), 1);
+  expect(dealCount(h.db), 1);
 
-  final beforeReplay = durableEconomic(db, workspaceId);
-  await drain(repo);
-  repo.rehydrateFromSqlite();
-  expect(durableEconomic(db, workspaceId), beforeReplay);
-  expect(pendingOutbox(db), 0);
+  // D — full Quick Add replay after sync (reopen + identical compound).
+  final beforeReplayEconomic = durableEconomic(h.db, h.workspaceId);
+  final beforeCounts = economicCounts(h.db);
+  await _reopenHarness(h);
+  var opsInvoked = 0;
+  final replay = h.cmds.postQuickAdd(
+    permissions: h.owner,
+    workspaceId: h.workspaceId,
+    opsDocumentId: opsDoc,
+    operation: 'خرید',
+    assetLabel: h.identity.key,
+    personId: h.supplierId,
+    amount: '3.000',
+    currencyCode: null,
+    goldFineness: null,
+    totalToman: BigInt.from(5000000),
+    cashboxId: h.cashboxId,
+    actorId: h.userId,
+    effectiveAt: h.at,
+    deliveredQuantity: '3.000',
+    settledToman: BigInt.zero,
+    pricingSnapshotId: h.snapshotId,
+    opsWriter: () => opsInvoked++,
+  );
+  expect(replay.allowed, isTrue, reason: replay.denialFa);
+  expect(opsInvoked, 0);
+  expect(replay.value!.receipts.every((r) => r.replayed), isTrue);
+  expect(economicCounts(h.db), beforeCounts);
+  expect(durableEconomic(h.db, h.workspaceId), beforeReplayEconomic);
+  expect(pendingOutbox(h.db), 0);
+  expect(dealCount(h.db), 1);
+
+  final changed = h.cmds.postQuickAdd(
+    permissions: h.owner,
+    workspaceId: h.workspaceId,
+    opsDocumentId: opsDoc,
+    operation: 'خرید',
+    assetLabel: h.identity.key,
+    personId: h.supplierId,
+    amount: '3.000',
+    currencyCode: null,
+    goldFineness: null,
+    totalToman: BigInt.from(6000000),
+    cashboxId: h.cashboxId,
+    actorId: h.userId,
+    effectiveAt: h.at,
+    deliveredQuantity: '3.000',
+    settledToman: BigInt.zero,
+    pricingSnapshotId: h.snapshotId,
+    opsWriter: () => opsInvoked++,
+  );
+  expect(changed.allowed, isFalse);
+  expect(economicCounts(h.db), beforeCounts);
+  expect(durableEconomic(h.db, h.workspaceId), beforeReplayEconomic);
+
+  await h.drain(h.repo);
+  h.repo.rehydrateFromSqlite();
+  expect(durableEconomic(h.db, h.workspaceId), beforeReplayEconomic);
+  expect(pendingOutbox(h.db), 0);
 
   final marker = File('build/e2b5/compound-sync-result.json');
   marker.parent.createSync(recursive: true);
@@ -365,7 +497,8 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
       'status': 'PASS',
       'bothConfirmed': true,
       'noUnresolved': true,
-      'pieceIdentityKey': pieceKey,
+      'replayAfterSync': true,
+      'pieceIdentityKey': h.pieceKey,
       'carryingCostToman': '5000000',
       'apToman': '5000000',
       'cashToman': '50000000',
@@ -374,7 +507,278 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
           'DEV only, not production authorization',
     }),
   );
-  await db.closeAsync();
+  await h.db.closeAsync();
+}
+
+Future<void> _liveAckRemapRecovery(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp-b';
+
+  await _baselineServerSync(h);
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(pendingOutbox(h.db), 2);
+
+  await _reopenHarness(h);
+  expect(pendingOutbox(h.db), 2);
+
+  final pending = h.db.rawDatabase.select(
+    "SELECT id, entity_id, payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  );
+  final agrRow = pending.firstWhere((r) {
+    final env = jsonDecode(r['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'tradeAgreement';
+  });
+  final dlvRow = pending.firstWhere((r) {
+    final env = jsonDecode(r['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'delivery';
+  });
+  final agrEventId = agrRow['entity_id'] as String;
+  final agrOutboxId = agrRow['id'] as String;
+  final agrEnvelope = jsonDecode(agrRow['payload_json'] as String) as Map;
+  final agrCommand = Map<String, Object?>.from(
+    agrEnvelope['command'] as Map,
+  );
+  final dlvEnv = jsonDecode(dlvRow['payload_json'] as String) as Map;
+  final dlvPayload =
+      (dlvEnv['command'] as Map)['payload'] as Map<Object?, Object?>;
+  final localOblBefore = '${dlvPayload['obligationId'] ?? ''}'.trim();
+  expect(localOblBefore, isNotEmpty);
+
+  // Controlled interruption: agreement HTTP ack succeeded and local event is
+  // marked acknowledged, but outbox is kept and dependent remap has not run
+  // (matches the ack→capture/pull/remap→remove contract).
+  final agrResponse = await h.remote.syncAccountingPost(agrCommand);
+  expect(agrResponse['idempotencyKey'], agrOutboxId);
+  expect(
+    agrResponse['payloadFingerprint'],
+    h.repo.db.eventPayloadFingerprint(agrEventId),
+  );
+  h.repo.db.markEventSyncStatus(
+    agrEventId,
+    ZarAccountingLedgerStore.syncAcknowledged,
+  );
+  // Do NOT remove the agreement outbox and do NOT remap delivery yet.
+  expect(pendingOutbox(h.db), 2);
+  final dlvStillLocal = jsonDecode(
+    h.db.rawDatabase.select(
+      'SELECT payload_json FROM zar_sync_outbox_entries WHERE id = ?',
+      [dlvRow['id']],
+    ).single['payload_json'] as String,
+  ) as Map;
+  expect(
+    '${((dlvStillLocal['command'] as Map)['payload'] as Map)['obligationId']}',
+    localOblBefore,
+  );
+
+  final eventsBefore = economicCounts(h.db)['events']!;
+  await _reopenHarness(h);
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+
+  // Next drain: idempotent agreement replay → capture/pull/remap → delivery.
+  await h.drain(h.repo);
+  final snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+
+  expect(pendingOutbox(h.db), 0);
+  final statuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status, event_id FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(statuses.length, 2);
+  expect(
+    statuses.every(
+      (r) => r['sync_status'] == ZarAccountingLedgerStore.syncAcknowledged,
+    ),
+    isTrue,
+    reason: 'statuses=$statuses',
+  );
+  expect(economicCounts(h.db)['events'], eventsBefore);
+
+  final layer = h.repo.memoryStore.costLayerForAsset(h.pieceKey);
+  expect(layer, isNotNull);
+  expect(layer!.carryingCostToman.toString(), '5000000');
+
+  final dlvStatus = statuses.firstWhere(
+    (r) => '${r['idempotency_key']}'.endsWith(':delivery'),
+  );
+  final dlvEventId = dlvStatus['event_id'] as String;
+  final dlvEv = h.db.rawDatabase.select(
+    'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+    [dlvEventId],
+  ).single;
+  final remappedPayload = jsonDecode(dlvEv['payload_json'] as String) as Map;
+  final remappedObl = '${remappedPayload['obligationId'] ?? ''}'.trim();
+  expect(remappedObl, isNot(localOblBefore));
+  expect(remappedObl.startsWith('tob-'), isFalse);
+  final authoritative = h.repo.memoryStore.obligations[remappedObl];
+  expect(authoritative, isNotNull, reason: 'remapped obligation missing');
+  expect(authoritative!.assetIdentity.key, h.pieceKey);
+  expect(authoritative.direction, ZarObligationDirection.receive);
+  expect(
+    (authoritative.linkedTradeId ?? '').trim(),
+    isNotEmpty,
+    reason: 'authoritative dependency identity retained',
+  );
+
+  final marker = File('build/e2b5/compound-ack-remap-recovery.json');
+  marker.parent.createSync(recursive: true);
+  marker.writeAsStringSync(
+    jsonEncode({
+      'status': 'PASS',
+      'ackRemapRecovery': true,
+      'bothConfirmedAfterRecovery': true,
+      'agreementOutboxRetainedUntilRemap': true,
+      'note':
+          'agreement ack without remap; next drain remapped delivery — '
+          'no stale-reference false completion',
+    }),
+  );
+  await h.db.closeAsync();
+}
+
+Future<void> _livePeriodLockReject(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp-e';
+  final periodId = '${lab['periodId'] ?? ''}'.trim();
+  final startsAt = '${lab['startsAt'] ?? '2026-06-01T00:00:00.000Z'}';
+  final endsAt = '${lab['endsAt'] ?? '2026-06-30T23:59:59.000Z'}';
+  expect(periodId, isNotEmpty);
+
+  await _baselineServerSync(h);
+
+  await h.client.requestJson(
+    'POST',
+    '/api/zar/period/lock',
+    body: {
+      'workspaceId': h.workspaceId,
+      'id': periodId,
+      'label': 'b5 compound F3 locked',
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'locked': true,
+    },
+  );
+
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(pendingOutbox(h.db), 2);
+
+  await _reopenHarness(h);
+
+  await h.drain(h.repo);
+  h.repo.rehydrateFromSqlite();
+
+  final statuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(statuses.length, 2);
+  final dlvKey = 'qa:$opsDoc:delivery';
+  final dlvRow = statuses.cast<Map>().firstWhere(
+        (r) => r['idempotency_key'] == dlvKey,
+        orElse: () => {},
+      );
+  expect(dlvRow, isNotEmpty);
+  expect(
+    dlvRow['sync_status'],
+    isNot(ZarAccountingLedgerStore.syncAcknowledged),
+  );
+  final anyRejected = statuses.any(
+    (r) =>
+        r['sync_status'] == ZarAccountingLedgerStore.syncRejected ||
+        r['sync_status'] == ZarAccountingLedgerStore.syncConflict,
+  );
+  expect(anyRejected, isTrue, reason: 'statuses=$statuses');
+
+  expect(
+    ZarAccountingReports(h.repo.memoryStore).cashOnHandToman(),
+    BigInt.from(50000000),
+  );
+  final layer = h.repo.memoryStore.costLayerForAsset(h.pieceKey);
+  expect(
+    layer == null || layer.carryingCostToman.toString() == '0',
+    isTrue,
+    reason: 'no confirmed manufactured layer on rejected path',
+  );
+
+  // Provisional local compound effects may remain; confirmed economic must not grow.
+  final serverSnap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(
+    serverSnap,
+    workspaceId: h.workspaceId,
+  );
+  h.repo.rehydrateFromSqlite();
+  expect(
+    ZarAccountingReports(h.repo.memoryStore).cashOnHandToman(),
+    BigInt.from(50000000),
+  );
+
+  final marker = File('build/e2b5/compound-period-lock-reject.json');
+  marker.parent.createSync(recursive: true);
+  marker.writeAsStringSync(
+    jsonEncode({
+      'status': 'PASS',
+      'periodLockReject': true,
+      'deliveryNotAcknowledged': true,
+      'cashBaselineToman': '50000000',
+      'note': 'locked period rejects HTTP drain — no false delivery confirm',
+    }),
+  );
+  await h.db.closeAsync();
+}
+
+class _CompoundHarness {
+  _CompoundHarness({
+    required this.lab,
+    required this.pieceId,
+    required this.pieceKey,
+    required this.snapshotId,
+    required this.supplierId,
+    required this.cashboxId,
+    required this.workspaceId,
+    required this.userId,
+    required this.at,
+    required this.path,
+    required this.db,
+    required this.repo,
+    required this.owner,
+    required this.identity,
+    required this.openRepo,
+    required this.drain,
+    required this.cmds,
+    required this.remote,
+    required this.client,
+  });
+
+  final Map lab;
+  final String pieceId;
+  final String pieceKey;
+  final String snapshotId;
+  final String supplierId;
+  final String cashboxId;
+  final String workspaceId;
+  final String userId;
+  final DateTime at;
+  final String path;
+  ZarAccountingSqlite db;
+  ZarPersistentAccountingRepository repo;
+  final ZarUserPermissionSnapshot owner;
+  final ZarAssetIdentity identity;
+  final ZarPersistentAccountingRepository Function(ZarAccountingSqlite) openRepo;
+  final Future<void> Function(ZarPersistentAccountingRepository) drain;
+  ZarFinancialCommands cmds;
+  final ZarPocketBaseRepository remote;
+  final ZarPocketBaseClient client;
+}
+
+class _QuickAddPost {
+  _QuickAddPost({required this.posted, required this.opsInvoked});
+  final ZarFinancialCommandResult<ZarQuickAddPostingSummary> posted;
+  final int opsInvoked;
 }
 
 int pendingOutbox(ZarAccountingSqlite db) => db.rawDatabase.select(
@@ -384,6 +788,21 @@ int pendingOutbox(ZarAccountingSqlite db) => db.rawDatabase.select(
 int dealCount(ZarAccountingSqlite db) => db.rawDatabase.select(
       'SELECT COUNT(*) AS c FROM zar_deals',
     ).first['c'] as int;
+
+Map<String, int> economicCounts(ZarAccountingSqlite db) {
+  int c(String table) => db.rawDatabase.select(
+        'SELECT COUNT(*) AS c FROM $table',
+      ).first['c'] as int;
+  return {
+    'events': c('zar_acct_events'),
+    'journals': c('zar_acct_journals'),
+    'movements': c('zar_acct_movements'),
+    'obligations': c('zar_acct_obligations'),
+    'fulfilments': c('zar_acct_obligation_fulfilments'),
+    'outbox': c('zar_sync_outbox_entries'),
+    'deals': c('zar_deals'),
+  };
+}
 
 String durableEconomic(ZarAccountingSqlite db, String ws) {
   final full = db.exportBackup(ws);

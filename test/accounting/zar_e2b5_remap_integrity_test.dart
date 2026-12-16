@@ -209,6 +209,9 @@ void main() {
     expect(db.obligationCorrelationKeys('no-such-obl'), isNull);
   });
 
+  // Unit-level D: agreement replay after local remap. Full manufactured Quick Add
+  // replay after authoritative HTTP sync lives in
+  // zar_e2b5_fixture_p_compound_http_sync_test.dart (replayAfterSync marker).
   test('D — identical compound replay after remap keeps receipts stable', () async {
     final db = await ZarAccountingSqlite.openUnifiedMemory();
     addTearDown(db.closeAsync);

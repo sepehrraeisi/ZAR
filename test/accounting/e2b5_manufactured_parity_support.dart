@@ -50,7 +50,7 @@ const _cash = 'main';
 const _supplier = 'sup-1';
 const _customer = 'cust-1';
 
-final _day = DateTime.utc(2026, 12, 16, 16);
+final _day = DateTime.utc(2026, 6, 4, 16);
 final _pACost = BigInt.from(12800000);
 final _pBCost = BigInt.from(19200000);
 final _meltedCarry = BigInt.from(200000000);

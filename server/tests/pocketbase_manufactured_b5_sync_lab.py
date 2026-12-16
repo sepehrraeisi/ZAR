@@ -46,6 +46,8 @@ def _run_one_lab(
     flutter_test: str,
     marker_name: str,
     skip_flutter: bool,
+    flutter_name: str | None = None,
+    required_marker_flags: dict[str, str] | None = None,
 ) -> None:
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
@@ -162,8 +164,11 @@ def _run_one_lab(
             print(f"RUN flutter {flutter_label}...")
             env = os.environ.copy()
             env["ZAR_B5_SYNC_LAB"] = str(lab_out)
+            cmd = [flutter, "test", flutter_test]
+            if flutter_name:
+                cmd.extend(["--name", flutter_name])
             flutter_proc = subprocess.run(
-                [flutter, "test", flutter_test],
+                cmd,
                 cwd=str(ROOT),
                 env=env,
                 check=False,
@@ -175,6 +180,14 @@ def _run_one_lab(
             marker = ROOT / "build" / "e2b5" / marker_name
             if not marker.is_file():
                 raise RuntimeError(f"{marker_name} missing after flutter PASS")
+            marker_body = json.loads(marker.read_text(encoding="utf-8"))
+            if marker_body.get("status") != "PASS":
+                raise RuntimeError(f"{marker_name} status != PASS")
+            for flag_key, flag_name in (required_marker_flags or {}).items():
+                if not marker_body.get(flag_key):
+                    raise RuntimeError(
+                        f"{marker_name} missing required flag {flag_name}={flag_key}"
+                    )
             print(f"FLUTTER PASS marker={marker}")
         finally:
             proc.terminate()
@@ -209,15 +222,44 @@ def main() -> int:
     out = args.out.resolve()
     out_compound = out.parent / "sync-lab-compound.json"
 
-    # Compound first (historical order); each gets an isolated PB instance.
+    compound_test = (
+        "test/accounting/zar_e2b5_fixture_p_compound_http_sync_test.dart"
+    )
+    # Each F3 compound path gets an isolated PB + unique piece (no shared state).
     _run_one_lab(
         pocketbase=pocketbase,
         lab_out=out_compound,
         piece_id="pCmp",
         snapshot_id="snap-cmp",
-        flutter_label="compound Fixture P HTTP sync",
-        flutter_test="test/accounting/zar_e2b5_fixture_p_compound_http_sync_test.dart",
+        flutter_label="compound Fixture P HTTP sync + Quick Add replay",
+        flutter_test=compound_test,
+        flutter_name="Fixture P offline compound",
         marker_name="compound-sync-result.json",
+        required_marker_flags={"replayAfterSync": "replayAfterSync"},
+        skip_flutter=args.skip_flutter,
+    )
+    _run_one_lab(
+        pocketbase=pocketbase,
+        lab_out=out.parent / "sync-lab-compound-b.json",
+        piece_id="pCmpB",
+        snapshot_id="snap-cmp-b",
+        flutter_label="compound ack-to-remap interruption recovery",
+        flutter_test=compound_test,
+        flutter_name="ack-to-remap interruption recovery",
+        marker_name="compound-ack-remap-recovery.json",
+        required_marker_flags={"ackRemapRecovery": "ackRemapRecovery"},
+        skip_flutter=args.skip_flutter,
+    )
+    _run_one_lab(
+        pocketbase=pocketbase,
+        lab_out=out.parent / "sync-lab-compound-e.json",
+        piece_id="pCmpE",
+        snapshot_id="snap-cmp-e",
+        flutter_label="compound period-lock HTTP rejection",
+        flutter_test=compound_test,
+        flutter_name="period lock rejects compound drain",
+        marker_name="compound-period-lock-reject.json",
+        required_marker_flags={"periodLockReject": "periodLockReject"},
         skip_flutter=args.skip_flutter,
     )
     _run_one_lab(

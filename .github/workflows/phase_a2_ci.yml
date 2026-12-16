@@ -156,6 +156,9 @@ jobs:
       - name: Run manufactured B5 Dart shared parity
         run: flutter test test/accounting/zar_e2b5_manufactured_shared_parity_test.dart
 
+      - name: Run manufactured B5 semantic comparator negatives
+        run: python3 server/tests/pocketbase_manufactured_b5_semantic_negative_test.py
+
       # Producer: fresh disposable PB snapshots for Flutter hydration under
       # ZAR_B5_REQUIRE_SYNC (same job — no stale committed fixtures).
       # Also performs actual semantic comparisons against dart-results.json.

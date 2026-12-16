@@ -418,17 +418,27 @@ class ZarCloudOfflineRepository
             var command = Map<String, Object?>.from(
               envelope['command'] as Map,
             );
-            // Recover half-applied delivery remaps before POST.
+            // Recover half-applied remaps, and re-resolve authoritative
+            // obligation ids when agreement was already acked but dependent
+            // remap was interrupted before the delivery POST.
             if ('${command['economicType'] ?? ''}' == 'delivery') {
               final recovered = _accounting?.recoverPendingDeliveryRemapIfNeeded(
                     outboxId: entry.id,
                     eventId: entry.entityId,
                   ) ??
                   false;
-              if (recovered) {
+              var remapped = recovered;
+              if (!remapped) {
+                remapped = await _remapDeliveryIfAuthoritativeObligationReady(
+                  outboxId: entry.id,
+                  eventId: entry.entityId,
+                  command: command,
+                );
+              }
+              if (remapped) {
                 final refreshed = await (_local.database.select(
                       _local.database.zarSyncOutboxEntries,
-                    )..where((r) => r.id.equals(entry.id)))
+                    )..where((t) => t.id.equals(entry.id)))
                     .get();
                 if (refreshed.isEmpty) continue;
                 final env2 = Map<String, Object?>.from(
@@ -465,18 +475,15 @@ class ZarCloudOfflineRepository
               );
               continue;
             }
+            // Mark the local event acknowledged first, but keep the outbox row
+            // until dependent delivery remap finishes so an interruption between
+            // agreement ack and remap remains recoverable on the next drain
+            // (idempotent agreement replay → capture/pull/remap again).
             _markAccountingEventStatus(
               entry.entityId,
               ZarAccountingLedgerStore.syncAcknowledged,
             );
-            await acctOutbox.markStatus(
-              entry.id,
-              ZarAccountingSyncStatus.acknowledged,
-            );
-            await _outbox.remove(entry.id);
             _markOnline();
-            // Chained offline compound: remap BEFORE revision-map persist so a
-            // manufactured ops-deal decode fault cannot skip obligation remap.
             final economicType = '${command['economicType'] ?? ''}';
             if (economicType == 'tradeAgreement') {
               try {
@@ -492,6 +499,11 @@ class ZarCloudOfflineRepository
                 );
               }
             }
+            await acctOutbox.markStatus(
+              entry.id,
+              ZarAccountingSyncStatus.acknowledged,
+            );
+            await _outbox.remove(entry.id);
             // Ops revision map is best-effort — never block accounting ack/remap.
             try {
               await _persistRevisionMap();
@@ -661,6 +673,78 @@ class ZarCloudOfflineRepository
     // tradeAgreement creates obligations only (no journal) — still valid.
     if (!accounting.hasPostedEffectsForEvent(outboxRow.entityId)) {
       return false;
+    }
+    return true;
+  }
+
+  /// When agreement ack already completed but dependent remap was interrupted,
+  /// pull the authoritative snapshot (if needed) and remap a still-local
+  /// delivery obligation via durable correlation — never by guessing.
+  Future<bool> _remapDeliveryIfAuthoritativeObligationReady({
+    required String outboxId,
+    required String eventId,
+    required Map<String, Object?> command,
+  }) async {
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final payload = Map<String, Object?>.from(
+      (command['payload'] as Map?) ?? const {},
+    );
+    final localObl = (payload['obligationId'] as String?)?.trim() ?? '';
+    if (localObl.isEmpty) return false;
+    final keys = accounting.obligationCorrelationKeys(localObl);
+    if (keys == null) {
+      // Local dependency identity missing — leave unresolved; do not invent.
+      return false;
+    }
+    final ws = (command['workspaceId'] as String?)?.trim() ?? '';
+    final at = (command['effectiveAt'] as String?)?.trim() ?? '';
+    final localEventId =
+        (command['localEventId'] as String?)?.trim() ?? eventId.trim();
+    if (ws.isEmpty || at.isEmpty || localEventId.isEmpty) return false;
+
+    String? serverObl = accounting.findObligationIdByCorrelation(
+      workspaceId: ws,
+      linkedTradeId: keys.linkedTradeId,
+      assetIdentityKey: keys.assetIdentityKey,
+      direction: keys.direction,
+    );
+    if (serverObl == null || serverObl.trim().isEmpty || serverObl == localObl) {
+      // Authoritative id may arrive only after a snapshot pull.
+      await _pullAuthoritativeAccounting();
+      serverObl = accounting.findObligationIdByCorrelation(
+        workspaceId: ws,
+        linkedTradeId: keys.linkedTradeId,
+        assetIdentityKey: keys.assetIdentityKey,
+        direction: keys.direction,
+      );
+    }
+    if (serverObl == null || serverObl.trim().isEmpty || serverObl == localObl) {
+      return false;
+    }
+    final remappedPayload = Map<String, Object?>.from(payload)
+      ..['obligationId'] = serverObl
+      ..remove('localObligationIdPrior');
+    final fp = ZarCanonicalAccountingCommand.fingerprint(
+      workspaceId: ws,
+      economicType: ZarSettlementEconomicType.delivery,
+      effectiveAt: DateTime.parse(at).toUtc(),
+      payload: remappedPayload,
+    );
+    accounting.remapPendingDeliveryAtomically(
+      outboxId: outboxId,
+      eventId: localEventId,
+      localObligationId: localObl,
+      serverObligationId: serverObl,
+      newFingerprint: fp,
+    );
+    try {
+      onAccountingSnapshotApplied?.call();
+    } catch (error, stack) {
+      debugPrint(
+        'accounting rehydrate after interrupted delivery remap failed: '
+        '$error\n$stack',
+      );
     }
     return true;
   }

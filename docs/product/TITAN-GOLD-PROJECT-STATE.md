@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 Final Evidence / Hydration / Sync Integrity Closure (F1–F3) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). Prior engineering CI HEAD `09860e2…` and R1–R3 `34252d4…` preserved; reviewed FAIL HEAD `26b8496…` (hydration CI). Local F1–F3 verification complete — CI five-check on final tip pending push.
+**Current implementation package:** E2-B5 Semantic Fidelity & Compound Recovery Closure — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). Reviewed tip `490e501…`; Final Evidence impl `b3c11d0…`; prior FAIL `26b8496…`. Local F2 identity-preserving cross-semantic 13/13 + negatives + F3-D/B/E HTTP labs verified — commit/push + five CI checks pending.
 
 ---
 
@@ -101,7 +101,9 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 prior tip (docs pin) | `c1c455410c4f5c349b59bbf1c5a80d8694da6285` |
 | E2-B5 R1–R3 implementation HEAD | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` |
 | E2-B5 reviewed FAIL HEAD (hydration) | `26b84967749eef5eb8c874c39dc19018524165e9` — Flutter job FAIL (A-D-full snapshot missing under REQUIRE_SYNC); Phase A2 `49808542310` |
-| **E2-B5 Final Evidence implementation** | **`b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382`** — local PASS (916/4 Flutter + REQUIRE_SYNC; shared 13/13 Dart+PB semantic; hydrate A–D/M; remap A–E; compound+staged; C5 34/34; corruption 13/13; web release); five CI checks pending; **NOT ACCEPTED** |
+| E2-B5 Final Evidence implementation | `b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382` |
+| E2-B5 reviewed tip (pre-residual) | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
+| **E2-B5 Semantic Fidelity / Compound Recovery** | **local working tree verified** (Flutter **919 PASS / 3 SKIP** + REQUIRE_SYNC; shared semantic **13/13** cross; negatives 6/6; hydrate A–D/M; compound D/B/E + staged; C5 34/34; web release); Implementation SHA after owner-requested commit; five CI checks pending; **NOT ACCEPTED** |
 
 ### CI trigger limitation and disposition
 
@@ -231,11 +233,11 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Final Evidence F1–F3; local verification complete; independent review + CI on tip pending).  
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Semantic Fidelity & Compound Recovery residual; local verification complete; independent review + CI on tip pending).  
 Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
-Scope (DEV candidate): preserve R1–R3; F1 CI hydration producer/consumer; F2 real shared semantic 13/13; F3 remap integrity A–E; web `--release`.  
-Local: Flutter **916 PASS / 4 SKIP** with `ZAR_B5_REQUIRE_SYNC=1`; shared Dart+PB semantic 13/13 cross; hydrate A–D/M; remap A–E; compound+staged HTTP PASS; C5 34/34; corruption 13/13; analyze infos-only; web release SUCCESS.  
+Scope (DEV candidate): preserve F1–F3 progress; F2 identity-preserving cross-engine semantic + negatives; F3-D full Quick Add replay after HTTP; F3-B ack→remap recovery; F3-E real period-lock HTTP reject.  
+Local: Flutter **919 PASS / 3 SKIP** with `ZAR_B5_REQUIRE_SYNC=1`; shared Dart+PB semantic **13/13** cross; negatives 6/6; hydrate A–D/M; compound D/B/E + staged HTTP PASS; C5 34/34; analyze infos-only; web release SUCCESS.  
 Does **not** complete GLD-01…04 / RPT-14. Shared PB industry config remains E3. Broad financial flag and FeatureRegistry readiness stay off. ≠ product acceptance.
 
 ---
