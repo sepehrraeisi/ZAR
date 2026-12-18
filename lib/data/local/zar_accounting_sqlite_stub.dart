@@ -192,11 +192,18 @@ class ZarAccountingSqlite {
   })? obligationCorrelationKeys(String obligationId) =>
       _webUnavailable();
 
+  String? eventIdForIdempotencyKey(String idempotencyKey) =>
+      _webUnavailable();
+
+  bool isIdempotencyAcknowledged(String idempotencyKey) =>
+      _webUnavailable();
+
   String? findObligationIdByCorrelation({
     required String workspaceId,
     required String linkedTradeId,
     required String assetIdentityKey,
     required String direction,
+    String? excludeObligationId,
   }) =>
       _webUnavailable();
 

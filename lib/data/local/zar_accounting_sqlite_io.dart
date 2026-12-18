@@ -2164,6 +2164,33 @@ WHERE obligation_id = ? AND workspace_id = ?
     return rows.first['payload_fingerprint'] as String?;
   }
 
+  /// Resolves the durable event id for an idempotency key (post-snapshot safe).
+  String? eventIdForIdempotencyKey(String idempotencyKey) {
+    final key = idempotencyKey.trim();
+    if (key.isEmpty) return null;
+    final rows = _db.select(
+      '''SELECT event_id FROM zar_acct_events
+         WHERE idempotency_key = ? LIMIT 1''',
+      [key],
+    );
+    if (rows.isEmpty) return null;
+    return (rows.first['event_id'] as String?)?.trim();
+  }
+
+  /// True when the durable event for [idempotencyKey] is already acknowledged.
+  bool isIdempotencyAcknowledged(String idempotencyKey) {
+    final key = idempotencyKey.trim();
+    if (key.isEmpty) return false;
+    final rows = _db.select(
+      '''SELECT sync_status FROM zar_acct_events
+         WHERE idempotency_key = ? LIMIT 1''',
+      [key],
+    );
+    if (rows.isEmpty) return false;
+    return (rows.first['sync_status'] as String?) ==
+        ZarAccountingLedgerStore.syncAcknowledged;
+  }
+
   /// Updates provisional delivery event payload + fingerprint after obligation
   /// remap. Does not change economic meaning beyond the server-minted id.
   void rewriteProvisionalDeliveryObligation({
@@ -2470,11 +2497,16 @@ WHERE obligation_id = ? AND workspace_id = ?
   }
 
   /// Finds the authoritative open obligation matching trade/asset/direction.
+  ///
+  /// When [excludeObligationId] is set (locally minted prior), that id is
+  /// removed from candidates so a keep-merge after snapshot cannot make the
+  /// match ambiguous with the superseded local row.
   String? findObligationIdByCorrelation({
     required String workspaceId,
     required String linkedTradeId,
     required String assetIdentityKey,
     required String direction,
+    String? excludeObligationId,
   }) {
     final rows = _db.select(
       '''SELECT obligation_id, payload_json, remaining_quantity, is_open,
@@ -2485,6 +2517,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     final wantTrade = linkedTradeId.trim();
     final wantAsset = assetIdentityKey.trim();
     final wantDir = direction.trim();
+    final exclude = (excludeObligationId ?? '').trim();
     final matches = <String>[];
     for (final r in rows) {
       final rem = (r['remaining_quantity'] as String?) ?? '0';
@@ -2510,7 +2543,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           '';
       if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
         final oid = (r['obligation_id'] as String?)?.trim() ?? '';
-        if (oid.isNotEmpty) matches.add(oid);
+        if (oid.isNotEmpty && oid != exclude) matches.add(oid);
       }
     }
     // Missing or ambiguous correlation stays unresolved — never guess.

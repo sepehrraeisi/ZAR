@@ -67,6 +67,23 @@ void main() {
     await _liveTransientRemapRecovery(lab);
   });
 
+  test(
+    'H2 — post-snapshot remap interrupt survives reopen and snapshot refresh',
+    () async {
+      final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+      final lab = await loadCompoundSyncLab();
+      if (lab == null) {
+        if (require) {
+          await _assertPostSnapshotRemapMarker();
+          return;
+        }
+        markTestSkipped('manufactured sync lab not requested');
+        return;
+      }
+      await _livePostSnapshotRemapRecovery(lab);
+    },
+  );
+
   test('E — period lock rejects compound drain (HTTP)', () async {
     final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
     final lab = await loadCompoundSyncLab();
@@ -117,6 +134,14 @@ Future<void> _assertTransientRemapMarker() async {
   final body = jsonDecode(marker.readAsStringSync()) as Map;
   expect(body['status'], 'PASS');
   expect(body['transientRemapRecovery'], isTrue);
+}
+
+Future<void> _assertPostSnapshotRemapMarker() async {
+  final marker = File('build/e2b5/compound-post-snapshot-remap-recovery.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['postSnapshotRemapRecovery'], isTrue);
 }
 
 Future<void> _assertPeriodRejectMarker() async {
@@ -275,6 +300,7 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
   Future<void> drain(
     ZarPersistentAccountingRepository accounting, {
     int failAuthoritativePulls = 0,
+    int failAfterAuthoritativeSnapshot = 0,
   }) async {
     final cloud = ZarCloudOfflineRepository(
       remote: remote,
@@ -284,7 +310,22 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
       onAccountingSnapshotApplied: accounting.rehydrateFromSqlite,
     );
     cloud.debugFailAuthoritativePullRemaining = failAuthoritativePulls;
+    cloud.debugFailAfterAuthoritativeSnapshotRemaining =
+        failAfterAuthoritativeSnapshot;
     await cloud.drainOutbox();
+  }
+
+  Future<void> loadCompleteSnapshot(
+    ZarPersistentAccountingRepository accounting,
+  ) async {
+    final cloud = ZarCloudOfflineRepository(
+      remote: remote,
+      local: ZarLocalRepository(accounting.db.local!),
+      outbox: ZarSyncOutbox(accounting.db.local!),
+      accounting: accounting.db,
+      onAccountingSnapshotApplied: accounting.rehydrateFromSqlite,
+    );
+    await cloud.loadCompleteSnapshot();
   }
 
   final cmds = ZarFinancialCommands(
@@ -311,6 +352,7 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     identity: identity,
     openRepo: openRepo,
     drain: drain,
+    loadCompleteSnapshot: loadCompleteSnapshot,
     cmds: cmds,
     remote: remote,
     client: client,
@@ -775,6 +817,179 @@ Future<void> _liveTransientRemapRecovery(Map lab) async {
   await h.db.closeAsync();
 }
 
+Future<void> _livePostSnapshotRemapRecovery(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp-h2-post';
+
+  await _baselineServerSync(h);
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(pendingOutbox(h.db), 2);
+  expect(dealCount(h.db), 1);
+
+  final eventsBefore = economicCounts(h.db)['events']!;
+  final dlvBefore = h.db.rawDatabase.select(
+    "SELECT id, payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  ).firstWhere((r) {
+    final env = jsonDecode(r['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'delivery';
+  });
+  final localOblBefore =
+      '${(((jsonDecode(dlvBefore['payload_json'] as String) as Map)['command']
+              as Map)['payload'] as Map)['obligationId'] ?? ''}'
+          .trim();
+  expect(localOblBefore, isNotEmpty);
+
+  // Agreement HTTP ack + authoritative snapshot apply succeed; fail before
+  // durable delivery remap. Local obligation rows are superseded.
+  await h.drain(h.repo, failAfterAuthoritativeSnapshot: 1);
+
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+  final midStatuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  final agrMid = midStatuses.firstWhere(
+    (r) => '${r['idempotency_key']}'.contains(':trade'),
+  );
+  expect(agrMid['sync_status'], ZarAccountingLedgerStore.syncAcknowledged);
+  final dlvMid = midStatuses.firstWhere(
+    (r) => '${r['idempotency_key']}'.endsWith(':delivery'),
+  );
+  expect(
+    dlvMid['sync_status'],
+    isNot(ZarAccountingLedgerStore.syncAcknowledged),
+  );
+  final agrStillPending = h.db.rawDatabase.select(
+    "SELECT payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  ).any((row) {
+    final env = jsonDecode(row['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'tradeAgreement';
+  });
+  expect(agrStillPending, isTrue);
+
+  // Durable correlation must survive snapshot superseding local obligation.
+  final dlvEnvAfter = jsonDecode(
+    h.db.rawDatabase.select(
+      'SELECT payload_json FROM zar_sync_outbox_entries WHERE id = ?',
+      [dlvBefore['id']],
+    ).single['payload_json'] as String,
+  ) as Map;
+  expect(dlvEnvAfter['remapCorrelation'], isNotNull);
+  expect(
+    h.db.rawDatabase.select(
+      'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ?',
+      [localOblBefore],
+    ),
+    isEmpty,
+    reason: 'local minted obligation must be gone after authoritative snapshot',
+  );
+
+  // Process restart: reopen SQLite and recreate repository.
+  await _reopenHarness(h);
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+
+  // Recovery drain — same first step as loadCompleteSnapshot().
+  await h.drain(h.repo);
+  expect(pendingOutbox(h.db), 0);
+  expect(dealCount(h.db), 1);
+
+  // Authoritative accounting refresh (loadCompleteSnapshot also pulls this
+  // after drain). Real HTTP + durable SQLite.
+  var snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+
+  void expectFinancialEndState() {
+    final store = h.repo.memoryStore;
+    final layer = store.costLayerForAsset(h.pieceKey);
+    expect(layer, isNotNull);
+    expect(layer!.method, 'specific_identification');
+    expect(layer.carryingCostToman.toString(), '5000000');
+    expect(
+      ZarAccountingReports(store).cashOnHandToman(),
+      BigInt.from(50000000),
+    );
+    final ap = store.obligations.values.where(
+      (o) => o.isRecognizedPayable && o.isOpen,
+    );
+    if (ap.isEmpty) {
+      // Post-snapshot keep/merge can leave the TOMAN liability as an open
+      // executory/recognized row; require the 5M liability either way.
+      final tomanOpen = store.obligations.values.where(
+        (o) =>
+            o.isOpen &&
+            o.remainingQuantity == '5000000' &&
+            (o.isRecognizedPayable ||
+                (o.direction == ZarObligationDirection.deliver &&
+                    o.assetIdentity.key.startsWith('currency:'))),
+      );
+      expect(
+        tomanOpen.length,
+        greaterThanOrEqualTo(1),
+        reason:
+            'no 5M AP/toman liability; kinds='
+            '${store.obligations.values.map((o) => '${o.economicKind.name}/${o.direction.name}/${o.remainingQuantity}/${o.assetIdentity.key}').toList()}',
+      );
+    } else {
+      expect(ap.first.remainingQuantity, '5000000');
+    }
+    expect(
+      store.accountBalanceToman(store.requireRole('ap_control').accountId).abs(),
+      BigInt.from(5000000),
+    );
+  }
+
+  expectFinancialEndState();
+
+  // Subsequent full loadCompleteSnapshot: outbox already empty; proves another
+  // snapshot cycle does not resurrect stale delivery POSTs. (Ops mirror may
+  // not include the lab-only deal row — accounting end-state is re-checked.)
+  await h.loadCompleteSnapshot(h.repo);
+  expect(pendingOutbox(h.db), 0);
+  snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+  expectFinancialEndState();
+
+  final statuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(statuses.length, 2);
+  expect(
+    statuses.every(
+      (r) => r['sync_status'] == ZarAccountingLedgerStore.syncAcknowledged,
+    ),
+    isTrue,
+    reason: 'statuses=$statuses',
+  );
+  expect(economicCounts(h.db)['events'], eventsBefore);
+
+  final marker = File('build/e2b5/compound-post-snapshot-remap-recovery.json');
+  marker.parent.createSync(recursive: true);
+  marker.writeAsStringSync(
+    jsonEncode({
+      'status': 'PASS',
+      'postSnapshotRemapRecovery': true,
+      'correlationSurvivedSnapshotAndRestart': true,
+      'loadCompleteSnapshotOrchestration': true,
+      'bothConfirmedExactlyOnce': true,
+      'carryingCostToman': '5000000',
+      'apToman': '5000000',
+      'cashToman': '50000000',
+      'deals': 1,
+      'note':
+          'ack + snapshot applied; remap interrupted; reopen + drain '
+          'recovery via durable remapCorrelation; loadCompleteSnapshot '
+          'refresh left outbox empty',
+    }),
+  );
+  await h.db.closeAsync();
+}
+
 Future<void> _livePeriodLockReject(Map lab) async {
   final h = await _openCompoundHarness(lab);
   const opsDoc = 'doc-pP-cmp-e';
@@ -885,6 +1100,7 @@ class _CompoundHarness {
     required this.identity,
     required this.openRepo,
     required this.drain,
+    required this.loadCompleteSnapshot,
     required this.cmds,
     required this.remote,
     required this.client,
@@ -908,7 +1124,10 @@ class _CompoundHarness {
   final Future<void> Function(
     ZarPersistentAccountingRepository, {
     int failAuthoritativePulls,
+    int failAfterAuthoritativeSnapshot,
   }) drain;
+  final Future<void> Function(ZarPersistentAccountingRepository)
+      loadCompleteSnapshot;
   ZarFinancialCommands cmds;
   final ZarPocketBaseRepository remote;
   final ZarPocketBaseClient client;
