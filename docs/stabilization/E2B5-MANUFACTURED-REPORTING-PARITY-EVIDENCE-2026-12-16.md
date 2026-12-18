@@ -26,8 +26,11 @@
 | Reviewed tip پیش از H2 durable | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — five checks SUCCESS؛ Flutter **923 PASS / 0 FAIL / 1 SKIP** (بازبینی مستقل؛ جدا از مشاهدات این بسته) |
 | **Implementation SHA (H2 post-snapshot durable)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** |
 | **Final CI-tested HEAD (مهندسی)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — پنج چک SUCCESS |
-| Phase A2 (H2 durable) | **`50301739031`** SUCCESS |
-| Supply Chain (H2 durable) | **`50301739027`** SUCCESS |
+| Phase A2 (H2 durable impl) | **`50301739031`** SUCCESS |
+| Supply Chain (H2 durable impl) | **`50301739027`** SUCCESS |
+| **Docs tip (governance pin)** | **`a6ff0ba2ba8d20787be8d4356d38be988bf8ebec`** |
+| Phase A2 (docs tip) | **`50302950067`** SUCCESS |
+| Supply Chain (docs tip) | **`50302950236`** SUCCESS |
 | Phase A2 / Supply (بازبینی ورودی `ca610a6`) | `49865436217` / `49865436720` SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
@@ -153,6 +156,15 @@ Oracleهای A–D و M حفظ شده‌اند.
 | GitGuardian Security Checks | SUCCESS |
 | Phase A2 | **`50301739031`** SUCCESS |
 | Supply Chain | **`50301739027`** SUCCESS |
+
+### Docs tip `a6ff0ba…` (evidence / Project State pin)
+| چک | نتیجه |
+| --- | --- |
+| پنج چک الزامی | SUCCESS |
+| Phase A2 | **`50302950067`** SUCCESS |
+| Supply Chain | **`50302950236`** SUCCESS |
+
+Engineering implementation SHA unchanged: `7d0ac5f…`.
 
 ### Implementation SHA `8c018d1…` (H1 accepted + pre-snapshot H2)
 | چک | نتیجه |

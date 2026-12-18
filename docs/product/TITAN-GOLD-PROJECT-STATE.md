@@ -107,7 +107,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-B5 reviewed tip (pre-H1/H2)** | **`ca610a633b47c7cab49a9e7fc53927e0dd533a24`** — five checks SUCCESS; Phase A2 `49865436217`; Supply Chain `49865436720` |
 | **E2-B5 H1/H2 Implementation SHA (H1 ACCEPTED)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — Phase A2 `49878491180`; Supply `49878491306` |
 | **E2-B5 H2 durable Implementation SHA** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** |
-| **E2-B5 Final CI-tested HEAD** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — five checks SUCCESS; Phase A2 `50301739031`; Supply Chain `50301739027`; **NOT ACCEPTED** |
+| **E2-B5 Final CI-tested HEAD (engineering)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — five checks SUCCESS; Phase A2 `50301739031`; Supply Chain `50301739027`; **NOT ACCEPTED** |
+| **E2-B5 documentation tip (five CI)** | **`a6ff0ba2ba8d20787be8d4356d38be988bf8ebec`** — Phase A2 `50302950067`; Supply Chain `50302950236`; SUCCESS |
 | E2-B5 prior independent review tip | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — Flutter **923 PASS / 1 SKIP** (separate from this package observations) |
 
 ### CI trigger limitation and disposition
