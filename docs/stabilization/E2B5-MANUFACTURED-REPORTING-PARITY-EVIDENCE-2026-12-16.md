@@ -1,3 +1,9 @@
+# E2-B5 — H2 Post-Snapshot Durable Recovery Closure (H1 accepted)
+
+**وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
+**H1:** **ACCEPTED** (بازبینی مستقل روی `8c018d1…` / tip `1e484e7…`) — **بازگشایی ممنوع**.  
+**ماندهٔ این بسته:** فقط شکاف H2 پس از اعمال اسنپ‌شات معتبر + قطع remap + restart.
+
 # E2-B5 — Exact Hydration & Remap Error Closure (H1/H2)
 
 **وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
@@ -16,18 +22,36 @@
 | Reviewed tip پیش از H1/H2 | `ca610a633b47c7cab49a9e7fc53927e0dd533a24` |
 | شاخهٔ B5 | `feature/e2b5-manufactured-reporting-parity` |
 | Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged؛ base B4 |
-| **Implementation SHA (H1/H2)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** |
-| **Final CI-tested HEAD (مهندسی)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — پنج چک SUCCESS |
-| Phase A2 (H1/H2) | **`49878491180`** SUCCESS |
-| Supply Chain (H1/H2) | **`49878491306`** SUCCESS |
+| H1/H2 pre-snapshot impl (H1 **ACCEPTED**) | `8c018d187ea091a96bf5e1d648de8679b5c56626` — Phase A2 `49878491180` / Supply `49878491306` |
+| Reviewed tip پیش از H2 durable | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — five checks SUCCESS؛ Flutter **923 PASS / 0 FAIL / 1 SKIP** (بازبینی مستقل؛ جدا از مشاهدات این بسته) |
+| **Implementation SHA (H2 post-snapshot durable)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** |
+| **Final CI-tested HEAD (مهندسی)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — پنج چک SUCCESS |
+| Phase A2 (H2 durable) | **`50301739031`** SUCCESS |
+| Supply Chain (H2 durable) | **`50301739027`** SUCCESS |
 | Phase A2 / Supply (بازبینی ورودی `ca610a6`) | `49865436217` / `49865436720` SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
 ## تصمیم بازبینی مستقل (ورودی این بسته)
 
-**E2-B5 — NOT ACCEPTED — TWO NARROW CLOSURE ITEMS ONLY (H1/H2)** روی Draft #203.  
-پیشرفت Semantic Fidelity / Compound Recovery حفظ شد. فقط: **H1** برابری معنایی کامل هیدریشن + کنترل منفی؛ **H2** حفظ outbox توافق هنگام خطای remap.  
-B1–B4، سیزده سناریو، مسیرهای موفق compound D/B/E بازگشایی نشده‌اند.
+**E2-B5 — NOT ACCEPTED — H2 RECOVERY GAP ONLY** روی Draft #203 (HEAD بازبینی `1e484e7…`؛ ورودی H1/H2 `8c018d1…`).  
+**H1 پذیرفته شد** — بازگشایی ممنوع.  
+فقط H2 پس از: ack HTTP توافق + اعمال اسنپ‌شات معتبر + جایگزینی هویت تعهد محلی + قطع remap وابسته + restart.
+
+### اصلاح حداقلی (تأیید شکاف)
+
+- `remapCorrelation` پایدار روی envelope تحویل **قبل** از `applyServerAccountingSnapshot` / pull معتبر.
+- پس از snapshot: fallback به `remapCorrelation` وقتی `obligationCorrelationKeys(local)` از بین رفته؛ `findObligationIdByCorrelation(excludeObligationId: priorLocal)`.
+- توافق از قبل ack: بدون POST تکراری؛ remap وابسته + پاک‌کردن corr فقط پس از `remapPendingDeliveryAtomically` تأییدشده.
+- مسدودسازی delivery فقط برای همان trade/asset/direction وابسته — نه همهٔ تحویل‌ها.
+- رگرسیون pre-snapshot H2 (`compound-transient-remap-recovery.json`) حفظ شد.
+
+### رگرسیون اجباری post-snapshot (Fixture P + HTTP + SQLite)
+
+- تزریق شکست پس از اعمال اسنپ‌شات معتبر و پیش از تکمیل remap پایدار؛ reopen SQLite + repository جدید؛ retry.
+- سپس `loadCompleteSnapshot()` (outbox خالی؛ تازه‌سازی accounting) بدون POST مرجع کهنه.
+- marker: `compound-post-snapshot-remap-recovery.json` — AP 5M / SID carrying 5M / cash 50M / یک deal؛ هر دو ack یک‌بار.
+
+B1–B4، F1–F3، compound D/B/E، E1-C5، و سیاست‌های deferred بازگشایی نشده‌اند.
 
 ---
 
@@ -40,10 +64,18 @@ B1–B4، سیزده سناریو، مسیرهای موفق compound D/B/E با�
 
 ## H2 — recoverability روی خطای remap
 
+### Pre-snapshot (قبلاً؛ رگرسیون حفظ‌شده)
+
 - پس از ack توافق، اگر capture/pull/remap کامل نشود → outbox توافق **حفظ** می‌شود.
 - delivery تا اتمام remap توافق POST نمی‌شود (جلوگیری از مرجع محلی کهنه).
-- رگرسیون Fixture P: شکست گذرای pull → نگهداشت → retry → هر دو یک‌بار تأیید؛ AP 5M / SID 5M / cash 50M / یک deal.
-- marker: `compound-transient-remap-recovery.json`؛ lab جدا در sync lab.
+- شکست گذرای pull قبل از اسنپ‌شات → retry → هر دو یک‌بار تأیید؛ AP 5M / SID 5M / cash 50M / یک deal.
+- marker: `compound-transient-remap-recovery.json`؛ lab `pCmpH2`.
+
+### Post-snapshot durable (این بسته)
+
+- ack + اسنپ‌شات معتبر اعمال شد؛ obligation محلی supersede؛ remap قبل از اتمام durable قطع شد.
+- corr روی outbox باقی ماند؛ retry پس از restart بدون تعمیر دستی DB؛ بدون delivery با obligation کهنه.
+- marker: `compound-post-snapshot-remap-recovery.json`؛ lab `pCmpH2p`.
 
 ---
 
@@ -91,6 +123,8 @@ Oracleهای A–D و M حفظ شده‌اند.
 | --- | --- | --- |
 | Compound Fixture P + Quick Add replay | `compound-sync-result.json` | PASS (`replayAfterSync`) |
 | Ack→remap recovery | `compound-ack-remap-recovery.json` | PASS |
+| H2 pre-snapshot transient remap | `compound-transient-remap-recovery.json` | PASS |
+| H2 post-snapshot remap + reopen | `compound-post-snapshot-remap-recovery.json` | PASS |
 | Period-lock HTTP reject | `compound-period-lock-reject.json` | PASS |
 | Staged sync roundtrip | `sync-result.json` | PASS |
 
@@ -108,6 +142,24 @@ Oracleهای A–D و M حفظ شده‌اند.
 ---
 
 ## تأیید اجباری CI
+
+### Implementation SHA `7d0ac5f…` (H2 post-snapshot durable)
+| چک | نتیجه |
+| --- | --- |
+| flutter-checks | SUCCESS |
+| pocketbase-authorization | SUCCESS |
+| secrets-scan | SUCCESS |
+| dependency-sbom | SUCCESS |
+| GitGuardian Security Checks | SUCCESS |
+| Phase A2 | **`50301739031`** SUCCESS |
+| Supply Chain | **`50301739027`** SUCCESS |
+
+### Implementation SHA `8c018d1…` (H1 accepted + pre-snapshot H2)
+| چک | نتیجه |
+| --- | --- |
+| پنج چک الزامی | SUCCESS |
+| Phase A2 | `49878491180` SUCCESS |
+| Supply Chain | `49878491306` SUCCESS |
 
 ### Implementation SHA `0da4bf9…`
 | چک | نتیجه |
@@ -151,6 +203,8 @@ Oracleهای A–D و M حفظ شده‌اند.
 | Shared ۱۳ Dart+PB+cross | ۱۳/۱۳ aggregate + ۱۳/۱۳ semantic |
 | هیدریشن A–D / M | PASS |
 | Compound D/B/E + staged | PASS |
+| H2 post-snapshot + pre-snapshot sync lab (۴ مسیر) | PASS |
+| `zar_cloud_offline_repository_test` | ۱۲ PASS |
 | Flutter + REQUIRE_SYNC | ۹۱۹ PASS / ۳ SKIP |
 | E1-C5 Dart/PB cross | ۳۴/۳۴ |
 | Web `--release` | SUCCESS |

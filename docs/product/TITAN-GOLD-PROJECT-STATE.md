@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 Exact Hydration & Remap Error Closure (H1/H2) — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). H1/H2 Implementation/CI HEAD `8c018d1…` (Phase A2 `49878491180` / Supply `49878491306`); reviewed tip pre-H1/H2 `ca610a6…`; prior Semantic Fidelity impl `0da4bf9…`.
+**Current implementation package:** E2-B5 H2 Post-Snapshot Durable Recovery — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). **H1 ACCEPTED** (do not reopen) on `8c018d1…`. Implementation/CI HEAD `7d0ac5f…` (Phase A2 `50301739031` / Supply `50301739027`); prior independent review Flutter **923 PASS / 1 SKIP** on tip `1e484e7…` recorded separately; prior Semantic Fidelity impl `0da4bf9…`.
 
 ---
 
@@ -105,8 +105,10 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 reviewed tip (pre-residual) | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
 | **E2-B5 Semantic Fidelity Implementation SHA** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
 | **E2-B5 reviewed tip (pre-H1/H2)** | **`ca610a633b47c7cab49a9e7fc53927e0dd533a24`** — five checks SUCCESS; Phase A2 `49865436217`; Supply Chain `49865436720` |
-| **E2-B5 H1/H2 Implementation SHA** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** |
-| **E2-B5 Final CI-tested HEAD** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — five checks SUCCESS; Phase A2 `49878491180`; Supply Chain `49878491306`; **NOT ACCEPTED** |
+| **E2-B5 H1/H2 Implementation SHA (H1 ACCEPTED)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — Phase A2 `49878491180`; Supply `49878491306` |
+| **E2-B5 H2 durable Implementation SHA** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** |
+| **E2-B5 Final CI-tested HEAD** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — five checks SUCCESS; Phase A2 `50301739031`; Supply Chain `50301739027`; **NOT ACCEPTED** |
+| E2-B5 prior independent review tip | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — Flutter **923 PASS / 1 SKIP** (separate from this package observations) |
 
 ### CI trigger limitation and disposition
 
@@ -236,11 +238,11 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (H1/H2 Exact Hydration & Remap Error Closure; five CI checks SUCCESS on `8c018d1…`; independent review pending).  
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (H2 post-snapshot durable recovery only; **H1 ACCEPTED — do not reopen**).  
 Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
-Scope (DEV candidate): preserve F1–F3 progress; F2 identity-preserving cross-engine semantic + negatives; F3-D full Quick Add replay after HTTP; F3-B ack→remap recovery; F3-E real period-lock HTTP reject.  
-CI: Phase A2 `49862052635` / `49863784243` SUCCESS; Supply Chain `49862052896` / `49863784233` SUCCESS; mandatory manufactured parity/negatives/sync-lab/hydration-producer/full-test/web steps SUCCESS.  
+Scope (this candidate): durable `remapCorrelation` across authoritative snapshot + restart; Fixture P post-snapshot lab (`pCmpH2p`); preserve pre-snapshot H2 + F1–F3 compound paths.  
+CI: Phase A2 `50301739031` / Supply `50301739027` SUCCESS on `7d0ac5f…`; five required checks SUCCESS. Prior review on `1e484e7…` recorded **923 PASS / 1 SKIP** separately.  
 Does **not** complete GLD-01…04 / RPT-14. Shared PB industry config remains E3. Broad financial flag and FeatureRegistry readiness stay off. ≠ product acceptance.
 
 ---
