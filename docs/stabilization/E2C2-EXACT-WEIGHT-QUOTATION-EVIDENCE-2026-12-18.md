@@ -20,6 +20,9 @@
 | Authoritative contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` §5 / §14 C2 |
 | Implementation branch | `feature/e2c2-exact-weight-quotation` (from C1 docs HEAD `270d397…`) |
 | Draft PR base | `feature/e2c1-melted-lot-assay-foundation` |
+| **E2-C2 engineering HEAD** | **`37a131e8f6c4dc11ec3df71142d912404d6e77da`** — Draft [#207](https://github.com/sepehrraeisi/ZAR/pull/207) CI pin only (do not merge) |
+| Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
+| E2-C2 documentation tip (pre–CI-pin commit) | `e2e5c43fc08a8f0543302152f6ea328e99233dec` |
 
 ---
 
@@ -112,15 +115,31 @@ Q7: quote-only freeze intact; separate `postPurchaseAgreement(..., amountToman: 
 
 ## 9. CI verification
 
-| Check | Conclusion | Run |
-| --- | --- | --- |
-| flutter-checks | *(pending push)* | — |
-| pocketbase-authorization | *(pending)* | — |
-| secrets-scan | *(pending)* | — |
-| dependency-sbom | *(pending)* | — |
-| GitGuardian | *(pending)* | — |
+Frozen C1 CI baseline: **936 PASS / 1 SKIP**. C2 adds **18** tests (954 total); **no** new SKIP.
 
-Frozen C1 CI baseline: **936 PASS / 1 SKIP**. Report actual C2 delta; **no** new SKIP.
+### CI verification (engineering HEAD `37a131e…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50373605583](https://github.com/sepehrraeisi/ZAR/actions/runs/50373605583) |
+| pocketbase-authorization | SUCCESS | [50373605583](https://github.com/sepehrraeisi/ZAR/actions/runs/50373605583) |
+| secrets-scan | SUCCESS | [50373605669](https://github.com/sepehrraeisi/ZAR/actions/runs/50373605669) |
+| dependency-sbom | SUCCESS | [50373605669](https://github.com/sepehrraeisi/ZAR/actions/runs/50373605669) |
+| GitGuardian Security Checks | SUCCESS | Draft [#207](https://github.com/sepehrraeisi/ZAR/pull/207) @ `37a131e…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks.
+
+### CI verification (documentation tip `e2e5c43…` — includes evidence/memory on same branch)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50373457905](https://github.com/sepehrraeisi/ZAR/actions/runs/50373457905) |
+| pocketbase-authorization | SUCCESS | [50373457905](https://github.com/sepehrraeisi/ZAR/actions/runs/50373457905) |
+| secrets-scan | SUCCESS | [50373457795](https://github.com/sepehrraeisi/ZAR/actions/runs/50373457795) |
+| dependency-sbom | SUCCESS | [50373457795](https://github.com/sepehrraeisi/ZAR/actions/runs/50373457795) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `e2e5c43…` |
+
+Post-`e2e5c43…` diff is **docs-only** (CI pin for engineering HEAD recorded here); requirements blob unchanged vs `37a131e…`.
 
 ---
 
