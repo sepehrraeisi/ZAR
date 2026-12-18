@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B5 **ACCEPTED — DEV SCOPE ONLY** (engineering `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`; CI-verified docs `29602297561cb624a9e0965031a57277241bc7ac`; metadata-only `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7`; CI `50305361892` / `50305361829`; Flutter **925 PASS / 1 SKIP**; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203)).  
 **Prior:** E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current package:** E2-B5 manufactured reporting / PB parity / Quick Add sync recovery — **ACCEPTED — DEV SCOPE ONLY**. Does **not** complete GLD-01…04 / RPT-14. E2-C unauthorized until separately approved.
+**Current design package:** E2-C melted gold — **DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW** (owner-authorized design only; branch `feature/e2c-melted-gold-design` from docs HEAD `af47819…`; contract `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`). **Implementation NOT AUTHORIZED.** E2-B5 remains accepted DEV (frozen engineering `e7ffd94…`).
 
 ---
 
@@ -33,7 +33,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 8. **E2-B2** commercial pricing & versioned snapshots — **ACCEPTED — DEV SCOPE ONLY** (impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`; Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) Draft/unmerged). Does **not** complete GLD-03/TX-14.  
 9. **E2-B3** purchase / receiving / SID cost layers — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `f4fbbedee81d4672575351a70fd2ec72cf67e0be`; impl `14bc4ce…`; R1–R6 `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`; evidence `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`; Draft [#201](https://github.com/sepehrraeisi/ZAR/pull/201) Draft/unmerged). Does **not** complete GLD-01/02/04. Do not reopen without concrete integrity defect.  
 10. **E2-B4** manufactured sale / SID COGS / settlement / returns — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`; evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) Draft/unmerged). Does **not** complete GLD-01/02/03/04/TX-14. Do not reopen without concrete integrity defect.  
-11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`). E2-C…H remain unauthorized until separately approved.
+11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`).  
+12. **E2-C** melted gold — **DESIGN ONLY authorized**; status **DESIGN PROPOSED — NOT ACCEPTED** (`feature/e2c-melted-gold-design`; contract `E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`). Implementation / E2-D…H remain unauthorized until separately approved.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -93,6 +94,9 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 stacked branch | `feature/e2b5-manufactured-reporting-parity` — base accepted B4 — **ACCEPTED — DEV SCOPE ONLY** |
 | E2-B5 Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged (DEV acceptance ≠ merge) |
 | E2-B5 evidence | `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md` |
+| E2-C design branch | `feature/e2c-melted-gold-design` — base B5 docs HEAD `af47819…` — **DESIGN PROPOSED — NOT ACCEPTED** |
+| E2-C design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
+| E2-C Draft PR | (to be opened) — documentation only; implementation **not** authorized |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
@@ -110,6 +114,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-B5 accepted engineering SHA (frozen)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — Phase A2 `50305361892`; Supply `50305361829`; **ACCEPTED — DEV SCOPE ONLY** |
 | **E2-B5 CI-verified documentation SHA** | **`29602297561cb624a9e0965031a57277241bc7ac`** — Phase A2 `50306835679`; Supply `50306835582` |
 | E2-B5 metadata-only SHA | `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7` — not engineering; Phase A2 `50308009528` / Supply `50308009421` SUCCESS (status only) |
+| **E2-B5 final accepted documentation HEAD** | **`af47819cdaf432a40bb8f2c7fdf5e475d7c1e1bb`** — ACCEPTED DEV SCOPE ONLY tip; E2-C design stacked from here |
 | E2-B5 prior durable docs tip | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` |
 | E2-B5 independent review Flutter count | **925 PASS / 1 SKIP** (raw CI logs) |
 
@@ -246,7 +251,11 @@ Engineering (frozen): `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`. CI-verified do
 CI: Phase A2 `50305361892`; Supply `50305361829`. Flutter **925 PASS / 1 SKIP**.  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`. Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged.  
 Scope (DEV): manufactured reporting/PB parity/Fixture P sync; H1 exact hydration; H2 pre/post-snapshot/post-committed remap recovery; strict recognized payable (AP subledger vs **absolute** GL); F1–F3 compound paths.  
-Does **not** complete GLD-01…04 / **RPT-14**. Shared PB industry config remains E3. ≠ product acceptance. Do not reopen E2-A or E2-B1…B5 without concrete integrity defect. E2-C requires separate authorization.
+Does **not** complete GLD-01…04 / **RPT-14**. Shared PB industry config remains E3. ≠ product acceptance. Do not reopen E2-A or E2-B1…B5 without concrete integrity defect.
+
+**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW.**  
+Owner-authorized **design only**. Branch `feature/e2c-melted-gold-design` from `af47819…`. Contract: `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`.  
+Primary IDs MLT-01…04 (coordinate ACC/TX/PRD; **RPT-14 excluded**). Proposed slices C1–C5 — **implementation NOT AUTHORIZED**. GATE-06 / ACC-20/21 / P6-I1 remain open. E3 PB industry config remains deferred.
 
 ---
 
@@ -258,7 +267,7 @@ Does **not** complete GLD-01…04 / **RPT-14**. Shared PB industry config remain
 - Enabling accounting foundation in production without explicit owner decision.
 - Merge to `master`, force-push, production deploy, destructive worktree cleanup, secret introduction.
 - Rewriting historical ADR decisions or silently rewriting E0 audit conclusions.
-- Starting E2 (or E3 integrity follow-up) without a separate authorized task.
+- Starting E2 implementation (or E3 integrity follow-up) without a separate authorized task. E2-C is design-only until separately authorized for implementation.
 
 ---
 
