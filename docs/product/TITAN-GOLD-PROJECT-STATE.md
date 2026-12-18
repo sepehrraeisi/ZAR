@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen engineering `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; CI-verified docs `7e8dabd538eee994d093e77cd22ab44ca1cbed18`; review `6416591210`; Phase A2 `50365599407` / Supply `50365594106`; Flutter **936 PASS / 1 SKIP**; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)).  
 **Prior:** E2-B5 / E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-C **DESIGN ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current package:** E2-C melted gold — design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)); **E2-C1 ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); evidence `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; **MLT-02 partial**; F16 PB sync deferred). **E2-C2 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+**Current package:** **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** on `feature/e2c2-exact-weight-quotation` (exact weight/quotation; MLT-02 partial + ACC-14 evidence; evidence `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`). Prior: E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)); E2-C design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)).
 
 ---
 
@@ -36,7 +36,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`).  
 12. **E2-C** melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`).  
 13. **E2-C1** lot/assay provenance foundation — **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; review `6416591210`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; **MLT-02 partial**; F16 deferred).  
-14. **E2-C2** — **WAITING FOR SEPARATE OWNER AUTHORIZATION** (C2–C5 / E2-D…H / E3 unauthorized).
+14. **E2-C2** exact weight / quotation — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** (`feature/e2c2-exact-weight-quotation`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`; MLT-02 partial; ACC-14 preserved). C3–C5 / E2-D…H / E3 unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -108,6 +108,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C1 prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` — review `6413478914` |
 | E2-C1 prior residual eng (R1…R5; R2/R5 accepted) | `d057778a40686190e8d2ec970fceaa2f3fef86c2` |
 | E2-C1 I1–I3 integrity engineering HEAD | `3191f708d6b1c05f1506982132d612dfab40aefd` |
+| E2-C2 implementation branch | `feature/e2c2-exact-weight-quotation` — base C1 docs HEAD `270d397…` — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** |
+| E2-C2 evidence | `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md` — MLT-02 partial; ACC-14 preserved |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
@@ -275,7 +277,10 @@ Primary IDs MLT-01…04 (**RPT-14** / E3 / GATE-06 / ACC-20/21 remain open). ≠
 Independent review `6416591210`. Frozen engineering: `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`. CI-verified docs: `7e8dabd538eee994d093e77cd22ab44ca1cbed18`. Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) Draft/unmerged. Evidence: `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): local observational lot/assay provenance; authz; exact canonical identities; append-only lifecycle/replay; SQLite/backup restore; hydration preservation; zero financial effect. Exact-identity residual **CLOSED**.  
 **MLT-02 partial** — not product-complete. **F16** melted PB cross-device sync **DEFERRED**. ≠ product / merge / production.  
-**E2-C2 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+**E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**  
+Owner-authorized implementation only on `feature/e2c2-exact-weight-quotation` (base C1 docs `270d397…`; frozen C1 eng `f1e02ec…`). Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
+Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×W_ref)` single half-up; quotation envelope; Q7 agreed handoff; zero financial effect for calc-only.  
+**MLT-02 partial**; ACC-14 preserved. No C3 / merge / prod / self-acceptance.
 
 ---
 
