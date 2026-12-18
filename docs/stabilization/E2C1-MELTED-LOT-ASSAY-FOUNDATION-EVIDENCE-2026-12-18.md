@@ -1,7 +1,8 @@
 # E2-C1 — Melted Gold Lot & Assay Provenance Foundation
 
-**Package status:** **E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**  
-**Owner authorization:** implementation authorized (DEV scope only) — **not** implementation acceptance, product acceptance, accounting-policy approval, production readiness, or merge.
+**Package status:** **E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**  
+**Owner authorization:** implementation + C1-R1…R5 corrective work authorized (DEV scope only) — **not** implementation acceptance, product acceptance, accounting-policy approval, production readiness, or merge.  
+**Independent review:** PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) review `6413478914` on engineering `47ed858…` — five targeted corrections required.
 
 **Primary Requirement ID:** **MLT-02** — **partial implementation evidence only** (InitialStatus unchanged; not marked complete).  
 **Coordination (not closure):** MLT-01/03/04, ACC-12…19/22…24, TX-15/16, PRD-04/08/09/10/11, MIX-01.  
@@ -21,11 +22,11 @@
 | Accepted B5 documentation | `af47819cdaf432a40bb8f2c7fdf5e475d7c1e1bb` |
 | Authoritative design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
 | Implementation branch | `feature/e2c1-melted-lot-assay-foundation` (derived from `9cf66a5…`) |
-| **Implementation engineering HEAD** | **`47ed8581ecee2ec9c93eb0c0df016c6ad13ad180`** |
-| **Documentation / evidence tip HEAD** | **`071885817c5a7f18aafe756fabe8517ed7f21fdb`** — CI pin only; engineering acceptance remains `47ed858…` |
+| Prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` |
+| **C1-R1…R5 residual engineering HEAD** | *(filled after residual eng commit / CI)* |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
-R1–R4 remain accepted at design-contract level; not reopened.
+Design-contract R1–R4 remain accepted; not reopened. Residual C1-R1…R5 are implementation corrections only.
 
 ---
 
@@ -116,31 +117,30 @@ Client-provided workspace/actor never authorize alone.
 | C1-F16 | **Honest local-only** — no PB melted collection; authz at SQLite boundary |
 | C1-F17 | Financial comparator negative control (post purchase changes durable fingerprint) |
 
-Focused suite: **7 PASS** (`test/accounting/zar_e2c1_melted_lot_assay_foundation_test.dart`).
+Focused suite (pre-residual): **7 PASS**. Residual suite: **9 PASS** (`test/accounting/zar_e2c1_melted_lot_assay_foundation_test.dart`).
 
 ---
 
 ## 7. Zero financial effect
 
 Populated harness: purchase+delivery `gold:750` (100g) before any C1 write.  
-Comparator: `e1c5DurableCanonical` + event/journal/movement/obligation/cost-layer/outbox cardinality + sorted event ids.  
+F14 adds manufactured `mgold:piece:…` financial baseline alongside melted observation.  
+Comparator: `e1c5DurableCanonical` + event/journal/movement/obligation/cost-layer/outbox cardinality + sorted event ids + accounts/periods/policies in C1 freeze.  
 C1 create/assay/supersede/reject paths leave financial snapshot byte-stable. Metadata tables may change and are separately canonicalized.
 
 ---
 
-## 8. Local regression (pre-CI)
+## 8. Local regression (residual C1-R1…R5)
 
 | Suite | Result |
 | --- | ---: |
-| C1 focused | **7 PASS** |
+| C1 focused residual | **9 PASS** |
 | `flutter analyze --no-fatal-infos` | exit **0**; **25 info** (pre-existing); 0 warning/error |
-| E1-C5 cross-engine + semantic + B5 hydration + shared parity slice | **14 PASS**; dartMatched=34; rejectionChecks=19 |
-| E1-C5 server hydration + B5 remap + manufactured sync roundtrip | **7 PASS**; hydratedSnapshots=34 |
-| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **930 PASS / 3 SKIP / 0 FAIL** |
+| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` (residual, equal-card F17) | **932 PASS / 3 SKIP / 0 FAIL** locally |
 | Web release (`flutter build web --release`) | **SUCCESS** (`√ Built build\web`; pre-existing Wasm dry-run warnings only) |
-| Five required CI checks @ `47ed858…` | **ALL SUCCESS** (see table below) |
+| Schema-7 fixture updates | `test/zar_backup_v11_owner_auth_test.dart` + `test/zar_domain_backup_v11_accounting_test.dart` empty `meltedLots`/`meltedAssays` |
 
-### CI verification (engineering HEAD `47ed858…`)
+### CI verification (prior engineering HEAD `47ed858…` — review baseline)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
@@ -150,38 +150,45 @@ C1 create/assay/supersede/reject paths leave financial snapshot byte-stable. Met
 | dependency-sbom | SUCCESS | [50327869577](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869577) |
 | GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) |
 
-Raw Flutter CI log (`ZAR_B5_REQUIRE_SYNC=1`): **932 PASS / 1 SKIP / 0 FAIL** (`🎉 932 tests passed, 1 skipped.`).  
-E1-C5 parity line in same job: dartMatched=34; rejectionChecks=19. Web release step: SUCCESS in flutter-checks job.
-
-### CI verification (documentation tip `0718858…`)
+### CI verification (residual engineering HEAD — after push)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS | [50329128699](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128699) |
-| pocketbase-authorization | SUCCESS | [50329128699](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128699) |
-| secrets-scan | SUCCESS | [50329128692](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128692) |
-| dependency-sbom | SUCCESS | [50329128692](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128692) |
-| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `0718858…` |
+| flutter-checks | *(pending)* |  |
+| pocketbase-authorization | *(pending)* |  |
+| secrets-scan | *(pending)* |  |
+| dependency-sbom | *(pending)* |  |
+| GitGuardian Security Checks | *(pending)* |  |
 
-Docs-only delta vs `47ed858…`; five required checks SUCCESS on evidence tip (no recursive CI-pin chain beyond this row).
-
-Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Delta vs design baseline: **+7 PASS** (additive C1 suite; **0** new SKIP in CI).
+Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Prior C1 eng CI: **932 PASS / 1 SKIP**. Residual local C1 suite **+2 PASS** vs prior focused 7 (R fixtures folded into 9 tests; **0** new SKIP invented).
 
 ---
 
 ## 9. Known limitations / deferred
 
 - **No** C2 quotation, C3 lot allocation / financial mismatch enforcement, C4 melt/loss, C5 reporting completion.
-- **No** cross-device melted sync / PB collection (F16).
-- **No** lot split/merge/transfer.
+- **No** cross-device melted sync / PB collection (F16 — **NOT IMPLEMENTED / DEFERRED**).
+- **No** lot split/merge/transfer; `originalLotId` disallowed until separately authorized.
 - **No** claim that observed weight proves ownership/availability/financial recognition.
 - MLT-02 remains **incomplete** at product level.
-- CI run IDs filled only from real Actions evidence after push.
+- Residual CI run IDs filled only from real Actions evidence after push (no invented IDs).
 
 ---
 
-## 10. Disposition
+## 10. Residual corrections C1-R1…R5 (review 6413478914)
 
-**E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**
+| ID | Correction | Evidence |
+| --- | --- | --- |
+| **C1-R1** | Authoritative cashbox (`acct-cashbox-*`); E2-A industry eligibility when configured; reject forged `assayMismatchNoted` on create; disallow `originalLotId` in C1 | Negative fixtures; durable/financial unchanged on reject |
+| **C1-R2** | Internally derived assay fingerprint from canonical identity fields; exact logical replay only; same ID + changed payload rejected even with forged hash | F10/R2 tests |
+| **C1-R3** | No parallel pending; supersede only current confirmed; `recordedAt` append clock vs `assayAt` observation; mismatch derived from history | R3 lifecycle tests |
+| **C1-R4** | Schema-7 melted blocks required+validated on restore; orphan/fingerprint/mismatch fail closed; `applyServerAccountingSnapshot` preserves local melted when server omits; legacy v5/v6 omit allowed | F11/F12/R4 + F16 hydration |
+| **C1-R5** | F14 real melted+manufactured financial baseline; F17 **equal-cardinality** money/qty/economic-id/obligation-id + accounts/periods/policies mutations via actual comparator; F16 removes placeholder — local authz + hydration; PB melted sync **NOT IMPLEMENTED/DEFERRED** | F14/F16/F17 |
 
-Do not commence C2. No merge / force-push / production.
+Focused residual suite: **9 PASS**.
+
+## 11. Disposition
+
+**E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**
+
+Do not commence C2. No merge / force-push / production / self-acceptance.

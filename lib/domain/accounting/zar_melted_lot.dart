@@ -1,6 +1,7 @@
 import '../zar_domain_models.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_canonical_command.dart';
 import 'zar_melted_canonical_fineness.dart';
 
 /// Assay status for append-only melted provenance (E2-C §4.5).
@@ -187,6 +188,23 @@ class ZarMeltedAssayRecord {
       contentFingerprint: map['contentFingerprint'] as String?,
     );
   }
+
+  ZarMeltedAssayRecord withFingerprint(String fingerprint) =>
+      ZarMeltedAssayRecord(
+        workspaceId: workspaceId,
+        assayId: assayId,
+        lotId: lotId,
+        declaredFinenessContext: declaredFinenessContext,
+        status: status,
+        actorId: actorId,
+        recordedAt: recordedAt,
+        assayedFineness: assayedFineness,
+        assayCode: assayCode,
+        assayLab: assayLab,
+        assayAt: assayAt,
+        supersedesAssayId: supersedesAssayId,
+        contentFingerprint: fingerprint,
+      );
 }
 
 /// Validation + current-state derivation for melted lot / assay provenance.
@@ -247,8 +265,11 @@ abstract final class ZarMeltedLotContract {
     if (qty.unscaled <= BigInt.zero) {
       throw const FormatException('وزن مشاهده‌ای باید مثبت باشد.');
     }
+    // C1: parent/original lot lineage not authorized yet.
     if (originalLotId != null && originalLotId.trim().isNotEmpty) {
-      validateLotId(originalLotId);
+      throw const FormatException(
+        'ارجاع محمولهٔ والد در C1 مجاز نیست تا بستهٔ جداگانه تأیید شود.',
+      );
     }
   }
 
@@ -278,7 +299,6 @@ abstract final class ZarMeltedLotContract {
     switch (status) {
       case ZarMeltedAssayStatus.pending:
         if (assayedFineness != null && assayedFineness.trim().isNotEmpty) {
-          // Pending may optionally carry a proposed fineness; not required.
           ZarMeltedCanonicalFineness.parseFinenessNumber(assayedFineness);
         }
       case ZarMeltedAssayStatus.confirmed:
@@ -298,24 +318,142 @@ abstract final class ZarMeltedLotContract {
           'وضعیت superseded فقط از طریق گذار صریح روی رکورد قبلی ثبت می‌شود.',
         );
     }
-    if (supersedesAssayId != null && supersedesAssayId.trim().isEmpty) {
-      throw const FormatException('شناسه ری‌گیری قبلی نامعتبر است.');
+    if (supersedesAssayId != null) {
+      final sid = supersedesAssayId.trim();
+      if (sid.isEmpty || sid == aid) {
+        throw const FormatException('شناسه ری‌گیری قبلی نامعتبر است.');
+      }
     }
   }
 
-  /// Deterministic current assay view from append-only history (newest last).
+  /// Canonical body for assay fingerprint (excludes contentFingerprint).
+  static Map<String, Object?> assayCanonicalBody({
+    required String workspaceId,
+    required String assayId,
+    required String lotId,
+    required String declaredFinenessContext,
+    required ZarMeltedAssayStatus status,
+    required String actorId,
+    required DateTime recordedAt,
+    String? assayedFineness,
+    String? assayCode,
+    String? assayLab,
+    DateTime? assayAt,
+    String? supersedesAssayId,
+  }) {
+    return {
+      'workspaceId': workspaceId.trim(),
+      'assayId': assayId.trim(),
+      'lotId': lotId.trim(),
+      'declaredFinenessContext': declaredFinenessContext.trim(),
+      'status': status.name,
+      'actorId': actorId.trim(),
+      'recordedAt': recordedAt.toUtc().toIso8601String(),
+      if (assayedFineness != null && assayedFineness.trim().isNotEmpty)
+        'assayedFineness': assayedFineness.trim(),
+      if (assayCode != null && assayCode.trim().isNotEmpty)
+        'assayCode': assayCode.trim(),
+      if (assayLab != null && assayLab.trim().isNotEmpty)
+        'assayLab': assayLab.trim(),
+      if (assayAt != null) 'assayAt': assayAt.toUtc().toIso8601String(),
+      if (supersedesAssayId != null && supersedesAssayId.trim().isNotEmpty)
+        'supersedesAssayId': supersedesAssayId.trim(),
+    };
+  }
+
+  static String deriveAssayFingerprint({
+    required String workspaceId,
+    required String assayId,
+    required String lotId,
+    required String declaredFinenessContext,
+    required ZarMeltedAssayStatus status,
+    required String actorId,
+    required DateTime recordedAt,
+    String? assayedFineness,
+    String? assayCode,
+    String? assayLab,
+    DateTime? assayAt,
+    String? supersedesAssayId,
+  }) {
+    return ZarCanonicalAccountingCommand.fingerprintEnvelope(
+      assayCanonicalBody(
+        workspaceId: workspaceId,
+        assayId: assayId,
+        lotId: lotId,
+        declaredFinenessContext: declaredFinenessContext,
+        status: status,
+        actorId: actorId,
+        recordedAt: recordedAt,
+        assayedFineness: assayedFineness,
+        assayCode: assayCode,
+        assayLab: assayLab,
+        assayAt: assayAt,
+        supersedesAssayId: supersedesAssayId,
+      ),
+    );
+  }
+
+  static String fingerprintOf(ZarMeltedAssayRecord record) =>
+      deriveAssayFingerprint(
+        workspaceId: record.workspaceId,
+        assayId: record.assayId,
+        lotId: record.lotId,
+        declaredFinenessContext: record.declaredFinenessContext,
+        status: record.status,
+        actorId: record.actorId,
+        recordedAt: record.recordedAt,
+        assayedFineness: record.assayedFineness,
+        assayCode: record.assayCode,
+        assayLab: record.assayLab,
+        assayAt: record.assayAt,
+        supersedesAssayId: record.supersedesAssayId,
+      );
+
+  /// Logical identity fields used for exact-replay comparison (excludes
+  /// authoritative [recordedAt] / fingerprint assigned at append time).
+  static bool sameAssayLogicalIdentity(
+    ZarMeltedAssayRecord a,
+    ZarMeltedAssayRecord b,
+  ) {
+    String? norm(String? s) {
+      final t = s?.trim();
+      if (t == null || t.isEmpty) return null;
+      return t;
+    }
+
+    String? iso(DateTime? d) => d?.toUtc().toIso8601String();
+    return a.workspaceId.trim() == b.workspaceId.trim() &&
+        a.assayId.trim() == b.assayId.trim() &&
+        a.lotId.trim() == b.lotId.trim() &&
+        a.declaredFinenessContext.trim() == b.declaredFinenessContext.trim() &&
+        a.status == b.status &&
+        a.actorId.trim() == b.actorId.trim() &&
+        norm(a.assayedFineness) == norm(b.assayedFineness) &&
+        norm(a.assayCode) == norm(b.assayCode) &&
+        norm(a.assayLab) == norm(b.assayLab) &&
+        iso(a.assayAt) == iso(b.assayAt) &&
+        norm(a.supersedesAssayId) == norm(b.supersedesAssayId);
+  }
+
+  /// Deterministic current assay from append-only history.
   ///
-  /// A prior assay is treated as superseded when a later row references it via
-  /// [ZarMeltedAssayRecord.supersedesAssayId] — prior payloads stay immutable.
+  /// Ordering authority is [ZarMeltedAssayRecord.recordedAt] then assayId —
+  /// observation [assayAt] never controls current-state derivation.
   static ZarMeltedAssayRecord? currentAssay(List<ZarMeltedAssayRecord> history) {
     if (history.isEmpty) return null;
+    final ordered = List<ZarMeltedAssayRecord>.from(history)
+      ..sort((a, b) {
+        final c = a.recordedAt.compareTo(b.recordedAt);
+        if (c != 0) return c;
+        return a.assayId.compareTo(b.assayId);
+      });
     final supersededIds = <String>{
-      for (final r in history)
+      for (final r in ordered)
         if (r.supersedesAssayId != null && r.supersedesAssayId!.trim().isNotEmpty)
           r.supersedesAssayId!.trim(),
     };
-    for (var i = history.length - 1; i >= 0; i--) {
-      final r = history[i];
+    for (var i = ordered.length - 1; i >= 0; i--) {
+      final r = ordered[i];
       if (supersededIds.contains(r.assayId)) continue;
       if (r.status == ZarMeltedAssayStatus.superseded) continue;
       return r;
@@ -335,5 +473,51 @@ abstract final class ZarMeltedLotContract {
     final d = ZarMeltedCanonicalFineness.parseFinenessNumber(declaredFineness);
     final m = ZarMeltedCanonicalFineness.parseFinenessNumber(a);
     return d != m;
+  }
+
+  /// Fail-closed consistency check over a lot's full assay history.
+  static void assertAssayHistoryIntegrity(
+    List<ZarMeltedAssayRecord> history, {
+    required String workspaceId,
+    required String lotId,
+  }) {
+    final ids = <String>{};
+    for (final r in history) {
+      if (r.workspaceId.trim() != workspaceId.trim() || r.lotId != lotId) {
+        throw const FormatException('ری‌گیری خارج از محموله/workspace است.');
+      }
+      if (!ids.add(r.assayId)) {
+        throw const FormatException('شناسه ری‌گیری در تاریخچه تکراری است.');
+      }
+      final derived = fingerprintOf(r);
+      if (r.contentFingerprint == null ||
+          r.contentFingerprint!.trim().isEmpty ||
+          r.contentFingerprint != derived) {
+        throw const FormatException(
+          'اثرانگشت ری‌گیری با محتوای کانونیکال ناسازگار است.',
+        );
+      }
+      if (r.supersedesAssayId != null &&
+          r.supersedesAssayId!.trim().isNotEmpty) {
+        final sid = r.supersedesAssayId!.trim();
+        if (sid == r.assayId) {
+          throw const FormatException('ارجاع جایگزینی حلقوی رد شد.');
+        }
+      }
+    }
+    // Cycle detection on supersession edges.
+    final byId = {for (final r in history) r.assayId: r};
+    for (final r in history) {
+      final seen = <String>{};
+      var cur = r.supersedesAssayId?.trim();
+      while (cur != null && cur.isNotEmpty) {
+        if (!seen.add(cur)) {
+          throw const FormatException('زنجیره جایگزینی حلقوی رد شد.');
+        }
+        final next = byId[cur];
+        if (next == null) break;
+        cur = next.supersedesAssayId?.trim();
+      }
+    }
   }
 }
