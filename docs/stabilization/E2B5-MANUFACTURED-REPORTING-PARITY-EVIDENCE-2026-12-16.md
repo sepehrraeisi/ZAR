@@ -1,19 +1,44 @@
-# E2-B5 — H2 Finalization & Accounting Invariant (H1 accepted)
+# E2-B5 — ACCEPTED — DEV SCOPE ONLY
 
-**وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
-**H1:** **ACCEPTED** — بازگشایی ممنوع.  
-**بازبینی مستقل ورودی:** Flutter **924 PASS / 0 FAIL / 1 SKIP** روی baseline مهندسی `7d0ac5f…` / docs تأییدشدهٔ CI `a6ff0ba…` (جدا از این بسته ثبت می‌شود).
+**وضعیت بسته:** **E2-B5 — ACCEPTED — DEV SCOPE ONLY** (بازبینی مهندسی مستقل؛ Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203) Draft/unmerged).  
+**نه:** پذیرش محصولی، تکمیل GLD-01…04 / **RPT-14**، پیکربندی مشترک صنعت روی PocketBase (E3)، ارتقای readiness رجیستری، استقرار تولید، ادغام در master، force-push، E2-C.  
+**H1:** **ACCEPTED** — بازگشایی ممنوع. هر دو مورد بستهٔ H2 finalization (committed remap + strict AP) در محدودهٔ DEV پذیرفته شدند.
+
+### SHA discipline (immutable)
+
+| نقش | SHA دقیق |
+| --- | --- |
+| **Engineering (frozen)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — Phase A2 `50305361892` / Supply `50305361829` |
+| **CI-verified documentation** | **`29602297561cb624a9e0965031a57277241bc7ac`** — Phase A2 `50306835679` / Supply `50306835582` |
+| **Metadata-only** | **`b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7`** — نه engineering؛ CI مشاهده‌شده: Phase A2 `50308009528` / Supply `50308009421` **SUCCESS** (گزارش وضعیت؛ بدون pin زنجیره‌ای بعدی) |
+
+### تأیید مستقل (لاگ خام CI)
+
+| مورد | نتیجه |
+| --- | --- |
+| Flutter | **925 PASS / 0 FAIL / 1 SKIP** (موجود) |
+| پنج چک الزامی روی engineering + docs تأییدشده | SUCCESS |
+| E1-C5 parity + exact hydration | ۳۴/۳۴ |
+| Manufactured aggregate + semantic | ۱۳/۱۳ |
+| Semantic negatives | ۶/۶ |
+| H2 pre / post-snapshot / post-committed remap | PASS |
+| Strict recognized payable | PASS |
+| Compound D/B/E + staged sync | PASS |
+| Web release | SUCCESS |
+
+# E2-B5 — H2 Finalization & Accounting Invariant (historical package notes)
+
+**وضعیت تاریخی پیش از پذیرش:** NOT ACCEPTED — PENDING INDEPENDENT REVIEW (جایگزین شده با پذیرش DEV بالا).  
+**H1:** **ACCEPTED** — بازگشایی ممنوع.
 
 # E2-B5 — H2 Post-Snapshot Durable Recovery Closure (H1 accepted)
 
-**وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
-**H1:** **ACCEPTED** (بازبینی مستقل روی `8c018d1…` / tip `1e484e7…`) — **بازگشایی ممنوع**.  
-**ماندهٔ این بسته (بستهٔ قبل):** شکاف H2 پس از اسنپ‌شات معتبر — **`7d0ac5f…`**.
+**وضعیت تاریخی:** شکاف H2 پس از اسنپ‌شات معتبر روی **`7d0ac5f…`** بسته و سپس در finalization تکمیل شد.
 
 # E2-B5 — Exact Hydration & Remap Error Closure (H1/H2)
 
-**وضعیت بسته:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**  
-**نه:** پذیرش محصولی، تکمیل کامل GLD-01…04 / RPT-14، فعال‌سازی تولید، SKU-WAC، پیکربندی مشترک صنعت روی سرور (E3)، ارتقای readiness رجیستری، استقرار تولید، ادغام در master، force-push.
+**وضعیت تاریخی:** H1/H2 اولیه روی `8c018d1…`.  
+**نه (همچنان):** پذیرش محصولی، تکمیل کامل GLD-01…04 / RPT-14، فعال‌سازی تولید، SKU-WAC، پیکربندی مشترک صنعت روی سرور (E3)، ارتقای readiness، ادغام در master، force-push.
 
 **شناسه‌های نیازمندی (هماهنگی فقط):** GLD-01، GLD-02، GLD-03، GLD-04، RPT-01…13، ACC/TX/SYS مرتبط — **ناقص تا شواهد مستقل بستهٔ بعدی / E3**.  
 **ACC-20 / ACC-21:** همچنان **OPEN**.  
@@ -31,12 +56,11 @@
 | H1/H2 pre-snapshot impl (H1 **ACCEPTED**) | `8c018d187ea091a96bf5e1d648de8679b5c56626` — Phase A2 `49878491180` / Supply `49878491306` |
 | Reviewed tip پیش از H2 durable | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — five checks SUCCESS؛ Flutter **923 PASS / 0 FAIL / 1 SKIP** (بازبینی مستقل؛ جدا از مشاهدات این بسته) |
 | H2 post-snapshot durable impl | `7d0ac5f5387423fba5f9a66fc997c6127826d9d7` — Phase A2 `50301739031` / Supply `50301739027` |
-| **Implementation SHA (H2 finalization)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** |
-| **Final CI-tested HEAD (مهندسی — frozen)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — پنج چک SUCCESS |
-| Phase A2 (H2 finalization impl) | **`50305361892`** SUCCESS |
-| Supply Chain (H2 finalization impl) | **`50305361829`** SUCCESS |
-| CI-verified documentation tip (baseline بازبینی) | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` — Phase A2 `50302950067` / Supply `50302950236` |
-| **Branch documentation tip (H2 finalization)** | **`29602297561cb624a9e0965031a57277241bc7ac`** — پنج چک SUCCESS؛ Phase A2 `50306835679` / Supply `50306835582` (engineering منجمد `e7ffd94…`؛ بدون pin فقط-docs بعد از این) |
+| **Engineering SHA (H2 finalization — frozen / accepted)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** |
+| Phase A2 / Supply (engineering) | **`50305361892`** / **`50305361829`** SUCCESS |
+| Prior CI-verified docs tip (H2 durable era) | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` — Phase A2 `50302950067` / Supply `50302950236` |
+| **CI-verified documentation SHA (accepted)** | **`29602297561cb624a9e0965031a57277241bc7ac`** — Phase A2 `50306835679` / Supply `50306835582` |
+| Metadata-only SHA | `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7` — Phase A2 `50308009528` / Supply `50308009421` SUCCESS (وضعیت واقعی؛ نه engineering) |
 | Phase A2 / Supply (بازبینی ورودی `ca610a6`) | `49865436217` / `49865436720` SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
@@ -76,7 +100,7 @@ B1–B4، F1–F3، compound D/B/E، E1-C5، و سیاست‌های deferred ب�
 
 ### Item 2 — invariant سخت AP
 
-حذف fallback اجرایی/ارزی در `_livePostSnapshotRemapRecovery`؛ `_expectStrictFixturePFinancials`: دقیقاً یک **recognized payable** باز ۵M؛ کنترل AP GL ۵M؛ subledger payable با GL؛ SID carrying ۵M؛ cash ۵M؛ قبل/بعد snapshot refresh.
+حذف fallback اجرایی/ارزی در `_livePostSnapshotRemapRecovery`؛ `_expectStrictFixturePFinancials`: دقیقاً یک **recognized payable** باز ۵٬۰۰۰٬۰۰۰ تومان؛ ماندهٔ payable ۵M؛ **تطبیق subledger با `|GL ap_control|` (مطلق)** — این assertion به‌تنهایی پوشش مستقل «تراز علامت‌دار signed AP» را ادعا نمی‌کند؛ SID carrying ۵M؛ **cash ۵۰٬۰۰۰٬۰۰۰ تومان**؛ قبل/بعد snapshot refresh.
 
 ---
 
@@ -261,4 +285,5 @@ Engineering implementation SHA unchanged: `7d0ac5f…`.
 
 بدون بازگشایی B1–B4؛ بدون redesign گزارش؛ بدون E2-C؛ بدون پیکربندی مشترک PB؛ بدون SKU-WAC / custody / transfer / openingInventory؛ بدون سیاست حسابداری جدید؛ بدون موتور/outbox دوم؛ بدون ارتقای readiness؛ بدون redesign UI؛ بدون merge/force/prod.
 
-**توقف:** **E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW**
+**توقف / پذیرش:** **E2-B5 — ACCEPTED — DEV SCOPE ONLY**  
+≠ پذیرش محصولی. RPT-14 و پیکربندی مشترک PB خارج از این پذیرش. بدون merge / prod / E2-C. بدون بازگشایی E2-A یا E2-B1…B5 مگر نقص یکپارچگی مشخص.
