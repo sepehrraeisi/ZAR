@@ -24,7 +24,7 @@
 | Implementation branch | `feature/e2c1-melted-lot-assay-foundation` (derived from `9cf66a5…`) |
 | Prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` |
 | Prior residual engineering (R1…R5; R2/R5 accepted) | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** |
-| **I1–I3 integrity engineering HEAD** | *(filled after I1–I3 eng commit / CI)* |
+| **I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 Design-contract R1–R4 remain accepted; not reopened. R2 fingerprint/replay and R5 executable F14/F16/F17 accepted at review `6414585439` — do not reopen.
@@ -215,15 +215,18 @@ Focused I1–I3 suite: **11 PASS**.
 | Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **934 PASS / 3 SKIP / 0 FAIL** locally |
 | Web release | **SUCCESS** (`√ Built build\web`) |
 
-### CI verification (I1–I3 engineering HEAD — after push)
+### CI verification (I1–I3 engineering HEAD `3191f70…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | *(pending)* |  |
-| pocketbase-authorization | *(pending)* |  |
-| secrets-scan | *(pending)* |  |
-| dependency-sbom | *(pending)* |  |
-| GitGuardian Security Checks | *(pending)* |  |
+| flutter-checks | SUCCESS | [50348036336](https://github.com/sepehrraeisi/ZAR/actions/runs/50348036336) |
+| pocketbase-authorization | SUCCESS | [50348036336](https://github.com/sepehrraeisi/ZAR/actions/runs/50348036336) |
+| secrets-scan | SUCCESS | [50348036230](https://github.com/sepehrraeisi/ZAR/actions/runs/50348036230) |
+| dependency-sbom | SUCCESS | [50348036230](https://github.com/sepehrraeisi/ZAR/actions/runs/50348036230) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `3191f70…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **936 PASS / 1 SKIP / 0 FAIL** (`🎉 936 tests passed, 1 skipped.`).  
+E1-C5: dartMatched=34; rejectionChecks=19. Web release SUCCESS in flutter-checks. Prior residual CI (`d057778…`): **934 PASS / 1 SKIP**; I1–I3 delta **+2 PASS** (I2/I3 fixtures); **0** new SKIP.
 
 ## 11. Disposition
 

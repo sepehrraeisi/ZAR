@@ -102,8 +102,9 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C1 implementation branch | `feature/e2c1-melted-lot-assay-foundation` — base E2-C docs HEAD `9cf66a5…` — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** |
 | E2-C1 evidence | `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md` — MLT-02 partial only; C1-R1…R5; F16 local-only honesty |
 | **E2-C1 prior reviewed engineering HEAD** | **`47ed8581ecee2ec9c93eb0c0df016c6ad13ad180`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); review `6413478914`; Phase A2 `50327869615`; Supply `50327869577` |
-| **E2-C1 residual engineering HEAD (C1-R1…R5)** | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); Phase A2 `50336831318`; Supply `50336831245`; CI Flutter **934 PASS / 1 SKIP** |
-| E2-C1 evidence / docs tip | `20c7da82df69a889dd01582fb0fa58c1bb7ae872` — five checks SUCCESS @ residual eng `d057778…` |
+| **E2-C1 prior residual eng (R1…R5; R2/R5 accepted)** | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** — Phase A2 `50336831318`; Supply `50336831245`; CI **934 PASS / 1 SKIP** |
+| **E2-C1 I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); Phase A2 `50348036336`; Supply `50348036230`; CI Flutter **936 PASS / 1 SKIP** |
+| E2-C1 evidence / docs tip | *(after I1–I3 CI pin)* — five checks SUCCESS @ `3191f70…` |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
