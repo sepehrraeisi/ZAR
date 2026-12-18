@@ -475,19 +475,49 @@ abstract final class ZarMeltedLotContract {
     return d != m;
   }
 
-  /// Fail-closed consistency check over a lot's full assay history.
+  /// Shared deterministic assay state-machine validator (live append + restore).
+  ///
+  /// Replays ordered history and rejects illegal transitions, missing /
+  /// branched / cyclic supersession, wrong declared-fineness context, and
+  /// fingerprint mismatch. Callers must supply correctly recomputed
+  /// fingerprints when testing structural illegality (I3).
   static void assertAssayHistoryIntegrity(
     List<ZarMeltedAssayRecord> history, {
     required String workspaceId,
     required String lotId,
+    required String declaredFineness,
   }) {
-    final ids = <String>{};
-    for (final r in history) {
-      if (r.workspaceId.trim() != workspaceId.trim() || r.lotId != lotId) {
+    final ws = workspaceId.trim();
+    final ordered = List<ZarMeltedAssayRecord>.from(history)
+      ..sort((a, b) {
+        final c = a.recordedAt.compareTo(b.recordedAt);
+        if (c != 0) return c;
+        return a.assayId.compareTo(b.assayId);
+      });
+
+    final byId = <String, ZarMeltedAssayRecord>{};
+    final supersedeTargets = <String>{};
+    ZarMeltedAssayRecord? liveCurrent;
+
+    for (final r in ordered) {
+      if (r.workspaceId.trim() != ws || r.lotId != lotId) {
         throw const FormatException('ری‌گیری خارج از محموله/workspace است.');
       }
-      if (!ids.add(r.assayId)) {
+      if (r.assayId.trim().isEmpty) {
+        throw const FormatException('شناسه ری‌گیری خالی رد شد.');
+      }
+      if (byId.containsKey(r.assayId)) {
         throw const FormatException('شناسه ری‌گیری در تاریخچه تکراری است.');
+      }
+      if (r.declaredFinenessContext.trim() != declaredFineness.trim()) {
+        throw const FormatException(
+          'بافت عیار اعلامی ری‌گیری با محموله ناسازگار است.',
+        );
+      }
+      if (r.status == ZarMeltedAssayStatus.superseded) {
+        throw const FormatException(
+          'وضعیت superseded قابل درج مستقیم نیست.',
+        );
       }
       final derived = fingerprintOf(r);
       if (r.contentFingerprint == null ||
@@ -497,19 +527,68 @@ abstract final class ZarMeltedLotContract {
           'اثرانگشت ری‌گیری با محتوای کانونیکال ناسازگار است.',
         );
       }
-      if (r.supersedesAssayId != null &&
-          r.supersedesAssayId!.trim().isNotEmpty) {
-        final sid = r.supersedesAssayId!.trim();
+
+      final sidRaw = r.supersedesAssayId?.trim();
+      final hasSid = sidRaw != null && sidRaw.isNotEmpty;
+
+      if (hasSid) {
+        final sid = sidRaw;
         if (sid == r.assayId) {
           throw const FormatException('ارجاع جایگزینی حلقوی رد شد.');
         }
+        final prior = byId[sid];
+        if (prior == null) {
+          throw const FormatException(
+            'هدف جایگزینی در تاریخچه موجود نیست.',
+          );
+        }
+        if (prior.lotId != lotId || prior.workspaceId.trim() != ws) {
+          throw const FormatException('جایگزینی بین محموله/workspace رد شد.');
+        }
+        if (!supersedeTargets.add(sid)) {
+          throw const FormatException(
+            'جایگزینی شاخه‌ای/تکراری رد شد.',
+          );
+        }
+        if (liveCurrent == null ||
+            liveCurrent.assayId != sid ||
+            liveCurrent.status != ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'جایگزینی فقط برای ری‌گیری تأییدشدهٔ جاری مجاز است.',
+          );
+        }
+        if (r.status != ZarMeltedAssayStatus.pending &&
+            r.status != ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'جایگزینی فقط با مشاهدهٔ pending یا confirmed جدید مجاز است.',
+          );
+        }
+      } else if (r.status == ZarMeltedAssayStatus.confirmed ||
+          r.status == ZarMeltedAssayStatus.rejected) {
+        if (liveCurrent == null ||
+            liveCurrent.status != ZarMeltedAssayStatus.pending) {
+          throw const FormatException(
+            'گذار ری‌گیری فقط از pending مجاز است.',
+          );
+        }
+      } else if (r.status == ZarMeltedAssayStatus.pending) {
+        if (liveCurrent?.status == ZarMeltedAssayStatus.pending) {
+          throw const FormatException(
+            'شاخهٔ pending موازی رد شد؛ یک مشاهدهٔ باز کافی است.',
+          );
+        }
+        if (liveCurrent?.status == ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'برای جایگزینی ری‌گیری تأییدشده، supersedesAssayId الزامی است.',
+          );
+        }
       }
-    }
-    // Cycle detection on supersession edges.
-    final byId = {for (final r in history) r.assayId: r};
-    for (final r in history) {
+
+      byId[r.assayId] = r;
+
+      // Cycle check on supersession edges seen so far.
       final seen = <String>{};
-      var cur = r.supersedesAssayId?.trim();
+      var cur = sidRaw;
       while (cur != null && cur.isNotEmpty) {
         if (!seen.add(cur)) {
           throw const FormatException('زنجیره جایگزینی حلقوی رد شد.');
@@ -518,6 +597,8 @@ abstract final class ZarMeltedLotContract {
         if (next == null) break;
         cur = next.supersedesAssayId?.trim();
       }
+
+      liveCurrent = currentAssay(byId.values.toList());
     }
   }
 }

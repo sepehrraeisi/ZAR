@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
@@ -31,6 +32,37 @@ class ZarAccountingSqlite {
   final bool ownsDatabase;
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
+
+  /// Test-only clock for I2 monotonic recordedAt proofs. Production ignores.
+  @visibleForTesting
+  static DateTime Function()? meltedAssayClockForTest;
+
+  @visibleForTesting
+  static void resetMeltedAssayClockForTest() {
+    meltedAssayClockForTest = null;
+  }
+
+  static DateTime _meltedAssayClockUtc() =>
+      (meltedAssayClockForTest?.call() ?? DateTime.now()).toUtc();
+
+  /// Strictly monotonic append clock relative to [history] max recordedAt.
+  static DateTime nextMonotonicAssayRecordedAt(
+    List<ZarMeltedAssayRecord> history, {
+    DateTime? nowUtc,
+  }) {
+    final candidate = (nowUtc ?? _meltedAssayClockUtc()).toUtc();
+    if (history.isEmpty) return candidate;
+    var maxPrior = history.first.recordedAt.toUtc();
+    for (final a in history) {
+      final t = a.recordedAt.toUtc();
+      if (t.isAfter(maxPrior)) maxPrior = t;
+    }
+    if (!candidate.isAfter(maxPrior)) {
+      // Millisecond step — durable ISO/SQLite text ordering stays strict.
+      return maxPrior.add(const Duration(milliseconds: 1));
+    }
+    return candidate;
+  }
 
   /// Shared in-memory Drift + accounting (one sqlite connection).
   static Future<ZarAccountingSqlite> openUnifiedMemory() async {
@@ -1930,7 +1962,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
   }
 
-  /// E2-A eligibility for melted observational writes when industry config exists.
+  /// Fail-closed eligibility for **new** C1 melted observational writes.
+  ///
+  /// Missing industry config is rejected (I1). Do not inherit the E2-A
+  /// financial legacy-null allowance — new C1 provenance writes require an
+  /// authoritative melted-eligible configuration. Historical read/restore
+  /// paths do not call this gate.
   void _requireMeltedAssetEligible({
     required String workspaceId,
     required String economicAssetKey,
@@ -1939,8 +1976,9 @@ WHERE obligation_id = ? AND workspace_id = ?
         ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(economicAssetKey);
     final raw = loadIndustryConfig(workspaceId);
     if (raw == null) {
-      // Legacy / unconfigured workspace — same honesty as E2-A trading gate.
-      return;
+      throw const FormatException(
+        'پیکربندی صنفی برای ثبت محمولهٔ آب‌شده موجود نیست.',
+      );
     }
     final caps = ZarWorkspaceCapabilities.fromMap(raw);
     if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
@@ -1988,6 +2026,7 @@ WHERE obligation_id = ? AND workspace_id = ?
   List<ZarMeltedAssayRecord> _hydrateMeltedAssaysForLot({
     required String workspaceId,
     required String lotId,
+    required String declaredFineness,
   }) {
     final rows = _db.select(
       '''SELECT assay_id, payload_json, content_fingerprint FROM zar_acct_melted_assays
@@ -2024,6 +2063,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       out,
       workspaceId: workspaceId,
       lotId: lotId,
+      declaredFineness: declaredFineness,
     );
     return out;
   }
@@ -2210,6 +2250,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       final history = _hydrateMeltedAssaysForLot(
         workspaceId: ws,
         lotId: record.lotId,
+        declaredFineness: lot.declaredFineness,
       );
       final current = ZarMeltedLotContract.currentAssay(history);
 
@@ -2263,8 +2304,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         }
       }
 
-      // Authoritative append clock — observation time stays in assayAt.
-      final recordedAt = DateTime.now().toUtc();
+      // Authoritative monotonic append clock — observation time stays in assayAt.
+      final recordedAt = nextMonotonicAssayRecordedAt(history);
       final fp = ZarMeltedLotContract.deriveAssayFingerprint(
         workspaceId: ws,
         assayId: record.assayId,
@@ -2316,6 +2357,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         nextHistory,
         workspaceId: ws,
         lotId: sealed.lotId,
+        declaredFineness: lot.declaredFineness,
       );
       final nextCurrent = ZarMeltedLotContract.currentAssay(nextHistory);
       final mismatch = ZarMeltedLotContract.hasAssayMismatch(
@@ -2371,15 +2413,20 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
     final ws = boundWorkspaceId.trim();
     final lots = _hydrateMeltedLots(ws);
-    if (!lots.containsKey(lotId.trim())) {
+    final lot = lots[lotId.trim()];
+    if (lot == null) {
       throw const FormatException('محموله یافت نشد.');
     }
     return List.unmodifiable(
-      _hydrateMeltedAssaysForLot(workspaceId: ws, lotId: lotId.trim()),
+      _hydrateMeltedAssaysForLot(
+        workspaceId: ws,
+        lotId: lotId.trim(),
+        declaredFineness: lot.declaredFineness,
+      ),
     );
   }
 
-  /// Schema-7 melted blocks: present+valid, or legacy v5/v6 omit allowed.
+  /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
   void _validateMeltedBackupBlocks(
     Map<String, Object?> backup, {
     required String workspaceId,
@@ -2405,25 +2452,52 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     if (!hasLotsKey) return;
 
-    final lotRows =
-        ((backup['meltedLots'] as Map?)?['rows'] as List?) ?? const [];
-    final assayRows =
-        ((backup['meltedAssays'] as Map?)?['rows'] as List?) ?? const [];
+    List<Object?> requireRows(String key) {
+      final block = backup[key];
+      if (block is! Map) {
+        throw FormatException('بلوک $key باید map با rows باشد.');
+      }
+      final rows = block['rows'];
+      if (rows is! List) {
+        throw FormatException('بلوک $key.rows باید list باشد.');
+      }
+      return rows;
+    }
+
+    final lotRows = requireRows('meltedLots');
+    final assayRows = requireRows('meltedAssays');
+    final ws = workspaceId.trim();
     final lotsById = <String, ZarMeltedLotRecord>{};
+
     for (final raw in lotRows) {
-      final row = Map<String, Object?>.from(raw as Map);
-      final rowWs = '${row['workspace_id'] ?? ''}'.trim();
-      final lotId = '${row['lot_id'] ?? ''}'.trim();
-      if (rowWs != workspaceId.trim() || lotId.isEmpty) {
+      if (raw is! Map) {
         throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
       }
+      final row = Map<String, Object?>.from(raw);
+      final rowWs = '${row['workspace_id'] ?? ''}'.trim();
+      final lotId = '${row['lot_id'] ?? ''}'.trim();
+      final rowActor = '${row['actor_id'] ?? ''}'.trim();
+      final rowCreated = '${row['created_at'] ?? ''}'.trim();
+      if (rowWs != ws || lotId.isEmpty) {
+        throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
+      }
+      final payloadRaw = row['payload_json'];
+      if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
+        throw const FormatException('payload محموله در بک‌آپ نامعتبر است.');
+      }
       final map = Map<String, Object?>.from(
-        jsonDecode(row['payload_json'] as String) as Map,
+        jsonDecode(payloadRaw) as Map,
       );
       final lot = ZarMeltedLotRecord.fromMap(map);
-      if (lot.lotId != lotId || lot.workspaceId.trim() != workspaceId.trim()) {
+      if (lot.lotId != lotId || lot.workspaceId.trim() != ws) {
         throw const FormatException(
           'payload محموله با کلید ردیف بک‌آپ ناسازگار است.',
+        );
+      }
+      if (lot.actorId.trim() != rowActor ||
+          lot.createdAt.toUtc().toIso8601String() != rowCreated) {
+        throw const FormatException(
+          'actor/زمان محموله با ردیف SQL بک‌آپ ناسازگار است.',
         );
       }
       if (lot.originalLotId != null && lot.originalLotId!.trim().isNotEmpty) {
@@ -2431,17 +2505,25 @@ WHERE obligation_id = ? AND workspace_id = ?
           'بک‌آپ شامل ارجاع والد غیرمجاز C1 است.',
         );
       }
+      if (lotsById.containsKey(lotId)) {
+        throw const FormatException('شناسه محموله در بک‌آپ تکراری است.');
+      }
       lotsById[lotId] = lot;
     }
 
     final assaysByLot = <String, List<ZarMeltedAssayRecord>>{};
     for (final raw in assayRows) {
-      final row = Map<String, Object?>.from(raw as Map);
+      if (raw is! Map) {
+        throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
+      }
+      final row = Map<String, Object?>.from(raw);
       final rowWs = '${row['workspace_id'] ?? ''}'.trim();
       final lotId = '${row['lot_id'] ?? ''}'.trim();
       final assayId = '${row['assay_id'] ?? ''}'.trim();
       final colFp = '${row['content_fingerprint'] ?? ''}'.trim();
-      if (rowWs != workspaceId.trim() || lotId.isEmpty || assayId.isEmpty) {
+      final rowActor = '${row['actor_id'] ?? ''}'.trim();
+      final rowRecorded = '${row['recorded_at'] ?? ''}'.trim();
+      if (rowWs != ws || lotId.isEmpty || assayId.isEmpty) {
         throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
       }
       if (!lotsById.containsKey(lotId)) {
@@ -2449,15 +2531,25 @@ WHERE obligation_id = ? AND workspace_id = ?
           'ری‌گیری یتیم بدون محموله در بک‌آپ رد شد.',
         );
       }
+      final payloadRaw = row['payload_json'];
+      if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
+        throw const FormatException('payload ری‌گیری در بک‌آپ نامعتبر است.');
+      }
       final map = Map<String, Object?>.from(
-        jsonDecode(row['payload_json'] as String) as Map,
+        jsonDecode(payloadRaw) as Map,
       );
       final assay = ZarMeltedAssayRecord.fromMap(map);
       if (assay.assayId != assayId ||
           assay.lotId != lotId ||
-          assay.workspaceId.trim() != workspaceId.trim()) {
+          assay.workspaceId.trim() != ws) {
         throw const FormatException(
           'payload ری‌گیری با کلید ردیف بک‌آپ ناسازگار است.',
+        );
+      }
+      if (assay.actorId.trim() != rowActor ||
+          assay.recordedAt.toUtc().toIso8601String() != rowRecorded) {
+        throw const FormatException(
+          'actor/زمان ری‌گیری با ردیف SQL بک‌آپ ناسازگار است.',
         );
       }
       final derived = ZarMeltedLotContract.fingerprintOf(assay);
@@ -2471,14 +2563,17 @@ WHERE obligation_id = ? AND workspace_id = ?
       assaysByLot.putIfAbsent(lotId, () => []).add(assay);
     }
 
-    for (final entry in assaysByLot.entries) {
+    // Validate every lot — including lots with zero assays (forged mismatch).
+    for (final entry in lotsById.entries) {
+      final lot = entry.value;
+      final assays = assaysByLot[entry.key] ?? const <ZarMeltedAssayRecord>[];
       ZarMeltedLotContract.assertAssayHistoryIntegrity(
-        entry.value,
+        assays,
         workspaceId: workspaceId,
         lotId: entry.key,
+        declaredFineness: lot.declaredFineness,
       );
-      final lot = lotsById[entry.key]!;
-      final current = ZarMeltedLotContract.currentAssay(entry.value);
+      final current = ZarMeltedLotContract.currentAssay(assays);
       final expectedMismatch = ZarMeltedLotContract.hasAssayMismatch(
         declaredFineness: lot.declaredFineness,
         current: current,

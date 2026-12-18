@@ -88,7 +88,16 @@ void main() {
 
   tearDown(() {
     ZarAccountingFeatureFlags.resetToSafeDefaults();
+    ZarAccountingSqlite.resetMeltedAssayClockForTest();
   });
+
+  void configureMeltedIndustry(ZarAccountingSqlite db, {String ws = 'ws-a'}) {
+    // I1: new C1 writes require authoritative melted-eligible industry config.
+    db.saveIndustryConfig(
+      ws,
+      ZarWorkspaceCapabilities.meltedGoldOnly(fineness: '750').toMap(),
+    );
+  }
 
   ZarUserPermissionSnapshot owner({
     String userId = 'owner-1',
@@ -189,6 +198,7 @@ void main() {
         enqueueOutbox: true,
       );
       repo.bootstrapLab(cashboxIds: const ['main', 'safe'], actorId: 'owner-1');
+      configureMeltedIndustry(db);
       final cmds = ZarFinancialCommands(writer: ZarCanonicalLiveWriter(repo));
       final perms = owner();
       final buy = cmds.postPurchaseAgreement(
@@ -447,7 +457,8 @@ void main() {
       h.db.close();
     });
 
-    test('C1-R1 eligibility / cashbox / forged flag / lineage', () async {
+    test('C1-R1/I1 eligibility / cashbox / forged flag / lineage / missing config',
+        () async {
       final h = await populatedHarness();
       final perms = owner();
       final beforeLots = e2c1MeltedLotsCanonical(h.db, 'ws-a');
@@ -473,6 +484,21 @@ void main() {
         () => lot(originalLotId: 'parentX'),
         throwsFormatException,
       );
+
+      // I1: missing industry config → fail closed for new C1 writes.
+      h.db.rawDatabase.execute(
+        'DELETE FROM zar_acct_industry_config WHERE workspace_id = ?',
+        ['ws-a'],
+      );
+      expect(
+        () => h.lots.createLot(
+          record: lot(lotId: 'lotNoCfg'),
+          actorId: 'owner-1',
+          trustedPermissions: perms,
+        ),
+        throwsFormatException,
+      );
+      expect(e2c1MeltedLotsCanonical(h.db, 'ws-a'), beforeLots);
 
       // Configured industry without melted activity → reject.
       h.db.saveIndustryConfig(
@@ -515,11 +541,6 @@ void main() {
 
       expect(e2c1MeltedLotsCanonical(h.db, 'ws-a'), isNot(beforeLots));
       expectFinancialUnchanged(h.db, h.repo, beforeFin);
-      // Clear industry for other tests' expectations of unconfigured path.
-      h.db.rawDatabase.execute(
-        'DELETE FROM zar_acct_industry_config WHERE workspace_id = ?',
-        ['ws-a'],
-      );
       h.db.close();
     });
 
@@ -736,6 +757,432 @@ void main() {
       h.db.close();
     });
 
+    test('C1-I2 monotonic recordedAt under equal/backward clock + reopen',
+        () async {
+      final h = await populatedHarness();
+      final perms = owner();
+      final stuck = DateTime.utc(2020, 6, 1, 12);
+      ZarAccountingSqlite.meltedAssayClockForTest = () => stuck;
+
+      h.lots.createLot(
+        record: lot(lotId: 'lotMono'),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      h.lots.appendAssay(
+        record: ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: 'm-pending',
+          lotId: 'lotMono',
+          declaredFinenessContext: '750',
+          status: ZarMeltedAssayStatus.pending,
+          actorId: 'owner-1',
+          assayAt: DateTime.utc(2018, 1, 1),
+        ),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      // Same stuck clock → confirmation must still sort strictly after pending.
+      ZarAccountingSqlite.meltedAssayClockForTest = () => stuck;
+      h.lots.appendAssay(
+        record: ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: 'm-conf',
+          lotId: 'lotMono',
+          declaredFinenessContext: '750',
+          status: ZarMeltedAssayStatus.confirmed,
+          actorId: 'owner-1',
+          assayedFineness: '740',
+          assayAt: DateTime.utc(2017, 1, 1), // backdated observation OK
+        ),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      // Backward clock relative to prior max.
+      ZarAccountingSqlite.meltedAssayClockForTest =
+          () => stuck.subtract(const Duration(days: 30));
+      h.lots.appendAssay(
+        record: ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: 'm-super',
+          lotId: 'lotMono',
+          declaredFinenessContext: '750',
+          status: ZarMeltedAssayStatus.confirmed,
+          actorId: 'owner-1',
+          assayedFineness: '745',
+          assayAt: DateTime.utc(2016, 1, 1),
+          supersedesAssayId: 'm-conf',
+        ),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+
+      final hist = h.lots.assayHistory(
+        lotId: 'lotMono',
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      expect(hist.length, 3);
+      expect(hist[0].recordedAt.isBefore(hist[1].recordedAt), isTrue);
+      expect(hist[1].recordedAt.isBefore(hist[2].recordedAt), isTrue);
+      expect(
+        hist.map((a) => a.assayId).toList(),
+        ['m-pending', 'm-conf', 'm-super'],
+      );
+      expect(ZarMeltedLotContract.currentAssay(hist)!.assayId, 'm-super');
+      final lotRec = h.lots.readLot(
+        lotId: 'lotMono',
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      )!;
+      expect(lotRec.assayMismatchNoted, isTrue);
+
+      final backup = h.db.exportBackup('ws-a');
+      final lotsCanon = e2c1MeltedLotsCanonical(h.db, 'ws-a');
+      final assaysCanon = e2c1MeltedAssaysCanonical(h.db, 'ws-a');
+      h.db.close();
+
+      final db2 = await ZarAccountingSqlite.openUnifiedMemory();
+      db2.restoreBackup(backup, targetWorkspaceId: 'ws-a');
+      expect(e2c1MeltedLotsCanonical(db2, 'ws-a'), lotsCanon);
+      expect(e2c1MeltedAssaysCanonical(db2, 'ws-a'), assaysCanon);
+      final lots2 = ZarMeltedLotRepository(db2, workspaceId: 'ws-a');
+      final hist2 = lots2.assayHistory(
+        lotId: 'lotMono',
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      expect(ZarMeltedLotContract.currentAssay(hist2)!.assayId, 'm-super');
+      expect(
+        lots2
+            .readLot(
+              lotId: 'lotMono',
+              actorId: 'owner-1',
+              trustedPermissions: perms,
+            )!
+            .assayMismatchNoted,
+        isTrue,
+      );
+      db2.close();
+    });
+
+    test('C1-I3 backup state-machine negatives on populated destination',
+        () async {
+      final h = await populatedHarness();
+      final perms = owner();
+      h.lots.createLot(
+        record: lot(lotId: 'lotGood'),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      h.lots.appendAssay(
+        record: ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: 'g-p',
+          lotId: 'lotGood',
+          declaredFinenessContext: '750',
+          status: ZarMeltedAssayStatus.pending,
+          actorId: 'owner-1',
+        ),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      h.lots.appendAssay(
+        record: ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: 'g-c',
+          lotId: 'lotGood',
+          declaredFinenessContext: '750',
+          status: ZarMeltedAssayStatus.confirmed,
+          actorId: 'owner-1',
+          assayedFineness: '750',
+          assayAt: DateTime.utc(2026, 12, 18, 15),
+        ),
+        actorId: 'owner-1',
+        trustedPermissions: perms,
+      );
+      final goodLots = e2c1MeltedLotsCanonical(h.db, 'ws-a');
+      final goodAssays = e2c1MeltedAssaysCanonical(h.db, 'ws-a');
+      final goodFin = e2c1FinancialFreeze(h.db, h.repo);
+      final base = h.db.exportBackup('ws-a');
+
+      Map<String, Object?> cloneBackup() =>
+          jsonDecode(jsonEncode(base)) as Map<String, Object?>;
+
+      Map<String, Object?> sealedAssayRow({
+        required String assayId,
+        required String lotId,
+        required ZarMeltedAssayStatus status,
+        required DateTime recordedAt,
+        String declared = '750',
+        String actorId = 'owner-1',
+        String? assayedFineness,
+        String? supersedesAssayId,
+        DateTime? assayAt,
+      }) {
+        final at = assayAt ??
+            (status == ZarMeltedAssayStatus.confirmed ||
+                    status == ZarMeltedAssayStatus.rejected
+                ? recordedAt
+                : null);
+        final fp = ZarMeltedLotContract.deriveAssayFingerprint(
+          workspaceId: 'ws-a',
+          assayId: assayId,
+          lotId: lotId,
+          declaredFinenessContext: declared,
+          status: status,
+          actorId: actorId,
+          recordedAt: recordedAt,
+          assayedFineness: assayedFineness,
+          assayAt: at,
+          supersedesAssayId: supersedesAssayId,
+        );
+        final rec = ZarMeltedAssayRecord(
+          workspaceId: 'ws-a',
+          assayId: assayId,
+          lotId: lotId,
+          declaredFinenessContext: declared,
+          status: status,
+          actorId: actorId,
+          recordedAt: recordedAt,
+          assayedFineness: assayedFineness,
+          assayAt: at,
+          supersedesAssayId: supersedesAssayId,
+          contentFingerprint: fp,
+        );
+        return {
+          'workspace_id': 'ws-a',
+          'assay_id': assayId,
+          'lot_id': lotId,
+          'payload_json': jsonEncode(rec.toMap()),
+          'recorded_at': recordedAt.toUtc().toIso8601String(),
+          'actor_id': actorId,
+          'content_fingerprint': fp,
+        };
+      }
+
+      Map<String, Object?> sealedLotRow({
+        required String lotId,
+        bool mismatch = false,
+        String actorId = 'owner-1',
+      }) {
+        final rec = lot(lotId: lotId, assayMismatchNoted: mismatch);
+        // lot() rejects mismatch=true via create path; build via fromMap.
+        final map = rec.toMap()..['assayMismatchNoted'] = mismatch;
+        final sealed = ZarMeltedLotRecord.fromMap(map);
+        return {
+          'workspace_id': 'ws-a',
+          'lot_id': lotId,
+          'payload_json': jsonEncode(sealed.toMap()),
+          'created_at': sealed.createdAt.toUtc().toIso8601String(),
+          'actor_id': sealed.actorId,
+        };
+      }
+
+      void expectRejectPreserves(Map<String, Object?> bad) {
+        expect(
+          () => h.db.restoreBackup(bad, targetWorkspaceId: 'ws-a'),
+          throwsFormatException,
+        );
+        expect(e2c1MeltedLotsCanonical(h.db, 'ws-a'), goodLots);
+        expect(e2c1MeltedAssaysCanonical(h.db, 'ws-a'), goodAssays);
+        expectFinancialUnchanged(h.db, h.repo, goodFin);
+      }
+
+      // Malformed / missing block shapes.
+      expectRejectPreserves(
+        cloneBackup()
+          ..['meltedLots'] = null
+          ..['meltedAssays'] = {'rows': <Object?>[]},
+      );
+      expectRejectPreserves(cloneBackup()..['meltedLots'] = <String, Object?>{});
+      expectRejectPreserves(
+        cloneBackup()..['meltedAssays'] = {'rows': null},
+      );
+
+      // Forged workspace on lot row.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedLots'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['workspace_id'] = 'ws-forged';
+        bad['meltedLots'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Forged row/payload actor mismatch.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedAssays'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['actor_id'] = 'forged-actor';
+        bad['meltedAssays'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Orphan assay (valid fingerprint, missing lot).
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedAssays'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.add(
+          sealedAssayRow(
+            assayId: 'orphan',
+            lotId: 'missing-lot',
+            status: ZarMeltedAssayStatus.pending,
+            recordedAt: DateTime.utc(2026, 12, 19),
+          ),
+        );
+        bad['meltedAssays'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Lone confirmed without pending (correct fingerprint).
+      {
+        final bad = cloneBackup();
+        bad['meltedLots'] = {
+          'rows': [sealedLotRow(lotId: 'lotLone')],
+        };
+        bad['meltedAssays'] = {
+          'rows': [
+            sealedAssayRow(
+              assayId: 'lone-c',
+              lotId: 'lotLone',
+              status: ZarMeltedAssayStatus.confirmed,
+              recordedAt: DateTime.utc(2026, 12, 19),
+              assayedFineness: '750',
+            ),
+          ],
+        };
+        expectRejectPreserves(bad);
+      }
+
+      // Dangling supersession target (correct fingerprint).
+      {
+        final bad = cloneBackup();
+        bad['meltedLots'] = {
+          'rows': [sealedLotRow(lotId: 'lotDangle')],
+        };
+        bad['meltedAssays'] = {
+          'rows': [
+            sealedAssayRow(
+              assayId: 'd1',
+              lotId: 'lotDangle',
+              status: ZarMeltedAssayStatus.confirmed,
+              recordedAt: DateTime.utc(2026, 12, 19),
+              assayedFineness: '750',
+              supersedesAssayId: 'never-existed',
+            ),
+          ],
+        };
+        expectRejectPreserves(bad);
+      }
+
+      // Branched / duplicate supersession of same confirmed.
+      {
+        final t0 = DateTime.utc(2026, 12, 19, 1);
+        final t1 = DateTime.utc(2026, 12, 19, 2);
+        final t2 = DateTime.utc(2026, 12, 19, 3);
+        final t3 = DateTime.utc(2026, 12, 19, 4);
+        final bad = cloneBackup();
+        bad['meltedLots'] = {
+          'rows': [sealedLotRow(lotId: 'lotBranch')],
+        };
+        bad['meltedAssays'] = {
+          'rows': [
+            sealedAssayRow(
+              assayId: 'b-p',
+              lotId: 'lotBranch',
+              status: ZarMeltedAssayStatus.pending,
+              recordedAt: t0,
+            ),
+            sealedAssayRow(
+              assayId: 'b-c',
+              lotId: 'lotBranch',
+              status: ZarMeltedAssayStatus.confirmed,
+              recordedAt: t1,
+              assayedFineness: '750',
+            ),
+            sealedAssayRow(
+              assayId: 'b-s1',
+              lotId: 'lotBranch',
+              status: ZarMeltedAssayStatus.confirmed,
+              recordedAt: t2,
+              assayedFineness: '740',
+              supersedesAssayId: 'b-c',
+            ),
+            sealedAssayRow(
+              assayId: 'b-s2',
+              lotId: 'lotBranch',
+              status: ZarMeltedAssayStatus.confirmed,
+              recordedAt: t3,
+              assayedFineness: '745',
+              supersedesAssayId: 'b-c',
+            ),
+          ],
+        };
+        expectRejectPreserves(bad);
+      }
+
+      // Wrong declared-fineness context (correct fingerprint).
+      {
+        final bad = cloneBackup();
+        bad['meltedLots'] = {
+          'rows': [sealedLotRow(lotId: 'lotCtx')],
+        };
+        bad['meltedAssays'] = {
+          'rows': [
+            sealedAssayRow(
+              assayId: 'ctx1',
+              lotId: 'lotCtx',
+              status: ZarMeltedAssayStatus.pending,
+              recordedAt: DateTime.utc(2026, 12, 19),
+              declared: '740',
+            ),
+          ],
+        };
+        expectRejectPreserves(bad);
+      }
+
+      // Lot with no assays but forged mismatch=true.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedLots'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.add(sealedLotRow(lotId: 'lotForgeMis', mismatch: true));
+        bad['meltedLots'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Corrupted fingerprint on otherwise legal pending.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedAssays'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['content_fingerprint'] = 'corrupted-fp';
+        bad['meltedAssays'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Successful schema-7 roundtrip still holds after rejects.
+      final reopen = await ZarAccountingSqlite.openUnifiedMemory();
+      reopen.restoreBackup(base, targetWorkspaceId: 'ws-a');
+      expect(e2c1MeltedLotsCanonical(reopen, 'ws-a'), goodLots);
+      expect(e2c1MeltedAssaysCanonical(reopen, 'ws-a'), goodAssays);
+      reopen.close();
+      h.db.close();
+    });
+
     test('C1-F11/F12/R4 SQLite reopen + backup restore + hydration preserve',
         () async {
       final dir = await Directory.systemTemp.createTemp('e2c1-dur-');
@@ -753,6 +1200,7 @@ void main() {
           enqueueOutbox: true,
         );
         repo.bootstrapLab(cashboxIds: const ['main'], actorId: 'owner-1');
+        configureMeltedIndustry(db);
         final lots = ZarMeltedLotRepository(db, workspaceId: 'ws-a');
         lots.createLot(
           record: lot(),
@@ -869,6 +1317,7 @@ void main() {
           enqueueOutbox: true,
         );
         repo.bootstrapLab(cashboxIds: const ['main'], actorId: 'owner-1');
+        configureMeltedIndustry(db);
         final lots = ZarMeltedLotRepository(db, workspaceId: 'ws-a');
         lots.createLot(
           record: lot(lotId: 'lotHyd'),
@@ -1090,6 +1539,7 @@ void main() {
       enqueueOutbox: true,
     );
     repo.bootstrapLab(cashboxIds: const ['main'], actorId: 'owner-1');
+    configureMeltedIndustry(db);
     final lots = ZarMeltedLotRepository(db, workspaceId: 'ws-a');
     final perms = owner();
     final denied = ZarUserPermissionSnapshot.denied('x');

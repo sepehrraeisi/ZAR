@@ -16,6 +16,19 @@ class ZarAccountingSqlite {
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
 
+  /// Test-only clock surface (IO implementation). Web stub no-ops.
+  static DateTime Function()? meltedAssayClockForTest;
+
+  static void resetMeltedAssayClockForTest() {
+    meltedAssayClockForTest = null;
+  }
+
+  static DateTime nextMonotonicAssayRecordedAt(
+    List<ZarMeltedAssayRecord> history, {
+    DateTime? nowUtc,
+  }) =>
+      _webUnavailable();
+
   final ZarAccountingSqliteRawStub rawDatabase = ZarAccountingSqliteRawStub();
 
   static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
