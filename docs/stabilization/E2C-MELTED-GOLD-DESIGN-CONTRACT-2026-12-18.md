@@ -1,30 +1,49 @@
 # E2-C — Melted Gold Design Contract
 
-**Status:** **E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING FINAL INDEPENDENT DESIGN REVIEW**  
-**Authorization:** Owner-authorized **DESIGN ONLY** (2026-12-18).  
-**Implementation:** **NOT AUTHORIZED.** No Flutter UI, migrations, financial-engine changes, FeatureRegistry readiness promotion, production, merge, or E2-D…H.  
-**Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204)
+**Status:** **E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**  
+**Independent design acceptance HEAD (exact):** `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`  
+**Limitations:** ≠ product acceptance; ≠ C1–C5 implementation authorization; ≠ readiness promotion; InitialStatus unchanged.  
+**Implementation:** **NOT AUTHORIZED** until a separate owner task authorizes a slice. **E2-C1 — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**  
+**Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged (design acceptance ≠ merge)
 
 ### Review disposition trail
 
 | Reviewed HEAD | Disposition |
 | --- | --- |
 | `4d2cec52f139ab02a8e1f12c6767f7a07cbd97f5` | DESIGN NOT ACCEPTED — FOUR TARGETED REFINEMENTS ONLY |
-| `83bd444601c4c64b949a7e594be75b294f0d823a` | R1 **ACCEPTED**; final targeted corrections required on R2/R3/R4 only |
-| This revision | R2/R3/R4 final documentation corrections only; **do not reopen R1** |
+| `83bd444601c4c64b949a7e594be75b294f0d823a` | R1 **ACCEPTED**; final R2/R3/R4 corrections required |
+| `2acd182a71ca0fa5a2e110e94428639b17f6e9e8` | **DESIGN ACCEPTED — DEV SCOPE ONLY** (R1–R4 accepted at design-contract level) |
+
+**Do not reopen R1–R4** without a demonstrated integrity defect.
 
 **Primary IDs:** MLT-01, MLT-02, MLT-03, MLT-04  
 **Coordination (not closure):** ACC-12…19, ACC-22…24, TX-15, TX-16, PRD-04/08/09/10/11, MIX-01, relevant RPT/CAP  
-**Explicitly outside:** **RPT-14**; ACC-20/21; GATE-05/06 product; P6-I1; shared PocketBase industry config (**E3**)
+**Explicitly outside / still open:** **RPT-14**; ACC-20/21; GATE-05/06 product; P6-I1; shared PocketBase industry config (**E3**); deferred loss/conditional-trading policies
 
 ### Residual-by-residual closure
 
 | ID | Status |
 | --- | --- |
-| **R1** Quotation + exact rounding | **ACCEPTED** — do not reopen (§5 frozen for this design) |
-| **R2** Lot lifecycle consistency | **Corrected here** (§4.3–§4.6) |
-| **R3** Canonical fineness compatibility | **Corrected here** (§4.7 / §12) |
-| **R4** Fixture oracle strength (F1/F4/F8/F9) | **Corrected here** (§16); T02/T04/E1-C5/B5 unchanged |
+| **R1** Quotation + exact rounding | **ACCEPTED** (design) — do not reopen |
+| **R2** Lot lifecycle consistency | **ACCEPTED** (design) — do not reopen |
+| **R3** Canonical fineness compatibility | **ACCEPTED** (design) — do not reopen |
+| **R4** Fixture oracle strength (F1/F4/F8/F9) | **ACCEPTED** (design) — do not reopen; T02/T04/E1-C5/B5 unchanged |
+
+### Independent verification recorded at acceptance (reviewed tip `2acd182…`)
+
+| Evidence | Result |
+| --- | --- |
+| Five required CI checks | SUCCESS |
+| Phase A2 | [50317411318](https://github.com/sepehrraeisi/ZAR/actions/runs/50317411318) |
+| Supply Chain | [50317411365](https://github.com/sepehrraeisi/ZAR/actions/runs/50317411365) |
+| Raw Flutter CI | **925 PASS / 0 FAIL / 1 SKIP** |
+| E1-C5 PB/cross aggregate + semantic | **34/34** |
+| Web release | SUCCESS |
+| Diff vs accepted B5 | documentation only |
+| Requirement register / InitialStatus | unchanged (153 IDs) |
+| R1, T02, T04 | unchanged |
+| Frozen B5 engineering | `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a` |
+| Accepted B5 documentation | `af47819cdaf432a40bb8f2c7fdf5e475d7c1e1bb` |
 
 **ECC:** FALLBACK. No invented agent execution.
 
@@ -648,6 +667,8 @@ Compute display equiv of 100 g @740 → 750 = `98.666666666667`.
 
 ### F9 — Real-HTTP compound + H2-style recovery checkpoints
 
+**Design-level recovery oracle — ACCEPTED as design only.** Before any future implementation of F9, require distinct **executable** fault-injection witnesses, intermediate outbox assertions, dependency ordering, and canonical native-gold obligation identity verification. **These tests are not implemented or executed by this design acceptance.**
+
 **Deterministic compound (4 fresh events):**  
 1. `tradeAgreement` buy 100 g `gold:750` / **1000000000**  
 2. `delivery` 100 g (full receive)  
@@ -697,6 +718,8 @@ Preserve accepted B5 H2 pre-snapshot / post-snapshot / post-committed remap cont
 
 **Final stop:**
 
-**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING FINAL INDEPENDENT DESIGN REVIEW**
+**E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**
 
-**Implementation is NOT AUTHORIZED.**
+**E2-C1 — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
+
+**Implementation is NOT AUTHORIZED** by this design acceptance alone.
