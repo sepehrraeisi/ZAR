@@ -109,6 +109,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C1 prior residual eng (R1…R5; R2/R5 accepted) | `d057778a40686190e8d2ec970fceaa2f3fef86c2` |
 | E2-C1 I1–I3 integrity engineering HEAD | `3191f708d6b1c05f1506982132d612dfab40aefd` |
 | **E2-C2 engineering HEAD** | **`37a131e8f6c4dc11ec3df71142d912404d6e77da`** — Phase A2 `50373605583`; Supply `50373605669`; CI Flutter **954 PASS / 1 SKIP** |
+| **E2-C2 CI-verified documentation SHA** | **`4d7589ee648b86bd80ce9a500c3c5778b4c270eb`** — Phase A2 `50374961426`; Supply `50374961181` |
 | E2-C2 implementation branch / Draft | `feature/e2c2-exact-weight-quotation` — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) on C1 base — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** |
 | E2-C2 eng CI pin (do not merge) | Draft [#207](https://github.com/sepehrraeisi/ZAR/pull/207) @ `37a131e…` |
 | E2-C2 evidence | `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md` — MLT-02 partial; ACC-14 preserved |
@@ -280,7 +281,7 @@ Independent review `6416591210`. Frozen engineering: `f1e02ec2a1929ef35a786e4f0d
 Scope (DEV): local observational lot/assay provenance; authz; exact canonical identities; append-only lifecycle/replay; SQLite/backup restore; hydration preservation; zero financial effect. Exact-identity residual **CLOSED**.  
 **MLT-02 partial** — not product-complete. **F16** melted PB cross-device sync **DEFERRED**. ≠ product / merge / production.  
 **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**  
-Owner-authorized implementation only on `feature/e2c2-exact-weight-quotation` (engineering `37a131e…`; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); frozen C1 eng `f1e02ec…`). Five-check CI SUCCESS (eng A2 `50373605583`, Supply `50373605669`; docs tip `e2e5c43…` A2 `50373457905`, Supply `50373457795`). Flutter **954 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
+Owner-authorized implementation only on `feature/e2c2-exact-weight-quotation` (engineering `37a131e…`; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); frozen C1 eng `f1e02ec…`). Five-check CI SUCCESS (eng A2 `50373605583`, Supply `50373605669`; docs `4d7589e…` A2 `50374961426`, Supply `50374961181`). Flutter **954 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×W_ref)` single half-up; quotation envelope; Q7 agreed handoff; zero financial effect for calc-only.  
 **MLT-02 partial**; ACC-14 preserved. No C3 / merge / prod / self-acceptance.
 

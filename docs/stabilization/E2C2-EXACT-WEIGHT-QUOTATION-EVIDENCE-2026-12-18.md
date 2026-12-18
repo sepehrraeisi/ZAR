@@ -22,7 +22,7 @@
 | Draft PR base | `feature/e2c1-melted-lot-assay-foundation` |
 | **E2-C2 engineering HEAD** | **`37a131e8f6c4dc11ec3df71142d912404d6e77da`** — Draft [#207](https://github.com/sepehrraeisi/ZAR/pull/207) CI pin only (do not merge) |
 | Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
-| E2-C2 documentation tip (pre–CI-pin commit) | `e2e5c43fc08a8f0543302152f6ea328e99233dec` |
+| **E2-C2 CI-verified documentation SHA** | **`4d7589ee648b86bd80ce9a500c3c5778b4c270eb`** — Phase A2 `50374961426`; Supply `50374961181` |
 
 ---
 
@@ -129,7 +129,7 @@ Frozen C1 CI baseline: **936 PASS / 1 SKIP**. C2 adds **18** tests (954 total); 
 
 Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks.
 
-### CI verification (documentation tip `e2e5c43…` — includes evidence/memory on same branch)
+### CI verification (prior documentation tip `e2e5c43…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
@@ -139,7 +139,17 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50373457795](https://github.com/sepehrraeisi/ZAR/actions/runs/50373457795) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `e2e5c43…` |
 
-Post-`e2e5c43…` diff is **docs-only** (CI pin for engineering HEAD recorded here); requirements blob unchanged vs `37a131e…`.
+### CI verification (final documentation tip `4d7589e…` — post-engineering diff docs-only)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50374961426](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961426) |
+| pocketbase-authorization | SUCCESS | [50374961426](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961426) |
+| secrets-scan | SUCCESS | [50374961181](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961181) |
+| dependency-sbom | SUCCESS | [50374961181](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961181) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `4d7589e…` |
+
+Requirements blob unchanged vs engineering `37a131e…`. No recursive CI pin chain.
 
 ---
 
