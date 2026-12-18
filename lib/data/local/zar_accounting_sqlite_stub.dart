@@ -16,6 +16,19 @@ class ZarAccountingSqlite {
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
 
+  /// Test-only clock surface (IO implementation). Web stub no-ops.
+  static DateTime Function()? meltedAssayClockForTest;
+
+  static void resetMeltedAssayClockForTest() {
+    meltedAssayClockForTest = null;
+  }
+
+  static DateTime nextMonotonicAssayRecordedAt(
+    List<ZarMeltedAssayRecord> history, {
+    DateTime? nowUtc,
+  }) =>
+      _webUnavailable();
+
   final ZarAccountingSqliteRawStub rawDatabase = ZarAccountingSqliteRawStub();
 
   static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
@@ -134,6 +147,45 @@ class ZarAccountingSqlite {
 
   Map<String, ZarManufacturedPieceRecord> loadAuthorizedManufacturedCatalog({
     required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  ZarMeltedLotRecord insertAuthorizedMeltedLot({
+    required ZarMeltedLotRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) =>
+      _webUnavailable();
+
+  ZarMeltedLotRecord? loadAuthorizedMeltedLot({
+    required String boundWorkspaceId,
+    required String lotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  Map<String, ZarMeltedLotRecord> loadAuthorizedMeltedLots({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  ZarMeltedAssayRecord appendAuthorizedMeltedAssay({
+    required ZarMeltedAssayRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) =>
+      _webUnavailable();
+
+  List<ZarMeltedAssayRecord> loadAuthorizedMeltedAssayHistory({
+    required String boundWorkspaceId,
+    required String lotId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
   }) =>

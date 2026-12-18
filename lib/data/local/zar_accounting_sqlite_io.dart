@@ -1,11 +1,17 @@
 import 'dart:convert';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_business_profile.dart';
+import '../../domain/industry/zar_industry_types.dart';
+import '../../domain/industry/zar_operational_capability_query.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import '../../domain/industry/zar_user_experience_preferences.dart';
+import '../../domain/industry/zar_workspace_capabilities.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
@@ -26,6 +32,37 @@ class ZarAccountingSqlite {
   final bool ownsDatabase;
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
+
+  /// Test-only clock for I2 monotonic recordedAt proofs. Production ignores.
+  @visibleForTesting
+  static DateTime Function()? meltedAssayClockForTest;
+
+  @visibleForTesting
+  static void resetMeltedAssayClockForTest() {
+    meltedAssayClockForTest = null;
+  }
+
+  static DateTime _meltedAssayClockUtc() =>
+      (meltedAssayClockForTest?.call() ?? DateTime.now()).toUtc();
+
+  /// Strictly monotonic append clock relative to [history] max recordedAt.
+  static DateTime nextMonotonicAssayRecordedAt(
+    List<ZarMeltedAssayRecord> history, {
+    DateTime? nowUtc,
+  }) {
+    final candidate = (nowUtc ?? _meltedAssayClockUtc()).toUtc();
+    if (history.isEmpty) return candidate;
+    var maxPrior = history.first.recordedAt.toUtc();
+    for (final a in history) {
+      final t = a.recordedAt.toUtc();
+      if (t.isAfter(maxPrior)) maxPrior = t;
+    }
+    if (!candidate.isAfter(maxPrior)) {
+      // Millisecond step — durable ISO/SQLite text ordering stays strict.
+      return maxPrior.add(const Duration(milliseconds: 1));
+    }
+    return candidate;
+  }
 
   /// Shared in-memory Drift + accounting (one sqlite connection).
   static Future<ZarAccountingSqlite> openUnifiedMemory() async {
@@ -631,6 +668,13 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'marketRates': dump(
         'SELECT * FROM zar_acct_market_rates WHERE workspace_id = ?',
       ),
+      // E2-C1 non-financial provenance overlay (not journals/events).
+      'meltedLots': dump(
+        'SELECT * FROM zar_acct_melted_lots WHERE workspace_id = ?',
+      ),
+      'meltedAssays': dump(
+        'SELECT * FROM zar_acct_melted_assays WHERE workspace_id = ?',
+      ),
     };
     if (includeUserPrefs) {
       out['userPrefs'] = dump(
@@ -679,7 +723,9 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
     final versionOk = version == schemaVersion ||
         version == 2 ||
         version == 3 ||
-        version == 4;
+        version == 4 ||
+        version == 5 ||
+        version == 6;
     if (!versionOk ||
         fileWs == null ||
         fileWs.isEmpty ||
@@ -692,6 +738,11 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       );
     }
     _validateBackupJournals(backup, workspaceId: targetWorkspaceId);
+    _validateMeltedBackupBlocks(
+      backup,
+      workspaceId: targetWorkspaceId,
+      schemaVersion: version,
+    );
 
     _db.execute('BEGIN IMMEDIATE');
     try {
@@ -743,6 +794,8 @@ WHERE account_id IN (
       'zar_acct_policies',
       'zar_acct_industry_config',
       'zar_acct_market_rates',
+      'zar_acct_melted_assays',
+      'zar_acct_melted_lots',
       if (restoreUserPrefs) 'zar_acct_user_prefs',
     ]) {
       _db.execute('DELETE FROM $table WHERE workspace_id = ?', [
@@ -942,6 +995,22 @@ WHERE account_id IN (
       'source_label',
       'actor_id',
     ], 'marketRates');
+    insertRows('zar_acct_melted_lots', [
+      'workspace_id',
+      'lot_id',
+      'payload_json',
+      'created_at',
+      'actor_id',
+    ], 'meltedLots');
+    insertRows('zar_acct_melted_assays', [
+      'workspace_id',
+      'assay_id',
+      'lot_id',
+      'payload_json',
+      'recorded_at',
+      'actor_id',
+      'content_fingerprint',
+    ], 'meltedAssays');
     if (restoreUserPrefs) {
       insertRows('zar_acct_user_prefs', [
         'workspace_id',
@@ -1818,6 +1887,740 @@ WHERE obligation_id = ? AND workspace_id = ?
     return out;
   }
 
+  // --- E2-C1 melted lot / assay provenance (non-financial metadata) ---
+
+  void _requireMeltedLotRead({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    final ws = boundWorkspaceId.trim();
+    if (ws.isEmpty) {
+      throw const FormatException('شناسه فضای کاری نامعتبر است.');
+    }
+    if (actorId.trim().isEmpty) {
+      throw const FormatException('شناسهٔ عامل الزامی است.');
+    }
+    final bound = trustedPermissions.workspaceId;
+    if (bound == null || bound.trim().isEmpty) {
+      throw const FormatException('مجوز بدون workspace معتبر رد شد.');
+    }
+    if (bound.trim() != ws) {
+      throw const FormatException('دسترسی بین workspace مجاز نیست.');
+    }
+    if (trustedPermissions.userId.trim() != actorId.trim()) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    final role = trustedPermissions.role?.trim();
+    if (role == null || role.isEmpty) {
+      throw const FormatException('عضویت workspace معتبر نیست.');
+    }
+    if (!trustedPermissions.canViewSensitiveFinancial) {
+      throw const FormatException(
+        'دسترسی محمولهٔ آب‌شده بدون مجوز مالی رد شد.',
+      );
+    }
+  }
+
+  void _requireMeltedLotOwnerWrite({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireMeltedLotRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    if (trustedPermissions.role != 'owner' ||
+        !trustedPermissions.canPostManualJournal) {
+      throw const FormatException(
+        'ثبت محموله/ری‌گیری آب‌شده فقط برای مالک مجاز است.',
+      );
+    }
+  }
+
+  /// Authoritative cashbox: CoA cashbox account must exist for the workspace.
+  void _requireAuthoritativeMeltedCashbox({
+    required String workspaceId,
+    required String cashboxId,
+  }) {
+    final id = cashboxId.trim();
+    if (id.isEmpty) {
+      throw const FormatException('شناسه صندوق/مکان الزامی است.');
+    }
+    final accountId = 'acct-cashbox-$id';
+    final rows = _db.select(
+      '''SELECT 1 AS x FROM zar_acct_accounts
+         WHERE workspace_id = ? AND account_id = ? LIMIT 1''',
+      [workspaceId, accountId],
+    );
+    if (rows.isEmpty) {
+      throw const FormatException(
+        'صندوق/مکان در فضای کاری یافت نشد یا مرجع نامعتبر است.',
+      );
+    }
+  }
+
+  /// Fail-closed eligibility for **new** C1 melted observational writes.
+  ///
+  /// Missing industry config is rejected (I1). Do not inherit the E2-A
+  /// financial legacy-null allowance — new C1 provenance writes require an
+  /// authoritative melted-eligible configuration. Historical read/restore
+  /// paths do not call this gate.
+  void _requireMeltedAssetEligible({
+    required String workspaceId,
+    required String economicAssetKey,
+  }) {
+    final identity =
+        ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(economicAssetKey);
+    final raw = loadIndustryConfig(workspaceId);
+    if (raw == null) {
+      throw const FormatException(
+        'پیکربندی صنفی برای ثبت محمولهٔ آب‌شده موجود نیست.',
+      );
+    }
+    final caps = ZarWorkspaceCapabilities.fromMap(raw);
+    if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
+      throw const FormatException(
+        'فعالیت طلای آب‌شده در پیکربندی صنفی این فضا فعال نیست.',
+      );
+    }
+    final profile = ZarBusinessProfile(
+      workspaceId: workspaceId,
+      capabilities: caps,
+      userPreferences: ZarUserExperiencePreferences.newUserDefaults(),
+    );
+    final snap = ZarOperationalCapabilityQuery.resolve(profile);
+    if (!snap.allowsNewTradingFor(identity)) {
+      throw const FormatException(
+        'دارایی اقتصادی برای محمولهٔ آب‌شده در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+  }
+
+  Map<String, ZarMeltedLotRecord> _hydrateMeltedLots(String workspaceId) {
+    final rows = _db.select(
+      '''SELECT lot_id, payload_json FROM zar_acct_melted_lots
+         WHERE workspace_id = ?''',
+      [workspaceId],
+    );
+    final out = <String, ZarMeltedLotRecord>{};
+    for (final r in rows) {
+      final lotId = r['lot_id'] as String;
+      final map = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+      final record = ZarMeltedLotRecord.fromMap(map);
+      if (record.lotId != lotId ||
+          record.workspaceId.trim() != workspaceId.trim()) {
+        throw const FormatException(
+          'هیدریشن محمولهٔ آب‌شده با کلید/workspace ناسازگار است.',
+        );
+      }
+      out[lotId] = record;
+    }
+    return out;
+  }
+
+  List<ZarMeltedAssayRecord> _hydrateMeltedAssaysForLot({
+    required String workspaceId,
+    required String lotId,
+    required String declaredFineness,
+  }) {
+    final rows = _db.select(
+      '''SELECT assay_id, payload_json, content_fingerprint FROM zar_acct_melted_assays
+         WHERE workspace_id = ? AND lot_id = ?
+         ORDER BY recorded_at ASC, assay_id ASC''',
+      [workspaceId, lotId],
+    );
+    final out = <ZarMeltedAssayRecord>[];
+    for (final r in rows) {
+      final assayId = r['assay_id'] as String;
+      final map = Map<String, Object?>.from(
+        jsonDecode(r['payload_json'] as String) as Map,
+      );
+      final record = ZarMeltedAssayRecord.fromMap(map);
+      if (record.assayId != assayId ||
+          record.workspaceId.trim() != workspaceId.trim() ||
+          record.lotId != lotId) {
+        throw const FormatException(
+          'هیدریشن ری‌گیری آب‌شده ناسازگار است.',
+        );
+      }
+      final colFp = (r['content_fingerprint'] as String?)?.trim() ?? '';
+      final derived = ZarMeltedLotContract.fingerprintOf(record);
+      if (colFp.isEmpty ||
+          record.contentFingerprint != derived ||
+          colFp != derived) {
+        throw const FormatException(
+          'اثرانگشت ری‌گیری ذخیره‌شده ناسازگار است.',
+        );
+      }
+      out.add(record);
+    }
+    ZarMeltedLotContract.assertAssayHistoryIntegrity(
+      out,
+      workspaceId: workspaceId,
+      lotId: lotId,
+      declaredFineness: declaredFineness,
+    );
+    return out;
+  }
+
+  /// Authorized create of an observational melted lot (no financial effects).
+  ZarMeltedLotRecord insertAuthorizedMeltedLot({
+    required ZarMeltedLotRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) {
+    _requireMeltedLotOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final ws = boundWorkspaceId.trim();
+    final actor = actorId.trim();
+    // Exact canonical identity: no pad/normalize-on-write mismatch vs restore.
+    if (boundWorkspaceId != ws || record.workspaceId != ws) {
+      throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
+    }
+    if (actorId != actor || record.actorId != actor) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    if (record.assayMismatchNoted) {
+      throw const FormatException(
+        'پرچم ناهم‌خوانی ری‌گیری در ایجاد محموله جعلی است و رد شد.',
+      );
+    }
+    if (record.originalLotId != null &&
+        record.originalLotId!.trim().isNotEmpty) {
+      throw const FormatException(
+        'ارجاع محمولهٔ والد در C1 مجاز نیست تا بستهٔ جداگانه تأیید شود.',
+      );
+    }
+    ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(
+      record.economicAssetKey,
+    );
+    _requireAuthoritativeMeltedCashbox(
+      workspaceId: ws,
+      cashboxId: record.cashboxId,
+    );
+    _requireMeltedAssetEligible(
+      workspaceId: ws,
+      economicAssetKey: record.economicAssetKey,
+    );
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final existing = _hydrateMeltedLots(ws);
+      if (existing.containsKey(record.lotId)) {
+        throw const FormatException('شناسه محموله تکراری است.');
+      }
+      final payload = record.toMap();
+      _db.execute(
+        '''INSERT INTO zar_acct_melted_lots(
+             workspace_id, lot_id, payload_json, created_at, actor_id
+           ) VALUES (?,?,?,?,?)''',
+        [
+          ws,
+          record.lotId,
+          jsonEncode(payload),
+          record.createdAt.toUtc().toIso8601String(),
+          actor,
+        ],
+      );
+      final verify = _db.select(
+        '''SELECT payload_json FROM zar_acct_melted_lots
+           WHERE workspace_id = ? AND lot_id = ?''',
+        [ws, record.lotId],
+      );
+      if (verify.isEmpty) {
+        throw const FormatException('پایداری محمولهٔ آب‌شده ناموفق بود.');
+      }
+      final roundTrip = ZarMeltedLotRecord.fromMap(
+        Map<String, Object?>.from(
+          jsonDecode(verify.first['payload_json'] as String) as Map,
+        ),
+      );
+      _db.execute('COMMIT');
+      return roundTrip;
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  ZarMeltedLotRecord? loadAuthorizedMeltedLot({
+    required String boundWorkspaceId,
+    required String lotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireMeltedLotRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    return _hydrateMeltedLots(boundWorkspaceId.trim())[lotId.trim()];
+  }
+
+  Map<String, ZarMeltedLotRecord> loadAuthorizedMeltedLots({
+    required String boundWorkspaceId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireMeltedLotRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    return Map.unmodifiable(_hydrateMeltedLots(boundWorkspaceId.trim()));
+  }
+
+  /// Append-only assay with internally derived fingerprint + lifecycle gates.
+  ZarMeltedAssayRecord appendAuthorizedMeltedAssay({
+    required ZarMeltedAssayRecord record,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    required String boundWorkspaceId,
+  }) {
+    _requireMeltedLotOwnerWrite(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final ws = boundWorkspaceId.trim();
+    final actor = actorId.trim();
+    // Exact canonical identity: no pad/normalize-on-write mismatch vs restore.
+    if (boundWorkspaceId != ws || record.workspaceId != ws) {
+      throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
+    }
+    if (actorId != actor || record.actorId != actor) {
+      throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
+    }
+    if (record.status == ZarMeltedAssayStatus.superseded) {
+      throw const FormatException(
+        'وضعیت superseded قابل درج مستقیم نیست.',
+      );
+    }
+
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      final lots = _hydrateMeltedLots(ws);
+      final lot = lots[record.lotId];
+      if (lot == null) {
+        throw const FormatException('محموله یافت نشد.');
+      }
+      if (lot.declaredFineness != record.declaredFinenessContext) {
+        throw const FormatException(
+          'بافت عیار اعلامی با محموله هم‌خوان نیست.',
+        );
+      }
+
+      final existingAssay = _db.select(
+        '''SELECT payload_json, content_fingerprint FROM zar_acct_melted_assays
+           WHERE workspace_id = ? AND assay_id = ?''',
+        [ws, record.assayId],
+      );
+      if (existingAssay.isNotEmpty) {
+        final row = existingAssay.first;
+        final prior = ZarMeltedAssayRecord.fromMap(
+          Map<String, Object?>.from(
+            jsonDecode(row['payload_json'] as String) as Map,
+          ),
+        );
+        final colFp = row['content_fingerprint'] as String;
+        final derivedPrior = ZarMeltedLotContract.fingerprintOf(prior);
+        if (prior.contentFingerprint != derivedPrior || colFp != derivedPrior) {
+          throw const FormatException(
+            'اثرانگشت ری‌گیری ذخیره‌شده ناسازگار است.',
+          );
+        }
+        // Exact logical replay only — same hash with changed payload is reject.
+        if (!ZarMeltedLotContract.sameAssayLogicalIdentity(prior, record)) {
+          throw const FormatException(
+            'کلید ری‌گیری با محتوای متفاوت رد شد.',
+          );
+        }
+        _db.execute('COMMIT');
+        return prior;
+      }
+
+      final history = _hydrateMeltedAssaysForLot(
+        workspaceId: ws,
+        lotId: record.lotId,
+        declaredFineness: lot.declaredFineness,
+      );
+      final current = ZarMeltedLotContract.currentAssay(history);
+
+      if (record.supersedesAssayId != null) {
+        final sid = record.supersedesAssayId!.trim();
+        final prior = history.where((a) => a.assayId == sid).toList();
+        if (prior.isEmpty) {
+          throw const FormatException('ری‌گیری قبلی برای جایگزینی یافت نشد.');
+        }
+        if (prior.single.lotId != record.lotId ||
+            prior.single.workspaceId.trim() != ws) {
+          throw const FormatException('جایگزینی بین محموله/workspace رد شد.');
+        }
+        if (prior.single.status != ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'فقط ری‌گیری confirmed قابل superseded شدن است.',
+          );
+        }
+        // Must supersede the *current* confirmed observation — not an older one.
+        if (current == null ||
+            current.assayId != sid ||
+            current.status != ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'جایگزینی فقط برای ری‌گیری تأییدشدهٔ جاری مجاز است.',
+          );
+        }
+        if (record.status != ZarMeltedAssayStatus.pending &&
+            record.status != ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'جایگزینی فقط با مشاهدهٔ pending یا confirmed جدید مجاز است.',
+          );
+        }
+      } else if (record.status == ZarMeltedAssayStatus.confirmed ||
+          record.status == ZarMeltedAssayStatus.rejected) {
+        if (current == null ||
+            current.status != ZarMeltedAssayStatus.pending) {
+          throw const FormatException(
+            'گذار ری‌گیری فقط از pending مجاز است.',
+          );
+        }
+      } else if (record.status == ZarMeltedAssayStatus.pending) {
+        if (current?.status == ZarMeltedAssayStatus.pending) {
+          throw const FormatException(
+            'شاخهٔ pending موازی رد شد؛ یک مشاهدهٔ باز کافی است.',
+          );
+        }
+        if (current?.status == ZarMeltedAssayStatus.confirmed) {
+          throw const FormatException(
+            'برای جایگزینی ری‌گیری تأییدشده، supersedesAssayId الزامی است.',
+          );
+        }
+      }
+
+      // Authoritative monotonic append clock — observation time stays in assayAt.
+      final recordedAt = nextMonotonicAssayRecordedAt(history);
+      final fp = ZarMeltedLotContract.deriveAssayFingerprint(
+        workspaceId: ws,
+        assayId: record.assayId,
+        lotId: record.lotId,
+        declaredFinenessContext: record.declaredFinenessContext,
+        status: record.status,
+        actorId: actor,
+        recordedAt: recordedAt,
+        assayedFineness: record.assayedFineness,
+        assayCode: record.assayCode,
+        assayLab: record.assayLab,
+        assayAt: record.assayAt,
+        supersedesAssayId: record.supersedesAssayId,
+      );
+      final sealed = ZarMeltedAssayRecord(
+        workspaceId: ws,
+        assayId: record.assayId,
+        lotId: record.lotId,
+        declaredFinenessContext: record.declaredFinenessContext,
+        status: record.status,
+        actorId: actor,
+        recordedAt: recordedAt,
+        assayedFineness: record.assayedFineness,
+        assayCode: record.assayCode,
+        assayLab: record.assayLab,
+        assayAt: record.assayAt,
+        supersedesAssayId: record.supersedesAssayId,
+        contentFingerprint: fp,
+      );
+
+      _db.execute(
+        '''INSERT INTO zar_acct_melted_assays(
+             workspace_id, assay_id, lot_id, payload_json,
+             recorded_at, actor_id, content_fingerprint
+           ) VALUES (?,?,?,?,?,?,?)''',
+        [
+          ws,
+          sealed.assayId,
+          sealed.lotId,
+          jsonEncode(sealed.toMap()),
+          sealed.recordedAt.toUtc().toIso8601String(),
+          actor,
+          fp,
+        ],
+      );
+
+      final nextHistory = [...history, sealed];
+      ZarMeltedLotContract.assertAssayHistoryIntegrity(
+        nextHistory,
+        workspaceId: ws,
+        lotId: sealed.lotId,
+        declaredFineness: lot.declaredFineness,
+      );
+      final nextCurrent = ZarMeltedLotContract.currentAssay(nextHistory);
+      final mismatch = ZarMeltedLotContract.hasAssayMismatch(
+        declaredFineness: lot.declaredFineness,
+        current: nextCurrent,
+      );
+      if (mismatch != lot.assayMismatchNoted) {
+        final updated = lot.copyWith(assayMismatchNoted: mismatch);
+        _db.execute(
+          '''UPDATE zar_acct_melted_lots
+             SET payload_json = ?
+             WHERE workspace_id = ? AND lot_id = ?''',
+          [jsonEncode(updated.toMap()), ws, lot.lotId],
+        );
+      }
+
+      final verify = _db.select(
+        '''SELECT payload_json, content_fingerprint FROM zar_acct_melted_assays
+           WHERE workspace_id = ? AND assay_id = ?''',
+        [ws, sealed.assayId],
+      );
+      final roundTrip = ZarMeltedAssayRecord.fromMap(
+        Map<String, Object?>.from(
+          jsonDecode(verify.first['payload_json'] as String) as Map,
+        ),
+      );
+      if (roundTrip.contentFingerprint != fp ||
+          verify.first['content_fingerprint'] != fp) {
+        throw const FormatException('پایداری اثرانگشت ری‌گیری ناموفق بود.');
+      }
+      _db.execute('COMMIT');
+      return roundTrip;
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  List<ZarMeltedAssayRecord> loadAuthorizedMeltedAssayHistory({
+    required String boundWorkspaceId,
+    required String lotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) {
+    _requireMeltedLotRead(
+      boundWorkspaceId: boundWorkspaceId,
+      actorId: actorId,
+      trustedPermissions: trustedPermissions,
+    );
+    final ws = boundWorkspaceId.trim();
+    final lots = _hydrateMeltedLots(ws);
+    final lot = lots[lotId.trim()];
+    if (lot == null) {
+      throw const FormatException('محموله یافت نشد.');
+    }
+    return List.unmodifiable(
+      _hydrateMeltedAssaysForLot(
+        workspaceId: ws,
+        lotId: lotId.trim(),
+        declaredFineness: lot.declaredFineness,
+      ),
+    );
+  }
+
+  /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
+  void _validateMeltedBackupBlocks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Object? schemaVersion,
+  }) {
+    final hasLotsKey = backup.containsKey('meltedLots');
+    final hasAssaysKey = backup.containsKey('meltedAssays');
+    final isCurrent = schemaVersion == ZarAccountingDdl.schemaVersion ||
+        schemaVersion == 7;
+    // Legacy v5/v6: melted keys optional; if absent, skip (compatibility).
+    if (!hasLotsKey && !hasAssaysKey) {
+      if (isCurrent) {
+        throw const FormatException(
+          'بک‌آپ schema-7 بدون بلوک meltedLots/meltedAssays ناقص است.',
+        );
+      }
+      return;
+    }
+    if (hasLotsKey != hasAssaysKey) {
+      throw const FormatException(
+        'بلوک‌های meltedLots و meltedAssays باید هم‌زمان حاضر باشند.',
+      );
+    }
+    if (!hasLotsKey) return;
+
+    List<Object?> requireRows(String key) {
+      final block = backup[key];
+      if (block is! Map) {
+        throw FormatException('بلوک $key باید map با rows باشد.');
+      }
+      final rows = block['rows'];
+      if (rows is! List) {
+        throw FormatException('بلوک $key.rows باید list باشد.');
+      }
+      return rows;
+    }
+
+    final lotRows = requireRows('meltedLots');
+    final assayRows = requireRows('meltedAssays');
+    final ws = workspaceId.trim();
+    final lotsById = <String, ZarMeltedLotRecord>{};
+
+    String exactSqlId(Object? value, String expected) {
+      if (value is! String || value != expected) {
+        throw const FormatException(
+          'شناسه SQL بک‌آپ با مقدار مورد انتظار ناسازگار است.',
+        );
+      }
+      return value;
+    }
+
+    for (final raw in lotRows) {
+      if (raw is! Map) {
+        throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
+      }
+      final row = Map<String, Object?>.from(raw);
+      final rowWsRaw = row['workspace_id'];
+      final lotIdRaw = row['lot_id'];
+      final rowActorRaw = row['actor_id'];
+      final rowCreatedRaw = row['created_at'];
+      if (rowWsRaw is! String ||
+          lotIdRaw is! String ||
+          rowActorRaw is! String ||
+          rowCreatedRaw is! String) {
+        throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
+      }
+      // Exact typed identity — no trim/normalize that would accept padded keys.
+      exactSqlId(rowWsRaw, ws);
+      ZarMeltedLotContract.validateLotId(lotIdRaw);
+      final lotId = lotIdRaw;
+      final payloadRaw = row['payload_json'];
+      if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
+        throw const FormatException('payload محموله در بک‌آپ نامعتبر است.');
+      }
+      final map = Map<String, Object?>.from(
+        jsonDecode(payloadRaw) as Map,
+      );
+      final lot = ZarMeltedLotRecord.fromMap(map);
+      if (lot.lotId != lotId || lot.workspaceId != rowWsRaw) {
+        throw const FormatException(
+          'payload محموله با کلید ردیف بک‌آپ ناسازگار است.',
+        );
+      }
+      if (lot.actorId != rowActorRaw ||
+          lot.createdAt.toUtc().toIso8601String() != rowCreatedRaw) {
+        throw const FormatException(
+          'actor/زمان محموله با ردیف SQL بک‌آپ ناسازگار است.',
+        );
+      }
+      if (lot.originalLotId != null && lot.originalLotId!.trim().isNotEmpty) {
+        throw const FormatException(
+          'بک‌آپ شامل ارجاع والد غیرمجاز C1 است.',
+        );
+      }
+      if (lotsById.containsKey(lotId)) {
+        throw const FormatException('شناسه محموله در بک‌آپ تکراری است.');
+      }
+      lotsById[lotId] = lot;
+    }
+
+    final assaysByLot = <String, List<ZarMeltedAssayRecord>>{};
+    for (final raw in assayRows) {
+      if (raw is! Map) {
+        throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
+      }
+      final row = Map<String, Object?>.from(raw);
+      final rowWsRaw = row['workspace_id'];
+      final lotIdRaw = row['lot_id'];
+      final assayIdRaw = row['assay_id'];
+      final colFpRaw = row['content_fingerprint'];
+      final rowActorRaw = row['actor_id'];
+      final rowRecordedRaw = row['recorded_at'];
+      if (rowWsRaw is! String ||
+          lotIdRaw is! String ||
+          assayIdRaw is! String ||
+          colFpRaw is! String ||
+          rowActorRaw is! String ||
+          rowRecordedRaw is! String) {
+        throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
+      }
+      exactSqlId(rowWsRaw, ws);
+      ZarMeltedLotContract.validateLotId(lotIdRaw);
+      final lotId = lotIdRaw;
+      final assayId = assayIdRaw;
+      // Reject padded assay ids (same canonical boundary as durable writes).
+      if (assayId.trim().isEmpty ||
+          assayId.trim() != assayId ||
+          assayId.contains(':')) {
+        throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
+      }
+      if (!lotsById.containsKey(lotId)) {
+        throw const FormatException(
+          'ری‌گیری یتیم بدون محموله در بک‌آپ رد شد.',
+        );
+      }
+      final payloadRaw = row['payload_json'];
+      if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
+        throw const FormatException('payload ری‌گیری در بک‌آپ نامعتبر است.');
+      }
+      final map = Map<String, Object?>.from(
+        jsonDecode(payloadRaw) as Map,
+      );
+      final assay = ZarMeltedAssayRecord.fromMap(map);
+      if (assay.assayId != assayId ||
+          assay.lotId != lotId ||
+          assay.workspaceId != rowWsRaw) {
+        throw const FormatException(
+          'payload ری‌گیری با کلید ردیف بک‌آپ ناسازگار است.',
+        );
+      }
+      if (assay.actorId != rowActorRaw ||
+          assay.recordedAt.toUtc().toIso8601String() != rowRecordedRaw) {
+        throw const FormatException(
+          'actor/زمان ری‌گیری با ردیف SQL بک‌آپ ناسازگار است.',
+        );
+      }
+      final derived = ZarMeltedLotContract.fingerprintOf(assay);
+      if (colFpRaw.isEmpty ||
+          assay.contentFingerprint != derived ||
+          colFpRaw != derived) {
+        throw const FormatException(
+          'اثرانگشت ری‌گیری در بک‌آپ ناسازگار است.',
+        );
+      }
+      assaysByLot.putIfAbsent(lotId, () => []).add(assay);
+    }
+
+    // Validate every lot — including lots with zero assays (forged mismatch).
+    for (final entry in lotsById.entries) {
+      final lot = entry.value;
+      final assays = assaysByLot[entry.key] ?? const <ZarMeltedAssayRecord>[];
+      ZarMeltedLotContract.assertAssayHistoryIntegrity(
+        assays,
+        workspaceId: workspaceId,
+        lotId: entry.key,
+        declaredFineness: lot.declaredFineness,
+      );
+      final current = ZarMeltedLotContract.currentAssay(assays);
+      final expectedMismatch = ZarMeltedLotContract.hasAssayMismatch(
+        declaredFineness: lot.declaredFineness,
+        current: current,
+      );
+      if (lot.assayMismatchNoted != expectedMismatch) {
+        throw const FormatException(
+          'پرچم ناهم‌خوانی محموله با تاریخچه ری‌گیری ناسازگار است.',
+        );
+      }
+    }
+  }
+
   static const _pricingSnapshotSelectCols =
       '''workspace_id, snapshot_id, identity_key, payload_json,
          content_fingerprint, captured_at, actor_id''';
@@ -2624,6 +3427,11 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    _validateMeltedBackupBlocks(
+      backup,
+      workspaceId: workspaceId,
+      schemaVersion: backup['schemaVersion'] ?? schemaVersion,
+    );
 
     // Single transaction boundary: restore + merge keep, or full rollback.
     _db.execute('BEGIN IMMEDIATE');
@@ -3457,6 +4265,24 @@ WHERE obligation_id = ? AND workspace_id = ?
             {for (final k in r.keys) k: r[k]},
         ],
       },
+      'meltedLots': {
+        'rows': [
+          for (final r in _db.select(
+            'SELECT * FROM zar_acct_melted_lots WHERE workspace_id = ?',
+            [workspaceId],
+          ))
+            {for (final k in r.keys) k: r[k]},
+        ],
+      },
+      'meltedAssays': {
+        'rows': [
+          for (final r in _db.select(
+            'SELECT * FROM zar_acct_melted_assays WHERE workspace_id = ?',
+            [workspaceId],
+          ))
+            {for (final k in r.keys) k: r[k]},
+        ],
+      },
     };
   }
 
@@ -3587,5 +4413,21 @@ WHERE obligation_id = ? AND workspace_id = ?
       'source_label',
       'actor_id',
     ], 'marketRates');
+    insertRows('zar_acct_melted_lots', [
+      'workspace_id',
+      'lot_id',
+      'payload_json',
+      'created_at',
+      'actor_id',
+    ], 'meltedLots');
+    insertRows('zar_acct_melted_assays', [
+      'workspace_id',
+      'assay_id',
+      'lot_id',
+      'payload_json',
+      'recorded_at',
+      'actor_id',
+      'content_fingerprint',
+    ], 'meltedAssays');
   }
 }

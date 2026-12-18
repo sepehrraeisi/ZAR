@@ -31,6 +31,9 @@ void main() {
           'audits',
           'costBasis',
           'industry',
+          // E2-C1 schema-7: melted provenance blocks required (may be empty).
+          'meltedLots',
+          'meltedAssays',
         ])
           key: {'rows': <Map<String, Object?>>[]},
         'ops': {
