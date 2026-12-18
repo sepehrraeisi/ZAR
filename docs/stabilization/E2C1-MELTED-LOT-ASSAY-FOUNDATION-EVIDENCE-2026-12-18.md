@@ -22,6 +22,7 @@
 | Authoritative design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
 | Implementation branch | `feature/e2c1-melted-lot-assay-foundation` (derived from `9cf66a5…`) |
 | **Implementation engineering HEAD** | **`47ed8581ecee2ec9c93eb0c0df016c6ad13ad180`** |
+| **Documentation / evidence tip HEAD** | **`071885817c5a7f18aafe756fabe8517ed7f21fdb`** — CI pin only; engineering acceptance remains `47ed858…` |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 R1–R4 remain accepted at design-contract level; not reopened.
@@ -151,6 +152,18 @@ C1 create/assay/supersede/reject paths leave financial snapshot byte-stable. Met
 
 Raw Flutter CI log (`ZAR_B5_REQUIRE_SYNC=1`): **932 PASS / 1 SKIP / 0 FAIL** (`🎉 932 tests passed, 1 skipped.`).  
 E1-C5 parity line in same job: dartMatched=34; rejectionChecks=19. Web release step: SUCCESS in flutter-checks job.
+
+### CI verification (documentation tip `0718858…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50329128699](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128699) |
+| pocketbase-authorization | SUCCESS | [50329128699](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128699) |
+| secrets-scan | SUCCESS | [50329128692](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128692) |
+| dependency-sbom | SUCCESS | [50329128692](https://github.com/sepehrraeisi/ZAR/actions/runs/50329128692) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `0718858…` |
+
+Docs-only delta vs `47ed858…`; five required checks SUCCESS on evidence tip (no recursive CI-pin chain beyond this row).
 
 Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Delta vs design baseline: **+7 PASS** (additive C1 suite; **0** new SKIP in CI).
 
