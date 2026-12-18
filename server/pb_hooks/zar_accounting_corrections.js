@@ -513,7 +513,10 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
     const unreturnedCost = math.zarAcctSubIntString(originalCost, priorCost);
     const layerQty = String(layer.data.remainingQuantity || '0');
     const layerCost = zarCorrRequireCarryingCost(math, layer.data.carryingCostToman);
-    if (layerQty !== unreturnedQty || layerCost !== unreturnedCost) {
+    if (
+      zarCorrNormDecimal(layerQty) !== zarCorrNormDecimal(unreturnedQty) ||
+      layerCost !== unreturnedCost
+    ) {
       throw new BadRequestError(
         'purchase cost is no longer separable on the layer; mixed-cost return is rejected.',
       );

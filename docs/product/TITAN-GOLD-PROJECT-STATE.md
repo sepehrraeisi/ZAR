@@ -3,9 +3,9 @@
 **Authority:** Canonical current-state and resume entry point for agents and reviewers.  
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
-**Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
-**Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 manufactured reporting / PocketBase parity / Quick Add integration — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft PR to be opened from `feature/e2b5-manufactured-reporting-parity`).
+**Last independent engineering decision recorded here:** E2-B5 **ACCEPTED — DEV SCOPE ONLY** (engineering `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`; CI-verified docs `29602297561cb624a9e0965031a57277241bc7ac`; metadata-only `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7`; CI `50305361892` / `50305361829`; Flutter **925 PASS / 1 SKIP**; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203)).  
+**Prior:** E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
+**Current package:** E2-B5 manufactured reporting / PB parity / Quick Add sync recovery — **ACCEPTED — DEV SCOPE ONLY**. Does **not** complete GLD-01…04 / RPT-14. E2-C unauthorized until separately approved.
 
 ---
 
@@ -33,7 +33,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 8. **E2-B2** commercial pricing & versioned snapshots — **ACCEPTED — DEV SCOPE ONLY** (impl `91a5b19…`; reviewed/CI `9366ef7…`; evidence `e676c85…`; Draft [#200](https://github.com/sepehrraeisi/ZAR/pull/200) Draft/unmerged). Does **not** complete GLD-03/TX-14.  
 9. **E2-B3** purchase / receiving / SID cost layers — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `f4fbbedee81d4672575351a70fd2ec72cf67e0be`; impl `14bc4ce…`; R1–R6 `5dfaa00…`; baseline `3da929b…`; CI `49534605060` / `49534605058`; evidence `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md`; Draft [#201](https://github.com/sepehrraeisi/ZAR/pull/201) Draft/unmerged). Does **not** complete GLD-01/02/04. Do not reopen without concrete integrity defect.  
 10. **E2-B4** manufactured sale / SID COGS / settlement / returns — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`; evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) Draft/unmerged). Does **not** complete GLD-01/02/03/04/TX-14. Do not reopen without concrete integrity defect.  
-11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **authorized** on `feature/e2b5-manufactured-reporting-parity` (base accepted B4). E2-C…H remain unauthorized until separately approved.
+11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`). E2-C…H remain unauthorized until separately approved.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -90,7 +90,28 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B4 baseline E–M impl | `787a7cea92c569428769df167a5c225ec0e46f26` |
 | E2-B4 Draft PR | [#202](https://github.com/sepehrraeisi/ZAR/pull/202) — Draft/unmerged; DEV acceptance ≠ merge |
 | E2-B4 evidence | `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md` |
-| E2-B5 stacked branch | `feature/e2b5-manufactured-reporting-parity` — base `feature/e2b4-manufactured-sale-returns` @ accepted B4 — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** |
+| E2-B5 stacked branch | `feature/e2b5-manufactured-reporting-parity` — base accepted B4 — **ACCEPTED — DEV SCOPE ONLY** |
+| E2-B5 Draft PR | [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged (DEV acceptance ≠ merge) |
+| E2-B5 evidence | `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md` |
+| E2-B5.1 reporting impl | `3803f09…` |
+| E2-B5.2 PB support impl | `6247b7a…` |
+| E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
+| E2-B5.4 parity addendum | `e0b7993…` (+ Quick Add snapshot gate `1a7d535…`) |
+| E2-B5 prior CI-tested HEAD | `09860e29a417efca0abeaae18f6470e0e478824c` — five checks SUCCESS; Phase A2 `49761852883`; Supply Chain `49761852843` |
+| E2-B5 prior tip (docs pin) | `c1c455410c4f5c349b59bbf1c5a80d8694da6285` |
+| E2-B5 R1–R3 implementation HEAD | `34252d48820ddff4a2fc09d317e5b22de3d9ab20` |
+| E2-B5 reviewed FAIL HEAD (hydration) | `26b84967749eef5eb8c874c39dc19018524165e9` — Flutter job FAIL (A-D-full snapshot missing under REQUIRE_SYNC); Phase A2 `49808542310` |
+| E2-B5 Final Evidence implementation | `b3c11d0fdeb4f52ca513d4e9f5ae838f325e9382` |
+| E2-B5 reviewed tip (pre-residual) | `490e501884881cd1ae0cbacf3dbb0ad6dcb8f2f0` |
+| **E2-B5 Semantic Fidelity Implementation SHA** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
+| **E2-B5 reviewed tip (pre-H1/H2)** | **`ca610a633b47c7cab49a9e7fc53927e0dd533a24`** — five checks SUCCESS; Phase A2 `49865436217`; Supply Chain `49865436720` |
+| **E2-B5 H1/H2 Implementation SHA (H1 ACCEPTED)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — Phase A2 `49878491180`; Supply `49878491306` |
+| E2-B5 H2 durable Implementation SHA | `7d0ac5f5387423fba5f9a66fc997c6127826d9d7` — Phase A2 `50301739031` / Supply `50301739027` |
+| **E2-B5 accepted engineering SHA (frozen)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — Phase A2 `50305361892`; Supply `50305361829`; **ACCEPTED — DEV SCOPE ONLY** |
+| **E2-B5 CI-verified documentation SHA** | **`29602297561cb624a9e0965031a57277241bc7ac`** — Phase A2 `50306835679`; Supply `50306835582` |
+| E2-B5 metadata-only SHA | `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7` — not engineering; Phase A2 `50308009528` / Supply `50308009421` SUCCESS (status only) |
+| E2-B5 prior durable docs tip | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` |
+| E2-B5 independent review Flutter count | **925 PASS / 1 SKIP** (raw CI logs) |
 
 ### CI trigger limitation and disposition
 
@@ -220,8 +241,12 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (authorized).  
-Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Scope: manufactured reporting, PB parity, narrow Quick Add / Fixture P, manufactured C5 addendum.
+**E2-B5 — ACCEPTED — DEV SCOPE ONLY.**  
+Engineering (frozen): `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`. CI-verified docs: `29602297561cb624a9e0965031a57277241bc7ac`. Metadata-only: `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7`.  
+CI: Phase A2 `50305361892`; Supply `50305361829`. Flutter **925 PASS / 1 SKIP**.  
+Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`. Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203) — Draft/unmerged.  
+Scope (DEV): manufactured reporting/PB parity/Fixture P sync; H1 exact hydration; H2 pre/post-snapshot/post-committed remap recovery; strict recognized payable (AP subledger vs **absolute** GL); F1–F3 compound paths.  
+Does **not** complete GLD-01…04 / **RPT-14**. Shared PB industry config remains E3. ≠ product acceptance. Do not reopen E2-A or E2-B1…B5 without concrete integrity defect. E2-C requires separate authorization.
 
 ---
 

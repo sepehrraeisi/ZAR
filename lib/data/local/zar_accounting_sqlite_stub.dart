@@ -155,6 +155,58 @@ class ZarAccountingSqlite {
   }) =>
       _webUnavailable();
 
+  String? latestAuthorizedManufacturedPricingSnapshotId({
+    required String boundWorkspaceId,
+    required String identityKey,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+  }) =>
+      _webUnavailable();
+
+  void rewriteProvisionalDeliveryObligation({
+    required String eventId,
+    required String serverObligationId,
+    required String newFingerprint,
+  }) =>
+      _webUnavailable();
+
+  void remapPendingDeliveryAtomically({
+    required String outboxId,
+    required String eventId,
+    required String localObligationId,
+    required String serverObligationId,
+    required String newFingerprint,
+  }) =>
+      _webUnavailable();
+
+  bool recoverPendingDeliveryRemapIfNeeded({
+    required String outboxId,
+    required String eventId,
+  }) =>
+      _webUnavailable();
+
+  ({
+    String linkedTradeId,
+    String assetIdentityKey,
+    String direction,
+  })? obligationCorrelationKeys(String obligationId) =>
+      _webUnavailable();
+
+  String? eventIdForIdempotencyKey(String idempotencyKey) =>
+      _webUnavailable();
+
+  bool isIdempotencyAcknowledged(String idempotencyKey) =>
+      _webUnavailable();
+
+  String? findObligationIdByCorrelation({
+    required String workspaceId,
+    required String linkedTradeId,
+    required String assetIdentityKey,
+    required String direction,
+    String? excludeObligationId,
+  }) =>
+      _webUnavailable();
+
   ({
     ZarManufacturedPieceRecord catalogPiece,
     ZarManufacturedPricingSnapshot pricingSnapshot,

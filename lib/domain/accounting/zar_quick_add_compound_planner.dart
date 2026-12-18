@@ -46,6 +46,7 @@ class ZarQuickAddCompoundPlan {
     required this.goldFineness,
     required this.deliveredQuantityExact,
     required this.settledToman,
+    this.pricingSnapshotId,
   });
 
   final String root;
@@ -61,6 +62,9 @@ class ZarQuickAddCompoundPlan {
   /// Empty when agreement-only (no delivery child).
   final String deliveredQuantityExact;
   final BigInt settledToman;
+
+  /// Authoritative B2 snapshot id — required for manufactured unique pieces.
+  final String? pricingSnapshotId;
 
   bool get hasDelivery => deliveredQuantityExact.isNotEmpty;
   bool get hasMoneyChild => !hasDelivery && settledToman > BigInt.zero;
@@ -91,6 +95,9 @@ class ZarQuickAddCompoundPlan {
           if (goldFineness != null && asset.key.startsWith('gold:'))
             'fineness': goldFineness,
           if (asset.key.startsWith('gold:')) 'goldGrams': quantityExact,
+          if (pricingSnapshotId != null &&
+              pricingSnapshotId!.trim().isNotEmpty)
+            'pricingSnapshotId': pricingSnapshotId!.trim(),
         },
       );
 
@@ -217,6 +224,7 @@ abstract final class ZarQuickAddCompoundPlanner {
     required String? cashboxId,
     String deliveredQuantity = '',
     BigInt? settledToman,
+    String? pricingSnapshotId,
   }) {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
@@ -227,6 +235,17 @@ abstract final class ZarQuickAddCompoundPlanner {
     }
     if (totalToman <= BigInt.zero) {
       throw const FormatException('مبلغ معامله برای ثبت مالی الزامی است.');
+    }
+    if (asset.isManufacturedSku) {
+      throw const FormatException(
+        'Quick Add برای SKU-WAC ساخته‌شده پشتیبانی نمی‌شود.',
+      );
+    }
+    final snap = pricingSnapshotId?.trim();
+    if (asset.isManufacturedPiece && (snap == null || snap.isEmpty)) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت مهرشده برای Quick Add قطعه ساخته‌شده الزامی است.',
+      );
     }
     final qtyExact = ZarAmountParser.normalizeExactDecimal(amount);
     final qtyToDeliver = deliveredQuantity.trim().isEmpty
@@ -244,6 +263,7 @@ abstract final class ZarQuickAddCompoundPlanner {
       goldFineness: goldFineness,
       deliveredQuantityExact: qtyToDeliver,
       settledToman: settledToman ?? BigInt.zero,
+      pricingSnapshotId: asset.isManufacturedPiece ? snap : null,
     );
   }
 

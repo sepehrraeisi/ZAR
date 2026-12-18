@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "manufactured-b5-scenarios-v2",
+  "note": "Shared manufactured semantic/aggregate contract for Dart + PocketBase. Does not modify the original 34 E1-C5 scenarios. O/P remain application-only (not server parity). Shared PocketBase industry configuration remains E3.",
+  "applicationOnly": [
+    {"id": "O-industry-config", "disposition": "application-only"},
+    {"id": "P-compound-quick-add", "disposition": "application-only", "evidence": "Fixture P + compound HTTP sync"}
+  ],
+  "policyBlocked": [
+    {"id": "sku-wac", "disposition": "rejected"},
+    {"id": "manufactured-custody-acquisition", "disposition": "unsupported"},
+    {"id": "manufactured-transfer", "disposition": "unsupported"},
+    {"id": "manufactured-openingInventory", "disposition": "unsupported"},
+    {"id": "server-report-engine", "disposition": "not-invented"}
+  ],
+  "sharedScenarios": [
+    {
+      "id": "A-D-full",
+      "engines": ["dart", "pocketbase"],
+      "note": "Seven-event acquisition lifecycle oracle",
+      "expect": {
+        "lifecycleEvents": 7,
+        "layers": [
+          {"asset": "mgold:piece:pA", "carrying": "12800000", "method": "specific_identification"},
+          {"asset": "mgold:piece:pB", "carrying": "19200000", "method": "specific_identification"},
+          {"asset": "gold:750", "carrying": "200000000"}
+        ],
+        "roleNets": {
+          "inventory_gold": "232000000",
+          "ap_control": "0",
+          "supplier_advances": "0",
+          "revenue_sales": "0",
+          "cogs": "0"
+        },
+        "cashToman": "18000000",
+        "manufacturedCarrying": "32000000",
+        "reports": {
+          "revenue": "0",
+          "cogs": "0",
+          "grossProfit": "0",
+          "ownedPieceCount": 2
+        }
+      }
+    },
+    {
+      "id": "M-dual-sales",
+      "engines": ["dart", "pocketbase"],
+      "dependsOn": "A-D-full",
+      "expect": {
+        "revenue": "35000000",
+        "cogs": "32000000",
+        "grossProfit": "3000000",
+        "manufacturedCarrying": "0",
+        "pieceGross": {"mgold:piece:pA": "2200000", "mgold:piece:pB": "800000"}
+      }
+    },
+    {
+      "id": "E-weight-labour",
+      "engines": ["dart", "pocketbase"],
+      "dependsOn": "A-D-full",
+      "expect": {
+        "revenue": "12800000",
+        "cogs": "12800000",
+        "grossProfit": "0",
+        "cashToman": "30800000",
+        "remainingCarrying": "19200000"
+      }
+    },
+    {
+      "id": "F-fixed-labour",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "revenue": "16000000",
+        "cogs": "15000000",
+        "grossProfit": "1000000",
+        "cashToman": "66000000",
+        "manufacturedCarrying": "0"
+      }
+    },
+    {
+      "id": "G-percent-labour",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "revenue": "22000000",
+        "cogs": "18000000",
+        "grossProfit": "4000000",
+        "cashToman": "72000000",
+        "manufacturedCarrying": "0"
+      }
+    },
+    {
+      "id": "H-discount-tax-preview",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "revenue": "18000000",
+        "cogs": "10000000",
+        "grossProfit": "8000000",
+        "cashToman": "68000000",
+        "taxGlPresent": false
+      }
+    },
+    {
+      "id": "I-sid-unequal",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "60000000",
+        "remainingCarrying": "14000000"
+      }
+    },
+    {
+      "id": "J-full-return",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "50000000",
+        "ap": "0",
+        "restoredCarrying": "9000000",
+        "returnLinks": 1
+      }
+    },
+    {
+      "id": "K-partial-return",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "54000000",
+        "openArCount": 0,
+        "refundPayable": "4000000",
+        "ap": "4000000",
+        "restoredCarrying": "9000000"
+      }
+    },
+    {
+      "id": "L-cancel",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "50000000",
+        "openExecutory": 0
+      }
+    },
+    {
+      "id": "L-unpaid-return",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "50000000",
+        "ap": "0",
+        "manufacturedCarrying": "0"
+      }
+    },
+    {
+      "id": "L-paid-return",
+      "engines": ["dart", "pocketbase"],
+      "expect": {
+        "cashToman": "50000000",
+        "ar": "0",
+        "manufacturedCarrying": "0"
+      }
+    },
+    {
+      "id": "Q-identity-controls",
+      "engines": ["dart", "pocketbase"],
+      "note": "SKU-WAC / missing snapshot / fractional piece fail-closed",
+      "expect": {"rejects": 3}
+    }
+  ]
+}

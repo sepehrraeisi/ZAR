@@ -16,6 +16,13 @@ try {
   zarAcctCorrections = require('./zar_accounting_corrections.js');
 }
 
+let zarAcctManufactured;
+try {
+  zarAcctManufactured = require(`${__hooks}/zar_accounting_manufactured.js`);
+} catch (_) {
+  zarAcctManufactured = require('./zar_accounting_manufactured.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -27,45 +34,32 @@ const ZAR_TRUSTED_CURRENCY_SCALE = {
   CAD: 2,
 };
 
-/// E2-B3/B5: manufactured financial posting is not implemented on PocketBase.
-/// Fail closed — never coerce `mgold:` into melted `gold:<fineness>`.
-/// Rejects explicit Dart aliases (`manufactured` / `manufacturedGold` / `mgold`)
-/// via assetType before any gold:fineness fallback.
+/// E2-B3/B5: manufactured financial posting fail-closed unless DEV-enabled.
+/// Never coerce `mgold:` into melted `gold:<fineness>`.
 function zarAccountingRejectManufacturedFinancial(
+  app,
   assetKey,
   finenessHint,
   assetTypeHint,
+  opts,
 ) {
-  const key = String(assetKey == null ? '' : assetKey).trim();
-  const fineness = String(finenessHint == null ? '' : finenessHint).trim();
-  const assetType = String(assetTypeHint == null ? '' : assetTypeHint)
-    .trim()
-    .toLowerCase();
-  const finenessLower = fineness.toLowerCase();
-  const manufacturedIntent =
-    assetType === 'manufactured' ||
-    assetType === 'manufacturedgold' ||
-    assetType === 'mgold' ||
-    key.indexOf('mgold:') === 0 ||
-    fineness.indexOf('mgold:') === 0 ||
-    finenessLower === 'manufactured' ||
-    finenessLower === 'manufacturedgold' ||
-    finenessLower === 'mgold';
-  if (manufacturedIntent) {
-    throw new BadRequestError(
-      'manufactured gold financial posting is not supported on PocketBase (deferred to B5).',
-    );
-  }
+  zarAcctManufactured.zarAccountingRejectManufacturedFinancial(
+    app,
+    assetKey,
+    finenessHint,
+    assetTypeHint,
+    opts,
+  );
 }
 
-function zarAccountingCanonicalQuantity(assetKey, quantity, unit) {
+function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
   let qty = String(quantity == null ? '' : quantity).trim();
   const unitName = String(unit == null ? '' : unit).trim().toLowerCase();
   if (unitName === 'mithqal' || unitName === 'mesghal' || unitName === 'مثقال') {
     qty = zarAcctMath.zarAcctMulDecimal(qty, '4.6083');
   }
   const key = String(assetKey || '');
-  zarAccountingRejectManufacturedFinancial(key, '');
+  zarAccountingRejectManufacturedFinancial(app, key, '', null, opts);
   if (key.indexOf('currency:') === 0) {
     const code = key.substring('currency:'.length).trim().toUpperCase();
     if (!Object.prototype.hasOwnProperty.call(ZAR_TRUSTED_CURRENCY_SCALE, code)) {
@@ -558,6 +552,13 @@ function zarAccountingBuildTransfer(app, workspaceId, payload) {
   }
   const assetKey = String(payload.assetIdentityKey || 'currency:TOMAN').trim();
   const qtyRaw = payload.quantity != null ? String(payload.quantity).trim() : '';
+  zarAccountingRejectManufacturedFinancial(
+    app,
+    assetKey,
+    payload.fineness,
+    payload.assetType,
+    { economicType: 'transfer', forceRejectTransfer: true },
+  );
 
   // Multi-asset physical transfer (gold/USD) — custody move only, no P&L.
   if (assetKey && assetKey !== 'currency:TOMAN' && qtyRaw) {
@@ -1118,25 +1119,35 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
       const finenessHint = String(payload.fineness || '').trim();
-      // B3-F2: reject manufactured intent before gold:fineness fallback.
+      const mgOpts = {
+        economicType: 'openingInventory',
+        forceRejectOpening: true,
+      };
+      // B3-F2 / B5: reject manufactured intent before gold:fineness fallback.
       zarAccountingRejectManufacturedFinancial(
+        app,
         assetKey,
         finenessHint,
         payload.assetType,
+        mgOpts,
       );
       if (!assetKey) {
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
       zarAccountingRejectManufacturedFinancial(
+        app,
         assetKey,
         finenessHint,
         payload.assetType,
+        mgOpts,
       );
       const qty = zarAccountingCanonicalQuantity(
+        app,
         assetKey,
         payload.quantity,
         payload.unit || payload.unitLabel,
+        mgOpts,
       );
       const cost = zarAccountingRequirePositiveToman(
         payload.carryingCostToman,
@@ -1210,26 +1221,45 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       let assetKey = String(payload.assetIdentityKey || '').trim();
       let qty = String(payload.quantity || payload.goldGrams || '').trim();
       const finenessHint = String(payload.fineness || '').trim();
-      // B3-F2: reject manufactured intent (incl. assetType aliases) before fallback.
+      const mgOpts = { economicType: 'tradeAgreement' };
+      // B3-F2 / B5: reject manufactured intent before gold:fineness fallback.
       zarAccountingRejectManufacturedFinancial(
+        app,
         assetKey,
         finenessHint,
         payload.assetType,
+        mgOpts,
       );
       if (!assetKey) {
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
       zarAccountingRejectManufacturedFinancial(
+        app,
         assetKey,
         finenessHint,
         payload.assetType,
+        mgOpts,
       );
-      qty = zarAccountingCanonicalQuantity(
-        assetKey,
-        qty,
-        payload.unit || payload.unitLabel,
-      );
+      let manufacturedBind = null;
+      if (zarAcctManufactured.zarManufacturedIsPieceKey(assetKey)) {
+        manufacturedBind = zarAcctManufactured.zarManufacturedBindAgreement(
+          app,
+          workspaceId,
+          Object.assign({}, payload, { assetIdentityKey: assetKey }),
+          side,
+        );
+        assetKey = manufacturedBind.identityKey;
+        qty = manufacturedBind.sealedNetAlloyGrams;
+      } else {
+        qty = zarAccountingCanonicalQuantity(
+          app,
+          assetKey,
+          qty,
+          payload.unit || payload.unitLabel,
+          mgOpts,
+        );
+      }
       const consideration = zarAccountingRequirePositiveToman(
         payload.amountToman,
         'amountToman',
@@ -1237,20 +1267,28 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const assetDir = side === 'buy' ? 'receive' : 'deliver';
       const moneyDir = side === 'buy' ? 'deliver' : 'receive';
       // Unfulfilled trade: obligations only — no AR/AP recognition.
+      const assetObl = {
+        personId: payload.personId,
+        direction: assetDir,
+        assetIdentityKey: assetKey,
+        quantity: qty,
+        economicKind: 'executoryTrade',
+        linkedTradeId: payload.tradeId || payload.dealId || null,
+        totalConsiderationToman: consideration,
+        totalAssetQuantity: qty,
+      };
+      if (manufacturedBind) {
+        assetObl.intendedCashboxId = manufacturedBind.intendedCashboxId;
+        assetObl.pricingSnapshotId = manufacturedBind.snapshotId;
+        assetObl.unitLabel = 'g';
+      } else if (payload.unit || payload.unitLabel) {
+        assetObl.unitLabel = String(payload.unit || payload.unitLabel);
+      }
       return {
         journals: [],
         movements: [],
         obligations: [
-          {
-            personId: payload.personId,
-            direction: assetDir,
-            assetIdentityKey: assetKey,
-            quantity: qty,
-            economicKind: 'executoryTrade',
-            linkedTradeId: payload.tradeId || payload.dealId || null,
-            totalConsiderationToman: consideration,
-            totalAssetQuantity: qty,
-          },
+          assetObl,
           {
             personId: payload.personId,
             direction: moneyDir,
@@ -1260,6 +1298,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
             linkedTradeId: payload.tradeId || payload.dealId || null,
             totalConsiderationToman: consideration,
             totalAssetQuantity: qty,
+            unitLabel: 'TOMAN',
           },
         ],
       };
@@ -1480,8 +1519,25 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         throw new BadRequestError('delivery obligation not found.');
       }
       const odata = zarAccountingPlainData(target.get('data'));
-      const qty = zarAcctMath.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+      const assetKeyEarly = String(odata.assetIdentityKey || '');
+      const isManufacturedPiece =
+        zarAcctManufactured.zarManufacturedIsPieceKey(assetKeyEarly);
+      if (isManufacturedPiece) {
+        zarAccountingRejectManufacturedFinancial(
+          app,
+          assetKeyEarly,
+          '',
+          null,
+          { economicType: 'delivery' },
+        );
+      }
+      let qty = zarAcctMath.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
       const owned = payload.transferControl !== false;
+      if (isManufacturedPiece && !owned) {
+        throw new BadRequestError(
+          'manufactured custody acquisition is not supported; transferControl required.',
+        );
+      }
       if (!owned) {
         const dir = odata.direction || 'receive';
         const delta = dir === 'deliver' ? '-' + qty : qty;
@@ -1515,6 +1571,23 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         );
       }
       const remBefore = String(odata.remainingQuantity || totalQty);
+      if (isManufacturedPiece) {
+        qty = zarAcctManufactured.zarManufacturedAssertCompletePieceQty(
+          qty,
+          remBefore,
+        );
+        const intended = String(odata.intendedCashboxId || '').trim();
+        if (!intended) {
+          throw new BadRequestError(
+            'manufactured delivery requires sealed intendedCashboxId on obligation.',
+          );
+        }
+        if (intended !== String(payload.cashboxId || '').trim()) {
+          throw new BadRequestError(
+            'manufactured delivery cashbox does not match sealed catalog location.',
+          );
+        }
+      }
       let remAfter;
       try {
         remAfter = zarAcctMath.zarAcctSubDecimal(remBefore, qty);
@@ -1540,6 +1613,11 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const isBuy = dir === 'receive';
       const tradeId = odata.linkedTradeId || null;
       const personId = odata.personId;
+      if (isManufacturedPiece && isBuy && payload.settleAmountToman != null) {
+        throw new BadRequestError(
+          'simultaneous settle on manufactured purchase receipt is not supported.',
+        );
+      }
 
       const allObl = zarAccountingListWorkspaceObligations(app, workspaceId);
       const tradeOpen = allObl.filter(
@@ -1791,15 +1869,25 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         }
 
         const costLayers = [
-          zarAccountingAcquireCostLayerEffect(
-            app,
-            workspaceId,
-            assetKey,
-            qty,
-            portion,
-            null,
-            effectiveAt,
-          ),
+          isManufacturedPiece
+            ? zarAcctManufactured.zarManufacturedAcquireSidCostLayerEffect(
+                app,
+                workspaceId,
+                assetKey,
+                qty,
+                portion,
+                null,
+                effectiveAt,
+              )
+            : zarAccountingAcquireCostLayerEffect(
+                app,
+                workspaceId,
+                assetKey,
+                qty,
+                portion,
+                null,
+                effectiveAt,
+              ),
         ];
         zarAccountingAssertBalanced(lines);
         return {
@@ -1828,6 +1916,17 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       if (!layer) {
         throw new BadRequestError(
           'owned sale delivery without authoritative cost basis is rejected.',
+        );
+      }
+      if (isManufacturedPiece) {
+        if (String(layer.data.method || '') !== 'specific_identification') {
+          throw new BadRequestError(
+            'manufactured sale delivery requires specific_identification SID layer.',
+          );
+        }
+        zarAcctManufactured.zarManufacturedAssertCompletePieceQty(
+          qty,
+          String(layer.data.remainingQuantity || '0'),
         );
       }
       // Accepted C2 boundary: workspace-owned quantity must reconcile to the
@@ -2388,10 +2487,7 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
         if (
           data.direction === obl.direction &&
           data.assetIdentityKey === obl.assetIdentityKey &&
-          zarAcctMath.zarAcctNormalizeIntString(
-            data.remainingQuantity || 0,
-            'remaining',
-          ) !== '0'
+          !zarAcctMath.zarAcctIsZeroDecimal(data.remainingQuantity || '0')
         ) {
           target = item.row;
           break;
@@ -2402,19 +2498,35 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
       throw new BadRequestError('obligation not found for collection.');
     }
     const data = zarAccountingPlainData(target.get('data'));
-    const before = zarAcctMath.zarAcctNormalizeIntString(
-      data.remainingQuantity || 0,
-      'remaining',
-    );
+    const beforeRaw = String(data.remainingQuantity || '0');
     const deltaRaw = String(obl.quantityDelta);
     const isNeg = deltaRaw.startsWith('-');
-    const deltaAbs = zarAcctMath.zarAcctNormalizeIntString(
-      isNeg ? deltaRaw.slice(1) : deltaRaw,
-      'quantityDelta',
-    );
-    const rem = isNeg
-      ? zarAcctMath.zarAcctSubIntString(before, deltaAbs)
-      : zarAcctMath.zarAcctAddIntString(before, deltaAbs);
+    const deltaAbsRaw = isNeg ? deltaRaw.slice(1) : deltaRaw;
+    // Metal / manufactured quantities are exact decimals; TOMAN stays integer.
+    const useDecimal =
+      beforeRaw.indexOf('.') !== -1 || String(deltaAbsRaw).indexOf('.') !== -1;
+    let before;
+    let deltaAbs;
+    let rem;
+    if (useDecimal) {
+      before = beforeRaw;
+      deltaAbs = zarAcctMath.zarAcctRequirePositiveDecimal(
+        deltaAbsRaw,
+        'quantityDelta',
+      );
+      rem = isNeg
+        ? zarAcctMath.zarAcctSubDecimal(before, deltaAbs)
+        : zarAcctMath.zarAcctAddDecimal(before, deltaAbs);
+    } else {
+      before = zarAcctMath.zarAcctNormalizeIntString(beforeRaw, 'remaining');
+      deltaAbs = zarAcctMath.zarAcctNormalizeIntString(
+        deltaAbsRaw,
+        'quantityDelta',
+      );
+      rem = isNeg
+        ? zarAcctMath.zarAcctSubIntString(before, deltaAbs)
+        : zarAcctMath.zarAcctAddIntString(before, deltaAbs);
+    }
     data.remainingQuantity = rem;
     data.lastEventId = eventId;
     if (obl.allocatedConsiderationToman != null) {
@@ -2461,7 +2573,7 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   const rec = new Record(col);
   rec.set('id', oid);
   rec.set('workspace', workspaceId);
-  rec.set('data', {
+  const oblData = {
     eventId: eventId,
     personId: obl.personId,
     direction: obl.direction,
@@ -2473,7 +2585,17 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
     linkedTradeId: obl.linkedTradeId || null,
     totalConsiderationToman: obl.totalConsiderationToman || null,
     totalAssetQuantity: obl.totalAssetQuantity || null,
-  });
+  };
+  if (obl.unitLabel) {
+    oblData.unitLabel = String(obl.unitLabel);
+  }
+  if (obl.intendedCashboxId) {
+    oblData.intendedCashboxId = String(obl.intendedCashboxId);
+  }
+  if (obl.pricingSnapshotId) {
+    oblData.pricingSnapshotId = String(obl.pricingSnapshotId);
+  }
+  rec.set('data', oblData);
   rec.set('revision', 1);
   txApp.save(rec);
   const fulfilled = obl.immediateFulfilment
@@ -3143,10 +3265,139 @@ function injectCorruption(e) {
   throw new BadRequestError('unsupported corruption injection kind.');
 }
 
+/// Trusted lab/CI seed for manufactured catalog + pricing snapshot.
+/// Requires foundation + manufactured DEV enablement + test-inject lab gate.
+/// Never activatable by an arbitrary client economic payload alone.
+function seedManufactured(e) {
+  const app = e.app;
+  // Probe: proves this exact hook revision is loaded in the disposable lab.
+  if ((e.requestInfo().body || {})._probeHookRevision === true) {
+    return e.json(200, { hookRevision: 'b5-seed-v3' });
+  }
+  if (!zarAccountingFoundationEnabled(app)) {
+    throw new ForbiddenError('accounting foundation route disabled.');
+  }
+  if (!zarAcctManufactured.zarManufacturedFinancialDevEnabled(app)) {
+    throw new ForbiddenError(
+      'manufactured financial DEV enablement required for catalog seed.',
+    );
+  }
+  if (!zarAccountingTestInjectLabGate(app)) {
+    throw new ForbiddenError(
+      'manufactured catalog seed requires accounting test-inject lab gate.',
+    );
+  }
+  const auth = e.auth;
+  if (!auth || !auth.id) {
+    throw new UnauthorizedError('authentication required.');
+  }
+  const body = e.requestInfo().body || {};
+  const workspaceId = String(body.workspaceId || '').trim();
+  if (!workspaceId) throw new BadRequestError('workspaceId required.');
+  zarAccountingAssertMember(app, workspaceId, auth.id);
+
+  // Prefer flat top-level fields (reliable under PocketBase body parsing).
+  // Nested catalogPiece/pricingSnapshot objects are a fallback only.
+  const nestedPiece =
+    body.catalogPiece && typeof body.catalogPiece === 'object'
+      ? body.catalogPiece
+      : body.piece && typeof body.piece === 'object'
+        ? body.piece
+        : {};
+  const nestedSnap =
+    body.pricingSnapshot && typeof body.pricingSnapshot === 'object'
+      ? body.pricingSnapshot
+      : body.snapshot && typeof body.snapshot === 'object'
+        ? body.snapshot
+        : {};
+  const piece = {
+    workspaceId: workspaceId,
+    identityKey: String(
+      body.identityKey || nestedPiece.identityKey || '',
+    ).trim(),
+    pieceCount:
+      body.pieceCount != null
+        ? body.pieceCount
+        : nestedPiece.pieceCount != null
+          ? nestedPiece.pieceCount
+          : 1,
+    grossGrams: String(body.grossGrams || nestedPiece.grossGrams || '').trim(),
+    nonMetalGrams: String(
+      body.nonMetalGrams || nestedPiece.nonMetalGrams || '',
+    ).trim(),
+    netAlloyGrams: String(
+      body.netAlloyGrams || nestedPiece.netAlloyGrams || '',
+    ).trim(),
+    fineness: String(body.fineness || nestedPiece.fineness || '').trim(),
+    pureMetalGrams: String(
+      body.pureMetalGrams || nestedPiece.pureMetalGrams || '',
+    ).trim(),
+    ownership: String(body.ownership || nestedPiece.ownership || 'owned').trim(),
+    cashboxId: String(body.cashboxId || nestedPiece.cashboxId || '').trim(),
+    skuId: String(body.skuId || nestedPiece.skuId || ''),
+    productLabel: String(body.productLabel || nestedPiece.productLabel || ''),
+    sealedAt: String(body.sealedAt || nestedPiece.sealedAt || ''),
+  };
+  if (!piece.identityKey) {
+    throw new BadRequestError('identityKey required for manufactured seed.');
+  }
+  const snapshotBody = {
+    snapshotId: String(
+      body.snapshotId ||
+        nestedSnap.snapshotId ||
+        nestedSnap.id ||
+        '',
+    ).trim(),
+    workspaceId: workspaceId,
+    identityKey: String(
+      body.snapshotIdentityKey ||
+        nestedSnap.identityKey ||
+        piece.identityKey ||
+        '',
+    ).trim(),
+    sealedAttributeFingerprint: String(
+      body.sealedAttributeFingerprint ||
+        nestedSnap.sealedAttributeFingerprint ||
+        '',
+    ).trim(),
+    policyVersion: String(
+      body.policyVersion || nestedSnap.policyVersion || 'lab-b2',
+    ).trim(),
+    contractualConsiderationToman:
+      body.contractualConsiderationToman != null
+        ? String(body.contractualConsiderationToman)
+        : nestedSnap.contractualConsiderationToman != null
+          ? String(nestedSnap.contractualConsiderationToman)
+          : null,
+    sealedAt: String(body.snapshotSealedAt || nestedSnap.sealedAt || ''),
+  };
+  if (!snapshotBody.snapshotId) {
+    throw new BadRequestError('snapshotId required for manufactured seed.');
+  }
+  const catalogResult = zarAcctManufactured.zarManufacturedUpsertCatalog(
+    app,
+    workspaceId,
+    piece,
+  );
+  const snapResult = zarAcctManufactured.zarManufacturedUpsertSnapshot(
+    app,
+    workspaceId,
+    snapshotBody,
+  );
+  return e.json(200, {
+    seeded: true,
+    catalog: catalogResult,
+    pricingSnapshot: snapResult,
+    note:
+      'DEV fixture only — not production industry authorization (E3 deferred).',
+  });
+}
+
 module.exports = {
   post,
   snapshot,
   injectCorruption,
+  seedManufactured,
   zarAccountingFingerprint,
   zarAccountingCanonical,
   zarAccountingRequirePositiveToman,

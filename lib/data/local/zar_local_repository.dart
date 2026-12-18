@@ -1090,23 +1090,33 @@ class ZarLocalRepository
     required int? totalToman,
   }) {
     if (kind == null) return null;
-    if (tomanRateDecimal == null || totalToman == null) {
+    if (totalToman == null) {
+      throw const FormatException('Stored deal pricing is incomplete.');
+    }
+    // Manufactured ops may omit toman_rate_decimal (total-only); other kinds
+    // still require an explicit rate.
+    if (tomanRateDecimal == null && kind != 'manufacturedGold') {
       throw const FormatException('Stored deal pricing is incomplete.');
     }
     // Pre-20106 mirrors stored silver pricing as kind "coin". Repair on read.
+    // Manufactured ops rows use pricingKind "manufacturedGold" with total toman;
+    // decode as gold pricing for local snapshot compatibility (ledger is SoT).
     final resolvedKind =
         kind == 'coin' && assetType == ZarAssetType.silver.name
         ? 'silver'
-        : kind;
+        : (kind == 'manufacturedGold' ? 'gold' : kind);
     if (resolvedKind == 'gold' || resolvedKind == 'silver') {
       final fineness =
           goldFinenessDecimal ??
           goldFineness?.toString() ??
-          (resolvedKind == 'silver' ? zarDefaultSilverFineness : null);
+          (resolvedKind == 'silver'
+              ? zarDefaultSilverFineness
+              : (kind == 'manufacturedGold' ? '750' : null));
       if (fineness == null) {
         throw FormatException('Stored $resolvedKind fineness is missing.');
       }
-      final pricePerUnit = ZarTomanAmount(int.parse(tomanRateDecimal));
+      final rateRaw = tomanRateDecimal ?? totalToman.toString();
+      final pricePerUnit = ZarTomanAmount(int.parse(rateRaw));
       final total = ZarTomanAmount(totalToman);
       final inputWeight = goldInputDecimal ?? '1';
       final inputUnit = ZarGoldUnit.values.byName(
@@ -1138,7 +1148,7 @@ class ZarLocalRepository
     }
     if (resolvedKind == 'currency') {
       return ZarCurrencyDealPricing(
-        tomanPerUnit: tomanRateDecimal,
+        tomanPerUnit: tomanRateDecimal!,
         totalToman: ZarTomanAmount(totalToman),
       );
     }
@@ -1218,15 +1228,22 @@ class ZarLocalRepository
     if (type == ZarAssetType.coin) {
       throw const FormatException('Coin amount requires child rows.');
     }
-    if (type == ZarAssetType.gold) {
+    if (type == ZarAssetType.gold ||
+        type == ZarAssetType.manufacturedGold) {
       if (goldDecimal == null || goldUnit == null) {
         throw const FormatException('Invalid persisted gold amount.');
       }
+      // Manufactured ops rows reuse gold weight columns; gold_purity often holds
+      // the piece/SKU id, not assay fineness. Canonical mgold identity is in the
+      // ledger — use a stable assay placeholder so ZarDeal decode can proceed.
+      final purity = type == ZarAssetType.manufacturedGold
+          ? '750'
+          : goldPurity;
       return ZarGoldAssetAmount(
         ZarGoldQuantity(
           decimal: goldDecimal,
           unit: ZarGoldUnit.values.byName(goldUnit),
-          purity: goldPurity,
+          purity: purity,
         ),
       );
     }

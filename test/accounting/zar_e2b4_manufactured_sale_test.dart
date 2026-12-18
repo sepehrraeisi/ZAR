@@ -1756,7 +1756,8 @@ void main() {
       await db2.closeAsync();
     });
 
-    test('Fixture P (Quick Add) remains gated — deferred past B4', () {
+    test('Fixture P (Quick Add) still does not require broad financial flag', () {
+      // B5.3 implements Fixture P under narrow purchase/sale gates.
       expect(ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled, isFalse);
       expect(ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled, isTrue);
     });

@@ -747,6 +747,205 @@ class ZarFinancialQueries {
     );
   }
 
+  /// Manufactured piece inventory summary — never copies melted gold rows.
+  ///
+  /// Uses [ZarManufacturedReports] over the one ledger. Unavailable when
+  /// catalog/cost evidence is incomplete (does not invent zero).
+  ZarFinancialReadResult<String> projectCanonicalManufacturedInventorySummary({
+    required bool foundationEnabled,
+    ZarPersistentAccountingRepository? accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    String? cashboxId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+    int take = 2,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    final ready = accountingRepo != null && accountingRepo.isReady;
+    final authority = ZarFinancialAuthority.resolve(
+      foundationEnabled: foundationEnabled,
+      canonicalReady: ready,
+    );
+    switch (authority) {
+      case ZarFinancialAuthorityKind.unavailable:
+        return ZarFinancialReadResult.unavailable(scope: scope);
+      case ZarFinancialAuthorityKind.legacy:
+        return ZarFinancialReadResult.unavailable(
+          reasonFa: 'موجودی مصنوعات فقط از Accounting Core.',
+          scope: scope,
+        );
+      case ZarFinancialAuthorityKind.canonical:
+        Map<String, ZarManufacturedPieceRecord>? catalog;
+        try {
+          catalog = accountingRepo!.db.loadAuthorizedManufacturedCatalog(
+            boundWorkspaceId: workspaceId,
+            actorId: actorId,
+            trustedPermissions: permissions,
+          );
+        } on FormatException {
+          catalog = null;
+        }
+        final report = ZarManufacturedReports.inventory(
+          store: accountingRepo!.memoryStore,
+          scope: scope,
+          catalogByIdentityKey: catalog,
+        );
+        if (report.completeness != ZarReportCompleteness.complete &&
+            report.rows.isEmpty) {
+          return ZarFinancialReadResult.unavailable(
+            reasonFa: report.note ?? 'شواهد موجودی مصنوعات ناموجود است.',
+            scope: scope,
+          );
+        }
+        final owned = report.rows.where((r) => r.isOwned).toList();
+        if (owned.isEmpty) {
+          return ZarFinancialReadResult.canonical('—', scope: scope);
+        }
+        final parts = <String>[];
+        for (final row in owned.take(take)) {
+          final piece = row.asset.manufacturedId ?? row.asset.key;
+          final qty = row.ownedQuantity;
+          parts.add('$qty $piece');
+        }
+        final suffix = report.completeness != ZarReportCompleteness.complete
+            ? ' (ناقص)'
+            : '';
+        return ZarFinancialReadResult.canonical(
+          '${parts.join(' · ')}$suffix',
+          scope: scope,
+        );
+    }
+  }
+
+  /// Authorized manufactured dashboard / inventory / profitability adapters.
+  ZarFinancialReadResult<ZarManufacturedDashboardReport>
+      projectManufacturedDashboard({
+    required ZarPersistentAccountingRepository accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
+    DateTime? asOf,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+      requireSensitiveView: true,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    if (!accountingRepo.isReady) {
+      return ZarFinancialReadResult.unavailable(scope: scope);
+    }
+    Map<String, ZarManufacturedPieceRecord>? catalog;
+    try {
+      catalog = accountingRepo.db.loadAuthorizedManufacturedCatalog(
+        boundWorkspaceId: workspaceId,
+        actorId: actorId,
+        trustedPermissions: permissions,
+      );
+    } on FormatException {
+      catalog = null;
+    }
+    return ZarFinancialReadResult.canonical(
+      ZarManufacturedReports.dashboard(
+        store: accountingRepo.memoryStore,
+        scope: scope,
+        catalogByIdentityKey: catalog,
+        asOf: asOf,
+      ),
+      scope: scope,
+    );
+  }
+
+  ZarFinancialReadResult<ZarManufacturedInventoryReport>
+      projectManufacturedInventory({
+    required ZarPersistentAccountingRepository accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.operational,
+    DateTime? asOf,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    if (!accountingRepo.isReady) {
+      return ZarFinancialReadResult.unavailable(scope: scope);
+    }
+    Map<String, ZarManufacturedPieceRecord>? catalog;
+    try {
+      catalog = accountingRepo.db.loadAuthorizedManufacturedCatalog(
+        boundWorkspaceId: workspaceId,
+        actorId: actorId,
+        trustedPermissions: permissions,
+      );
+    } on FormatException {
+      catalog = null;
+    }
+    return ZarFinancialReadResult.canonical(
+      ZarManufacturedReports.inventory(
+        store: accountingRepo.memoryStore,
+        scope: scope,
+        catalogByIdentityKey: catalog,
+        asOf: asOf,
+      ),
+      scope: scope,
+    );
+  }
+
+  ZarFinancialReadResult<ZarManufacturedProfitabilityReport>
+      projectManufacturedProfitability({
+    required ZarPersistentAccountingRepository accountingRepo,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
+    ZarReportPeriod? period,
+    DateTime? asOf,
+  }) {
+    final denyFa = _denyReason(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+      accountingRepo: accountingRepo,
+      requireSensitiveView: true,
+    );
+    if (denyFa != null) {
+      return ZarFinancialReadResult.unavailable(reasonFa: denyFa, scope: scope);
+    }
+    if (!accountingRepo.isReady) {
+      return ZarFinancialReadResult.unavailable(scope: scope);
+    }
+    return ZarFinancialReadResult.canonical(
+      ZarManufacturedReports.pieceProfitability(
+        store: accountingRepo.memoryStore,
+        scope: scope,
+        period: period,
+        asOf: asOf,
+      ),
+      scope: scope,
+    );
+  }
+
   /// Authorized snapshot of the existing reporting engine.
   ///
   /// [uiMode] and [profile] are accepted and ignored. They do not change
