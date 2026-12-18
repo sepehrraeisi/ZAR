@@ -1,12 +1,15 @@
 # E2-C1 — Melted Gold Lot & Assay Provenance Foundation
 
-**Package status:** **E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW**  
-**Owner authorization:** implementation + C1-R1…R5 + I1–I3 + exact-identity restore residual authorized (DEV scope only) — **not** implementation acceptance, product acceptance, accounting-policy approval, production readiness, or merge.  
-**Independent reviews:** `6413478914` (C1-R1…R5; R2/R5 **accepted** at `6414585439`); `6414585439` on engineering `d057778…` — I1–I3 (R2/R5 accepted); `6415781578` on engineering `3191f70…` — **I1/I2 accepted**; **I3 state-machine replay/malformed/mismatch accepted**; one exact SQL row/payload identity residual corrected on `f1e02ec…`. Do **not** reopen accepted I1/I2/R2/R5/I3 state-machine items.
+**Package status:** **E2-C1 — ACCEPTED — DEV SCOPE ONLY**  
+**Independent acceptance review:** `6416591210` (2026-12-18) — final exact-identity residual review **CLOSED**.  
+**Frozen engineering HEAD:** **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) Draft/unmerged.  
+**CI-verified documentation SHA:** `7e8dabd538eee994d093e77cd22ab44ca1cbed18` (5/5 SUCCESS). Metadata tip at acceptance recording may advance docs-only; **do not treat tip as engineering freeze**.  
+**Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, or C2–C5 authorization.  
+**Independent review trail:** `6413478914` → `6414585439` (R2/R5 + I1–I3) → `6415781578` (exact-identity residual) → **`6416591210` (DEV acceptance)**. Do **not** reopen without a concrete integrity defect.
 
-**Primary Requirement ID:** **MLT-02** — **partial implementation evidence only** (InitialStatus unchanged; not marked complete).  
+**Primary Requirement ID:** **MLT-02** — **partial** only (InitialStatus unchanged; not marked complete).  
 **Coordination (not closure):** MLT-01/03/04, ACC-12…19/22…24, TX-15/16, PRD-04/08/09/10/11, MIX-01.  
-**Explicitly outside:** C2–C5; E2-D…H; E3 shared PB industry config; RPT-14; ACC-20/21; GATE-05/06 product; FeatureRegistry readiness promotion; production.
+**Explicitly outside / deferred:** C2–C5; E2-D…H; E3 shared PB industry config; RPT-14; ACC-20/21; GATE-05/06 product; F16 melted PocketBase cross-device sync (**NOT IMPLEMENTED / DEFERRED**); production.
 
 **ECC:** FALLBACK. No invented agent execution.
 
@@ -25,9 +28,9 @@
 | Prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` |
 | Prior residual engineering (R1…R5; R2/R5 accepted) | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** |
 | **I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** |
-| **Exact-identity restore engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6415781578` |
-| **Evidence / documentation tip** | **`7e8dabd538eee994d093e77cd22ab44ca1cbed18`** — docs pin `f205fea…`; five checks @ tip |
-| Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
+| **Frozen accepted engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6416591210`; Phase A2 `50365599407`; Supply `50365594106` |
+| **CI-verified documentation SHA** | **`7e8dabd538eee994d093e77cd22ab44ca1cbed18`** — docs pin `f205fea…`; Phase A2 `50366912050`; Supply `50366912019` |
+| Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design`; **DEV acceptance ≠ merge** |
 
 Design-contract R1–R4 remain accepted; not reopened. R2 fingerprint/replay and R5 executable F14/F16/F17 accepted at review `6414585439` — do not reopen.
 
@@ -265,8 +268,20 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **936 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 
 Requirements blob unchanged vs engineering `f1e02ec…`.
 
-## 11. Disposition
+## 11. Independent acceptance (review 6416591210)
 
-**E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW**
+**E2-C1 — ACCEPTED — DEV SCOPE ONLY**
 
-Do not commence C2. No merge / force-push / production / self-acceptance.
+Exact-identity restore residual **CLOSED**. Engineering freeze: `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`.  
+Engineering CI: 5/5 SUCCESS (A2 [50365599407](https://github.com/sepehrraeisi/ZAR/actions/runs/50365599407), Supply [50365594106](https://github.com/sepehrraeisi/ZAR/actions/runs/50365594106)); Flutter **936 PASS / 1 SKIP**; E1-C5 **34/34**; web release SUCCESS.  
+Docs CI @ `7e8dabd…`: 5/5 SUCCESS (A2 [50366912050](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912050), Supply [50366912019](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912019)); post-engineering diff docs-only. No recursive CI pin chain.
+
+**Scope accepted (DEV):** local observational lot/assay provenance; authorization; exact canonical identities; append-only lifecycle/replay; SQLite/current backup restoration; financial snapshot hydration preservation; zero-financial-effect evidence.  
+**MLT-02** remains **PARTIAL**. **F16** melted PB cross-device sync remains **NOT IMPLEMENTED / DEFERRED**. 153 Requirement IDs / InitialStatus unchanged.
+
+## 12. Disposition
+
+**E2-C1 — ACCEPTED — DEV SCOPE ONLY.**  
+**E2-C2 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+
+No merge / force-push / production. Do not start C2–C5 / E2-D…H / E3 without a separate explicit owner task.
