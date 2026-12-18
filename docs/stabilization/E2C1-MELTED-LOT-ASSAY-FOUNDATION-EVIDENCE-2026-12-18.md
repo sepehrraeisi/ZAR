@@ -23,7 +23,7 @@
 | Authoritative design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
 | Implementation branch | `feature/e2c1-melted-lot-assay-foundation` (derived from `9cf66a5…`) |
 | Prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` |
-| **C1-R1…R5 residual engineering HEAD** | *(filled after residual eng commit / CI)* |
+| **C1-R1…R5 residual engineering HEAD** | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 Design-contract R1–R4 remain accepted; not reopened. Residual C1-R1…R5 are implementation corrections only.
@@ -115,7 +115,7 @@ Client-provided workspace/actor never authorize alone.
 | C1-F14 | Mixed economic keys / no financial effect |
 | C1-F15 | Atomic rejection leaves durable state unchanged |
 | C1-F16 | **Honest local-only** — no PB melted collection; authz at SQLite boundary |
-| C1-F17 | Financial comparator negative control (post purchase changes durable fingerprint) |
+| C1-F17 | Equal-cardinality financial comparator negatives (money/qty/identity/obligations + accounts/periods/policies) |
 
 Focused suite (pre-residual): **7 PASS**. Residual suite: **9 PASS** (`test/accounting/zar_e2c1_melted_lot_assay_foundation_test.dart`).
 
@@ -150,17 +150,20 @@ C1 create/assay/supersede/reject paths leave financial snapshot byte-stable. Met
 | dependency-sbom | SUCCESS | [50327869577](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869577) |
 | GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) |
 
-### CI verification (residual engineering HEAD — after push)
+### CI verification (residual engineering HEAD `d057778…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | *(pending)* |  |
-| pocketbase-authorization | *(pending)* |  |
-| secrets-scan | *(pending)* |  |
-| dependency-sbom | *(pending)* |  |
-| GitGuardian Security Checks | *(pending)* |  |
+| flutter-checks | SUCCESS | [50336831318](https://github.com/sepehrraeisi/ZAR/actions/runs/50336831318) |
+| pocketbase-authorization | SUCCESS | [50336831318](https://github.com/sepehrraeisi/ZAR/actions/runs/50336831318) |
+| secrets-scan | SUCCESS | [50336831245](https://github.com/sepehrraeisi/ZAR/actions/runs/50336831245) |
+| dependency-sbom | SUCCESS | [50336831245](https://github.com/sepehrraeisi/ZAR/actions/runs/50336831245) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `d057778…` |
 
-Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Prior C1 eng CI: **932 PASS / 1 SKIP**. Residual local C1 suite **+2 PASS** vs prior focused 7 (R fixtures folded into 9 tests; **0** new SKIP invented).
+Raw Flutter CI log (`ZAR_B5_REQUIRE_SYNC=1`): **934 PASS / 1 SKIP / 0 FAIL** (`🎉 934 tests passed, 1 skipped.`).  
+E1-C5 parity line in same job: dartMatched=34; rejectionChecks=19. Web release step: SUCCESS in flutter-checks job.
+
+Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Prior C1 eng CI (`47ed858…`): **932 PASS / 1 SKIP**. Residual CI **+2 PASS** vs prior eng CI (additive R fixtures; **1** existing SKIP unchanged in CI).
 
 ---
 
