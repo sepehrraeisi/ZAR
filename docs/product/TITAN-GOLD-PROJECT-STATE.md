@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B4 **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility impl `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`).  
 **Prior:** E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current implementation package:** E2-B5 H2 Post-Snapshot Durable Recovery — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (stacked on accepted B4; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). **H1 ACCEPTED** (do not reopen) on `8c018d1…`. Implementation/CI HEAD `7d0ac5f…` (Phase A2 `50301739031` / Supply `50301739027`); prior independent review Flutter **923 PASS / 1 SKIP** on tip `1e484e7…` recorded separately; prior Semantic Fidelity impl `0da4bf9…`.
+**Current implementation package:** E2-B5 H2 Finalization & Accounting Invariant — **NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203); evidence `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`). **H1 ACCEPTED** (do not reopen). Engineering/CI HEAD **`e7ffd94…`** (Phase A2 `50305361892` / Supply `50305361829`). Independent review baseline **`7d0ac5f…` / docs `a6ff0ba…`** — **924 PASS / 1 SKIP** recorded separately.
 
 ---
 
@@ -106,10 +106,12 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-B5 Semantic Fidelity Implementation SHA** | **`0da4bf9c2b3892747b45cf04d320b4878b16dd5b`** |
 | **E2-B5 reviewed tip (pre-H1/H2)** | **`ca610a633b47c7cab49a9e7fc53927e0dd533a24`** — five checks SUCCESS; Phase A2 `49865436217`; Supply Chain `49865436720` |
 | **E2-B5 H1/H2 Implementation SHA (H1 ACCEPTED)** | **`8c018d187ea091a96bf5e1d648de8679b5c56626`** — Phase A2 `49878491180`; Supply `49878491306` |
-| **E2-B5 H2 durable Implementation SHA** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** |
-| **E2-B5 Final CI-tested HEAD (engineering)** | **`7d0ac5f5387423fba5f9a66fc997c6127826d9d7`** — five checks SUCCESS; Phase A2 `50301739031`; Supply Chain `50301739027`; **NOT ACCEPTED** |
-| **E2-B5 documentation tip (five CI)** | **`a6ff0ba2ba8d20787be8d4356d38be988bf8ebec`** — Phase A2 `50302950067`; Supply Chain `50302950236`; SUCCESS |
-| E2-B5 prior independent review tip | `1e484e7dfa2b8f357e5c8252fedc44053a5e217d` — Flutter **923 PASS / 1 SKIP** (separate from this package observations) |
+| E2-B5 H2 durable Implementation SHA | `7d0ac5f5387423fba5f9a66fc997c6127826d9d7` — Phase A2 `50301739031` / Supply `50301739027` |
+| **E2-B5 H2 finalization Implementation SHA** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** |
+| **E2-B5 Final CI-tested HEAD (engineering)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — five checks SUCCESS; Phase A2 `50305361892`; Supply `50305361829`; **NOT ACCEPTED** |
+| E2-B5 CI-verified documentation tip (review baseline) | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` — Phase A2 `50302950067`; Supply `50302950236` |
+| E2-B5 independent review baseline | `7d0ac5f…` / docs `a6ff0ba…` — Flutter **924 PASS / 1 SKIP** (separate observations) |
+| E2-B5 prior independent review tip | `1e484e7…` — Flutter **923 PASS / 1 SKIP** |
 
 ### CI trigger limitation and disposition
 
