@@ -3,7 +3,7 @@
 **Status:** **E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**  
 **Independent design acceptance HEAD (exact):** `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`  
 **Limitations:** ≠ product acceptance; ≠ C1–C5 implementation authorization; ≠ readiness promotion; InitialStatus unchanged.  
-**Implementation:** **NOT AUTHORIZED** until a separate owner task authorizes a slice. **E2-C1 — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**  
+**Implementation:** Design acceptance ≠ C2–C5 authorization. **E2-C1** owner-authorized for implementation only — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** (`feature/e2c1-melted-lot-assay-foundation`; evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`).  
 **Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged (design acceptance ≠ merge)
 
 ### Review disposition trail
