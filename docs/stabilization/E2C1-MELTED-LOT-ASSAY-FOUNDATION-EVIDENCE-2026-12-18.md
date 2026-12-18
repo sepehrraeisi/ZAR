@@ -21,7 +21,8 @@
 | Accepted B5 documentation | `af47819cdaf432a40bb8f2c7fdf5e475d7c1e1bb` |
 | Authoritative design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
 | Implementation branch | `feature/e2c1-melted-lot-assay-foundation` (derived from `9cf66a5…`) |
-| Draft PR base | `feature/e2c-melted-gold-design` |
+| **Implementation engineering HEAD** | **`47ed8581ecee2ec9c93eb0c0df016c6ad13ad180`** |
+| Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 R1–R4 remain accepted at design-contract level; not reopened.
 
@@ -136,10 +137,22 @@ C1 create/assay/supersede/reject paths leave financial snapshot byte-stable. Met
 | E1-C5 server hydration + B5 remap + manufactured sync roundtrip | **7 PASS**; hydratedSnapshots=34 |
 | Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **930 PASS / 3 SKIP / 0 FAIL** |
 | Web release (`flutter build web --release`) | **SUCCESS** (`√ Built build\web`; pre-existing Wasm dry-run warnings only) |
-| PocketBase authz / secrets / SBOM | *(CI — do not invent; fill run IDs after push)* |
+| Five required CI checks @ `47ed858…` | **ALL SUCCESS** (see table below) |
 
-Baseline E2-C design CI tip reported **925 PASS / 0 FAIL / 1 SKIP**.  
-Local full suite here: **930 PASS / 3 SKIP**. Delta vs that baseline: **+5 PASS / +2 SKIP**. Focused C1 suite contributes **+7 PASS**; remaining variance is local harness / existing SKIP paths under `ZAR_B5_REQUIRE_SYNC=1` — **CI raw logs remain authoritative** after Draft PR checks complete.
+### CI verification (engineering HEAD `47ed858…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50327869615](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869615) |
+| pocketbase-authorization | SUCCESS | [50327869615](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869615) |
+| secrets-scan | SUCCESS | [50327869577](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869577) |
+| dependency-sbom | SUCCESS | [50327869577](https://github.com/sepehrraeisi/ZAR/actions/runs/50327869577) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) |
+
+Raw Flutter CI log (`ZAR_B5_REQUIRE_SYNC=1`): **932 PASS / 1 SKIP / 0 FAIL** (`🎉 932 tests passed, 1 skipped.`).  
+E1-C5 parity line in same job: dartMatched=34; rejectionChecks=19. Web release step: SUCCESS in flutter-checks job.
+
+Baseline E2-C design CI tip: **925 PASS / 1 SKIP**. Delta vs design baseline: **+7 PASS** (additive C1 suite; **0** new SKIP in CI).
 
 ---
 
