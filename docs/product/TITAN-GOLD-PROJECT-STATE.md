@@ -110,6 +110,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-B5 H2 finalization Implementation SHA** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** |
 | **E2-B5 Final CI-tested HEAD (engineering)** | **`e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`** — five checks SUCCESS; Phase A2 `50305361892`; Supply `50305361829`; **NOT ACCEPTED** |
 | E2-B5 CI-verified documentation tip (review baseline) | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` — Phase A2 `50302950067`; Supply `50302950236` |
+| **E2-B5 branch documentation tip (H2 finalization closure)** | **`29602297561cb624a9e0965031a57277241bc7ac`** — Phase A2 `50306835679`; Supply `50306835582`; five checks SUCCESS |
 | E2-B5 independent review baseline | `7d0ac5f…` / docs `a6ff0ba…` — Flutter **924 PASS / 1 SKIP** (separate observations) |
 | E2-B5 prior independent review tip | `1e484e7…` — Flutter **923 PASS / 1 SKIP** |
 
@@ -241,11 +242,11 @@ Evidence: `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15
 Scope (DEV): application sale + SID COGS + settlement/returns; E2-A tradingAssets eligibility (`mgold:piece:<id>`); fixtures E–M; R2 integrity.  
 Does **not** complete GLD-01/02/03/04/TX-14. ≠ product acceptance. Do not reopen without concrete integrity defect. B5 is a separate authorized package.
 
-**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (H2 post-snapshot durable recovery only; **H1 ACCEPTED — do not reopen**).  
+**E2-B5 — NOT ACCEPTED — PENDING INDEPENDENT REVIEW** (H2 finalization & strict AP invariant; **H1 ACCEPTED — do not reopen**).  
 Branch: `feature/e2b5-manufactured-reporting-parity` (base accepted B4). Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203).  
 Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md`.  
-Scope (this candidate): durable `remapCorrelation` across authoritative snapshot + restart; Fixture P post-snapshot lab (`pCmpH2p`); preserve pre-snapshot H2 + F1–F3 compound paths.  
-CI: Phase A2 `50301739031` / Supply `50301739027` SUCCESS on `7d0ac5f…`; five required checks SUCCESS. Prior review on `1e484e7…` recorded **923 PASS / 1 SKIP** separately.  
+Scope (this candidate): idempotent recognition after committed remap (`localObligationIdPrior`); post-committed Fixture P lab (`pCmpH2c`); strict recognized-payable oracle on post-snapshot recovery; preserve prior H2/F1–F3 paths.  
+CI: Phase A2 `50305361892` / Supply `50305361829` SUCCESS on engineering HEAD `e7ffd94…`. Review baseline `7d0ac5f…` / docs `a6ff0ba…` recorded **924 PASS / 1 SKIP** separately.  
 Does **not** complete GLD-01…04 / RPT-14. Shared PB industry config remains E3. Broad financial flag and FeatureRegistry readiness stay off. ≠ product acceptance.
 
 ---

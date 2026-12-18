@@ -36,7 +36,7 @@
 | Phase A2 (H2 finalization impl) | **`50305361892`** SUCCESS |
 | Supply Chain (H2 finalization impl) | **`50305361829`** SUCCESS |
 | CI-verified documentation tip (baseline بازبینی) | `a6ff0ba2ba8d20787be8d4356d38be988bf8ebec` — Phase A2 `50302950067` / Supply `50302950236` |
-| Branch documentation tip (این بسته) | tip شاخه پس از push همین سند؛ **بدون زنجیرهٔ pin فقط-docs** |
+| **Branch documentation tip (H2 finalization)** | **`29602297561cb624a9e0965031a57277241bc7ac`** — پنج چک SUCCESS؛ Phase A2 `50306835679` / Supply `50306835582` (engineering منجمد `e7ffd94…`؛ بدون pin فقط-docs بعد از این) |
 | Phase A2 / Supply (بازبینی ورودی `ca610a6`) | `49865436217` / `49865436720` SUCCESS |
 | ثبت نیازمندی‌ها (۱۵۳) | بدون تغییر InitialStatus |
 
