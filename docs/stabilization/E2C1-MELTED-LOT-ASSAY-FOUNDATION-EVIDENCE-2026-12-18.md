@@ -1,8 +1,8 @@
 # E2-C1 — Melted Gold Lot & Assay Provenance Foundation
 
-**Package status:** **E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**  
-**Owner authorization:** implementation + C1-R1…R5 + I1–I3 integrity residuals authorized (DEV scope only) — **not** implementation acceptance, product acceptance, accounting-policy approval, production readiness, or merge.  
-**Independent reviews:** `6413478914` (C1-R1…R5; R2/R5 **accepted** at `6414585439`); `6414585439` on engineering `d057778…` — **I1–I3** remaining integrity residuals only. Do **not** reopen R2/R5.
+**Package status:** **E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW**  
+**Owner authorization:** implementation + C1-R1…R5 + I1–I3 + exact-identity restore residual authorized (DEV scope only) — **not** implementation acceptance, product acceptance, accounting-policy approval, production readiness, or merge.  
+**Independent reviews:** `6413478914` (C1-R1…R5; R2/R5 **accepted** at `6414585439`); `6414585439` on engineering `d057778…` — I1–I3 (R2/R5 accepted); `6415781578` on engineering `3191f70…` — **I1/I2 accepted**; **I3 state-machine replay/malformed/mismatch accepted**; one exact SQL row/payload identity residual corrected on `f1e02ec…`. Do **not** reopen accepted I1/I2/R2/R5/I3 state-machine items.
 
 **Primary Requirement ID:** **MLT-02** — **partial implementation evidence only** (InitialStatus unchanged; not marked complete).  
 **Coordination (not closure):** MLT-01/03/04, ACC-12…19/22…24, TX-15/16, PRD-04/08/09/10/11, MIX-01.  
@@ -25,6 +25,7 @@
 | Prior reviewed engineering HEAD | `47ed8581ecee2ec9c93eb0c0df016c6ad13ad180` |
 | Prior residual engineering (R1…R5; R2/R5 accepted) | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** |
 | **I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** |
+| **Exact-identity restore engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6415781578` |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 Design-contract R1–R4 remain accepted; not reopened. R2 fingerprint/replay and R5 executable F14/F16/F17 accepted at review `6414585439` — do not reopen.
@@ -119,7 +120,7 @@ Client-provided workspace/actor never authorize alone.
 | C1-F17 | Equal-cardinality comparator negatives (money/qty/economic identity/obligation identity + accounts/periods/policies) |
 | C1-I1 | Missing industry config fail-closed; positive workspaces explicitly melted-eligible |
 | C1-I2 | Monotonic recordedAt under equal/backward clock; current/mismatch survive reopen |
-| C1-I3 | Shared state-machine backup negatives on populated destination; schema-7 roundtrip + legacy omit preserved |
+| C1-I3 | Shared state-machine backup negatives on populated destination; exact SQL identity negatives (padded workspace/lot/assay/lot-ref); cross-workspace raw table freeze; schema-7 roundtrip + legacy omit preserved |
 
 Focused suite (pre-residual): **7 PASS**. R1…R5 residual: **9 PASS**. I1–I3 suite: **11 PASS** (`test/accounting/zar_e2c1_melted_lot_assay_foundation_test.dart`).
 
@@ -228,8 +229,31 @@ Focused I1–I3 suite: **11 PASS**.
 Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **936 PASS / 1 SKIP / 0 FAIL** (`🎉 936 tests passed, 1 skipped.`).  
 E1-C5: dartMatched=34; rejectionChecks=19. Web release SUCCESS in flutter-checks. Prior residual CI (`d057778…`): **934 PASS / 1 SKIP**; I1–I3 delta **+2 PASS** (I2/I3 fixtures); **0** new SKIP.
 
+## 10c. Exact-identity restore residual (review 6415781578)
+
+| Correction | Evidence |
+| --- | --- |
+| `_validateMeltedBackupBlocks` enforces **exact** typed SQL `workspace_id` / `lot_id` / `assay_id` / `lot_id` ref / `actor_id` / timestamps / fingerprint vs payload — **no trim-normalize-then-insert-raw** | Padded `ws-a ` / `lotGood ` / `g-p ` negatives on populated destination; financial + per-workspace canonical + all-workspace raw tables unchanged on reject |
+| C1 write paths use same canonical boundary (`boundWorkspaceId == ws`, record/workspace/actor exact) so legitimate exports remain restorable | Existing schema-7 roundtrip + authorized create/append paths unchanged semantically |
+
+I1/I2 accepted; R2/R5 accepted; I3 state-machine semantics accepted — **not reopened**.
+
+Focused C1 suite (post exact-identity): **11 PASS** (same count; four additive negatives inside C1-I3). Full Flutter locally: **934 PASS / 3 SKIP / 0 FAIL**; `dartMatched=34`. Web release: **SUCCESS**.
+
+### CI verification (exact-identity engineering HEAD `f1e02ec…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50365599407](https://github.com/sepehrraeisi/ZAR/actions/runs/50365599407) |
+| pocketbase-authorization | SUCCESS | [50365599407](https://github.com/sepehrraeisi/ZAR/actions/runs/50365599407) |
+| secrets-scan | SUCCESS | [50365594106](https://github.com/sepehrraeisi/ZAR/actions/runs/50365594106) |
+| dependency-sbom | SUCCESS | [50365594106](https://github.com/sepehrraeisi/ZAR/actions/runs/50365594106) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `f1e02ec…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **936 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks. **0** new SKIP vs I1–I3 CI.
+
 ## 11. Disposition
 
-**E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**
+**E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW**
 
 Do not commence C2. No merge / force-push / production / self-acceptance.

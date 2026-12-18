@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-B5 **ACCEPTED — DEV SCOPE ONLY** (engineering `e7ffd9474bdab27fa5bb3e6eea3b312fe1fd0e6a`; CI-verified docs `29602297561cb624a9e0965031a57277241bc7ac`; metadata-only `b0ef3ff028dab56a9c3eba8679a01cddd3e4a8c7`; CI `50305361892` / `50305361829`; Flutter **925 PASS / 1 SKIP**; Draft [#203](https://github.com/sepehrraeisi/ZAR/pull/203)).  
 **Prior:** E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current design package:** E2-C melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (exact reviewed design HEAD `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`). **E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** (I1–I3 integrity residuals on Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) after review `6414585439`; R2/R5 accepted; prior residual eng `d057778…`; evidence `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; MLT-02 partial only). E2-B5 remains accepted DEV (frozen engineering `e7ffd94…`).
+**Current design package:** E2-C melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (exact reviewed design HEAD `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`). **E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW** (exact-identity restore on Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) after review `6415781578`; I1/I2/R2/R5 + I3 state-machine accepted; eng `f1e02ec…`; evidence `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; MLT-02 partial only). E2-B5 remains accepted DEV (frozen engineering `e7ffd94…`).
 
 ---
 
@@ -35,7 +35,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 10. **E2-B4** manufactured sale / SID COGS / settlement / returns — **ACCEPTED — DEV SCOPE ONLY** (reviewed HEAD `62e4afa98ce6363d6baa078b393f11f242085ed5`; eligibility `269f92d…`; residual R1/R2 `5edac30…`; baseline `787a7ce…`; CI `49746634427` / `49746634426`; evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`; Draft [#202](https://github.com/sepehrraeisi/ZAR/pull/202) Draft/unmerged). Does **not** complete GLD-01/02/03/04/TX-14. Do not reopen without concrete integrity defect.  
 11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`).  
 12. **E2-C** melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`).  
-13. **E2-C1** lot/assay provenance foundation — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** (I1–I3 on Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) after `6414585439`; R2/R5 accepted; evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`). C2–C5 / E2-D…H remain unauthorized.
+13. **E2-C1** lot/assay provenance foundation — **NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW** (exact-identity restore on Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) after `6415781578`; I1/I2/R2/R5 + I3 state-machine accepted; eng `f1e02ec…`; evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`). C2–C5 / E2-D…H remain unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -99,12 +99,13 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
 | **E2-C accepted design HEAD (exact)** | **`2acd182a71ca0fa5a2e110e94428639b17f6e9e8`** — R1–R4 accepted; Phase A2 `50317411318`; Supply `50317411365` |
 | E2-C Draft PR | [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged; design acceptance ≠ merge |
-| E2-C1 implementation branch | `feature/e2c1-melted-lot-assay-foundation` — base E2-C docs HEAD `9cf66a5…` — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** |
+| E2-C1 implementation branch | `feature/e2c1-melted-lot-assay-foundation` — base E2-C docs HEAD `9cf66a5…` — **NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW** |
 | E2-C1 evidence | `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md` — MLT-02 partial only; C1-R1…R5; F16 local-only honesty |
 | **E2-C1 prior reviewed engineering HEAD** | **`47ed8581ecee2ec9c93eb0c0df016c6ad13ad180`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); review `6413478914`; Phase A2 `50327869615`; Supply `50327869577` |
 | **E2-C1 prior residual eng (R1…R5; R2/R5 accepted)** | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** — Phase A2 `50336831318`; Supply `50336831245`; CI **934 PASS / 1 SKIP** |
 | **E2-C1 I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); Phase A2 `50348036336`; Supply `50348036230`; CI Flutter **936 PASS / 1 SKIP** |
-| E2-C1 evidence / docs tip | `e9bcdf5d0043a333b4d902bd7855e7ebb3e360c9` — five checks SUCCESS @ I1–I3 eng `3191f70…` |
+| **E2-C1 exact-identity restore engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6415781578`; Phase A2 `50365599407`; Supply `50365594106`; CI Flutter **936 PASS / 1 SKIP** |
+| E2-C1 evidence / docs tip | *(record at docs-only pin after this update)* — five checks SUCCESS @ exact-identity eng `f1e02ec…` |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
@@ -268,10 +269,10 @@ Independent evidence at acceptance: Phase A2 `50317411318`; Supply `50317411365`
 F9 accepted as **design-level** recovery oracle only — future impl requires executable fault-injection / outbox / identity witnesses (**not** claimed executed).  
 Primary IDs MLT-01…04 (**RPT-14** / E3 / GATE-06 / ACC-20/21 remain open). ≠ product acceptance. ECC FALLBACK.
 
-**E2-C1 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW.**  
-Review `6414585439` required I1–I3 (R2/R5 accepted; do not reopen). Corrective implementation on same Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205). Evidence: `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`.  
-Scope (DEV): I1 fail-closed industry authority for new C1 writes; I2 monotonic recordedAt; I3 shared state-machine backup validation.  
-**MLT-02 partial only** — not complete / not product-accepted. Do **not** start C2. No merge/prod.
+**E2-C1 — NOT ACCEPTED — PENDING FINAL EXACT-IDENTITY RESIDUAL REVIEW.**  
+Review `6415781578` required one exact SQL/payload identity restore correction (I1/I2/R2/R5 + I3 state-machine **accepted** — do not reopen). Engineering HEAD `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe` on Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205). Evidence: `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`.  
+Scope (DEV): reject padded/noncanonical melted backup SQL keys before insert; canonical C1 write boundary; I3 padded-key negatives + cross-workspace raw freeze.  
+**MLT-02 partial only** — not complete / not product-accepted. Do **not** start C2. No merge/prod/self-acceptance.
 
 ---
 
