@@ -96,7 +96,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-B5 evidence | `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-12-16.md` |
 | E2-C design branch | `feature/e2c-melted-gold-design` — base B5 docs HEAD `af47819…` — **DESIGN PROPOSED — NOT ACCEPTED** |
 | E2-C design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` |
-| E2-C Draft PR | (to be opened) — documentation only; implementation **not** authorized |
+| E2-C Draft PR | [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged; documentation only; implementation **not** authorized |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
