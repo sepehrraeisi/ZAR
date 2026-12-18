@@ -2081,10 +2081,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       trustedPermissions: trustedPermissions,
     );
     final ws = boundWorkspaceId.trim();
-    if (record.workspaceId.trim() != ws) {
+    final actor = actorId.trim();
+    // Exact canonical identity: no pad/normalize-on-write mismatch vs restore.
+    if (boundWorkspaceId != ws || record.workspaceId != ws) {
       throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
     }
-    if (record.actorId.trim() != actorId.trim()) {
+    if (actorId != actor || record.actorId != actor) {
       throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
     }
     if (record.assayMismatchNoted) {
@@ -2125,7 +2127,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           record.lotId,
           jsonEncode(payload),
           record.createdAt.toUtc().toIso8601String(),
-          actorId,
+          actor,
         ],
       );
       final verify = _db.select(
@@ -2193,10 +2195,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       trustedPermissions: trustedPermissions,
     );
     final ws = boundWorkspaceId.trim();
-    if (record.workspaceId.trim() != ws) {
+    final actor = actorId.trim();
+    // Exact canonical identity: no pad/normalize-on-write mismatch vs restore.
+    if (boundWorkspaceId != ws || record.workspaceId != ws) {
       throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
     }
-    if (record.actorId.trim() != actorId.trim()) {
+    if (actorId != actor || record.actorId != actor) {
       throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
     }
     if (record.status == ZarMeltedAssayStatus.superseded) {
@@ -2312,7 +2316,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         lotId: record.lotId,
         declaredFinenessContext: record.declaredFinenessContext,
         status: record.status,
-        actorId: actorId,
+        actorId: actor,
         recordedAt: recordedAt,
         assayedFineness: record.assayedFineness,
         assayCode: record.assayCode,
@@ -2326,7 +2330,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         lotId: record.lotId,
         declaredFinenessContext: record.declaredFinenessContext,
         status: record.status,
-        actorId: actorId,
+        actorId: actor,
         recordedAt: recordedAt,
         assayedFineness: record.assayedFineness,
         assayCode: record.assayCode,
@@ -2347,7 +2351,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           sealed.lotId,
           jsonEncode(sealed.toMap()),
           sealed.recordedAt.toUtc().toIso8601String(),
-          actorId,
+          actor,
           fp,
         ],
       );
@@ -2469,18 +2473,34 @@ WHERE obligation_id = ? AND workspace_id = ?
     final ws = workspaceId.trim();
     final lotsById = <String, ZarMeltedLotRecord>{};
 
+    String exactSqlId(Object? value, String expected) {
+      if (value is! String || value != expected) {
+        throw const FormatException(
+          'شناسه SQL بک‌آپ با مقدار مورد انتظار ناسازگار است.',
+        );
+      }
+      return value;
+    }
+
     for (final raw in lotRows) {
       if (raw is! Map) {
         throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
       }
       final row = Map<String, Object?>.from(raw);
-      final rowWs = '${row['workspace_id'] ?? ''}'.trim();
-      final lotId = '${row['lot_id'] ?? ''}'.trim();
-      final rowActor = '${row['actor_id'] ?? ''}'.trim();
-      final rowCreated = '${row['created_at'] ?? ''}'.trim();
-      if (rowWs != ws || lotId.isEmpty) {
+      final rowWsRaw = row['workspace_id'];
+      final lotIdRaw = row['lot_id'];
+      final rowActorRaw = row['actor_id'];
+      final rowCreatedRaw = row['created_at'];
+      if (rowWsRaw is! String ||
+          lotIdRaw is! String ||
+          rowActorRaw is! String ||
+          rowCreatedRaw is! String) {
         throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
       }
+      // Exact typed identity — no trim/normalize that would accept padded keys.
+      exactSqlId(rowWsRaw, ws);
+      ZarMeltedLotContract.validateLotId(lotIdRaw);
+      final lotId = lotIdRaw;
       final payloadRaw = row['payload_json'];
       if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
         throw const FormatException('payload محموله در بک‌آپ نامعتبر است.');
@@ -2489,13 +2509,13 @@ WHERE obligation_id = ? AND workspace_id = ?
         jsonDecode(payloadRaw) as Map,
       );
       final lot = ZarMeltedLotRecord.fromMap(map);
-      if (lot.lotId != lotId || lot.workspaceId.trim() != ws) {
+      if (lot.lotId != lotId || lot.workspaceId != rowWsRaw) {
         throw const FormatException(
           'payload محموله با کلید ردیف بک‌آپ ناسازگار است.',
         );
       }
-      if (lot.actorId.trim() != rowActor ||
-          lot.createdAt.toUtc().toIso8601String() != rowCreated) {
+      if (lot.actorId != rowActorRaw ||
+          lot.createdAt.toUtc().toIso8601String() != rowCreatedRaw) {
         throw const FormatException(
           'actor/زمان محموله با ردیف SQL بک‌آپ ناسازگار است.',
         );
@@ -2517,13 +2537,28 @@ WHERE obligation_id = ? AND workspace_id = ?
         throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
       }
       final row = Map<String, Object?>.from(raw);
-      final rowWs = '${row['workspace_id'] ?? ''}'.trim();
-      final lotId = '${row['lot_id'] ?? ''}'.trim();
-      final assayId = '${row['assay_id'] ?? ''}'.trim();
-      final colFp = '${row['content_fingerprint'] ?? ''}'.trim();
-      final rowActor = '${row['actor_id'] ?? ''}'.trim();
-      final rowRecorded = '${row['recorded_at'] ?? ''}'.trim();
-      if (rowWs != ws || lotId.isEmpty || assayId.isEmpty) {
+      final rowWsRaw = row['workspace_id'];
+      final lotIdRaw = row['lot_id'];
+      final assayIdRaw = row['assay_id'];
+      final colFpRaw = row['content_fingerprint'];
+      final rowActorRaw = row['actor_id'];
+      final rowRecordedRaw = row['recorded_at'];
+      if (rowWsRaw is! String ||
+          lotIdRaw is! String ||
+          assayIdRaw is! String ||
+          colFpRaw is! String ||
+          rowActorRaw is! String ||
+          rowRecordedRaw is! String) {
+        throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
+      }
+      exactSqlId(rowWsRaw, ws);
+      ZarMeltedLotContract.validateLotId(lotIdRaw);
+      final lotId = lotIdRaw;
+      final assayId = assayIdRaw;
+      // Reject padded assay ids (same canonical boundary as durable writes).
+      if (assayId.trim().isEmpty ||
+          assayId.trim() != assayId ||
+          assayId.contains(':')) {
         throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
       }
       if (!lotsById.containsKey(lotId)) {
@@ -2541,21 +2576,21 @@ WHERE obligation_id = ? AND workspace_id = ?
       final assay = ZarMeltedAssayRecord.fromMap(map);
       if (assay.assayId != assayId ||
           assay.lotId != lotId ||
-          assay.workspaceId.trim() != ws) {
+          assay.workspaceId != rowWsRaw) {
         throw const FormatException(
           'payload ری‌گیری با کلید ردیف بک‌آپ ناسازگار است.',
         );
       }
-      if (assay.actorId.trim() != rowActor ||
-          assay.recordedAt.toUtc().toIso8601String() != rowRecorded) {
+      if (assay.actorId != rowActorRaw ||
+          assay.recordedAt.toUtc().toIso8601String() != rowRecordedRaw) {
         throw const FormatException(
           'actor/زمان ری‌گیری با ردیف SQL بک‌آپ ناسازگار است.',
         );
       }
       final derived = ZarMeltedLotContract.fingerprintOf(assay);
-      if (colFp.isEmpty ||
+      if (colFpRaw.isEmpty ||
           assay.contentFingerprint != derived ||
-          colFp != derived) {
+          colFpRaw != derived) {
         throw const FormatException(
           'اثرانگشت ری‌گیری در بک‌آپ ناسازگار است.',
         );

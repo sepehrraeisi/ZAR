@@ -55,6 +55,47 @@ String e2c1MeltedAssaysCanonical(ZarAccountingSqlite db, String workspaceId) {
   ]);
 }
 
+/// All-workspace raw melted lot dump (detects padded/orphan workspace rekeys).
+String e2c1AllMeltedLotsRaw(ZarAccountingSqlite db) {
+  final rows = db.rawDatabase.select(
+    '''SELECT workspace_id, lot_id, payload_json, created_at, actor_id
+       FROM zar_acct_melted_lots
+       ORDER BY workspace_id ASC, lot_id ASC''',
+  );
+  return jsonEncode([
+    for (final r in rows)
+      {
+        'workspace_id': r['workspace_id'],
+        'lot_id': r['lot_id'],
+        'payload_json': r['payload_json'],
+        'created_at': r['created_at'],
+        'actor_id': r['actor_id'],
+      },
+  ]);
+}
+
+/// All-workspace raw melted assay dump (detects orphaned assay rows).
+String e2c1AllMeltedAssaysRaw(ZarAccountingSqlite db) {
+  final rows = db.rawDatabase.select(
+    '''SELECT workspace_id, assay_id, lot_id, payload_json,
+              recorded_at, actor_id, content_fingerprint
+       FROM zar_acct_melted_assays
+       ORDER BY workspace_id ASC, lot_id ASC, recorded_at ASC, assay_id ASC''',
+  );
+  return jsonEncode([
+    for (final r in rows)
+      {
+        'workspace_id': r['workspace_id'],
+        'assay_id': r['assay_id'],
+        'lot_id': r['lot_id'],
+        'payload_json': r['payload_json'],
+        'recorded_at': r['recorded_at'],
+        'actor_id': r['actor_id'],
+        'content_fingerprint': r['content_fingerprint'],
+      },
+  ]);
+}
+
 Map<String, Object?> e2c1FinancialFreeze(
   ZarAccountingSqlite db,
   ZarPersistentAccountingRepository repo,
@@ -903,6 +944,8 @@ void main() {
       );
       final goodLots = e2c1MeltedLotsCanonical(h.db, 'ws-a');
       final goodAssays = e2c1MeltedAssaysCanonical(h.db, 'ws-a');
+      final goodAllLots = e2c1AllMeltedLotsRaw(h.db);
+      final goodAllAssays = e2c1AllMeltedAssaysRaw(h.db);
       final goodFin = e2c1FinancialFreeze(h.db, h.repo);
       final base = h.db.exportBackup('ws-a');
 
@@ -986,6 +1029,9 @@ void main() {
         );
         expect(e2c1MeltedLotsCanonical(h.db, 'ws-a'), goodLots);
         expect(e2c1MeltedAssaysCanonical(h.db, 'ws-a'), goodAssays);
+        // Cross-workspace raw tables: no padded/orphan rekey after reject.
+        expect(e2c1AllMeltedLotsRaw(h.db), goodAllLots);
+        expect(e2c1AllMeltedAssaysRaw(h.db), goodAllAssays);
         expectFinancialUnchanged(h.db, h.repo, goodFin);
       }
 
@@ -1009,6 +1055,54 @@ void main() {
         );
         rows.first['workspace_id'] = 'ws-forged';
         bad['meltedLots'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Exact-identity: padded SQL workspace_id (not covered by ws-forged).
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedLots'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['workspace_id'] = 'ws-a ';
+        bad['meltedLots'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Exact-identity: padded SQL lot_id while assays still reference lotGood.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedLots'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['lot_id'] = 'lotGood ';
+        bad['meltedLots'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Exact-identity: padded assay SQL assay_id.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedAssays'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['assay_id'] = 'g-p ';
+        bad['meltedAssays'] = {'rows': rows};
+        expectRejectPreserves(bad);
+      }
+
+      // Exact-identity: padded assay SQL lot_id reference.
+      {
+        final bad = cloneBackup();
+        final rows = List<Map<String, Object?>>.from(
+          ((bad['meltedAssays'] as Map)['rows'] as List)
+              .map((e) => Map<String, Object?>.from(e as Map)),
+        );
+        rows.first['lot_id'] = 'lotGood ';
+        bad['meltedAssays'] = {'rows': rows};
         expectRejectPreserves(bad);
       }
 
