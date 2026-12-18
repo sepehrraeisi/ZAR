@@ -105,7 +105,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-C1 prior residual eng (R1…R5; R2/R5 accepted)** | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** — Phase A2 `50336831318`; Supply `50336831245`; CI **934 PASS / 1 SKIP** |
 | **E2-C1 I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** — Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); Phase A2 `50348036336`; Supply `50348036230`; CI Flutter **936 PASS / 1 SKIP** |
 | **E2-C1 exact-identity restore engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6415781578`; Phase A2 `50365599407`; Supply `50365594106`; CI Flutter **936 PASS / 1 SKIP** |
-| E2-C1 evidence / docs tip | `f205feac27f88c4169e0e3a95bc985485c220066` — five checks SUCCESS @ exact-identity eng `f1e02ec…` |
+| E2-C1 evidence pin (exact-identity) | `f205feac27f88c4169e0e3a95bc985485c220066` — eng `f1e02ec…` |
+| E2-C1 branch / evidence tip | `7e8dabd538eee994d093e77cd22ab44ca1cbed18` — five checks SUCCESS Phase A2 `50366912050`; Supply `50366912019` |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |

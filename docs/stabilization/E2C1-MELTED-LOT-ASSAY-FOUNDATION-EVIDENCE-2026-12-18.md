@@ -26,6 +26,7 @@
 | Prior residual engineering (R1…R5; R2/R5 accepted) | **`d057778a40686190e8d2ec970fceaa2f3fef86c2`** |
 | **I1–I3 integrity engineering HEAD** | **`3191f708d6b1c05f1506982132d612dfab40aefd`** |
 | **Exact-identity restore engineering HEAD** | **`f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`** — review `6415781578` |
+| **Evidence / documentation tip** | **`7e8dabd538eee994d093e77cd22ab44ca1cbed18`** — docs pin `f205fea…`; five checks @ tip |
 | Draft PR | [#205](https://github.com/sepehrraeisi/ZAR/pull/205) — Draft/unmerged; base `feature/e2c-melted-gold-design` |
 
 Design-contract R1–R4 remain accepted; not reopened. R2 fingerprint/replay and R5 executable F14/F16/F17 accepted at review `6414585439` — do not reopen.
@@ -251,6 +252,18 @@ Focused C1 suite (post exact-identity): **11 PASS** (same count; four additive n
 | GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `f1e02ec…` |
 
 Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **936 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks. **0** new SKIP vs I1–I3 CI.
+
+### CI verification (final documentation tip `7e8dabd…` — post-engineering diff docs-only)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50366912050](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912050) |
+| pocketbase-authorization | SUCCESS | [50366912050](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912050) |
+| secrets-scan | SUCCESS | [50366912019](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912019) |
+| dependency-sbom | SUCCESS | [50366912019](https://github.com/sepehrraeisi/ZAR/actions/runs/50366912019) |
+| GitGuardian Security Checks | SUCCESS | PR [#205](https://github.com/sepehrraeisi/ZAR/pull/205) @ `7e8dabd…` |
+
+Requirements blob unchanged vs engineering `f1e02ec…`.
 
 ## 11. Disposition
 
