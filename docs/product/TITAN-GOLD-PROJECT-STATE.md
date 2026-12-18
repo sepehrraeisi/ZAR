@@ -253,10 +253,10 @@ Evidence: `docs/stabilization/E2B5-MANUFACTURED-REPORTING-PARITY-EVIDENCE-2026-1
 Scope (DEV): manufactured reporting/PB parity/Fixture P sync; H1 exact hydration; H2 pre/post-snapshot/post-committed remap recovery; strict recognized payable (AP subledger vs **absolute** GL); F1–F3 compound paths.  
 Does **not** complete GLD-01…04 / **RPT-14**. Shared PB industry config remains E3. ≠ product acceptance. Do not reopen E2-A or E2-B1…B5 without concrete integrity defect.
 
-**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW.**  
+**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING FINAL INDEPENDENT DESIGN REVIEW.**  
 Owner-authorized **design only**. Branch `feature/e2c-melted-gold-design` from `af47819…`. Contract: `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`. Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204).  
-Independent review of tip `4d2cec5…`: **DESIGN NOT ACCEPTED — FOUR TARGETED REFINEMENTS ONLY** (R1 quotation; R2 lot/assay lifecycle; R3 canonical fineness; R4 fixture matrix) — documentation refinements applied; direction preserved.  
-Primary IDs MLT-01…04 (coordinate ACC/TX/PRD; **RPT-14 excluded**). Proposed slices C1–C5 — **implementation NOT AUTHORIZED**. GATE-06 / ACC-20/21 / P6-I1 remain open. E3 PB industry config remains deferred. ECC FALLBACK; no invented agent execution.
+Trail: `4d2cec5…` four refinements; `83bd444…` **R1 ACCEPTED** + final R2/R3/R4 corrections required — applied on docs tip (this package). Frozen B5 engineering `e7ffd94…` preserved.  
+Primary IDs MLT-01…04 (**RPT-14 excluded**). C1–C5 — **implementation NOT AUTHORIZED**. GATE-06 / ACC-20/21 / P6-I1 open. E3 deferred. ECC FALLBACK.
 
 ---
 

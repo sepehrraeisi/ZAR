@@ -1,25 +1,32 @@
 # E2-C — Melted Gold Design Contract
 
-**Status:** **E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW**  
-**Independent review (prior tip):** **DESIGN NOT ACCEPTED — FOUR TARGETED REFINEMENTS ONLY** on reviewed HEAD `4d2cec52f139ab02a8e1f12c6767f7a07cbd97f5` (Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)).  
-**This revision:** R1–R4 documentation refinements only; design direction preserved.  
+**Status:** **E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING FINAL INDEPENDENT DESIGN REVIEW**  
 **Authorization:** Owner-authorized **DESIGN ONLY** (2026-12-18).  
-**Implementation:** **NOT AUTHORIZED.** No Flutter UI, migrations, financial-engine changes, FeatureRegistry readiness promotion, production, merge, or E2-D…H.
+**Implementation:** **NOT AUTHORIZED.** No Flutter UI, migrations, financial-engine changes, FeatureRegistry readiness promotion, production, merge, or E2-D…H.  
+**Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204)
+
+### Review disposition trail
+
+| Reviewed HEAD | Disposition |
+| --- | --- |
+| `4d2cec52f139ab02a8e1f12c6767f7a07cbd97f5` | DESIGN NOT ACCEPTED — FOUR TARGETED REFINEMENTS ONLY |
+| `83bd444601c4c64b949a7e594be75b294f0d823a` | R1 **ACCEPTED**; final targeted corrections required on R2/R3/R4 only |
+| This revision | R2/R3/R4 final documentation corrections only; **do not reopen R1** |
 
 **Primary IDs:** MLT-01, MLT-02, MLT-03, MLT-04  
 **Coordination (not closure):** ACC-12…19, ACC-22…24, TX-15, TX-16, PRD-04/08/09/10/11, MIX-01, relevant RPT/CAP  
 **Explicitly outside:** **RPT-14**; ACC-20/21; GATE-05/06 product; P6-I1; shared PocketBase industry config (**E3**)
 
-### Residual-by-residual closure (this revision)
+### Residual-by-residual closure
 
 | ID | Status |
 | --- | --- |
-| **R1** Dimensionally correct quotation + exact rounding | **Addressed here** (§5) |
-| **R2** Durable lot lifecycle + assay-state contract | **Addressed here** (§4.4–§4.6) |
-| **R3** Canonical fineness identity + legacy compatibility | **Addressed here** (§4.7 / §12) |
-| **R4** Complete independent melted-gold fixture matrix | **Addressed here** (§16); T02/T04 preserved unchanged |
+| **R1** Quotation + exact rounding | **ACCEPTED** — do not reopen (§5 frozen for this design) |
+| **R2** Lot lifecycle consistency | **Corrected here** (§4.3–§4.6) |
+| **R3** Canonical fineness compatibility | **Corrected here** (§4.7 / §12) |
+| **R4** Fixture oracle strength (F1/F4/F8/F9) | **Corrected here** (§16); T02/T04/E1-C5/B5 unchanged |
 
-**ECC:** FALLBACK. Architecture-audit subagent did **not** run (model quota). Design refinements authored in-session; no invented agent execution.
+**ECC:** FALLBACK. No invented agent execution.
 
 ---
 
@@ -135,77 +142,110 @@
 | `bindingEventIds` / `movementIds` | C3+ when financial bind authorized | Explicit refs; empty in C1 provenance-only |
 | `effectiveAt` / `createdAt` / `actorId` | Required on posts | ACC-18 + audit |
 
-### 4.3 C1 vs C3 authority split (hard)
+### 4.3 C1 vs C3 quantity authority (hard)
+
+| Slice | Quantity meaning | Authority |
+| --- | --- | --- |
+| **C1** | Observational / provenance grams on a lot row (documentation of physical hold intent) | **Non-authoritative** for inventory, COGS, WAC, obligations |
+| **C3** | Movement-bound `remaining` grams linked to canonical event/movement ids | **Authoritative** lot remaining; must conserve with ledger |
+
+**Hard:** Do **not** sum C1 observational grams into the inventory equation alongside C3 remaining or legacy unattributed stock (no double-count). Until C3 bind is authorized, inventory authority remains the canonical quantity ledger alone; C1 lots are disclosed separately as provenance overlays.
 
 | Slice | May store / do | Must **not** do |
 | --- | --- | --- |
-| **C1** (provenance foundation) | Lot registry; assay append-only; declared/assayed fields; location/ownership metadata; disclose unattributed qty | Bind lots to COGS/WAC depletion; mutate journals; promote conditional stock; rewrite economic identity |
-| **C3** (financial bind, separate auth) | Allocate lot qty against canonical `delivery` / return / transfer events; enforce lot conservation with inventory | Create a second stock ledger; silent reprice; merge fineness aliases |
+| **C1** | Lot registry; assay append-only; declared/assayed; location/ownership metadata; disclose unattributed qty | Bind lots to COGS/WAC; mutate journals; count C1 grams as owned inventory; promote conditional stock |
+| **C3** | Allocate lot remaining against canonical movements; enforce conservation with inventory | Second stock ledger; silent reprice; merge fineness aliases |
 
 ### 4.4 Lot lifecycle vs canonical events (R2)
 
-| Lifecycle step | Lot overlay effect | Canonical engine |
+| Lifecycle step | C3 lot overlay (when authorized) | Canonical engine |
 | --- | --- | --- |
-| Receive (full) | Create/increase lot remaining by received grams; bind `delivery` eventId when C3 authorized | `delivery` on gold receive obligation |
-| Partial receive | Increase lot remaining by partial grams only | Same; remaining gold obligation reduced by same grams |
-| Allocation (sale/delivery out) | Explicit lotId + grams; reject if grams > remaining | `delivery` sale recognition + COGS from **pool** WAC |
-| Partial sale | Reduce lot remaining; pool qty/carrying via WAC | Existing sale journals |
-| Full depletion | Lot remaining `0`; retain immutable history | — |
-| Transfer (cashbox) | Same lotId; change `cashboxId`; qty unchanged | Transfer event if/when authorized — **no** new WAC pool |
-| Return | Restore lot remaining using original-cost return rules at pool; lot attribution to original lotId when bound | `saleReturn` / `purchaseReturn` |
-| Custody | `ownership=custody`; physical qty allowed; **not** COGS-eligible | Custody control qty; owned inventory unchanged |
+| Receive (full) | Create/increase **movement-bound** remaining; bind `delivery` eventId | `delivery` on gold receive obligation |
+| Partial receive | +partial grams only on bound lot | Same grams off gold receive obligation |
+| Allocation / partial sale | Explicit lotId + grams ≤ remaining; reduce remaining | Sale `delivery` + **pool** WAC COGS (not lot-unit cost) |
+| Full depletion | Remaining `0`; history immutable | — |
+| `saleReturn` | **Increase** owned lot remaining (restore to original lotId when bound); pool restoring original COGS | Canonical `saleReturn`; original event linkage; E1 return valuation / WAC rules |
+| `purchaseReturn` | **Decrease** owned lot remaining (return goods to counterparty); pool reduces carrying by original attributed cost | Canonical `purchaseReturn`; original event linkage; E1 return valuation / WAC rules |
+| Custody | `ownership=custody`; not COGS-eligible | Custody control qty; owned inventory unchanged |
+| Cashbox transfer | See §4.4.1 | No new WAC pool |
 
-**Conservation (hard):**  
-`sum(lot.remaining where owned + economicAssetKey=K) + disclosedLegacyUnattributed(K) = authoritative owned inventory quantity(K)`.  
-Negative lot balance → reject. Duplicate allocation of the same grams → reject. No second independently mutable stock ledger: lot rows are projections bound (C3+) to canonical movements, not a parallel writer.
+**Conservation (C3 authoritative only):**  
+`sum(C3_lot.remaining where owned ∧ economicAssetKey=K) + disclosedLegacyUnattributed(K) = authoritative owned inventory(K)`.  
+C1 observational grams are **excluded** from the left-hand sum. Negative remaining → reject. Duplicate allocation → reject. No second independently mutable stock ledger.
 
-**Durability:** Restart/restore/hydration must reload lot rows + assay history from authoritative snapshot; idempotent retry of the same accepted event → **+0** lot delta. When financial lot integration is authorized, lot bind and journal effects must commit atomically with the accounting event (same outbox cardinality rule: +1 pending outbox per fresh accepted AccountingEvent).
+#### 4.4.1 Partial cashbox transfer (explicit deferral)
+
+**Deferred** for E2-C design closure: partial transfer of one lot across cashboxes is **not** specified as an authorized DEV behavior in this package.
+
+When a later package authorizes it, it must use **one** of:
+
+1. Explicit location allocations (same `lotId`, multiple location legs summing to remaining), or  
+2. Lineage-preserving lot splits (`derivedFromLotId` / child lotIds; grams conserved).
+
+Until then: only **whole-lot** cashbox relocation (entire remaining qty, same `lotId`, change `cashboxId`) may be proposed under separate authorization — still **no** new WAC pool.
+
+**Durability:** Restart/restore/hydration reloads C1 provenance + (when present) C3 remaining and assay history from authoritative snapshot; idempotent retry → **+0** lot delta. C3 bind + journals commit atomically with the accounting event (+1 pending outbox per fresh accepted AccountingEvent).
 
 ### 4.5 Assay state machine (R2)
 
 | From → To | Allowed? | Effect |
 | --- | --- | --- |
-| (none) → `pending` | Yes | Append assay observation; lot may carry `assayStatus=pending` |
-| `pending` → `confirmed` | Yes | Append confirmed record; set `assayedFineness`; **do not** change `economicAssetKey` or journals |
-| `pending` → `rejected` | Yes | Append rejection; lot remains on declared economic key |
-| `confirmed` → `superseded` | Yes | New assay appends; prior confirmed retained immutably |
-| Any → rewrite prior assay fields in place | **No** | Append-only |
-| Confirmed assay alone → change WAC pool / reopen COGS | **No** | Requires §9 transformation + policy |
+| (none) → `pending` | Yes | Append observation |
+| `pending` → `confirmed` | Yes | Append; set `assayedFineness`; **no** economic key / journal change |
+| `pending` → `rejected` | Yes | Append rejection |
+| `confirmed` → `superseded` | Yes | Append; prior confirmed retained |
+| In-place rewrite of prior assay | **No** | Append-only |
+| Confirmed assay alone → change WAC / reopen COGS | **No** | Needs §9 + policy |
 
 #### Declared 750, later assayed 740 (explicit)
 
 | Aspect | Rule |
 | --- | --- |
-| Append-only observations | New assay row: declared was 750; assayedFineness=740; status=confirmed |
-| Immutable historical | Prior `tradeAgreement` / `delivery` / journals / cost layers keyed `gold:750` **unchanged** |
-| Lot metadata after confirm | `assayedFineness=740`; `economicAssetKey` remains `gold:750` until an **explicit** transformation event |
-| Blocked while unresolved | **POLICY-BLOCKED:** releasing pending/conditional inventory as confirmed stock for sale COGS when assayed fineness ≠ economic key **without** approved E1 conditional-trading policy — leave blocked; do not invent recognition |
-| Correction / reclassification 750→740 | Explicit transformation (§9) + **owner/accountant policy approval** — not assay overwrite; not silent reprice |
+| Append-only | Confirmed assay row assayedFineness=740 |
+| Historical postings | Journals / cost layers / obligations on `gold:750` **unchanged** |
+| Economic key on lot | Remains `gold:750` until explicit transformation |
+| Fresh unsafe COGS | While confirmed assay ≠ economic fineness remains **unresolved**, **reject** new sale COGS allocation against that lot/qty (fail closed). Preserve historical postings and **authorized reversal** paths only |
+| Conditional-trading recognition | **POLICY-BLOCKED** unless an approved E1 policy exists — not invented here |
+| Reclass 750→740 | Explicit §9 transformation + owner/accountant approval |
 
-Do **not** silently reprice, reclassify, overwrite, or release unresolved conditional inventory as confirmed stock.
+Do **not** silently reprice, reclassify, overwrite, or release unresolved mismatch inventory into fresh COGS.
 
 ### 4.6 Legacy unattributed quantity
 
-Pre-lot inventory on `gold:<F>` remains valid. Reports must disclose:  
-`trackedLotsSum + legacyUnattributed = inventoryOwned`.  
-Missing attribution → completeness flag incomplete; **not** zero.
+Pre-lot inventory on `gold:<F>` remains valid. With C3 lots:  
+`sum(C3 remaining) + legacyUnattributed = inventoryOwned`.  
+C1-only observational grams are disclosed separately and **must not** be added again into `legacyUnattributed` or inventory. Missing attribution → completeness incomplete; **not** zero.
 
-### 4.7 Canonical fineness identity (R3)
+### 4.7 Canonical fineness identity (R3) — compatible with existing validators
 
-**Proposed canonical representation for NEW identities:** `gold:` + fineness as a **decimal-integer string without leading zeros**, range `1…1000` inclusive, matching digit validation (`^\d{1,4}$` after canonicalization; reject values outside 1…1000). Examples of **canonical** keys: `gold:740`, `gold:750`, `gold:1000`.
+**Existing accepted validation contract (do not modify in this design):** Dart `_parseFineness` / PocketBase melted metal checks use **`^\d{3,4}$`** with numeric range **1…1000**. This design **must not** reopen E1, change validators, migrate keys, or silently merge aliases.
 
-| Input / legacy key | Proposed handling |
+**Deterministic compatible canonical form for NEW melted identities:**
+
+`gold:` + fineness rendered as a **decimal integer in `[1,1000]` using the minimum width that satisfies `^\d{3,4}$`**:
+
+| Numeric fineness | Canonical key | Digits |
+| ---: | --- | ---: |
+| 1 | `gold:001` | 3 (left zero-pad) |
+| 75 | `gold:075` | 3 (left zero-pad) |
+| 99 | `gold:099` | 3 |
+| 100 | `gold:100` | 3 |
+| 740 | `gold:740` | 3 |
+| 750 | `gold:750` | 3 |
+| 1000 | `gold:1000` | 4 |
+
+| Key / input | Handling |
 | --- | --- |
-| `gold:740` | Canonical; WAC pool key |
-| `gold:0740` | **Not** canonical for **new** posts — reject or require explicit normalize-to-`gold:740` at write boundary **without** rewriting history. If already persisted historically, treat as **ambiguous alias** (§12): detect; do **not** silent-merge into `gold:740` pool |
-| `gold:750` | Canonical |
-| `gold:unknown` | Constructible in current Dart; **fail closed** for cost recognition / COGS / financial receive |
-| `gold:000` | Invalid (fineness 0) — reject |
-| `gold:1000` | Canonical (pure) |
-| `gold:abc` / empty / extra segments | Malformed — reject |
-| Nonnumeric / whitespace / `gold:74.0` | Reject |
+| `gold:740` | Canonical |
+| `gold:0740` | **4-digit alias of numeric 740** — **not** the canonical write form for new posts (**reject new writes** that would create this key). If already persisted historically: preserve **byte-for-byte**; detect as ambiguous vs `gold:740`; **no** automatic alias merge / silent migration |
+| `gold:001` / `gold:075` | Canonical for values &lt; 100 |
+| `gold:1` / `gold:75` | Fail existing `^\d{3,4}$` — reject (not writable under current validators) |
+| `gold:1000` | Canonical |
+| `gold:000` | Invalid (0) — reject |
+| `gold:unknown` | Non-digit suffix — fail closed for cost/COGS/financial receive |
+| Malformed / nonnumeric | Reject |
 
-**Dart/PB consistency (design):** Both sides must (a) accept only canonical form for **new** melted posts, (b) parse legacy keys for read/hydrate without auto-rewrite, (c) refuse creating a second pool when a write attempts an alias of an existing canonical key. **No E1 reopen. No migration in this revision.**
+**Compatibility plan:** New posts emit only the table above. Historical keys remain byte-stable on read/hydrate. Alias pairs (e.g. `gold:0740` vs `gold:740`) are **detected and reported**; owner-approved reconciliation is required before any rewrite — **out of this design package**. **No validator modification in this revision.**
 
 ### 4.8 Mixed workspace / collisions
 
@@ -477,8 +517,12 @@ Preserve for every eventual posting:
 | Lot overlay ≠ second stock ledger; conservation equation | **Hard invariant** (R2) |
 | Assay append-only; declared≠assayed does not rewrite economy | **Hard invariant** (R2) |
 | Conditional trading when assayed ≠ economic key | **POLICY-BLOCKED** until E1/owner policy |
-| New posts use canonical `gold:<no-leading-zero>` | **Proposed DEV** (R3) |
-| Historical alias merge (`0740`→`740`) | **Owner decision**; no silent merge |
+| New posts use compatible `^\d{3,4}$` canonical pad (`gold:075`, `gold:740`, `gold:1000`) | **Hard invariant** (R3 correction) |
+| Historical keys byte-stable; no auto alias merge / no validator change | **Hard invariant** (R3) |
+| `saleReturn` increases owned qty; `purchaseReturn` decreases | **Hard invariant** (R2) |
+| C1 observational ≠ C3 authoritative remaining (no double-count) | **Hard invariant** (R2) |
+| Partial cashbox transfer | **Deferred** |
+| Unresolved assay≠economic fineness → reject fresh COGS | **Hard invariant** (R2) |
 | Quote envelope fields | **Proposed DEV** |
 | No-loss conversion cost transfer | **Proposed DEV** after slice auth |
 | Loss expensing vs capitalize | **Accountant + owner** (**POLICY-BLOCKED** financial oracle) |
@@ -512,15 +556,22 @@ Below fixtures are design oracles for future authorized tests. **POLICY-BLOCKED*
 
 ### F1 — Two lots, one homogeneous pool, partial sale
 
-Workspace W; asset `gold:750`; opening cash irrelevant.
+**Deterministic path (only):** full cash purchase per lot (`tradeAgreement` → `delivery` → `payablePayment`), then credit sale (`tradeAgreement` → `delivery`) with **no** collection. Asset `gold:750`. Opening cash **1000000000**. C3 lot bind authorized for this oracle.
 
-| Step | Events | Outbox Δ | Lot A rem | Lot B rem | Pool qty | Pool carrying | Journals (Toman) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Receive bind lot A 60 g cost 600000000 | 1 `delivery` (or compound agree+deliver per planner) | +1 per fresh event | **60** | 0 | **60** | **600000000** | Dr inventory_gold 600000000 / Cr AP or cash per path |
-| Receive bind lot B 40 g cost 400000000 | +1 | +1 | 60 | **40** | **100** | **1000000000** | Dr inventory_gold 400000000 |
-| Sell+deliver 30 g from lot A @ 390000000 | `tradeAgreement`+`delivery` (+ collection if cash) | +1 each fresh | **30** | 40 | **70** | **700000000** | Dr COGS **300000000** / Cr inventory; Dr AR or cash **390000000** / Cr revenue **390000000**; GP **90000000** |
+| Step | Events (exact) | Outbox Δ | Lot A | Lot B | Pool qty | Pool carrying | Obligations after step | Journals (balanced Toman) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Buy A agree 60 g / 540000000 | 1 | +1 | — | — | 0 | 0 | gold recv **60**; toman deliver exec **540000000** | none |
+| Buy A deliver 60 g → lot A | 1 | +1 | **60** | 0 | **60** | **540000000** | gold recv 0; AP recognized **540000000** | Dr inventory_gold **540000000** / Cr AP **540000000** |
+| Buy A pay 540000000 | 1 | +1 | 60 | 0 | 60 | 540000000 | AP **0** | Dr AP **540000000** / Cr cash **540000000** |
+| Buy B agree 40 g / 460000000 | 1 | +1 | 60 | — | 60 | 540000000 | gold recv **40**; toman exec **460000000** | none |
+| Buy B deliver 40 g → lot B | 1 | +1 | 60 | **40** | **100** | **1000000000** | gold recv 0; AP **460000000** | Dr inventory_gold **460000000** / Cr AP **460000000** |
+| Buy B pay 460000000 | 1 | +1 | 60 | 40 | 100 | 1000000000 | AP **0**; cash **0** | Dr AP **460000000** / Cr cash **460000000** |
+| Sell agree 30 g / 390000000 | 1 | +1 | 60 | 40 | 100 | 1000000000 | gold deliver exec **30**; toman recv exec **390000000** | none |
+| Sell deliver 30 g from lot A | 1 | +1 | **30** | 40 | **70** | **700000000** | gold deliver **0**; AR recognized **390000000** | Dr COGS **300000000** / Cr inventory_gold **300000000**; Dr AR **390000000** / Cr revenue **390000000** |
 
-Replay same delivery payload → **+0** events, **+0** outbox, lots unchanged.
+**Totals:** events **8**; pending outbox after accepts **+8** then **0** after sync/ack. GP **90000000**. Replay any step payload → **+0** events/outbox; state unchanged.
+
+**Explicit negative:** asserting lot-specific COGS **270000000** (= 30/60 × 540000000) → **FAIL** / reject as incorrect oracle. Pooled WAC COGS must be **300000000**.
 
 ### F2 — Distinct 740 vs 750 pools
 
@@ -541,15 +592,21 @@ Cross-pool depletion attempt (deliver `gold:740` obligation using `gold:750` qty
 | Silent reclass to `gold:740` | — | — | **Reject** |
 | Sale COGS treating pending/conditional as confirmed when policy absent | — | — | **POLICY-BLOCKED** (not approved) |
 
-### F4 — Partial sale, recognized AR, partial collection
+### F4 — Partial delivery on larger agreement + partial collection
 
-Opening: owned `gold:750` **100** g carrying **1000000000**; cash **0** (or ignore).
+Opening: owned `gold:750` **100** g; carrying **1000000000**; cash **0**.
 
-| Step | Events | Outbox | Owned g | Carrying | AR | Cash | Revenue | COGS | GP |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Agree sell 30 g @ 390000000 | 1 | +1 | 100 | 1000000000 | 0 | — | 0 | 0 | 0 |
-| Deliver 30 g | 1 | +1 | **70** | **700000000** | **390000000** | — | **390000000** | **300000000** | **90000000** |
-| Collect 150000000 | 1 | +1 | 70 | 700000000 | **240000000** | **+150000000** | 390000000 | 300000000 | 90000000 |
+**Deterministic path:** `tradeAgreement` sell **60** g for **780000000** → `delivery` **30** g → `receivableCollection` **150000000**.
+
+| After step | Events cum. | Outbox Δ cum. | Owned g | Carrying | Gold deliver obl | Executory Toman recv | Recognized AR | Cash | Revenue | COGS | GP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Agree 60 g / 780000000 | 1 | +1 | 100 | 1000000000 | **60** | **780000000** | 0 | 0 | 0 | 0 | 0 |
+| Deliver 30 g | 2 | +2 | **70** | **700000000** | **30** | **390000000** | **390000000** | 0 | **390000000** | **300000000** | **90000000** |
+| Collect 150000000 | 3 | +3 | 70 | 700000000 | **30** | **390000000** | **240000000** | **150000000** | 390000000 | 300000000 | 90000000 |
+
+Journals on deliver: Dr COGS **300000000** / Cr inventory **300000000**; Dr AR **390000000** / Cr revenue **390000000**.  
+Collect: Dr cash **150000000** / Cr AR **150000000**.  
+Replay → **+0**; no double-count of executory **390000000** with recognized AR **240000000**.
 
 ### F5 — Native gold-weight obligation
 
@@ -581,24 +638,34 @@ Compute display equiv of 100 g @740 → 750 = `98.666666666667`.
 | Journals | **0** |
 | Lot remaining | unchanged |
 
-### F8 — No-loss transformation vs verified loss
+### F8 — Display normalization vs exact no-loss vs verified loss
 
-| Case | Alloy/pure | Events (when C4 authorized) | Financial cost treatment |
-| --- | --- | --- | --- |
-| No-loss | in 100@740 (pure 74) → out **98.666666666667**@750 (pure 74) | 1 transformation event; outbox +1; source qty 0; dest qty as out | Carrying transfer **proposed DEV** (full source carrying → dest) — not auto-approved |
-| Verified loss | out **98**@750 (pure 73.5); pure loss **0.5** | 1 event recording physical+pure loss | **POLICY-BLOCKED** (expense vs capitalize vs write-down not selected) |
+| Case | Alloy / pure | Movements / journals / outbox | Notes |
+| --- | --- | ---: | --- |
+| **Display-only** (preserve) | 100 g @740 → labeled equiv @750 **`98.666666666667`** (scale-12); pure **74** | events **0**; outbox **0**; movements **0**; journals **0** | Must **not** become physical movement qty |
+| **Exact no-loss transformation** | **75** g @740 → **74** g @750; pure **55.5** both sides | When C4 authorized: **1** transformation event; outbox **+1**; source −75; dest +74 | Mass conservation math finalized; cost transfer still **proposed DEV** (not auto-approved) |
+| **Verified physical loss** | e.g. 100 g @740 (pure 74) → 98 g @750 (pure 73.5); pure loss **0.5** | Physical+pure loss recordable as design intent | **Financial** loss treatment **POLICY-BLOCKED** (not an approved financial oracle) |
 
-### F9 — Real-HTTP compound + SQLite reopen + interrupt recovery
+### F9 — Real-HTTP compound + H2-style recovery checkpoints
 
-Compound melted purchase: agreement + delivery 100 g `gold:750` + payment full consideration **1000000000**.
+**Deterministic compound (4 fresh events):**  
+1. `tradeAgreement` buy 100 g `gold:750` / **1000000000**  
+2. `delivery` 100 g (full receive)  
+3. `payablePayment` **1000000000**  
+4. `tradeAgreement` sell 10 g `gold:750` / **100000000** (leaves native gold deliver obligation **10** g + toman receive exec **100000000**)
 
-| Checkpoint | Server accounting events | Pending outbox | Local obligations after remap | Owned g / carrying |
-| --- | ---: | ---: | ---: | ---: |
-| After local accept (pre-sync) | 0 on server | **3** (one per fresh event) | 0 residual gold/Toman obl if fully settled | **100** / **1000000000** |
-| After successful HTTP sync + ack | **3** | **0** | durable ids remapped (B5 H2 contracts) | 100 / 1000000000 |
-| SQLite reopen | 3 | 0 | same | 100 / 1000000000 |
-| Replay identical payloads | 3 | 0 | same | 100 / 1000000000 |
-| Interrupt mid-ack then recover | 3 | 0 (no duplicate) | remapCorrelation / prior id retained | 100 / 1000000000 |
+After local accept (pre-sync): server events **0**; pending outbox **4**; owned **100** / carrying **1000000000**; cash **0**; gold deliver obl **10** (local id `L-gold-obl`).
+
+| Checkpoint | Server events | Pending outbox | Gold deliver obl remaining | Obl identity | Owned / carrying / cash / exec Toman | Duplicate effects |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| **Interrupted acknowledgement** (posted on server; local ack incomplete → recover) | **4** | **0** | **10** | Remap to server id; `remapCorrelation` / `localObligationIdPrior` retained | 100 / 1000000000 / 0 / **100000000** | **0** |
+| **Durable pre-snapshot recovery** | **4** | **0** | **10** | Stable after remap | same | **0** |
+| **Post-snapshot recovery** (authoritative hydrate) | **4** | **0** | **10** | Same server id; fingerprint match | same | **0** |
+| **Post-committed-remap recovery** | **4** | **0** | **10** | Already-authoritative via prior+fp+fulfilment (B5 H2 contract) | same | **0** |
+| SQLite reopen after any above | **4** | **0** | **10** | Unchanged | same | **0** |
+| Replay identical 4 payloads | **4** | **0** | **10** | Unchanged | same | **0** |
+
+Preserve accepted B5 H2 pre-snapshot / post-snapshot / post-committed remap contracts; extend to native melted `gold:*` obligation identity survival.
 
 ### F10 — Negative controls (each: reject; durable state unchanged; outbox +0)
 
@@ -630,6 +697,6 @@ Compound melted purchase: agreement + delivery 100 g `gold:750` + payment full c
 
 **Final stop:**
 
-**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW**
+**E2-C — DESIGN PROPOSED — NOT ACCEPTED — PENDING FINAL INDEPENDENT DESIGN REVIEW**
 
 **Implementation is NOT AUTHORIZED.**
