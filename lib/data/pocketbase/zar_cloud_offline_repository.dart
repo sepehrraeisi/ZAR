@@ -68,6 +68,11 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   int debugFailAfterAuthoritativeSnapshotRemaining = 0;
 
+  /// Lab-only: after committed delivery remap (incl. cleared remapCorrelation)
+  /// but before agreement outbox finalization.
+  @visibleForTesting
+  int debugFailAfterCommittedRemapRemaining = 0;
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -479,6 +484,18 @@ class ZarCloudOfflineRepository
             final alreadyAckedAgreement = economicType == 'tradeAgreement' &&
                 commandKey.isNotEmpty &&
                 (_accounting?.isIdempotencyAcknowledged(commandKey) ?? false);
+            if (alreadyAckedAgreement &&
+                !_validateAlreadyAcknowledgedAgreement(
+                  outboxRow: entry,
+                  command: command,
+                )) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError: 'acknowledged agreement fingerprint/workspace mismatch',
+              );
+              continue;
+            }
             if (!alreadyAckedAgreement) {
               late final Map<String, Object?> response;
               try {
@@ -542,6 +559,14 @@ class ZarCloudOfflineRepository
                       'dependent delivery remap incomplete after agreement ack',
                     );
                   }
+                }
+                // Remap committed + corr cleared; agreement outbox still present.
+                if (debugFailAfterCommittedRemapRemaining > 0) {
+                  debugFailAfterCommittedRemapRemaining -= 1;
+                  throw StateError(
+                    'debug forced failure after committed remap '
+                    'before agreement outbox finalization',
+                  );
                 }
               } catch (error, stack) {
                 debugPrint(
@@ -769,29 +794,54 @@ class ZarCloudOfflineRepository
     String asset = '';
     String direction = '';
     String priorLocal = localObl;
+    Map<String, Object?>? envelope;
+    final rows = await (_local.database.select(
+          _local.database.zarSyncOutboxEntries,
+        )..where((r) => r.id.equals(outboxId)))
+        .get();
+    if (rows.isNotEmpty) {
+      envelope = Map<String, Object?>.from(
+        jsonDecode(rows.single.payloadJson) as Map,
+      );
+    }
+    final priorEvidence =
+        envelope == null ? '' : _envelopeLocalObligationIdPrior(envelope);
+    final durable =
+        envelope == null ? null : _readRemapCorrelation(envelope);
     final keys = accounting.obligationCorrelationKeys(localObl);
     if (keys != null) {
       linked = keys.linkedTradeId;
       asset = keys.assetIdentityKey;
       direction = keys.direction;
-    } else {
-      final rows = await (_local.database.select(
-            _local.database.zarSyncOutboxEntries,
-          )..where((r) => r.id.equals(outboxId)))
-          .get();
-      if (rows.isEmpty) return false;
-      final envelope = Map<String, Object?>.from(
-        jsonDecode(rows.single.payloadJson) as Map,
-      );
-      final durable = _readRemapCorrelation(envelope);
-      if (durable == null) {
-        // Local dependency identity missing — leave unresolved; do not invent.
-        return false;
+      if (priorEvidence.isNotEmpty) {
+        priorLocal = priorEvidence;
       }
+    } else if (durable != null) {
       linked = durable.linkedTradeId;
       asset = durable.assetIdentityKey;
       direction = durable.direction;
       priorLocal = durable.localObligationId;
+    } else if (priorEvidence.isNotEmpty) {
+      // Local row gone; durable corr cleared after committed remap — still
+      // need linkage from live obligation or fail closed.
+      return false;
+    } else {
+      // Local dependency identity missing — leave unresolved; do not invent.
+      return false;
+    }
+
+    if (envelope != null &&
+        _deliveryRemapAlreadyAuthoritative(
+          accounting: accounting,
+          envelope: envelope,
+          command: command,
+          payload: payload,
+          linkedTradeId: linked,
+          assetIdentityKey: asset,
+          direction: direction,
+          eventId: localEventId,
+        )) {
+      return true;
     }
 
     String? serverObl = accounting.findObligationIdByCorrelation(
@@ -899,23 +949,23 @@ class ZarCloudOfflineRepository
       var linked = '';
       var asset = '';
       var direction = '';
+      final durable = _readRemapCorrelation(envelope);
+      final priorEvidence = _envelopeLocalObligationIdPrior(envelope);
       final keys = accounting.obligationCorrelationKeys(localObl);
       if (keys != null) {
         linked = keys.linkedTradeId;
         asset = keys.assetIdentityKey;
         direction = keys.direction;
-      } else {
-        final durable = _readRemapCorrelation(envelope);
-        if (durable == null) {
-          debugPrint(
-            'delivery remap deferred: missing local obligation correlation '
-            'for $localObl (outbox=${entry.id})',
-          );
-          continue;
-        }
+      } else if (durable != null) {
         linked = durable.linkedTradeId;
         asset = durable.assetIdentityKey;
         direction = durable.direction;
+      } else {
+        debugPrint(
+          'delivery remap deferred: missing local obligation correlation '
+          'for $localObl (outbox=${entry.id})',
+        );
+        continue;
       }
       if (linked != agr.tradeId ||
           asset != agr.assetIdentityKey ||
@@ -928,9 +978,24 @@ class ZarCloudOfflineRepository
           (command['localEventId'] as String?)?.trim() ?? entry.entityId;
       if (ws.isEmpty || at.isEmpty || localEventId.isEmpty) continue;
 
+      // Already remapped (committed) — do not treat authoritative id as local.
+      if (_deliveryRemapAlreadyAuthoritative(
+        accounting: accounting,
+        envelope: envelope,
+        command: command,
+        payload: payload,
+        linkedTradeId: linked,
+        assetIdentityKey: asset,
+        direction: direction,
+        eventId: localEventId,
+      )) {
+        continue;
+      }
+
       // Persist correlation before snapshot so restart/hydration can rematch.
-      final priorLocal = (_readRemapCorrelation(envelope)?.localObligationId ??
-              localObl)
+      // Never overwrite a recorded prior with the post-remap authoritative id.
+      final priorLocal = (durable?.localObligationId ??
+              (priorEvidence.isNotEmpty ? priorEvidence : localObl))
           .trim();
       await _persistRemapCorrelation(
         outboxId: entry.id,
@@ -972,6 +1037,33 @@ class ZarCloudOfflineRepository
     final accounting = _accounting;
     if (accounting == null || pendingRemaps.isEmpty) return;
     for (final item in pendingRemaps) {
+      // Live envelope may already carry a committed remap from a prior drain.
+      final liveRows = accounting.rawDatabase.select(
+        'SELECT payload_json FROM zar_sync_outbox_entries WHERE id = ?',
+        [item.outboxId],
+      );
+      if (liveRows.isNotEmpty) {
+        final liveEnv = Map<String, Object?>.from(
+          jsonDecode(liveRows.first['payload_json'] as String) as Map,
+        );
+        final liveCmd = Map<String, Object?>.from(liveEnv['command'] as Map);
+        final livePayload = Map<String, Object?>.from(
+          (liveCmd['payload'] as Map?) ?? const {},
+        );
+        if (_deliveryRemapAlreadyAuthoritative(
+          accounting: accounting,
+          envelope: liveEnv,
+          command: liveCmd,
+          payload: livePayload,
+          linkedTradeId: item.linkedTradeId,
+          assetIdentityKey: item.assetIdentityKey,
+          direction: item.direction,
+          eventId: item.localEventId,
+        )) {
+          await _clearRemapCorrelation(item.outboxId);
+          continue;
+        }
+      }
       final serverObl = accounting.findObligationIdByCorrelation(
         workspaceId: item.workspaceId,
         linkedTradeId: item.linkedTradeId,
@@ -988,6 +1080,13 @@ class ZarCloudOfflineRepository
         continue;
       }
       if (serverObl == item.localObligationId) continue;
+      final currentObl =
+          (item.payload['obligationId'] as String?)?.trim() ?? '';
+      if (currentObl == serverObl) {
+        // Payload already authoritative; ensure prior evidence retained.
+        await _clearRemapCorrelation(item.outboxId);
+        continue;
+      }
       debugPrint(
         'delivery remap ${item.localObligationId} -> $serverObl '
         'outbox=${item.outboxId}',
@@ -1161,6 +1260,98 @@ class ZarCloudOfflineRepository
     );
   }
 
+  String _envelopeLocalObligationIdPrior(Map<String, Object?> envelope) {
+    return '${envelope['localObligationIdPrior'] ?? ''}'.trim();
+  }
+
+  /// Workspace + fingerprint validation for an already-acked agreement retained
+  /// solely for dependent remap finalization (no second HTTP POST).
+  bool _validateAlreadyAcknowledgedAgreement({
+    required ZarSyncOutboxEntryRow outboxRow,
+    required Map<String, Object?> command,
+  }) {
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final commandKey = '${command['idempotencyKey'] ?? ''}'.trim();
+    final commandWs = '${command['workspaceId'] ?? ''}'.trim();
+    if (commandKey.isEmpty || commandKey != outboxRow.id) return false;
+    if (commandWs.isNotEmpty && commandWs != _remote.workspaceId) return false;
+    if (!accounting.isIdempotencyAcknowledged(commandKey)) return false;
+    final at = '${command['effectiveAt'] ?? ''}'.trim();
+    final payloadRaw = command['payload'];
+    if (at.isEmpty || payloadRaw is! Map) return false;
+    final payload = Map<String, Object?>.from(payloadRaw);
+    final expected = ZarCanonicalAccountingCommand.fingerprint(
+      workspaceId: commandWs.isNotEmpty ? commandWs : _remote.workspaceId,
+      economicType: ZarSettlementEconomicType.tradeAgreement,
+      effectiveAt: DateTime.parse(at).toUtc(),
+      payload: payload,
+    );
+    var eventId = accounting.eventIdForIdempotencyKey(commandKey)?.trim() ?? '';
+    if (eventId.isEmpty) {
+      eventId = outboxRow.entityId.trim();
+    }
+    if (eventId.isEmpty) return false;
+    final localFp = accounting.eventPayloadFingerprint(eventId);
+    if (localFp == null || localFp.isEmpty || localFp != expected) {
+      return false;
+    }
+    if (!accounting.hasPostedEffectsForEvent(eventId)) return false;
+    return true;
+  }
+
+  /// True when delivery already carries the authoritative obligation id with
+  /// durable prior evidence, matching fingerprint and fulfilment consistency.
+  bool _deliveryRemapAlreadyAuthoritative({
+    required ZarAccountingSqlite accounting,
+    required Map<String, Object?> envelope,
+    required Map<String, Object?> command,
+    required Map<String, Object?> payload,
+    required String linkedTradeId,
+    required String assetIdentityKey,
+    required String direction,
+    required String eventId,
+  }) {
+    final obl = (payload['obligationId'] as String?)?.trim() ?? '';
+    final prior = _envelopeLocalObligationIdPrior(envelope);
+    if (obl.isEmpty || prior.isEmpty || obl == prior) return false;
+    final ws = (command['workspaceId'] as String?)?.trim() ?? '';
+    final at = (command['effectiveAt'] as String?)?.trim() ?? '';
+    if (ws.isEmpty || at.isEmpty || eventId.trim().isEmpty) return false;
+    if (ws != _remote.workspaceId) return false;
+    final server = accounting.findObligationIdByCorrelation(
+      workspaceId: ws,
+      linkedTradeId: linkedTradeId,
+      assetIdentityKey: assetIdentityKey,
+      direction: direction,
+      excludeObligationId: prior,
+    );
+    if (server == null || server.trim().isEmpty || server != obl) return false;
+    final remappedPayload = Map<String, Object?>.from(payload)
+      ..['obligationId'] = obl
+      ..remove('localObligationIdPrior');
+    final expected = ZarCanonicalAccountingCommand.fingerprint(
+      workspaceId: ws,
+      economicType: ZarSettlementEconomicType.delivery,
+      effectiveAt: DateTime.parse(at).toUtc(),
+      payload: remappedPayload,
+    );
+    final localFp = accounting.eventPayloadFingerprint(eventId);
+    if (localFp == null || localFp.isEmpty || localFp != expected) {
+      return false;
+    }
+    final ful = accounting.rawDatabase.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE event_id = ?''',
+      [eventId],
+    );
+    if (ful.isNotEmpty) {
+      final fObl = (ful.first['obligation_id'] as String?)?.trim() ?? '';
+      if (fObl.isNotEmpty && fObl != obl) return false;
+    }
+    return true;
+  }
+
   /// True when a dependent delivery for this agreement still needs remap
   /// (stale local obligation id and/or durable correlation still present).
   Future<bool> _agreementHasUnresolvedDeliveryRemap({
@@ -1201,8 +1392,24 @@ class ZarCloudOfflineRepository
             direction != agr.direction) {
           continue;
         }
+        final eventId =
+            (command['localEventId'] as String?)?.trim() ?? row.entityId;
+        if (accounting != null &&
+            _deliveryRemapAlreadyAuthoritative(
+              accounting: accounting,
+              envelope: envelope,
+              command: command,
+              payload: payload,
+              linkedTradeId: linked,
+              assetIdentityKey: asset,
+              direction: direction,
+              eventId: eventId,
+            )) {
+          continue;
+        }
         // Unresolved when durable corr remains, or obligation id still equals
         // the recorded local prior / is absent from authoritative store.
+        final prior = _envelopeLocalObligationIdPrior(envelope);
         if (durable != null) {
           if (obl.isEmpty || obl == durable.localObligationId) return true;
           final server = accounting?.findObligationIdByCorrelation(
@@ -1215,9 +1422,21 @@ class ZarCloudOfflineRepository
             excludeObligationId: durable.localObligationId,
           );
           if (server == null || server != obl) return true;
+        } else if (prior.isNotEmpty) {
+          if (obl.isEmpty || obl == prior) return true;
+          final server = accounting?.findObligationIdByCorrelation(
+            workspaceId:
+                (command['workspaceId'] as String?)?.trim() ??
+                _remote.workspaceId,
+            linkedTradeId: linked,
+            assetIdentityKey: asset,
+            direction: direction,
+            excludeObligationId: prior,
+          );
+          if (server == null || server != obl) return true;
         } else if (obl.isNotEmpty && accounting != null) {
           final keys = accounting.obligationCorrelationKeys(obl);
-          if (keys != null) return true; // still local-minted row
+          if (keys != null) return true; // still local-minted / unresolved
         }
       } catch (_) {}
     }
@@ -1290,6 +1509,8 @@ class ZarCloudOfflineRepository
     })> pendingRemaps,
   ) async {
     if (pendingRemaps.isEmpty) return true;
+    final accounting = _accounting;
+    if (accounting == null) return false;
     for (final item in pendingRemaps) {
       final rows = await _outbox.pending();
       final match = rows.where((r) => r.id == item.outboxId).toList();
@@ -1304,6 +1525,18 @@ class ZarCloudOfflineRepository
       final command = Map<String, Object?>.from(envelope['command'] as Map);
       final payload = Map<String, Object?>.from(command['payload'] as Map);
       final obl = (payload['obligationId'] as String?)?.trim() ?? '';
+      if (_deliveryRemapAlreadyAuthoritative(
+        accounting: accounting,
+        envelope: envelope,
+        command: command,
+        payload: payload,
+        linkedTradeId: item.linkedTradeId,
+        assetIdentityKey: item.assetIdentityKey,
+        direction: item.direction,
+        eventId: item.localEventId,
+      )) {
+        continue;
+      }
       if (obl.isEmpty || obl == item.localObligationId) {
         return false;
       }

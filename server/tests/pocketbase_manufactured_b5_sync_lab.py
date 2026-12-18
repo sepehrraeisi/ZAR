@@ -278,6 +278,20 @@ def main() -> int:
     )
     _run_one_lab(
         pocketbase=pocketbase,
+        lab_out=out.parent / "sync-lab-compound-h2-cmt.json",
+        piece_id="pCmpH2c",
+        snapshot_id="snap-cmp-h2-cmt",
+        flutter_label="compound post-committed remap interrupt recovery",
+        flutter_test=compound_test,
+        flutter_name="post-committed remap interrupt finalizes agreement",
+        marker_name="compound-post-committed-remap-recovery.json",
+        required_marker_flags={
+            "postCommittedRemapRecovery": "postCommittedRemapRecovery"
+        },
+        skip_flutter=args.skip_flutter,
+    )
+    _run_one_lab(
+        pocketbase=pocketbase,
         lab_out=out.parent / "sync-lab-compound-e.json",
         piece_id="pCmpE",
         snapshot_id="snap-cmp-e",

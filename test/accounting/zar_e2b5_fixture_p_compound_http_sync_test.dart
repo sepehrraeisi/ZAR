@@ -84,6 +84,23 @@ void main() {
     },
   );
 
+  test(
+    'H2 — post-committed remap interrupt finalizes agreement on reopen',
+    () async {
+      final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+      final lab = await loadCompoundSyncLab();
+      if (lab == null) {
+        if (require) {
+          await _assertPostCommittedRemapMarker();
+          return;
+        }
+        markTestSkipped('manufactured sync lab not requested');
+        return;
+      }
+      await _livePostCommittedRemapRecovery(lab);
+    },
+  );
+
   test('E — period lock rejects compound drain (HTTP)', () async {
     final require = Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
     final lab = await loadCompoundSyncLab();
@@ -142,6 +159,14 @@ Future<void> _assertPostSnapshotRemapMarker() async {
   final body = jsonDecode(marker.readAsStringSync()) as Map;
   expect(body['status'], 'PASS');
   expect(body['postSnapshotRemapRecovery'], isTrue);
+}
+
+Future<void> _assertPostCommittedRemapMarker() async {
+  final marker = File('build/e2b5/compound-post-committed-remap-recovery.json');
+  expect(marker.existsSync(), isTrue);
+  final body = jsonDecode(marker.readAsStringSync()) as Map;
+  expect(body['status'], 'PASS');
+  expect(body['postCommittedRemapRecovery'], isTrue);
 }
 
 Future<void> _assertPeriodRejectMarker() async {
@@ -301,6 +326,7 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     ZarPersistentAccountingRepository accounting, {
     int failAuthoritativePulls = 0,
     int failAfterAuthoritativeSnapshot = 0,
+    int failAfterCommittedRemap = 0,
   }) async {
     final cloud = ZarCloudOfflineRepository(
       remote: remote,
@@ -312,6 +338,7 @@ VALUES (?, 'Sup', 0, 1, 1, ?)
     cloud.debugFailAuthoritativePullRemaining = failAuthoritativePulls;
     cloud.debugFailAfterAuthoritativeSnapshotRemaining =
         failAfterAuthoritativeSnapshot;
+    cloud.debugFailAfterCommittedRemapRemaining = failAfterCommittedRemap;
     await cloud.drainOutbox();
   }
 
@@ -901,47 +928,11 @@ Future<void> _livePostSnapshotRemapRecovery(Map lab) async {
   h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
   h.repo.rehydrateFromSqlite();
 
-  void expectFinancialEndState() {
-    final store = h.repo.memoryStore;
-    final layer = store.costLayerForAsset(h.pieceKey);
-    expect(layer, isNotNull);
-    expect(layer!.method, 'specific_identification');
-    expect(layer.carryingCostToman.toString(), '5000000');
-    expect(
-      ZarAccountingReports(store).cashOnHandToman(),
-      BigInt.from(50000000),
-    );
-    final ap = store.obligations.values.where(
-      (o) => o.isRecognizedPayable && o.isOpen,
-    );
-    if (ap.isEmpty) {
-      // Post-snapshot keep/merge can leave the TOMAN liability as an open
-      // executory/recognized row; require the 5M liability either way.
-      final tomanOpen = store.obligations.values.where(
-        (o) =>
-            o.isOpen &&
-            o.remainingQuantity == '5000000' &&
-            (o.isRecognizedPayable ||
-                (o.direction == ZarObligationDirection.deliver &&
-                    o.assetIdentity.key.startsWith('currency:'))),
-      );
-      expect(
-        tomanOpen.length,
-        greaterThanOrEqualTo(1),
-        reason:
-            'no 5M AP/toman liability; kinds='
-            '${store.obligations.values.map((o) => '${o.economicKind.name}/${o.direction.name}/${o.remainingQuantity}/${o.assetIdentity.key}').toList()}',
-      );
-    } else {
-      expect(ap.first.remainingQuantity, '5000000');
-    }
-    expect(
-      store.accountBalanceToman(store.requireRole('ap_control').accountId).abs(),
-      BigInt.from(5000000),
-    );
+  void expectStrictFinancialEndState() {
+    _expectStrictFixturePFinancials(h);
   }
 
-  expectFinancialEndState();
+  expectStrictFinancialEndState();
 
   // Subsequent full loadCompleteSnapshot: outbox already empty; proves another
   // snapshot cycle does not resurrect stale delivery POSTs. (Ops mirror may
@@ -951,7 +942,7 @@ Future<void> _livePostSnapshotRemapRecovery(Map lab) async {
   snap = await h.remote.fetchAccountingSnapshot();
   h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
   h.repo.rehydrateFromSqlite();
-  expectFinancialEndState();
+  expectStrictFinancialEndState();
 
   final statuses = h.db.rawDatabase.select(
     '''SELECT idempotency_key, sync_status FROM zar_acct_events
@@ -977,6 +968,7 @@ Future<void> _livePostSnapshotRemapRecovery(Map lab) async {
       'correlationSurvivedSnapshotAndRestart': true,
       'loadCompleteSnapshotOrchestration': true,
       'bothConfirmedExactlyOnce': true,
+      'strictRecognizedPayable': true,
       'carryingCostToman': '5000000',
       'apToman': '5000000',
       'cashToman': '50000000',
@@ -984,10 +976,147 @@ Future<void> _livePostSnapshotRemapRecovery(Map lab) async {
       'note':
           'ack + snapshot applied; remap interrupted; reopen + drain '
           'recovery via durable remapCorrelation; loadCompleteSnapshot '
-          'refresh left outbox empty',
+          'refresh left outbox empty; strict AP invariant',
     }),
   );
   await h.db.closeAsync();
+}
+
+Future<void> _livePostCommittedRemapRecovery(Map lab) async {
+  final h = await _openCompoundHarness(lab);
+  const opsDoc = 'doc-pP-cmp-h2-cmt';
+
+  await _baselineServerSync(h);
+  final first = await _postFixturePQuickAdd(h, opsDoc: opsDoc);
+  expect(first.posted.allowed, isTrue, reason: first.posted.denialFa);
+  expect(pendingOutbox(h.db), 2);
+  expect(dealCount(h.db), 1);
+  final eventsBefore = economicCounts(h.db)['events']!;
+
+  // Agreement ack + snapshot + committed remap succeed; fail before agreement
+  // outbox finalization (remapCorrelation already cleared; prior retained).
+  await h.drain(h.repo, failAfterCommittedRemap: 1);
+
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+  final agrStillPending = h.db.rawDatabase.select(
+    "SELECT payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  ).any((row) {
+    final env = jsonDecode(row['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'tradeAgreement';
+  });
+  expect(agrStillPending, isTrue);
+
+  final dlvRows = h.db.rawDatabase.select(
+    "SELECT id, payload_json FROM zar_sync_outbox_entries WHERE status = 'pending'",
+  ).where((r) {
+    final env = jsonDecode(r['payload_json'] as String) as Map;
+    return (env['command'] as Map)['economicType'] == 'delivery';
+  }).toList();
+  expect(dlvRows, isNotEmpty);
+  final dlvEnv = jsonDecode(dlvRows.first['payload_json'] as String) as Map;
+  expect(dlvEnv['remapCorrelation'], isNull);
+  expect('${dlvEnv['localObligationIdPrior'] ?? ''}'.trim(), isNotEmpty);
+  final remappedObl =
+      '${(((dlvEnv['command'] as Map)['payload'] as Map)['obligationId'] ?? '')}'
+          .trim();
+  expect(remappedObl, isNotEmpty);
+  expect(remappedObl, isNot(dlvEnv['localObligationIdPrior']));
+
+  await _reopenHarness(h);
+  expect(pendingOutbox(h.db), greaterThanOrEqualTo(1));
+
+  await h.drain(h.repo);
+  expect(
+    pendingOutbox(h.db),
+    0,
+    reason: 'agreement must finalize after committed-remap recognition',
+  );
+  expect(dealCount(h.db), 1);
+
+  var snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+  _expectStrictFixturePFinancials(h);
+
+  // loadCompleteSnapshot drains (empty) then refreshes ops mirror — lab deal
+  // may not be in ops snapshot; accounting end-state is the acceptance check.
+  await h.loadCompleteSnapshot(h.repo);
+  expect(pendingOutbox(h.db), 0);
+  snap = await h.remote.fetchAccountingSnapshot();
+  h.repo.db.applyServerAccountingSnapshot(snap, workspaceId: h.workspaceId);
+  h.repo.rehydrateFromSqlite();
+  _expectStrictFixturePFinancials(h);
+
+  final statuses = h.db.rawDatabase.select(
+    '''SELECT idempotency_key, sync_status FROM zar_acct_events
+       WHERE idempotency_key LIKE ?''',
+    ['qa:$opsDoc:%'],
+  );
+  expect(statuses.length, 2);
+  expect(
+    statuses.every(
+      (r) => r['sync_status'] == ZarAccountingLedgerStore.syncAcknowledged,
+    ),
+    isTrue,
+    reason: 'statuses=$statuses',
+  );
+  expect(economicCounts(h.db)['events'], eventsBefore);
+
+  final marker = File('build/e2b5/compound-post-committed-remap-recovery.json');
+  marker.parent.createSync(recursive: true);
+  marker.writeAsStringSync(
+    jsonEncode({
+      'status': 'PASS',
+      'postCommittedRemapRecovery': true,
+      'agreementFinalizedAfterCommittedRemap': true,
+      'bothConfirmedExactlyOnce': true,
+      'strictRecognizedPayable': true,
+      'carryingCostToman': '5000000',
+      'apToman': '5000000',
+      'cashToman': '50000000',
+      'deals': 1,
+      'note':
+          'remap committed + corr cleared; agreement outbox interrupted; '
+          'reopen recognizes authoritative remap via localObligationIdPrior',
+    }),
+  );
+  await h.db.closeAsync();
+}
+
+void _expectStrictFixturePFinancials(_CompoundHarness h) {
+  final store = h.repo.memoryStore;
+  final layer = store.costLayerForAsset(h.pieceKey);
+  expect(layer, isNotNull);
+  expect(layer!.method, 'specific_identification');
+  expect(layer.carryingCostToman.toString(), '5000000');
+  expect(
+    ZarAccountingReports(store).cashOnHandToman(),
+    BigInt.from(50000000),
+  );
+  final ap = store.obligations.values
+      .where((o) => o.isRecognizedPayable && o.isOpen)
+      .toList();
+  expect(
+    ap.length,
+    1,
+    reason:
+        'expected exactly one open recognized payable; kinds='
+        '${store.obligations.values.map((o) => '${o.economicKind.name}/${o.direction.name}/${o.remainingQuantity}/${o.assetIdentity.key}').toList()}',
+  );
+  expect(ap.first.remainingQuantity, '5000000');
+  final apGl =
+      store.accountBalanceToman(store.requireRole('ap_control').accountId);
+  expect(apGl.abs(), BigInt.from(5000000));
+  final subledger = ap.fold<BigInt>(
+    BigInt.zero,
+    (sum, o) => sum + BigInt.parse(o.remainingQuantity),
+  );
+  expect(subledger, BigInt.from(5000000));
+  expect(
+    subledger,
+    apGl.abs(),
+    reason: 'recognized payable subledger must reconcile to AP control GL',
+  );
 }
 
 Future<void> _livePeriodLockReject(Map lab) async {
@@ -1125,6 +1254,7 @@ class _CompoundHarness {
     ZarPersistentAccountingRepository, {
     int failAuthoritativePulls,
     int failAfterAuthoritativeSnapshot,
+    int failAfterCommittedRemap,
   }) drain;
   final Future<void> Function(ZarPersistentAccountingRepository)
       loadCompleteSnapshot;
