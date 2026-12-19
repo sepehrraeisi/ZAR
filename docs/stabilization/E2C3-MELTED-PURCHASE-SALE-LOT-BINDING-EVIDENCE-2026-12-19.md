@@ -3,7 +3,7 @@
 **Package status:** **E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**  
 **Owner authorization:** DEV SCOPE ONLY (2026-12-19 task package §1); covers C3 only — not C4, C5, production, merge, or product acceptance.  
 **Frozen engineering HEAD:** **`764918182fcf02d828fbf3e467d526d6c464fd90`** — Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged; stacked on C2 branch `feature/e2c2-exact-weight-quotation`.  
-**CI-verified documentation SHA:** *(this commit tip — record separately after docs-only push; do not recursively pin docs tip as engineering freeze).*  
+**CI-verified documentation SHA:** **`117f2ef7c803b43a5aa4f2f030b464339822f4be`** — post-engineering diff docs-only; **do not treat as engineering freeze** and **do not recursively pin** beyond evidence recording.  
 **Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, GATE-06, RPT-14, or C4/C5 authorization.  
 **ECC:** FALLBACK.
 

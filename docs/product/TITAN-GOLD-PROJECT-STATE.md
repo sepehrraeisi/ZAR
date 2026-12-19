@@ -121,6 +121,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | **E2-C3 engineering HEAD** | **`764918182fcf02d828fbf3e467d526d6c464fd90`** — Phase A2 `50477690168`; Supply `50477690149`; CI Flutter **984 PASS / 1 SKIP** |
 | E2-C3 Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; stacked on `feature/e2c2-exact-weight-quotation` |
 | E2-C3 evidence | `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md` — MLT-01/04 + ACC-15/16/17 lab; MLT-02 partial |
+| **E2-C3 documentation SHA** | **`117f2ef7c803b43a5aa4f2f030b464339822f4be`** — memory closure on `7649181…`; await separate docs-only CI if pushed |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
