@@ -5,7 +5,8 @@
 **Residual engineering HEAD:** **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** — C3-R1…R6 integrity package after independent review `6425360079`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
 **Prior residual engineering HEAD:** **`8f777813108a73be098d8de4a4ffc57c77ea4df9`** (Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**).  
 **Prior engineering HEAD (review `6425360079`):** **`764918182fcf02d828fbf3e467d526d6c464fd90`**.  
-**Prior documentation SHA:** **`117f2ef7c803b43a5aa4f2f030b464339822f4be`**. Docs CI `50478398473` / `50478398474` ran on **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not on `117f2ef…`. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
+**Prior documentation SHA:** **`117f2ef7c803b43a5aa4f2f030b464339822f4be`**. Docs CI `50478398473` / `50478398474` ran on **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not on `117f2ef…`.  
+**Residual documentation SHA:** **`5969d3ceb26729cb238fdbfa444450c0e1a58840`** — docs-only after engineering `f0b1eff…`. Docs CI `50529765445` / `50529765464` ran on **`5969d3c…`**. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
 **Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, GATE-06, RPT-14, or C4/C5 authorization.  
 **ECC:** FALLBACK.
 
@@ -127,7 +128,8 @@ CI job witnesses (flutter-checks log): E1-C5 dartMatched=**34**; pbMatched=**34*
 
 Prior residual `8f77781…`: Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**.  
 Prior engineering `7649181…`: Phase A2 `50477690168` / Supply `50477690149`; Flutter **984 PASS / 1 SKIP**.  
-Prior docs CI `50478398473` / `50478398474` belongs to **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not `117f2ef…`.
+Prior docs CI `50478398473` / `50478398474` belongs to **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not `117f2ef…`.  
+Residual docs CI `50529765445` / `50529765464` belongs to **`5969d3ceb26729cb238fdbfa444450c0e1a58840`**. Flutter **1000 PASS / 1 SKIP** on that docs SHA. A later pointer-only commit, if present, is not the CI SHA.
 
 ---
 
