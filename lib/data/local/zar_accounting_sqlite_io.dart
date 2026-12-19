@@ -6,6 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/accounting/zar_melted_lot_binding.dart';
 import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/industry/zar_industry_types.dart';
 import '../../domain/industry/zar_operational_capability_query.dart';
@@ -1612,6 +1613,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         for (final row in codes) '${row['code']}',
       ]);
     }
+    validateDurableMeltedBindings(ws);
   }
 
   /// Read a previously committed receipt payload directly from SQLite.
@@ -2487,43 +2489,31 @@ WHERE obligation_id = ? AND workspace_id = ?
     required bool alreadyInTransaction,
   }) {
     if (!alreadyInTransaction) {
-      _db.execute('BEGIN IMMEDIATE');
-    }
-    try {
-      _db.execute(
-        '''INSERT INTO zar_acct_melted_lot_bindings(
-          workspace_id, binding_id, lot_id, event_id, movement_id,
-          economic_asset_key, cashbox_id, ownership, quantity_grams, kind,
-          bound_at, actor_id
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
-        [
-          record.workspaceId,
-          record.bindingId,
-          record.lotId,
-          record.eventId,
-          record.movementId,
-          record.economicAssetKey,
-          record.cashboxId,
-          record.ownership.name,
-          record.quantityGrams,
-          record.kind.name,
-          record.boundAt.toUtc().toIso8601String(),
-          record.actorId,
-        ],
+      throw const FormatException(
+        'پیوند محمولهٔ C3 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
-      if (!alreadyInTransaction) {
-        _db.execute('COMMIT');
-      }
-    } catch (e) {
-      if (!alreadyInTransaction) {
-        try {
-          _db.execute('ROLLBACK');
-        } on Object {
-          // ignore
-        }
-      }
-      rethrow;
     }
+    _db.execute(
+      '''INSERT INTO zar_acct_melted_lot_bindings(
+        workspace_id, binding_id, lot_id, event_id, movement_id,
+        economic_asset_key, cashbox_id, ownership, quantity_grams, kind,
+        bound_at, actor_id
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+      [
+        record.workspaceId,
+        record.bindingId,
+        record.lotId,
+        record.eventId,
+        record.movementId,
+        record.economicAssetKey,
+        record.cashboxId,
+        record.ownership.name,
+        record.quantityGrams,
+        record.kind.name,
+        record.boundAt.toUtc().toIso8601String(),
+        record.actorId,
+      ],
+    );
   }
 
   /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
@@ -2718,6 +2708,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       schemaVersion: schemaVersion,
       lotsById: lotsById,
     );
+    _rejectStrippedC3BindingEvidence(backup, workspaceId: workspaceId);
   }
 
   void _validateMeltedBindingBackupBlock(
@@ -2788,6 +2779,103 @@ WHERE obligation_id = ? AND workspace_id = ?
     for (final list in byLot.values) {
       ZarMeltedLotC3Math.remainingGrams(list);
     }
+    _validateMeltedBindingAccountingLinks(
+      backup,
+      workspaceId: ws,
+      bindings: parsed,
+      lotsById: lotsById,
+    );
+  }
+
+  void _rejectStrippedC3BindingEvidence(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final block = backup['meltedLotBindings'];
+    final rows = (block is Map ? (block['rows'] as List?) : null) ?? const [];
+    if (rows.isNotEmpty) return;
+    final events = (backup['events'] as Map?)?['rows'] as List? ?? const [];
+    for (final raw in events) {
+      if (raw is! Map) continue;
+      final ws = (raw['workspace_id'] as String?)?.trim();
+      if (ws != workspaceId.trim()) continue;
+      final payloadJson = raw['payload_json'] as String?;
+      if (payloadJson == null || payloadJson.isEmpty) continue;
+      final payload = Map<String, Object?>.from(
+        jsonDecode(payloadJson) as Map,
+      );
+      final lot = (payload['meltedLotId'] as String?)?.trim();
+      if (lot != null && lot.isNotEmpty) {
+        throw const FormatException(
+          'حذف پیوندهای C3 هنگام وجود meltedLotId در رویدادها رد شد.',
+        );
+      }
+    }
+  }
+
+  void _validateMeltedBindingAccountingLinks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required List<ZarMeltedLotBindingRecord> bindings,
+    required Map<String, ZarMeltedLotRecord> lotsById,
+  }) {
+    final events = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final id = raw['event_id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      events[id] = Map<String, Object?>.from(raw);
+    }
+    final movements = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final id = raw['movement_id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      movements[id] = Map<String, Object?>.from(raw);
+    }
+    ZarMeltedLotC3Math.validateDurableBindingGraph(
+      workspaceId: workspaceId,
+      bindings: bindings,
+      eventsById: events,
+      movementsById: movements,
+      lotsById: lotsById,
+    );
+  }
+
+  void validateDurableMeltedBindings(String workspaceId) {
+    final ws = workspaceId.trim();
+    final lots = _hydrateMeltedLots(ws);
+    final bindings = loadMeltedLotBindings(ws);
+    final events = <String, Map<String, Object?>>{
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_events WHERE workspace_id = ?',
+        [ws],
+      ))
+        r['event_id'] as String: {for (final k in r.keys) k: r[k]},
+    };
+    final movements = <String, Map<String, Object?>>{
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_movements WHERE workspace_id = ?',
+        [ws],
+      ))
+        r['movement_id'] as String: {for (final k in r.keys) k: r[k]},
+    };
+    ZarMeltedLotC3Math.validateDurableBindingGraph(
+      workspaceId: ws,
+      bindings: bindings,
+      eventsById: events,
+      movementsById: movements,
+      lotsById: lots,
+    );
+    final backup = {
+      'events': {'rows': events.values.toList()},
+      'meltedLotBindings': {
+        'rows': [for (final b in bindings) b.toSqlRow()],
+      },
+    };
+    _rejectStrippedC3BindingEvidence(backup, workspaceId: ws);
   }
 
   static const _pricingSnapshotSelectCols =
@@ -3611,8 +3699,28 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    _assertC3BindingsSurviveSnapshot(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
+    );
+    final validationBackup = <String, Object?>{
+      ...backup,
+      'events': {
+        'rows': [
+          ...(((backup['events'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['events'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'movements': {
+        'rows': [
+          ...(((backup['movements'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['movements'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+    };
     _validateMeltedBackupBlocks(
-      backup,
+      validationBackup,
       workspaceId: workspaceId,
       schemaVersion: backup['schemaVersion'] ?? schemaVersion,
     );
@@ -3625,6 +3733,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       // server id (chained local delivery rejected / not remapped). Blind
       // merge caused FOREIGN KEY 787 after manufactured agreement+delivery.
       _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
+      validateDurableMeltedBindings(workspaceId);
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -4490,6 +4599,43 @@ WHERE obligation_id = ? AND workspace_id = ?
         ],
       },
     };
+  }
+
+  /// C3-R4: keep local bindings only when event/movement identities survive
+  /// exactly. Remap/orphan is blocked; bindings are never discarded or remapped.
+  void _assertC3BindingsSurviveSnapshot({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final localBindings = loadMeltedLotBindings(workspaceId);
+    if (localBindings.isEmpty) return;
+    final eventIds = <String>{
+      for (final raw
+          in ((backup['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    final movementIds = <String>{
+      for (final raw
+          in ((backup['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['movement_id'] is String)
+          raw['movement_id'] as String,
+      for (final raw
+          in ((keep['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['movement_id'] is String)
+          raw['movement_id'] as String,
+    };
+    for (final b in localBindings) {
+      if (!eventIds.contains(b.eventId) ||
+          !movementIds.contains(b.movementId)) {
+        throw const FormatException(
+          'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ هویت رویداد/گردش حفظ نشد.',
+        );
+      }
+    }
   }
 
   void _mergeInsertBackupRows(Map<String, Object?> backup) {

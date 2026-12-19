@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_app/application/accounting/zar_financial_commands.dart';
@@ -56,8 +57,9 @@ void main() {
   >
   boot({
     List<String> fineness = const ['750', '740', '075', '1000'],
-    bool withIndustryAuthority = false,
+    bool withIndustryAuthority = true,
     String? path,
+    List<String> cashboxIds = const [cash],
   }) async {
     final db = path == null
         ? await ZarAccountingSqlite.openUnifiedMemory()
@@ -68,7 +70,7 @@ void main() {
       workspaceId: ws,
       enqueueOutbox: true,
     );
-    repo.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+    repo.bootstrapLab(cashboxIds: cashboxIds, actorId: actor);
     final writer = ZarCanonicalLiveWriter(repo);
     final cmds = ZarFinancialCommands(
       writer: writer,
@@ -219,15 +221,35 @@ void main() {
     ZarPersistentAccountingRepository repo,
   ) {
     final backup = db.exportBackup(ws);
+  var lineCount = 0;
+    for (final j in repo.memoryStore.journals.values) {
+      lineCount += j.lines.length;
+    }
     return {
       'events': repo.memoryStore.events.length,
       'journals': repo.memoryStore.journals.length,
+      'lines': lineCount,
       'movements': repo.memoryStore.movements.length,
+      'obligations': repo.memoryStore.obligations.length,
+      'costLayers': repo.memoryStore.costLayers.length,
       'outbox': pendingOutbox(db),
       'bindings': db.loadMeltedLotBindings(ws).length,
       'lots': db.loadMeltedLotsInternal(ws).length,
-      'backupEvents': backup['events'],
+      'assays':
+          (((backup['meltedAssays'] as Map?)?['rows'] as List?) ?? const [])
+              .length,
+      'durable': backup,
     };
+  }
+
+  void expectDurableFrozen(
+    Map<String, Object?> after,
+    Map<String, Object?> before,
+  ) {
+    expect(after['durable'], before['durable']);
+    expect(after['events'], before['events']);
+    expect(after['bindings'], before['bindings']);
+    expect(after['lots'], before['lots']);
   }
 
   String goldReceiveObl(ZarPostingReceipt receipt, String key) => receipt
@@ -579,6 +601,34 @@ void main() {
     expect(recognizedAr(h.repo, 'cust-f1'), BigInt.from(390000000));
     expect(h.repo.memoryStore.events.length - eventsBefore, 8);
     expect(pendingOutbox(h.db) - outboxBefore, 8);
+    final afterSale = freeze(h.db, h.repo);
+    final replaySame = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: sobl,
+      quantity: '30',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 4)),
+      idempotencyKey: 'f1-sd',
+      meltedLotId: 'lotA',
+    );
+    expect(replaySame.allowed, isTrue, reason: replaySame.denialFa);
+    expect(replaySame.value!.replayed, isTrue);
+    expectDurableFrozen(freeze(h.db, h.repo), afterSale);
+    final replayChanged = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: sobl,
+      quantity: '30',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 4)),
+      idempotencyKey: 'f1-sd',
+      meltedLotId: 'lotB',
+    );
+    expect(replayChanged.allowed, isFalse);
+    expectDurableFrozen(freeze(h.db, h.repo), afterSale);
 
     // C1 observational grams are excluded from remaining.
     expect(
@@ -697,9 +747,9 @@ void main() {
       );
       expect(sell740.allowed, isTrue, reason: sell740.denialFa);
       final obl740 = goldReceiveObl(sell740.value!, 'gold:740');
-      final before = freeze(h.db, h.repo);
       // Wrong-fineness lot cannot fulfil a 740 obligation.
       createLot(lots: h.lots, lotId: 'lot750x', grams: '20', fineness: '750');
+      final before = freeze(h.db, h.repo);
       final cross = h.cmds.postDelivery(
         permissions: owner(),
         workspaceId: ws,
@@ -712,7 +762,7 @@ void main() {
         meltedLotId: 'lot750x',
       );
       expect(cross.allowed, isFalse);
-      expect(freeze(h.db, h.repo)['events'], before['events']);
+      expectDurableFrozen(freeze(h.db, h.repo), before);
       expect(goldQty(h.repo, 'gold:740'), '100');
       expect(goldQty(h.repo, 'gold:750'), '20');
       h.db.close();
@@ -1037,7 +1087,7 @@ void main() {
         meltedLotId: 'lot750',
       );
       expect(wrong.allowed, isFalse);
-      expect(freeze(h.db, h.repo)['events'], before['events']);
+      expectDurableFrozen(freeze(h.db, h.repo), before);
       expect(goldOblRemain(h.repo, sobl), '30');
 
       // Implicit conversion of gold obligation into Toman collection must fail.
@@ -1283,7 +1333,9 @@ void main() {
   });
 
   test('Q7 agreed 295M posts; preview 296M is not authoritative', () async {
-    final h = await boot(fineness: const ['740']);
+    final dir = await Directory.systemTemp.createTemp('e2c3-q7-');
+    final path = '${dir.path}/acct.db';
+    final h = await boot(fineness: const ['740'], path: path);
     final preview = ZarMeltedQuotationEnvelope.preview(
       quoteId: 'q7-c3',
       actualAlloyGramsN: '100',
@@ -1350,7 +1402,51 @@ void main() {
     );
     expect(replay.allowed, isTrue, reason: replay.denialFa);
     expect(replay.value!.replayed, isTrue);
+
+    seedCash(h.writer, BigInt.from(500000000));
+    createLot(lots: h.lots, lotId: 'lotQ7', grams: '100', fineness: '740');
+    final dlv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(posted.value!, 'gold:740'),
+      quantity: '100',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 4)),
+      idempotencyKey: 'q7-d',
+      meltedLotId: 'lotQ7',
+    );
+    expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+    expect(
+      roleBalance(h.repo, ZarAccountSystemRole.apControl),
+      BigInt.from(295000000),
+    );
+    expect(goldQty(h.repo, 'gold:740'), '100');
+    expect(h.repo.meltedLotRemainingGrams('lotQ7'), '100');
+    final q7Backup = h.db.exportBackup(ws);
+    final q7Events = ((q7Backup['events'] as Map)['rows'] as List)
+        .cast<Map>()
+        .map((r) => jsonDecode(r['payload_json'] as String) as Map)
+        .where((p) => p['agreedConsiderationToman'] != null)
+        .toList();
+    expect(q7Events, isNotEmpty);
+    expect(q7Events.first['agreedConsiderationToman'], '295000000');
+    expect(
+      q7Events.any((p) => p['agreedConsiderationToman'] == '296000000'),
+      isFalse,
+    );
     h.db.close();
+    final db = await ZarAccountingSqlite.openUnifiedFile(path);
+    final repo = ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: ws,
+      enqueueOutbox: true,
+    );
+    repo.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+    expect(goldQty(repo, 'gold:740'), '100');
+    expect(repo.meltedLotRemainingGrams('lotQ7'), '100');
+    expect(roleBalance(repo, ZarAccountSystemRole.apControl), BigInt.from(295000000));
+    db.close();
   });
 
   test('negatives preserve durable financial/lot/outbox state', () async {
@@ -1597,7 +1693,7 @@ void main() {
           .allowed,
       isFalse,
     );
-    expect(freeze(h.db, h.repo)['events'], afterSaleAgree['events']);
+    expectDurableFrozen(freeze(h.db, h.repo), afterSaleAgree);
     expect(h.repo.meltedLotRemainingGrams('lotN'), '40');
     h.db.close();
   });
@@ -1643,7 +1739,7 @@ void main() {
         }, debugFailAt: 'after_accounting_before_lot'),
         throwsFormatException,
       );
-      expect(freeze(h.db, h.repo)['events'], before['events']);
+      expectDurableFrozen(freeze(h.db, h.repo), before);
       expect(h.repo.meltedLotRemainingGrams('lotF'), '0');
       expect(goldQty(h.repo, 'gold:750'), '0');
       h.db.close();
@@ -2274,8 +2370,23 @@ void main() {
         ..remove('meltedLotBindings');
       {
         final db = await ZarAccountingSqlite.openUnifiedMemory();
-        db.restoreBackup(schema7, targetWorkspaceId: ws);
-        expect(db.loadMeltedLotsInternal(ws).containsKey('lotS'), isTrue);
+        expect(
+          () => db.restoreBackup(schema7, targetWorkspaceId: ws),
+          throwsFormatException,
+        );
+        expect(db.loadMeltedLotBindings(ws), isEmpty);
+        db.close();
+      }
+      {
+        final h7 = await boot();
+        createLot(lots: h7.lots, lotId: 'lotC1', grams: '8');
+        final genuine = Map<String, Object?>.from(h7.db.exportBackup(ws))
+          ..['schemaVersion'] = 7
+          ..remove('meltedLotBindings');
+        h7.db.close();
+        final db = await ZarAccountingSqlite.openUnifiedMemory();
+        db.restoreBackup(genuine, targetWorkspaceId: ws);
+        expect(db.loadMeltedLotsInternal(ws).containsKey('lotC1'), isTrue);
         expect(db.loadMeltedLotBindings(ws), isEmpty);
         db.close();
       }
@@ -2355,4 +2466,579 @@ void main() {
       db.close();
     },
   );
+
+  test(
+    'C3-R1 fractional observational cap rejects over-cap lot receive',
+    () async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(1000000000));
+      createLot(lots: h.lots, lotId: 'lotFrac', grams: '1.5');
+      final gold = ZarAssetIdentity.gold(fineness: '750');
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'sup-frac',
+        asset: gold,
+        quantity: '10',
+        amountToman: BigInt.from(100000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'frac-b',
+        idempotencyKey: 'frac-ba',
+      );
+      final obl = goldReceiveObl(buy.value!, 'gold:750');
+      final before = freeze(h.db, h.repo);
+      final dlv = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: ws,
+        obligationId: obl,
+        quantity: '10',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'frac-bd',
+        meltedLotId: 'lotFrac',
+      );
+      expect(dlv.allowed, isFalse);
+      expectDurableFrozen(freeze(h.db, h.repo), before);
+      expect(h.repo.meltedLotRemainingGrams('lotFrac'), '0');
+      h.db.close();
+    },
+  );
+
+  test('C3-R2 transferControl false with lotId rejects owned delivery', () async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    createLot(lots: h.lots, lotId: 'lotTc', grams: '10');
+    final gold = ZarAssetIdentity.gold(fineness: '750');
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-tc',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'tc-b',
+      idempotencyKey: 'tc-ba',
+    );
+    final bobl = goldReceiveObl(buy.value!, 'gold:750');
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: bobl,
+      quantity: '10',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'tc-bd',
+      meltedLotId: 'lotTc',
+    );
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-tc',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(130000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 2)),
+      tradeId: 'tc-s',
+      idempotencyKey: 'tc-sa',
+    );
+    final sobl = goldReceiveObl(sell.value!, 'gold:750');
+    final before = freeze(h.db, h.repo);
+    final bad = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: sobl,
+      quantity: '10',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tc-sd-bad',
+      meltedLotId: 'lotTc',
+      transferControl: false,
+    );
+    expect(bad.allowed, isFalse);
+    expectDurableFrozen(freeze(h.db, h.repo), before);
+    expect(h.repo.meltedLotRemainingGrams('lotTc'), '10');
+    h.db.close();
+  });
+
+  test('C3-R5 explicit quote path rejects without industry authority', () async {
+    final h = await boot(withIndustryAuthority: false);
+    seedCash(h.writer, BigInt.from(100000000));
+    final preview = ZarMeltedQuotationEnvelope.preview(
+      quoteId: 'r5-q',
+      actualAlloyGramsN: '1',
+      finenessF: 750,
+      quotationTomanQ: BigInt.from(1000000),
+      referenceWeightGramsWRef: '1',
+      referenceFinenessFRef: 750,
+      referenceBasis: ZarMeltedQuoteReferenceBasis.explicitGrams,
+      quoteSource: 'board',
+      quotedAt: day,
+    );
+    final accepted = preview.accept(
+      agreedConsiderationToman: BigInt.from(1000000),
+      acceptedAt: day,
+    );
+    final before = freeze(h.db, h.repo);
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r5',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '1',
+      amountToman: BigInt.from(1000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'r5',
+      idempotencyKey: 'r5-a',
+      acceptedQuotation: accepted,
+    );
+    expect(buy.allowed, isFalse);
+    expect(buy.denialCode, 'industry_config_unavailable');
+    expectDurableFrozen(freeze(h.db, h.repo), before);
+    h.db.close();
+  });
+
+  test('C3-R1 fractional 1.5g receive/sale/return and excess reject', () async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    createLot(lots: h.lots, lotId: 'lotF15', grams: '10');
+    final gold = ZarAssetIdentity.gold(fineness: '750');
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-f15',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'f15-b',
+      idempotencyKey: 'f15-ba',
+    );
+    final obl = goldReceiveObl(buy.value!, 'gold:750');
+    expect(
+      h.cmds
+          .postDelivery(
+            permissions: owner(),
+            workspaceId: ws,
+            obligationId: obl,
+            quantity: '1.5',
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 1)),
+            idempotencyKey: 'f15-bd',
+            meltedLotId: 'lotF15',
+          )
+          .allowed,
+      isTrue,
+    );
+    expect(h.repo.meltedLotRemainingGrams('lotF15'), '1.5');
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-f15',
+      asset: gold,
+      quantity: '1.5',
+      amountToman: BigInt.from(20000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 2)),
+      tradeId: 'f15-s',
+      idempotencyKey: 'f15-sa',
+    );
+    final sobl = goldReceiveObl(sell.value!, 'gold:750');
+    final beforeExcess = freeze(h.db, h.repo);
+    expect(
+      h.cmds
+          .postDelivery(
+            permissions: owner(),
+            workspaceId: ws,
+            obligationId: sobl,
+            quantity: '10',
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 3)),
+            idempotencyKey: 'f15-sd-bad',
+            meltedLotId: 'lotF15',
+          )
+          .allowed,
+      isFalse,
+    );
+    expectDurableFrozen(freeze(h.db, h.repo), beforeExcess);
+    final sdlv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: sobl,
+      quantity: '1.5',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 3)),
+      idempotencyKey: 'f15-sd',
+      meltedLotId: 'lotF15',
+    );
+    expect(sdlv.allowed, isTrue, reason: sdlv.denialFa);
+    expect(h.repo.meltedLotRemainingGrams('lotF15'), '0');
+    expect(
+      h.cmds
+          .postSaleReturn(
+            permissions: owner(),
+            workspaceId: ws,
+            originalEventId: sdlv.value!.event.eventId,
+            personId: 'cust-f15',
+            quantity: '1.5',
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 4)),
+            reason: 'برگشت کسری',
+            idempotencyKey: 'f15-r',
+          )
+          .allowed,
+      isTrue,
+    );
+    expect(h.repo.meltedLotRemainingGrams('lotF15'), '1.5');
+    h.db.close();
+  });
+
+  test('C3-R2 two cashboxes: no-lot sale cannot use other-box legacy', () async {
+    const boxB = 'boxB';
+    final h = await boot(cashboxIds: const [cash, boxB]);
+    seedCash(h.writer, BigInt.from(1000000000));
+    createLot(lots: h.lots, lotId: 'lotA', grams: '10');
+    final gold = ZarAssetIdentity.gold(fineness: '750');
+    final buyA = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-a',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'cb-a',
+      idempotencyKey: 'cb-aa',
+    );
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(buyA.value!, 'gold:750'),
+      quantity: '10',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'cb-ad',
+      meltedLotId: 'lotA',
+    );
+    final buyB = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-b',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 2)),
+      tradeId: 'cb-b',
+      idempotencyKey: 'cb-ba',
+    );
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(buyB.value!, 'gold:750'),
+      quantity: '10',
+      cashboxId: boxB,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 3)),
+      idempotencyKey: 'cb-bd',
+    );
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-cb',
+      asset: gold,
+      quantity: '10',
+      amountToman: BigInt.from(130000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 4)),
+      tradeId: 'cb-s',
+      idempotencyKey: 'cb-sa',
+    );
+    final sobl = goldReceiveObl(sell.value!, 'gold:750');
+    final before = freeze(h.db, h.repo);
+    expect(
+      h.cmds
+          .postDelivery(
+            permissions: owner(),
+            workspaceId: ws,
+            obligationId: sobl,
+            quantity: '10',
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 5)),
+            idempotencyKey: 'cb-sd-nolot',
+          )
+          .allowed,
+      isFalse,
+    );
+    expectDurableFrozen(freeze(h.db, h.repo), before);
+    expect(
+      h.cmds
+          .postDelivery(
+            permissions: owner(),
+            workspaceId: ws,
+            obligationId: sobl,
+            quantity: '10',
+            cashboxId: boxB,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 5)),
+            idempotencyKey: 'cb-sd-legacy',
+          )
+          .allowed,
+      isTrue,
+    );
+    expect(h.repo.meltedLotRemainingGrams('lotA'), '10');
+    expect(
+      () => h.writer.postTransfer(
+        fromCashboxId: cash,
+        toCashboxId: boxB,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 6)),
+        asset: gold,
+        quantity: '10',
+        idempotencyKey: 'cb-xfer-bound',
+      ),
+      throwsFormatException,
+    );
+    h.db.close();
+  });
+
+  test('C3-R3 restore substitutions and raw insert fail closed', () async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    createLot(lots: h.lots, lotId: 'lotR3', grams: '12');
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r3',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '12',
+      amountToman: BigInt.from(120000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'r3-b',
+      idempotencyKey: 'r3-ba',
+    );
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(buy.value!, 'gold:750'),
+      quantity: '12',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'r3-bd',
+      meltedLotId: 'lotR3',
+    );
+    final backup = h.db.exportBackup(ws);
+    final before = freeze(h.db, h.repo);
+    Map<String, Object?> mutate(void Function(Map<String, Object?> row) edit) {
+      final bad = Map<String, Object?>.from(backup);
+      final block = Map<String, Object?>.from(bad['meltedLotBindings'] as Map);
+      final rows = [
+        for (final r in (block['rows'] as List))
+          Map<String, Object?>.from(r as Map),
+      ];
+      edit(rows.first);
+      bad['meltedLotBindings'] = {'rows': rows};
+      return bad;
+    }
+
+    for (final bad in [
+      mutate((r) => r['event_id'] = 'missing-event'),
+      mutate((r) => r['movement_id'] = 'missing-move'),
+      mutate((r) => r['quantity_grams'] = '11'),
+      mutate((r) => r['kind'] = 'deliver'),
+      mutate((r) => r['actor_id'] = 'other-actor'),
+      mutate((r) => r['cashbox_id'] = 'other-box'),
+    ]) {
+      expect(
+        () => h.db.restoreBackup(bad, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expectDurableFrozen(freeze(h.db, h.repo), before);
+    }
+    final empty = Map<String, Object?>.from(backup)
+      ..['meltedLotBindings'] = {'rows': <Map<String, Object?>>[]};
+    expect(
+      () => h.db.restoreBackup(empty, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expectDurableFrozen(freeze(h.db, h.repo), before);
+    expect(
+      () => h.db.insertMeltedLotBinding(
+        h.db.loadMeltedLotBindings(ws).single,
+        alreadyInTransaction: false,
+      ),
+      throwsFormatException,
+    );
+    h.db.close();
+  });
+
+  test('C3-R4 remapped snapshot blocks; same-id snapshot preserves bindings',
+      () async {
+    Map<String, Object?> snapOf(
+      Map<String, Object?> backup, {
+      required bool remap,
+    }) {
+      String mid(String id) => remap ? 'srv-$id' : id;
+      final events = ((backup['events'] as Map)['rows'] as List);
+      final movements = ((backup['movements'] as Map)['rows'] as List);
+      final journals = ((backup['journals'] as Map)['rows'] as List);
+      final lines = ((backup['lines'] as Map)['rows'] as List);
+      return {
+        'workspaceId': ws,
+        'complete': true,
+        'events': [
+          for (final raw in events)
+            {
+              'id': mid((raw as Map)['event_id'] as String),
+              'idempotencyKey': raw['idempotency_key'],
+              'payloadFingerprint': raw['payload_fingerprint'],
+              'data': {
+                'economicType': raw['economic_type'],
+                'effectiveAt': raw['effective_at'],
+                'createdAt': raw['created_at'],
+                'actorId': raw['actor_id'],
+                'payload': jsonDecode(raw['payload_json'] as String),
+              },
+            },
+        ],
+        'movements': [
+          for (final raw in movements)
+            {
+              'id': mid((raw as Map)['movement_id'] as String),
+              'data': {
+                'eventId': mid(raw['event_id'] as String),
+                'cashboxId': raw['cashbox_id'],
+                'assetIdentityKey': raw['asset_identity_key'],
+                'quantityDelta': raw['quantity_delta'],
+                'ownership': raw['ownership'],
+                'effectiveAt': raw['effective_at'],
+              },
+            },
+        ],
+        'journals': [
+          for (final raw in journals)
+            {
+              'id': (raw as Map)['journal_id'],
+              'data': {
+                'eventId': mid(raw['event_id'] as String),
+                'effectiveAt': raw['effective_at'],
+                'documentNumber': raw['document_number'],
+                'periodId': raw['period_id'],
+                'policyVersion': raw['policy_version'],
+                'actorId': raw['actor_id'],
+                'lines': [
+                  for (final lr in lines)
+                    if ((lr as Map)['journal_id'] == raw['journal_id'])
+                      {
+                        'accountId': lr['account_id'],
+                        'debitToman': lr['debit_toman'],
+                        'creditToman': lr['credit_toman'],
+                      },
+                ],
+              },
+            },
+        ],
+        'obligations': const [],
+        'fulfilments': const [],
+        'receipts': const [],
+        'costBasis': const [],
+        'accounts': const [],
+        'periods': const [],
+        'policies': const [],
+        'audits': const [],
+      };
+    }
+
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    createLot(lots: h.lots, lotId: 'lotSy', grams: '8');
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-sy',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '8',
+      amountToman: BigInt.from(80000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'sy-b',
+      idempotencyKey: 'sy-ba',
+    );
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(buy.value!, 'gold:750'),
+      quantity: '8',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'sy-bd',
+      meltedLotId: 'lotSy',
+    );
+    final backup = h.db.exportBackup(ws);
+    final before = freeze(h.db, h.repo);
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        snapOf(backup, remap: true),
+        workspaceId: ws,
+      ),
+      throwsFormatException,
+    );
+    expectDurableFrozen(freeze(h.db, h.repo), before);
+    expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
+
+    h.db.applyServerAccountingSnapshot(
+      snapOf(backup, remap: false),
+      workspaceId: ws,
+    );
+    expect(h.db.loadMeltedLotBindings(ws).single.lotId, 'lotSy');
+    h.db.close();
+
+    final control = await boot();
+    seedCash(control.writer, BigInt.from(100000000));
+    final cBackup = control.db.exportBackup(ws);
+    control.db.applyServerAccountingSnapshot(
+      snapOf(cBackup, remap: false),
+      workspaceId: ws,
+    );
+    expect(control.db.loadMeltedLotBindings(ws), isEmpty);
+    control.db.close();
+  });
+
+  test('C3-R5 legacy unconfigured melted trade still posts without quote',
+      () async {
+    final h = await boot(withIndustryAuthority: false);
+    seedCash(h.writer, BigInt.from(100000000));
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-leg',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '1',
+      amountToman: BigInt.from(1000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'leg',
+      idempotencyKey: 'leg-a',
+    );
+    expect(buy.allowed, isTrue, reason: buy.denialFa);
+    h.db.close();
+  });
 }

@@ -112,6 +112,8 @@ class ZarAccountingSqlite {
 
   void hydrateInto(ZarAccountingLedgerStore store) => _webUnavailable();
 
+  void validateDurableMeltedBindings(String workspaceId) => _webUnavailable();
+
   bool hasAccounts(String workspaceId) => false;
 
   void saveIndustryConfig(String workspaceId, Map<String, Object?> payload) =>

@@ -376,6 +376,18 @@ class ZarCanonicalLiveWriter {
         economicType: ZarSettlementEconomicType.tradeAgreement,
         effectiveAt: effectiveAt,
         payload: {
+          if (meltedQuotationBind != null) ...{
+            if (meltedQuotationBind['meltedQuoteId'] != null)
+              'meltedQuoteId': meltedQuotationBind['meltedQuoteId'],
+            if (meltedQuotationBind['meltedQuoteFingerprint'] != null)
+              'meltedQuoteFingerprint':
+                  meltedQuotationBind['meltedQuoteFingerprint'],
+            if (meltedQuotationBind['agreedConsiderationToman'] != null)
+              'agreedConsiderationToman':
+                  meltedQuotationBind['agreedConsiderationToman'],
+            if (meltedQuotationBind['meltedQuotation'] != null)
+              'meltedQuotation': meltedQuotationBind['meltedQuotation'],
+          },
           'personId': personId,
           'side': side,
           'assetIdentityKey': asset.key,
@@ -391,7 +403,6 @@ class ZarCanonicalLiveWriter {
           if (pricingSnapshotId != null) 'pricingSnapshotId': pricingSnapshotId,
           if (catalogPiece != null) 'catalogPiece': catalogPiece,
           if (pricingSnapshot != null) 'pricingSnapshot': pricingSnapshot,
-          if (meltedQuotationBind != null) ...meltedQuotationBind,
         },
       ),
     );

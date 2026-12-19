@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../zar_domain_models.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
@@ -111,13 +113,22 @@ abstract final class ZarMeltedLotC3Math {
     return sum.toString();
   }
 
+  static Iterable<ZarMeltedLotBindingRecord> operationalOnly(
+    Iterable<ZarMeltedLotBindingRecord> bindings,
+    ZarAccountingLedgerStore store,
+  ) => bindings.where((b) => store.isOperationalEvent(b.eventId));
+
   static String ownedAttributedGrams({
     required Iterable<ZarMeltedLotBindingRecord> bindings,
     required Map<String, ZarMeltedLotRecord> lots,
     required String economicAssetKey,
+    ZarAccountingLedgerStore? operationalFilter,
   }) {
+    final scoped = operationalFilter == null
+        ? bindings
+        : operationalOnly(bindings, operationalFilter);
     final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
-    for (final b in bindings) {
+    for (final b in scoped) {
       byLot.putIfAbsent(b.lotId, () => []).add(b);
     }
     var sum = ZarExactDecimal.parse('0');
@@ -129,6 +140,75 @@ abstract final class ZarMeltedLotC3Math {
       sum = sum.add(ZarExactDecimal.parse(remainingGrams(entry.value)));
     }
     return sum.toString();
+  }
+
+  static String ownedInventoryGramsForCashbox({
+    required ZarAccountingLedgerStore store,
+    required ZarAssetIdentity asset,
+    required String cashboxId,
+  }) {
+    var sum = ZarExactDecimal.parse('0');
+    final cb = cashboxId.trim();
+    for (final m in store.movements.values) {
+      if (m.assetIdentity.key != asset.key) continue;
+      if (m.cashboxId != cb) continue;
+      if (m.ownership != ZarOwnershipKind.owned) continue;
+      if (!store.isOperationalEvent(m.eventId)) continue;
+      sum = sum.add(ZarExactDecimal.parseSigned(m.quantityDelta));
+    }
+    return sum.toString();
+  }
+
+  static String ownedAttributedGramsForCashbox({
+    required Iterable<ZarMeltedLotBindingRecord> bindings,
+    required Map<String, ZarMeltedLotRecord> lots,
+    required String economicAssetKey,
+    required String cashboxId,
+    ZarAccountingLedgerStore? operationalFilter,
+  }) {
+    final cb = cashboxId.trim();
+    final scoped = operationalFilter == null
+        ? bindings
+        : operationalOnly(bindings, operationalFilter);
+    final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
+    for (final b in scoped) {
+      byLot.putIfAbsent(b.lotId, () => []).add(b);
+    }
+    var sum = ZarExactDecimal.parse('0');
+    for (final entry in byLot.entries) {
+      final lot = lots[entry.key];
+      if (lot == null) continue;
+      if (lot.economicAssetKey != economicAssetKey) continue;
+      if (lot.cashboxId != cb) continue;
+      if (lot.ownership != ZarOwnershipKind.owned) continue;
+      sum = sum.add(ZarExactDecimal.parse(remainingGrams(entry.value)));
+    }
+    return sum.toString();
+  }
+
+  static String disclosedLegacyUnattributedForCashbox({
+    required ZarAccountingLedgerStore store,
+    required ZarAssetIdentity asset,
+    required String cashboxId,
+    required Iterable<ZarMeltedLotBindingRecord> bindings,
+    required Map<String, ZarMeltedLotRecord> lots,
+  }) {
+    final inv = ownedInventoryGramsForCashbox(
+      store: store,
+      asset: asset,
+      cashboxId: cashboxId,
+    );
+    final attr = ownedAttributedGramsForCashbox(
+      bindings: bindings,
+      lots: lots,
+      economicAssetKey: asset.key,
+      cashboxId: cashboxId,
+      operationalFilter: store,
+    );
+    return disclosedLegacyUnattributed(
+      ownedInventoryGrams: inv,
+      ownedAttributedGrams: attr,
+    );
   }
 
   static String ownedInventoryGrams({
@@ -160,11 +240,237 @@ abstract final class ZarMeltedLotC3Math {
     }
     return legacy.toString();
   }
+
+  static void assertExactTypedId(String value, String field) {
+    if (value.isEmpty || value != value.trim()) {
+      throw FormatException('شناسه $field باید دقیقاً و بدون بازنویسی باشد.');
+    }
+  }
+
+  static void validateDurableBindingGraph({
+    required String workspaceId,
+    required List<ZarMeltedLotBindingRecord> bindings,
+    required Map<String, Map<String, Object?>> eventsById,
+    required Map<String, Map<String, Object?>> movementsById,
+    required Map<String, ZarMeltedLotRecord> lotsById,
+  }) {
+    final movementSeen = <String>{};
+    final tripleSeen = <String>{};
+    final bindingIds = <String>{};
+    final byEvent = <String, List<ZarMeltedLotBindingRecord>>{};
+    for (final b in bindings) {
+      assertExactTypedId(b.workspaceId, 'workspace');
+      assertExactTypedId(b.bindingId, 'binding');
+      assertExactTypedId(b.lotId, 'lot');
+      assertExactTypedId(b.eventId, 'event');
+      assertExactTypedId(b.movementId, 'movement');
+      assertExactTypedId(b.actorId, 'actor');
+      if (b.workspaceId != workspaceId) {
+        throw const FormatException(
+          'پیوند محموله متعلق به فضای کاری دیگری است.',
+        );
+      }
+      if (!bindingIds.add(b.bindingId)) {
+        throw const FormatException('شناسه پیوند محموله تکراری است.');
+      }
+      final qtyParsed = ZarExactDecimal.parse(b.quantityGrams);
+      if (qtyParsed.toString() != b.quantityGrams) {
+        throw const FormatException('مقدار پیوند باید شکل کانونی دقیق داشته باشد.');
+      }
+      final lot = lotsById[b.lotId];
+      if (lot == null) {
+        throw const FormatException(
+          'پیوند محموله به محمولهٔ ناموجود اشاره دارد.',
+        );
+      }
+      if (lot.economicAssetKey != b.economicAssetKey ||
+          lot.cashboxId != b.cashboxId ||
+          lot.ownership != b.ownership) {
+        throw const FormatException(
+          'پیوند محموله با مشخصات محموله ناسازگار است.',
+        );
+      }
+      final ev = eventsById[b.eventId];
+      if (ev == null) {
+        throw const FormatException(
+          'پیوند محموله به رویداد ناموجود اشاره دارد.',
+        );
+      }
+      if ((ev['workspace_id'] as String?) != b.workspaceId) {
+        throw const FormatException('رویداد پیوند workspace ناسازگار است.');
+      }
+      if ((ev['actor_id'] as String?) != b.actorId) {
+        throw const FormatException('عامل رویداد با پیوند ناسازگار است.');
+      }
+      final mv = movementsById[b.movementId];
+      if (mv == null) {
+        throw const FormatException(
+          'پیوند محموله به گردش ناموجود اشاره دارد.',
+        );
+      }
+      if (mv['event_id'] != b.eventId) {
+        throw const FormatException(
+          'گردش فیزیکی به رویداد پیوند ناسازگار اشاره دارد.',
+        );
+      }
+      if (mv['workspace_id'] != b.workspaceId ||
+          mv['cashbox_id'] != b.cashboxId ||
+          mv['asset_identity_key'] != b.economicAssetKey ||
+          (mv['ownership'] as String?) != b.ownership.name) {
+        throw const FormatException(
+          'گردش فیزیکی با پیوند محموله ناسازگار است.',
+        );
+      }
+      final delta = ZarExactDecimal.parseSigned(
+        (mv['quantity_delta'] as String?) ?? '',
+      );
+      if (delta.unsignedMagnitude().compareDecimal(qtyParsed) != 0) {
+        throw const FormatException('مقدار گردش با پیوند ناسازگار است.');
+      }
+      final increases =
+          b.kind == ZarMeltedLotBindingKind.receive ||
+          b.kind == ZarMeltedLotBindingKind.saleReturn;
+      if (increases && delta.unscaled <= BigInt.zero) {
+        throw const FormatException('علامت گردش با نوع پیوند ناسازگار است.');
+      }
+      if (!increases && delta.unscaled >= BigInt.zero) {
+        throw const FormatException('علامت گردش با نوع پیوند ناسازگار است.');
+      }
+      if (!movementSeen.add(b.movementId)) {
+        throw const FormatException('گردش فیزیکی در بیش از یک پیوند تکرار شد.');
+      }
+      final triple = '${b.eventId}\0${b.movementId}\0${b.lotId}';
+      if (!tripleSeen.add(triple)) {
+        throw const FormatException('پیوند تکراری رویداد/گردش/محموله رد شد.');
+      }
+      final payload = _payloadOf(ev);
+      final payloadLot = payload['meltedLotId'];
+      if (payloadLot is String &&
+          payloadLot.isNotEmpty &&
+          payloadLot != b.lotId) {
+        throw const FormatException(
+          'meltedLotId فرمان با پیوند durable ناسازگار است.',
+        );
+      }
+      byEvent.putIfAbsent(b.eventId, () => []).add(b);
+    }
+
+    for (final ev in eventsById.values) {
+      if ((ev['workspace_id'] as String?) != workspaceId) continue;
+      final payload = _payloadOf(ev);
+      final eventId = ev['event_id'] as String? ?? '';
+      final type = ev['economic_type'] as String? ?? '';
+      final payloadLot = payload['meltedLotId'];
+      final bound = byEvent[eventId] ?? const <ZarMeltedLotBindingRecord>[];
+      if (payloadLot is String && payloadLot.isNotEmpty && bound.isEmpty) {
+        throw const FormatException(
+          'رویداد با meltedLotId بدون پیوند durable رد شد.',
+        );
+      }
+      if (type == 'saleReturn' || type == 'purchaseReturn') {
+        final original = payload['originalEventId'] as String?;
+        if (original == null || original.isEmpty) continue;
+        final originalBound = byEvent[original] ?? const [];
+        if (originalBound.isEmpty) continue;
+        if (bound.length != 1) {
+          throw const FormatException(
+            'برگشت رویداد پیوندخورده باید دقیقاً یک پیوند داشته باشد.',
+          );
+        }
+        if (bound.single.lotId != originalBound.single.lotId ||
+            bound.single.cashboxId != originalBound.single.cashboxId) {
+          throw const FormatException(
+            'برگشت باید به محموله و مکان رویداد اصلی پیوند بخورد.',
+          );
+        }
+      }
+    }
+
+    final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
+    for (final b in bindings) {
+      byLot.putIfAbsent(b.lotId, () => []).add(b);
+    }
+    for (final entry in byLot.entries) {
+      final rem = ZarExactDecimal.parse(remainingGrams(entry.value));
+      final cap = ZarExactDecimal.parse(
+        lotsById[entry.key]!.observationalAlloyGrams,
+      );
+      if (rem.isGreaterThan(cap)) {
+        throw const FormatException('مانده محموله از ظرفیت مشاهده‌ای بیشتر است.');
+      }
+    }
+
+    final scopes = <({String assetKey, String cashboxId})>{};
+    for (final mv in movementsById.values) {
+      if ((mv['workspace_id'] as String?) != workspaceId) continue;
+      if ((mv['ownership'] as String?) != ZarOwnershipKind.owned.name) continue;
+      final key = mv['asset_identity_key'] as String? ?? '';
+      if (!key.startsWith('gold:')) continue;
+      scopes.add((
+        assetKey: key,
+        cashboxId: mv['cashbox_id'] as String? ?? '',
+      ));
+    }
+    for (final scope in scopes) {
+      var inv = ZarExactDecimal.parse('0');
+      for (final mv in movementsById.values) {
+        if ((mv['workspace_id'] as String?) != workspaceId) continue;
+        if ((mv['ownership'] as String?) != ZarOwnershipKind.owned.name) {
+          continue;
+        }
+        if ((mv['asset_identity_key'] as String?) != scope.assetKey) continue;
+        if ((mv['cashbox_id'] as String?) != scope.cashboxId) continue;
+        inv = inv.add(
+          ZarExactDecimal.parseSigned((mv['quantity_delta'] as String?) ?? '0'),
+        );
+      }
+      var attr = ZarExactDecimal.parse('0');
+      for (final entry in byLot.entries) {
+        final lot = lotsById[entry.key];
+        if (lot == null) continue;
+        if (lot.economicAssetKey != scope.assetKey) continue;
+        if (lot.cashboxId != scope.cashboxId) continue;
+        if (lot.ownership != ZarOwnershipKind.owned) continue;
+        attr = attr.add(ZarExactDecimal.parse(remainingGrams(entry.value)));
+      }
+      disclosedLegacyUnattributed(
+        ownedInventoryGrams: inv.toString(),
+        ownedAttributedGrams: attr.toString(),
+      );
+    }
+  }
+
+  static Map<String, Object?> _payloadOf(Map<String, Object?> eventRow) {
+    final raw = eventRow['payload_json'];
+    if (raw is Map) return Map<String, Object?>.from(raw);
+    if (raw is! String || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return Map<String, Object?>.from(decoded);
+    } on Object {
+      return const {};
+    }
+    return const {};
+  }
 }
 
-extension on ZarExactDecimal {
+extension ZarExactDecimalC3Compare on ZarExactDecimal {
   ZarExactDecimal addSignedNegative(ZarExactDecimal other) =>
       add(ZarExactDecimal.parseSigned('-${other.toString()}'));
+
+  int compareDecimal(ZarExactDecimal other) {
+    final d = add(ZarExactDecimal.parseSigned('-${other.toString()}'));
+    return d.unscaled.compareTo(BigInt.zero);
+  }
+
+  bool isGreaterThan(ZarExactDecimal other) => compareDecimal(other) > 0;
+
+  ZarExactDecimal unsignedMagnitude() {
+    final text = toString();
+    return ZarExactDecimal.parse(
+      text.startsWith('-') ? text.substring(1) : text,
+    );
+  }
 }
 
 /// Command-boundary quotation + melted identity gates (C3).
@@ -188,6 +494,34 @@ abstract final class ZarMeltedC3CommandGate {
       throw FormatException(
         'نام مستعار عیار تشخیص داده شد ($k در برابر $canonical)؛ ادغام خودکار مجاز نیست.',
       );
+    }
+  }
+
+  /// Historical alias vs canonical coexistence is ambiguous; never merge.
+  static void assertNoHistoricalAliasAmbiguity({
+    required ZarAccountingLedgerStore store,
+    required String incomingKey,
+  }) {
+    assertNoAmbiguousAlias(incomingKey);
+    if (!incomingKey.startsWith('gold:')) return;
+    final incomingSuffix = incomingKey.substring(5);
+    final incomingN = int.tryParse(incomingSuffix);
+    if (incomingN == null) return;
+    void consider(String key) {
+      if (!key.startsWith('gold:') || key == incomingKey) return;
+      final suffix = key.substring(5);
+      final n = int.tryParse(suffix);
+      if (n == null || n != incomingN) return;
+      throw FormatException(
+        'نام مستعار عیار تاریخی تشخیص داده شد ($key در برابر $incomingKey)؛ ادغام خودکار مجاز نیست.',
+      );
+    }
+
+    for (final m in store.movements.values) {
+      consider(m.assetIdentity.key);
+    }
+    for (final layer in store.costLayers.values) {
+      consider(layer.assetIdentityKey);
     }
   }
 
@@ -285,9 +619,13 @@ class ZarMeltedLotC3Binder {
   final List<ZarMeltedAssayRecord> Function(String lotId) loadAssays;
   final List<ZarMeltedLotBindingRecord> Function() loadBindings;
 
-  String remainingForLot(String lotId) => ZarMeltedLotC3Math.remainingGrams(
-    loadBindings().where((b) => b.lotId == lotId),
-  );
+  String remainingForLot(String lotId, ZarAccountingLedgerStore store) =>
+      ZarMeltedLotC3Math.remainingGrams(
+        ZarMeltedLotC3Math.operationalOnly(
+          loadBindings().where((b) => b.lotId == lotId),
+          store,
+        ),
+      );
 
   void validateBeforePost({
     required ZarPostAccountingCommand command,
@@ -298,8 +636,20 @@ class ZarMeltedLotC3Binder {
     if (type == ZarSettlementEconomicType.tradeAgreement) {
       final key = payload['assetIdentityKey'] as String?;
       if (key != null && key.startsWith('gold:')) {
-        ZarMeltedC3CommandGate.assertNoAmbiguousAlias(key);
+        ZarMeltedC3CommandGate.assertNoHistoricalAliasAmbiguity(
+          store: store,
+          incomingKey: key,
+        );
         ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(key);
+      }
+      final partialQuote =
+          payload['meltedQuoteId'] != null ||
+          payload['meltedQuoteFingerprint'] != null ||
+          payload['agreedConsiderationToman'] != null;
+      if (partialQuote && payload['meltedQuotation'] == null) {
+        throw const FormatException(
+          'فیلدهای مظنه جزئی بدون پوش کامل مظنه رد شد.',
+        );
       }
       if (payload['meltedQuotation'] != null) {
         final asset = ZarAssetIdentity.parse(key ?? '');
@@ -323,6 +673,69 @@ class ZarMeltedLotC3Binder {
     if (type == ZarSettlementEconomicType.saleReturn ||
         type == ZarSettlementEconomicType.purchaseReturn) {
       _validateReturn(command, store);
+      return;
+    }
+    if (type == ZarSettlementEconomicType.transfer) {
+      _validateTransfer(command, store);
+      return;
+    }
+    final strayLot = (payload['meltedLotId'] as String?)?.trim();
+    if (strayLot != null && strayLot.isNotEmpty) {
+      throw const FormatException(
+        'meltedLotId برای این نوع فرمان مجاز نیست.',
+      );
+    }
+  }
+
+  /// Pre-commit invariant: non-negative lot remaining, observational cap,
+  /// and per-cashbox conservation (attributed + legacy = owned inventory).
+  void assertPostCommitInvariants({required ZarAccountingLedgerStore store}) {
+    final bindings = ZarMeltedLotC3Math.operationalOnly(
+      loadBindings(),
+      store,
+    );
+    final lots = _lotsById();
+    final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
+    for (final b in bindings) {
+      byLot.putIfAbsent(b.lotId, () => []).add(b);
+    }
+    for (final entry in byLot.entries) {
+      final lot = lots[entry.key];
+      if (lot == null) {
+        throw const FormatException('پیوند به محمولهٔ ناموجود پس از ثبت رد شد.');
+      }
+      final rem = ZarExactDecimal.parse(
+        ZarMeltedLotC3Math.remainingGrams(entry.value),
+      );
+      final cap = ZarExactDecimal.parse(lot.observationalAlloyGrams);
+      if (rem.isGreaterThan(cap)) {
+        throw const FormatException('مانده محموله از ظرفیت مشاهده‌ای بیشتر است.');
+      }
+    }
+    final scopes = <({String assetKey, String cashboxId})>{};
+    for (final m in store.movements.values) {
+      if (!store.isOperationalEvent(m.eventId)) continue;
+      if (m.ownership != ZarOwnershipKind.owned) continue;
+      if (!m.assetIdentity.isMeltedGold) continue;
+      scopes.add((assetKey: m.assetIdentity.key, cashboxId: m.cashboxId));
+    }
+    for (final scope in scopes) {
+      final asset = ZarAssetIdentity.parse(scope.assetKey);
+      ZarMeltedLotC3Math.disclosedLegacyUnattributedForCashbox(
+        store: store,
+        asset: asset,
+        cashboxId: scope.cashboxId,
+        bindings: loadBindings(),
+        lots: lots,
+      );
+    }
+    for (final b in bindings) {
+      final mv = store.movements[b.movementId];
+      if (mv == null || mv.eventId != b.eventId) {
+        throw const FormatException(
+          'پیوند محموله پس از ثبت به گردش کانونی متصل نیست.',
+        );
+      }
     }
   }
 
@@ -343,6 +756,12 @@ class ZarMeltedLotC3Binder {
       throw const FormatException('محموله برای پیوند C3 یافت نشد.');
     }
     final kind = _kindFor(command.economicType, goldMove);
+    _assertMovementMatchesLot(
+      movement: goldMove,
+      lot: lot,
+      kind: kind,
+      command: command,
+    );
     return ZarMeltedLotBindingRecord(
       workspaceId: store.workspaceId,
       bindingId: 'mlb-${receipt.event.eventId}-${goldMove.movementId}',
@@ -352,9 +771,9 @@ class ZarMeltedLotC3Binder {
       economicAssetKey: lot.economicAssetKey,
       cashboxId: goldMove.cashboxId,
       ownership: lot.ownership,
-      quantityGrams: ZarExactDecimal.parse(
-        goldMove.quantityDelta.replaceFirst('-', ''),
-      ).toString(),
+      quantityGrams: ZarExactDecimal.parseSigned(
+        goldMove.quantityDelta,
+      ).unsignedMagnitude().toString(),
       kind: kind,
       actorId: command.actorId,
       boundAt: receipt.postedAt,
@@ -377,29 +796,28 @@ class ZarMeltedLotC3Binder {
     final lotId = (command.payload['meltedLotId'] as String?)?.trim();
     final lots = _lotsById();
     final bindings = loadBindings();
-    final attributed = ZarMeltedLotC3Math.ownedAttributedGrams(
-      bindings: bindings,
-      lots: lots,
-      economicAssetKey: obl.assetIdentity.key,
-    );
-    final inventory = ZarMeltedLotC3Math.ownedInventoryGrams(
-      store: store,
-      asset: obl.assetIdentity,
-    );
 
     if (obl.direction == ZarObligationDirection.deliver) {
       // Sale delivery consumes owned stock.
       if (lotId == null || lotId.isEmpty) {
-        final legacy = ZarMeltedLotC3Math.disclosedLegacyUnattributed(
-          ownedInventoryGrams: inventory,
-          ownedAttributedGrams: attributed,
+        final legacy = ZarMeltedLotC3Math.disclosedLegacyUnattributedForCashbox(
+          store: store,
+          asset: obl.assetIdentity,
+          cashboxId: cashboxId,
+          bindings: bindings,
+          lots: lots,
         );
-        if (qty.unscaled > ZarExactDecimal.parse(legacy).unscaled) {
+        if (qty.isGreaterThan(ZarExactDecimal.parse(legacy))) {
           throw const FormatException(
             'تحویل فروش از موجودی منتسب به محموله نیازمند lotId صریح است.',
           );
         }
         return;
+      }
+      if (command.payload['transferControl'] == false) {
+        throw const FormatException(
+          'تحویل فروش با پیوند محموله نیازمند انتقال مالکیت است.',
+        );
       }
       _assertLotUsableForOwnedCogs(
         lotId: lotId,
@@ -407,6 +825,7 @@ class ZarMeltedLotC3Binder {
         cashboxId: cashboxId,
         workspaceId: store.workspaceId,
         quantity: qty,
+        store: store,
       );
       return;
     }
@@ -429,10 +848,10 @@ class ZarMeltedLotC3Binder {
     if (lot.ownership == ZarOwnershipKind.consignment && transferControl) {
       throw const FormatException('محموله امانی واجد موجودی مالک‌شده نیست.');
     }
-    final remaining = ZarExactDecimal.parse(remainingForLot(lotId));
+    final remaining = ZarExactDecimal.parse(remainingForLot(lotId, store));
     final cap = ZarExactDecimal.parse(lot.observationalAlloyGrams);
     final next = remaining.add(qty);
-    if (next.unscaled > cap.unscaled) {
+    if (next.isGreaterThan(cap)) {
       throw const FormatException(
         'دریافت از ظرفیت مشاهده‌ای محموله بیشتر است.',
       );
@@ -469,19 +888,63 @@ class ZarMeltedLotC3Binder {
     final qty = ZarExactDecimal.parse(
       (command.payload['quantity'] as String).trim(),
     );
+    final cmdCashbox = (command.payload['cashboxId'] as String?)?.trim();
+    if (cmdCashbox != null &&
+        cmdCashbox.isNotEmpty &&
+        cmdCashbox != bound.cashboxId) {
+      throw const FormatException(
+        'برگشت باید به مکان/صندوق محمولهٔ اصلی باشد.',
+      );
+    }
     if (command.economicType == ZarSettlementEconomicType.purchaseReturn) {
-      final remaining = ZarExactDecimal.parse(remainingForLot(bound.lotId));
-      if (qty.unscaled > remaining.unscaled) {
+      final remaining = ZarExactDecimal.parse(
+        remainingForLot(bound.lotId, store),
+      );
+      if (qty.isGreaterThan(remaining)) {
         throw const FormatException('برگشت خرید از مانده محموله بیشتر است.');
       }
     }
     if (command.economicType == ZarSettlementEconomicType.saleReturn) {
       final lot = _requireLot(bound.lotId, store.workspaceId);
-      final remaining = ZarExactDecimal.parse(remainingForLot(bound.lotId));
+      final remaining = ZarExactDecimal.parse(
+        remainingForLot(bound.lotId, store),
+      );
       final cap = ZarExactDecimal.parse(lot.observationalAlloyGrams);
-      if (remaining.add(qty).unscaled > cap.unscaled) {
+      if (remaining.add(qty).isGreaterThan(cap)) {
         throw const FormatException('برگشت فروش از ظرفیت محموله بیشتر است.');
       }
+    }
+  }
+
+  void _validateTransfer(
+    ZarPostAccountingCommand command,
+    ZarAccountingLedgerStore store,
+  ) {
+    final assetKey = command.payload['assetIdentityKey'] as String?;
+    final qtyRaw = command.payload['quantity'] as String?;
+    if (assetKey == null ||
+        !assetKey.startsWith('gold:') ||
+        qtyRaw == null ||
+        qtyRaw.trim().isEmpty) {
+      return;
+    }
+    final fromId = (command.payload['fromCashboxId'] as String?)?.trim() ?? '';
+    if (fromId.isEmpty) return;
+    final asset = ZarAssetIdentity.parse(assetKey);
+    final qty = ZarExactDecimal.parse(qtyRaw.trim());
+    final lots = _lotsById();
+    final bindings = loadBindings();
+    final legacy = ZarMeltedLotC3Math.disclosedLegacyUnattributedForCashbox(
+      store: store,
+      asset: asset,
+      cashboxId: fromId,
+      bindings: bindings,
+      lots: lots,
+    );
+    if (qty.isGreaterThan(ZarExactDecimal.parse(legacy))) {
+      throw const FormatException(
+        'انتقال موجودی منتسب به محموله در این بسته مجاز نیست.',
+      );
     }
   }
 
@@ -491,6 +954,7 @@ class ZarMeltedLotC3Binder {
     required String cashboxId,
     required String workspaceId,
     required ZarExactDecimal quantity,
+    required ZarAccountingLedgerStore store,
   }) {
     final lot = _requireLot(lotId, workspaceId);
     if (lot.economicAssetKey != expectedKey) {
@@ -519,13 +983,52 @@ class ZarMeltedLotC3Binder {
         'ناهم‌خوانی ری‌گیری حل‌نشده؛ تخصیص COGS تازه مسدود شد.',
       );
     }
-    final remaining = ZarExactDecimal.parse(remainingForLot(lotId));
-    if (quantity.unscaled > remaining.unscaled) {
+    ZarMeltedC3CommandGate.assertNoAmbiguousAlias(lot.economicAssetKey);
+    final remaining = ZarExactDecimal.parse(remainingForLot(lotId, store));
+    if (quantity.isGreaterThan(remaining)) {
       throw const FormatException('تخصیص از مانده محموله بیشتر است.');
     }
-    // Duplicate allocation of the same remaining grams is blocked by remaining.
-    if (remaining.unscaled <= BigInt.zero) {
+    if (remaining.compareDecimal(ZarExactDecimal.parse('0')) <= 0) {
       throw const FormatException('مانده محموله برای تخصیص کافی نیست.');
+    }
+  }
+
+  void _assertMovementMatchesLot({
+    required ZarPhysicalAssetMovement movement,
+    required ZarMeltedLotRecord lot,
+    required ZarMeltedLotBindingKind kind,
+    required ZarPostAccountingCommand command,
+  }) {
+    if (movement.workspaceId != lot.workspaceId) {
+      throw const FormatException('گردش فیزیکی با فضای کاری محموله ناسازگار است.');
+    }
+    if (movement.cashboxId != lot.cashboxId) {
+      throw const FormatException('گردش فیزیکی با صندوق محموله ناسازگار است.');
+    }
+    if (movement.assetIdentity.key != lot.economicAssetKey) {
+      throw const FormatException('گردش فیزیکی با عیار محموله ناسازگار است.');
+    }
+    if (movement.ownership != lot.ownership) {
+      throw const FormatException('مالکیت گردش با محموله ناسازگار است.');
+    }
+    final signed = ZarExactDecimal.parseSigned(movement.quantityDelta);
+    final increases =
+        kind == ZarMeltedLotBindingKind.receive ||
+        kind == ZarMeltedLotBindingKind.saleReturn;
+    if (increases && signed.unscaled <= BigInt.zero) {
+      throw const FormatException('علامت گردش با دریافت/برگشت فروش ناسازگار است.');
+    }
+    if (!increases && signed.unscaled >= BigInt.zero) {
+      throw const FormatException('علامت گردش با تحویل/برگشت خرید ناسازگار است.');
+    }
+    final cmdQty = ZarExactDecimal.parse(
+      (command.payload['quantity'] as String).trim(),
+    );
+    final mag = ZarExactDecimal.parseSigned(
+      movement.quantityDelta,
+    ).unsignedMagnitude();
+    if (mag.compareDecimal(cmdQty) != 0) {
+      throw const FormatException('مقدار گردش با فرمان تحویل ناسازگار است.');
     }
   }
 

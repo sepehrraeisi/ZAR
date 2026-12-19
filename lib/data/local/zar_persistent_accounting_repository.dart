@@ -37,7 +37,7 @@ class ZarPersistentAccountingRepository {
   );
 
   String meltedLotRemainingGrams(String lotId) =>
-      _c3Binder().remainingForLot(lotId);
+      _c3Binder().remainingForLot(lotId, memoryStore);
 
   ZarAccountingOutbox? get outbox {
     final local = db.local;
@@ -168,9 +168,10 @@ class ZarPersistentAccountingRepository {
                 : ZarAccountingLedgerStore.syncAcknowledged,
             alreadyInTransaction: true,
           );
+          store.eventSyncStatus[receipt.event.eventId] = pendingSync
+              ? ZarAccountingLedgerStore.syncProvisional
+              : ZarAccountingLedgerStore.syncAcknowledged;
           if (pendingSync) {
-            store.eventSyncStatus[receipt.event.eventId] =
-                ZarAccountingLedgerStore.syncProvisional;
             _enqueueOutboxRaw(eventId: receipt.event.eventId, command: command);
           }
           if (debugFailAt == 'after_accounting_before_lot') {
@@ -208,6 +209,9 @@ class ZarPersistentAccountingRepository {
       }
       if (debugFailAt == 'before_commit') {
         throw const FormatException('injected failure before commit');
+      }
+      if (receipts.any((r) => !r.replayed)) {
+        _c3Binder().assertPostCommitInvariants(store: store);
       }
       db.rawDatabase.execute('COMMIT');
       return receipts;

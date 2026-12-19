@@ -348,6 +348,62 @@ class ZarFinancialCommands {
     );
   }
 
+  ZarAssetIdentity? _meltedAssetForReturnPath({
+    required String originalEventId,
+    String? assetIdentityKey,
+  }) {
+    if (assetIdentityKey != null && assetIdentityKey.trim().isNotEmpty) {
+      return ZarAssetIdentity.parse(assetIdentityKey.trim());
+    }
+    if (!writer.repo.isReady) return null;
+    final store = writer.repo.memoryStore;
+    for (final m in store.movements.values) {
+      if (m.eventId != originalEventId) continue;
+      return m.assetIdentity;
+    }
+    return null;
+  }
+
+  /// Explicit C3 paths (quote bind or lot bind) require authoritative industry
+  /// configuration. Legacy E1 unconfigured harness paths stay unchanged.
+  ZarFinancialCommandResult<void> _denyIfExplicitMeltedC3WithoutIndustry({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    required bool explicitC3Path,
+    String? idempotencyKey,
+    bool settlementOrReturn = false,
+  }) {
+    if (!explicitC3Path || !asset.isMeltedGold) {
+      return ZarFinancialCommandResult.ok(null);
+    }
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return ZarFinancialCommandResult.ok(null);
+    }
+    if (industryAuthority == null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'مرجع پیکربندی صنفی برای مسیر C3 آب‌شده متصل نیست.',
+      );
+    }
+    return industryAuthority!.denyIfMeltedC3NotConfigured(
+      workspaceId: workspaceId,
+      asset: asset,
+      requireEnabledAsset: !settlementOrReturn,
+      ledger: writer.repo.isReady ? writer.repo.memoryStore : null,
+    );
+  }
+
+  bool _originalEventHasC3Binding(String originalEventId) {
+    if (!writer.repo.isReady) return false;
+    return writer.repo.db
+        .loadMeltedLotBindings(writer.repo.workspaceId)
+        .any((b) => b.eventId == originalEventId);
+  }
+
   ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
@@ -388,6 +444,18 @@ class ZarFinancialCommands {
       return ZarFinancialCommandResult.denied(
         denialCode: industryGate.denialCode!,
         denialFa: industryGate.denialFa!,
+      );
+    }
+    final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+      workspaceId: workspaceId,
+      asset: asset,
+      explicitC3Path: acceptedQuotation != null,
+      idempotencyKey: idempotencyKey,
+    );
+    if (!c3Industry.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: c3Industry.denialCode!,
+        denialFa: c3Industry.denialFa!,
       );
     }
     if (asset.isManufacturedGold) {
@@ -461,6 +529,18 @@ class ZarFinancialCommands {
       return ZarFinancialCommandResult.denied(
         denialCode: industryGate.denialCode!,
         denialFa: industryGate.denialFa!,
+      );
+    }
+    final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+      workspaceId: workspaceId,
+      asset: asset,
+      explicitC3Path: acceptedQuotation != null,
+      idempotencyKey: idempotencyKey,
+    );
+    if (!c3Industry.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: c3Industry.denialCode!,
+        denialFa: c3Industry.denialFa!,
       );
     }
     if (asset.isManufacturedGold) {
@@ -540,6 +620,23 @@ class ZarFinancialCommands {
             denialFa: balGate.denialFa!,
           );
         }
+      }
+    }
+    final oblForC3 = writer.repo.memoryStore.obligations[obligationId];
+    if (oblForC3 != null &&
+        (meltedLotId != null && meltedLotId.trim().isNotEmpty)) {
+      final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+        workspaceId: workspaceId,
+        asset: oblForC3.assetIdentity,
+        explicitC3Path: true,
+        idempotencyKey: idempotencyKey,
+        settlementOrReturn: true,
+      );
+      if (!c3Industry.allowed) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: c3Industry.denialCode!,
+          denialFa: c3Industry.denialFa!,
+        );
       }
     }
     return _captureDomainWrite(
@@ -974,6 +1071,29 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
+    final lotTrim = meltedLotId?.trim();
+    final implicitC3Return = _originalEventHasC3Binding(originalEventId);
+    if ((lotTrim != null && lotTrim.isNotEmpty) || implicitC3Return) {
+      final asset = _meltedAssetForReturnPath(
+        assetIdentityKey: assetIdentityKey,
+        originalEventId: originalEventId,
+      );
+      if (asset != null) {
+        final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+          workspaceId: workspaceId,
+          asset: asset,
+          explicitC3Path: true,
+          idempotencyKey: idempotencyKey,
+          settlementOrReturn: true,
+        );
+        if (!c3Industry.allowed) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: c3Industry.denialCode!,
+            denialFa: c3Industry.denialFa!,
+          );
+        }
+      }
+    }
     return _captureDomainWrite(
       () => writer.postSaleReturn(
         originalEventId: originalEventId,
@@ -1014,6 +1134,30 @@ class ZarFinancialCommands {
         denialCode: gate.denialCode!,
         denialFa: gate.denialFa!,
       );
+    }
+    final lotTrimPr = meltedLotId?.trim();
+    final implicitC3PurchaseReturn = _originalEventHasC3Binding(originalEventId);
+    if ((lotTrimPr != null && lotTrimPr.isNotEmpty) ||
+        implicitC3PurchaseReturn) {
+      final asset = _meltedAssetForReturnPath(
+        assetIdentityKey: assetIdentityKey,
+        originalEventId: originalEventId,
+      );
+      if (asset != null) {
+        final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+          workspaceId: workspaceId,
+          asset: asset,
+          explicitC3Path: true,
+          idempotencyKey: idempotencyKey,
+          settlementOrReturn: true,
+        );
+        if (!c3Industry.allowed) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: c3Industry.denialCode!,
+            denialFa: c3Industry.denialFa!,
+          );
+        }
+      }
     }
     return _captureDomainWrite(
       () => writer.postPurchaseReturn(
