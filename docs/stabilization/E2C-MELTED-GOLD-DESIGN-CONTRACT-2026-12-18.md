@@ -3,7 +3,7 @@
 **Status:** **E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**  
 **Independent design acceptance HEAD (exact):** `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`  
 **Limitations:** ≠ product acceptance; ≠ C1–C5 implementation authorization; ≠ readiness promotion; InitialStatus unchanged.  
-**Implementation:** Design acceptance ≠ C3–C5 authorization. **E2-C1** **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)). **E2-C2** owner-authorized — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** (`feature/e2c2-exact-weight-quotation`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`).  
+**Implementation:** Design acceptance ≠ C3–C5 authorization. **E2-C1** **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)). **E2-C2** owner-authorized — **NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW** (`feature/e2c2-exact-weight-quotation`; eng `0d054fb…`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`).  
 **Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged (design acceptance ≠ merge)
 
 ### Review disposition trail

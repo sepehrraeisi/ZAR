@@ -5,7 +5,7 @@
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen engineering `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; CI-verified docs `7e8dabd538eee994d093e77cd22ab44ca1cbed18`; review `6416591210`; Phase A2 `50365599407` / Supply `50365594106`; Flutter **936 PASS / 1 SKIP**; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)).  
 **Prior:** E2-B5 / E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-C **DESIGN ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current package:** **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** on `feature/e2c2-exact-weight-quotation` (residual engineering `a4a9068…`; CI Phase A2 `50465925095` / Supply `50465924996`; Flutter **961 PASS / 1 SKIP**; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); review `6422490845` residuals R1–R4; MLT-02 partial + ACC-14; evidence `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`). Prior: E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)); E2-C design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)).
+**Current package:** **E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW** on `feature/e2c2-exact-weight-quotation` (R1a engineering `0d054fb…`; CI Phase A2 `50470120819` / Supply `50470120856`; Flutter **963 PASS / 1 SKIP**; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); review `6422643899` R1a only; MLT-02 partial + ACC-14; evidence `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`). Prior: E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)); E2-C design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)).
 
 ---
 
@@ -36,7 +36,7 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`).  
 12. **E2-C** melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`).  
 13. **E2-C1** lot/assay provenance foundation — **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; review `6416591210`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; **MLT-02 partial**; F16 deferred).  
-14. **E2-C2** exact weight / quotation — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** (`feature/e2c2-exact-weight-quotation`; residual eng `a4a9068…`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`; MLT-02 partial; ACC-14 preserved). C3–C5 / E2-D…H / E3 unauthorized.
+14. **E2-C2** exact weight / quotation — **NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW** (`feature/e2c2-exact-weight-quotation`; eng `0d054fb…`; review `6422643899`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`; MLT-02 partial; ACC-14 preserved). C3–C5 / E2-D…H / E3 unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -109,10 +109,10 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C1 prior residual eng (R1…R5; R2/R5 accepted) | `d057778a40686190e8d2ec970fceaa2f3fef86c2` |
 | E2-C1 I1–I3 integrity engineering HEAD | `3191f708d6b1c05f1506982132d612dfab40aefd` |
 | E2-C2 prior engineering HEAD (review `6422490845`) | `37a131e8f6c4dc11ec3df71142d912404d6e77da` — Phase A2 `50373605583`; Supply `50373605669` |
-| **E2-C2 residual engineering HEAD** | **`a4a9068ab15ea689dbb92cbbc557bd9086b35183`** — Phase A2 `50465925095`; Supply `50465924996`; CI Flutter **961 PASS / 1 SKIP** |
-| **E2-C2 residual CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — Phase A2 `50466464432`; Supply `50466464433` |
-| E2-C2 implementation branch / Draft | `feature/e2c2-exact-weight-quotation` — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) on C1 base — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** |
-| E2-C2 residual eng CI pin (do not merge) | Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) @ `a4a9068…` |
+| **E2-C2 R1a engineering HEAD** | **`0d054fba7e4deb76fecb0a13e4b45ba61c02d638`** — Phase A2 `50470120819`; Supply `50470120856`; CI Flutter **963 PASS / 1 SKIP** |
+| E2-C2 residual engineering HEAD (historical) | `a4a9068ab15ea689dbb92cbbc557bd9086b35183` — review `6422490845` R1–R4 |
+| E2-C2 implementation branch / Draft | `feature/e2c2-exact-weight-quotation` — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) on C1 base — **NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW** |
+| E2-C2 R1a eng CI pin (do not merge) | Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) @ `0d054fb…` |
 | E2-C2 evidence | `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md` — MLT-02 partial; ACC-14 preserved |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
@@ -281,8 +281,8 @@ Primary IDs MLT-01…04 (**RPT-14** / E3 / GATE-06 / ACC-20/21 remain open). ≠
 Independent review `6416591210`. Frozen engineering: `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`. CI-verified docs: `7e8dabd538eee994d093e77cd22ab44ca1cbed18`. Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205) Draft/unmerged. Evidence: `docs/stabilization/E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): local observational lot/assay provenance; authz; exact canonical identities; append-only lifecycle/replay; SQLite/backup restore; hydration preservation; zero financial effect. Exact-identity residual **CLOSED**.  
 **MLT-02 partial** — not product-complete. **F16** melted PB cross-device sync **DEFERRED**. ≠ product / merge / production.  
-**E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW.**  
-Independent review `6422490845` required residuals R1–R4. Residual engineering: `a4a9068ab15ea689dbb92cbbc557bd9086b35183`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206). Five-check CI SUCCESS on residual engineering (A2 `50465925095`, Supply `50465924996`) and docs `6cca518…` (A2 `50466464432`, Supply `50466464433`). Flutter **961 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
+**E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW.**  
+Independent review `6422643899` — R1a zero-rounded preview roundtrip + outbox fixture only (R2/R3/R4 and prior R1 preserved). Engineering: `0d054fba7e4deb76fecb0a13e4b45ba61c02d638`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206). Five-check CI SUCCESS (A2 `50470120819`, Supply `50470120856`). Flutter **963 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×W_ref)` single half-up; strict quotation envelope; Q7 agreed handoff of `295000000`; zero financial effect for calc-only.  
 **MLT-02 partial**; ACC-14 preserved. No C3 / merge / prod / self-acceptance.
 

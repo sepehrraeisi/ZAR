@@ -1,6 +1,6 @@
 # E2-C2 — Exact Weight, Fineness & Quotation Contract
 
-**Package status:** **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**  
+**Package status:** **E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW**  
 **Owner authorization:** implementation authorized (DEV scope only) — **not** product acceptance, accounting-policy approval, production readiness, merge, or C3.  
 **Primary Requirement IDs:** **MLT-02** (partial); **ACC-14** (preserve accepted baseline; extend evidence).  
 **153 Requirement IDs / InitialStatus:** unchanged.  
@@ -21,10 +21,11 @@
 | Implementation branch | `feature/e2c2-exact-weight-quotation` (from C1 docs HEAD `270d397…`) |
 | Draft PR base | `feature/e2c1-melted-lot-assay-foundation` |
 | Prior C2 engineering HEAD (review `6422490845`) | `37a131e8f6c4dc11ec3df71142d912404d6e77da` |
-| **E2-C2 residual engineering HEAD** | **`a4a9068ab15ea689dbb92cbbc557bd9086b35183`** — Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) CI pin only (do not merge) |
-| Independent implementation review | `6422490845` — **NOT ACCEPTED**; residuals R1–R4 |
+| Residual engineering HEAD (R1–R4; review `6422490845`) | `a4a9068ab15ea689dbb92cbbc557bd9086b35183` — Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) historical pin |
+| **E2-C2 R1a engineering HEAD** | **`0d054fba7e4deb76fecb0a13e4b45ba61c02d638`** — Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) CI pin only (do not merge) |
+| Independent boundary review | **`6422643899`** — R1a + outbox fixture only; **do not reopen** accepted R2/R3/R4 / prior R1 |
 | Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
-| **E2-C2 residual CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — Phase A2 `50466464432`; Supply `50466464433` |
+| **E2-C2 prior CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — residual docs (superseded for R1a memory) |
 
 ---
 
@@ -76,7 +77,9 @@ Immutable `ZarMeltedQuotationEnvelope`: `N`, `F`, `Q`, `W_ref`, `F_ref`, `quoteC
 
 Distinguishes raw inputs / preview / negotiated accept / sealed snapshot. Identity mutation after accept rejected. Fail-closed validation per §5 / task §5.
 
-**Residual R1:** wire decode requires canonical decimal strings for `N`/`W_ref`, canonical money strings for `Q`/preview/agreed, typed integer fineness, exact text fields, known policy `e2c2-r1-v1` only, and canonical UTC timestamps. User-input normalization is a separate construction boundary. Fingerprint is verified after typed validation. Unknown policy is rejected even with a recomputed fingerprint.
+**Residual R1:** wire decode requires canonical decimal strings for `N`/`W_ref`, canonical money strings for `Q` and agreed (strictly positive), typed integer fineness, exact text fields, known policy `e2c2-r1-v1` only, and canonical UTC timestamps. User-input normalization is a separate construction boundary. Fingerprint is verified after typed validation. Unknown policy is rejected even with a recomputed fingerprint.
+
+**R1a (review `6422643899`):** derived `previewConsiderationToman` uses `parseCanonicalNonnegativePreviewMoney` — canonical `'0'` allowed when single half-up of valid `Q>0` inputs yields zero (e.g. `1/3` → `0`); `quotationTomanQ` and `agreedConsiderationToman` remain strictly positive. Malformed zero forms (`0`, `'00'`, `'-0'`, `'0.0'`) rejected. No formula or rounding-policy change.
 
 **Residual R2:** `physicalMithqalLabeled` requires `W_ref` exactly `4.6083` g. Arbitrary gram references use `explicitGrams`. Q2 preserved.
 
@@ -112,19 +115,32 @@ Populated melted purchase+delivery + C1 lot **and assay** baseline (nonempty eve
 
 | Suite | Result |
 | --- | ---: |
-| C2 focused (incl. R1–R4) | **25 PASS** |
-| C2 + C1 + E1-C2/ACC-14 slice | **48 PASS** |
+| C2 focused (incl. R1–R4 + R1a) | **27 PASS** |
+| C2 + C1 + E1-C2/ACC-14 slice | **50 PASS** |
 | `flutter analyze --no-fatal-infos` | exit **0** (pre-existing infos only) |
 | E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 |
 | B5 Dart shared parity | **PASS** |
-| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **959 PASS / 3 SKIP / 0 FAIL** locally |
+| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **961 PASS / 3 SKIP / 0 FAIL** locally |
+| E1-C5 PB parity + corruption (local) | pbMatched=34; rejectionChecks=19; sync=PASS; corruption **13/13** |
 | Web release | **SUCCESS** (`√ Built build\web`) |
 
 ---
 
 ## 9. CI verification
 
-Frozen C1 CI baseline: **936 PASS / 1 SKIP**. Residual C2 CI: **961 PASS / 1 SKIP**; **no** new SKIP.
+Frozen C1 CI baseline: **936 PASS / 1 SKIP**. Residual R1–R4 CI: **961 PASS / 1 SKIP**. R1a engineering CI: **963 PASS / 1 SKIP** (**+2** focused C2 tests); **no** new CI SKIP.
+
+### CI verification (R1a engineering HEAD `0d054fb…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50470120819](https://github.com/sepehrraeisi/ZAR/actions/runs/50470120819) |
+| pocketbase-authorization | SUCCESS | [50470120819](https://github.com/sepehrraeisi/ZAR/actions/runs/50470120819) |
+| secrets-scan | SUCCESS | [50470120856](https://github.com/sepehrraeisi/ZAR/actions/runs/50470120856) |
+| dependency-sbom | SUCCESS | [50470120856](https://github.com/sepehrraeisi/ZAR/actions/runs/50470120856) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) / [#209](https://github.com/sepehrraeisi/ZAR/pull/209) @ `0d054fb…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **963 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks.
 
 ### CI verification (residual engineering HEAD `a4a9068…`)
 
@@ -180,7 +196,7 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50466464433](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464433) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `6cca518…` |
 
-Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive CI pin chain.
+Requirements blob unchanged vs R1a engineering `0d054fb…`. No recursive CI pin chain.
 
 ---
 
@@ -192,6 +208,13 @@ Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive C
 | R2 | Physical mithqal label requires exact `4.6083` g |
 | R3 | Exact num/den rational API; test-only Q3-neg helper |
 | R4 | Durable Q7 post of `295000000`; nonempty assay/ledger/outbox freeze |
+
+## 9c. R1a closure (review `6422643899`)
+
+| Item | Correction |
+| --- | --- |
+| C2-R1a | Canonical zero-rounded preview survives JSON roundtrip; Q and agreed remain strictly positive |
+| R4 evidence | Outbox freeze asserts **nonempty** `syncOutbox` list + `workspaceId` in first pending payload |
 
 ---
 
@@ -207,6 +230,6 @@ Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive C
 
 ## 11. Disposition
 
-**E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**
+**E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW**
 
 Do not commence C3. No merge / force-push / production / self-acceptance.
