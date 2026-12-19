@@ -4184,9 +4184,6 @@ void main() {
         if (req.method == 'POST' && req.uri.path.contains('/accounting/post')) {
           final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
           posts.add(body);
-          final payload = Map<String, Object?>.from(
-            (body['payload'] as Map?) ?? const {},
-          );
           final localId = '${body['localEventId'] ?? ''}';
           req.response.headers.contentType = ContentType.json;
           req.response.write(
