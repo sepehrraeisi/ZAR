@@ -27,6 +27,7 @@ on:
       - feature/e2b4-manufactured-sale-returns
       - feature/e2b5-manufactured-reporting-parity
       - feature/e2c-melted-gold-design
+      - feature/e2c1-melted-lot-assay-foundation
 
 concurrency:
   group: phase-a2-${{ github.event.pull_request.number || github.ref }}
