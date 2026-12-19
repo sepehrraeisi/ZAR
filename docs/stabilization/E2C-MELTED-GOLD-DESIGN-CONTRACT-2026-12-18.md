@@ -3,7 +3,7 @@
 **Status:** **E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**  
 **Independent design acceptance HEAD (exact):** `2acd182a71ca0fa5a2e110e94428639b17f6e9e8`  
 **Limitations:** ≠ product acceptance; ≠ C1–C5 implementation authorization; ≠ readiness promotion; InitialStatus unchanged.  
-**Implementation:** Design acceptance ≠ C2–C5 authorization. **E2-C1** **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; review `6416591210`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`). **E2-C2 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**  
+**Implementation:** Design acceptance ≠ C3–C5 authorization. **E2-C1** **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)). **E2-C2** **ACCEPTED — DEV SCOPE ONLY** (frozen eng `0d054fba7e4deb76fecb0a13e4b45ba61c02d638`; docs `204aeeb…`; review `6422767391`; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`). **MLT-02 partial.** **E2-C3 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**  
 **Draft PR:** [#204](https://github.com/sepehrraeisi/ZAR/pull/204) — Draft/unmerged (design acceptance ≠ merge)
 
 ### Review disposition trail
@@ -721,6 +721,7 @@ Preserve accepted B5 H2 pre-snapshot / post-snapshot / post-committed remap cont
 **E2-C — DESIGN ACCEPTED — DEV SCOPE ONLY**
 
 **E2-C1 — ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; review `6416591210`).  
-**E2-C2 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+**E2-C2 — ACCEPTED — DEV SCOPE ONLY** (frozen eng `0d054fb…`; review `6422767391`). **MLT-02 partial.**  
+**STOP: E2-C3 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
 
 **Implementation is NOT AUTHORIZED** by this design acceptance alone.

@@ -18,6 +18,7 @@ export 'zar_manufactured_piece.dart';
 export 'zar_manufactured_pricing.dart';
 export 'zar_melted_canonical_fineness.dart';
 export 'zar_melted_lot.dart';
+export 'zar_melted_quotation.dart';
 export 'zar_manufactured_purchase_authority.dart';
 export 'zar_manufactured_purchase_binding.dart';
 export 'zar_manufactured_sale_binding.dart';
