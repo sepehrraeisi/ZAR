@@ -586,7 +586,19 @@ void main() {
       expect(h.repo.memoryStore.journals, isNotEmpty);
       expect(h.repo.memoryStore.obligations, isNotEmpty);
       expect(h.repo.memoryStore.costLayers, isNotEmpty);
-      expect(before['outbox'], isNotNull);
+      final outbox = before['outbox'];
+      expect(outbox, isA<List>());
+      expect(outbox as List<dynamic>, isNotEmpty);
+      final firstOutbox = Map<String, Object?>.from(outbox.first as Map);
+      expect(
+        jsonDecode(firstOutbox['payload_json'] as String),
+        containsPair('command', isA<Map>()),
+      );
+      expect(
+        ((jsonDecode(firstOutbox['payload_json'] as String) as Map)['command']
+            as Map)['workspaceId'],
+        'ws-a',
+      );
       expect(jsonDecode(lotsBefore), isNotEmpty);
       expect(jsonDecode(assaysBefore), isNotEmpty);
 
@@ -1130,6 +1142,126 @@ void main() {
         quotationTomanQ: BigInt.one,
       );
       expect(below.terminatingDecimalString, '2.499999999999');
+    });
+
+    test('R1a zero-rounded preview survives canonical JSON roundtrip', () {
+      final exact = ZarMeltedQuotationMath.exactConsiderationRational(
+        actualAlloyGramsN: '1',
+        finenessF: 1,
+        referenceFinenessFRef: 3,
+        referenceWeightGramsWRef: '1',
+        quotationTomanQ: BigInt.one,
+      );
+      expect(exact.numerator, BigInt.one);
+      expect(exact.denominator, BigInt.from(3));
+      final preview = ZarMeltedQuotationEnvelope.preview(
+        quoteId: 'r1a-preview',
+        actualAlloyGramsN: '1',
+        finenessF: 1,
+        quotationTomanQ: BigInt.one,
+        referenceWeightGramsWRef: '1',
+        referenceFinenessFRef: 3,
+        referenceBasis: ZarMeltedQuoteReferenceBasis.explicitGrams,
+        quoteSource: 'board',
+        quotedAt: DateTime.utc(2026, 12, 18, 10),
+      );
+      expect(preview.previewConsiderationToman, BigInt.zero);
+      expect(preview.toMap()['previewConsiderationToman'], '0');
+      final decoded = Map<String, Object?>.from(
+        jsonDecode(jsonEncode(preview.toMap())) as Map,
+      );
+      final restored = ZarMeltedQuotationEnvelope.fromMap(decoded);
+      expect(restored.previewConsiderationToman, BigInt.zero);
+      expect(restored.contentFingerprint, preview.contentFingerprint);
+
+      final accepted = preview.accept(
+        agreedConsiderationToman: BigInt.one,
+        negotiationNote: 'مذاکره روی پیش‌نمایش صفرگرد',
+        acceptedAt: DateTime.utc(2026, 12, 18, 11),
+      );
+      expect(accepted.agreedConsiderationToman, BigInt.one);
+      expect(accepted.previewConsiderationToman, BigInt.zero);
+      final acceptedDecoded = Map<String, Object?>.from(
+        jsonDecode(jsonEncode(accepted.toMap())) as Map,
+      );
+      final acceptedRestored =
+          ZarMeltedQuotationEnvelope.fromMap(acceptedDecoded);
+      expect(acceptedRestored.agreedConsiderationToman, BigInt.one);
+      expect(acceptedRestored.previewConsiderationToman, BigInt.zero);
+      expect(acceptedRestored.contentFingerprint, accepted.contentFingerprint);
+    });
+
+    test('R1a malformed zero preview and zero Q/agreed remain rejected', () {
+      final preview = ZarMeltedQuotationEnvelope.preview(
+        quoteId: 'r1a-neg',
+        actualAlloyGramsN: '1',
+        finenessF: 1,
+        quotationTomanQ: BigInt.one,
+        referenceWeightGramsWRef: '1',
+        referenceFinenessFRef: 3,
+        referenceBasis: ZarMeltedQuoteReferenceBasis.explicitGrams,
+        quoteSource: 'board',
+        quotedAt: DateTime.utc(2026, 12, 18, 10),
+      );
+      void rejectPreview(Object? raw) {
+        final forged = Map<String, Object?>.from(preview.toMap())
+          ..['previewConsiderationToman'] = raw;
+        final body = Map<String, Object?>.from(forged)
+          ..remove('contentFingerprint');
+        forged['contentFingerprint'] =
+            ZarCanonicalAccountingCommand.fingerprintEnvelope(body);
+        expect(
+          () => ZarMeltedQuotationEnvelope.fromMap(forged),
+          throwsFormatException,
+        );
+      }
+
+      rejectPreview(0);
+      rejectPreview('00');
+      rejectPreview('-0');
+      rejectPreview('0.0');
+
+      final zeroQ = Map<String, Object?>.from(preview.toMap())
+        ..['quotationTomanQ'] = '0';
+      final zeroQBody = Map<String, Object?>.from(zeroQ)
+        ..remove('contentFingerprint');
+      zeroQ['contentFingerprint'] =
+          ZarCanonicalAccountingCommand.fingerprintEnvelope(zeroQBody);
+      expect(
+        () => ZarMeltedQuotationEnvelope.fromMap(zeroQ),
+        throwsFormatException,
+      );
+
+      expect(
+        () => preview.accept(agreedConsiderationToman: BigInt.zero),
+        throwsFormatException,
+      );
+      final zeroAgreed = Map<String, Object?>.from(
+        preview.accept(
+          agreedConsiderationToman: BigInt.one,
+          negotiationNote: 'توافق مثبت',
+          acceptedAt: DateTime.utc(2026, 12, 18, 11),
+        ).toMap(),
+      )..['agreedConsiderationToman'] = '0';
+      final zeroAgreedBody = Map<String, Object?>.from(zeroAgreed)
+        ..remove('contentFingerprint');
+      zeroAgreed['contentFingerprint'] =
+          ZarCanonicalAccountingCommand.fingerprintEnvelope(zeroAgreedBody);
+      expect(
+        () => ZarMeltedQuotationEnvelope.fromMap(zeroAgreed),
+        throwsFormatException,
+      );
+
+      expect(
+        ZarMeltedQuotationMath.previewConsiderationToman(
+          actualAlloyGramsN: '1',
+          finenessF: 1,
+          referenceFinenessFRef: 2,
+          referenceWeightGramsWRef: '1',
+          quotationTomanQ: BigInt.one,
+        ),
+        BigInt.one,
+      );
     });
   });
 }

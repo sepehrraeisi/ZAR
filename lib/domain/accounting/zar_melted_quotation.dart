@@ -86,6 +86,9 @@ abstract final class ZarMeltedQuotationMath {
     r'^(0|[1-9]\d*)(\.\d*[1-9])?$',
   );
   static final RegExp _canonicalPositiveMoney = RegExp(r'^[1-9]\d{0,37}$');
+  /// Derived preview only: half-up of a valid positive rational may be zero.
+  static final RegExp _canonicalNonnegativePreviewMoney =
+      RegExp(r'^(0|[1-9]\d{0,37})$');
 
   /// User-input boundary only: UI grouping / Persian digits → canonical decimal.
   /// Wire decode must **not** call this.
@@ -253,6 +256,35 @@ abstract final class ZarMeltedQuotationMath {
     }
     final value = BigInt.parse(raw);
     ZarCanonicalAccountingCommand.assertSafeTomanInteger(value, field: field);
+    if (value.toString() != raw) {
+      throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
+    }
+    return value;
+  }
+
+  /// Canonical nonnegative integer for a **derived** preview field.
+  /// `'0'` is allowed when single half-up rounding of a valid quote yields zero.
+  /// Quotation price Q and agreed consideration stay on [parseCanonicalPositiveMoney].
+  static BigInt parseCanonicalNonnegativePreviewMoney(
+    Object? raw, {
+    required String field,
+  }) {
+    if (raw is! String) {
+      throw FormatException('$field باید رشته مبلغ کانونیکال باشد.');
+    }
+    if (!_canonicalNonnegativePreviewMoney.hasMatch(raw)) {
+      throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
+    }
+    final value = BigInt.parse(raw);
+    if (value < BigInt.zero) {
+      throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
+    }
+    final digits = value.toString().length;
+    if (digits > ZarCanonicalAccountingCommand.maxExactIntDigits) {
+      throw FormatException(
+        '$field exceeds product exact integer digit limit (${ZarCanonicalAccountingCommand.maxExactIntDigits}).',
+      );
+    }
     if (value.toString() != raw) {
       throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
     }
@@ -513,7 +545,7 @@ class ZarMeltedQuotationEnvelope {
       map['quotationTomanQ'],
       field: 'quotationTomanQ',
     );
-    final preview = ZarMeltedQuotationMath.parseCanonicalPositiveMoney(
+    final preview = ZarMeltedQuotationMath.parseCanonicalNonnegativePreviewMoney(
       map['previewConsiderationToman'],
       field: 'previewConsiderationToman',
     );
