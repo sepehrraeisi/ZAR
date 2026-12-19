@@ -122,6 +122,18 @@ Prior full run before v11 `meltedLotBindings` fixture fix: 981 PASS / 3 FAIL (sc
 
 CI job witnesses (flutter-checks log): E1-C5 dartMatched=**34**; pbMatched=**34**; sync=PASS. Full-suite raw count aligns with local **984 PASS / 1 SKIP** (+21 vs frozen C2 **963** baseline). Web release SUCCESS in flutter-checks. **No new CI SKIP** vs C2 baseline.
 
+### CI verification (documentation SHA `117f2ef…` — post-engineering diff docs-only; branch tip `c401962…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50478398473](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398473) |
+| pocketbase-authorization | SUCCESS | [50478398473](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398473) |
+| secrets-scan | SUCCESS | [50478398474](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398474) |
+| dependency-sbom | SUCCESS | [50478398474](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398474) |
+| GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `c401962…` |
+
+Diff vs frozen engineering `7649181…` is docs-only. **Do not treat documentation tip as engineering freeze.**
+
 ---
 
 ## 8. Known limitations / deferred
