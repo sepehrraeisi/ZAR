@@ -497,6 +497,18 @@ class ZarCloudOfflineRepository
               continue;
             }
             if (!alreadyAckedAgreement) {
+              if (_isC3BoundAccountingCommand(
+                command: command,
+                eventId: fresh.entityId,
+              )) {
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError:
+                      'C3 lot-bound transport blocked until C5; pending payload retained',
+                );
+                continue;
+              }
               late final Map<String, Object?> response;
               try {
                 response = await _remote.syncAccountingPost(command);
@@ -521,21 +533,6 @@ class ZarCloudOfflineRepository
                   entry.id,
                   ZarAccountingSyncStatus.pending,
                   lastError: 'accounting ack validation failed',
-                );
-                continue;
-              }
-              if (_isC3BoundAccountingCommand(
-                command: command,
-                eventId: entry.entityId,
-              )) {
-                final localId = entry.entityId.trim();
-                final serverId = '${response['eventId'] ?? ''}'.trim();
-                await acctOutbox.markStatus(
-                  entry.id,
-                  ZarAccountingSyncStatus.pending,
-                  lastError: serverId != localId
-                      ? 'C3 binding identity mismatch; pending payload retained'
-                      : 'C3 lot-bound transport deferred until C5; pending payload retained',
                 );
                 continue;
               }

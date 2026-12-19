@@ -4026,7 +4026,7 @@ void main() {
   );
 
   test(
-    'C3-R4a drain remap/reject retains pending C3 outbox and remaining',
+    'C3-R4b drain blocks C3 POST pre-transport; unrelated traffic acks',
     () async {
       final h = await boot();
       seedCash(h.writer, BigInt.from(1000000000));
@@ -4063,7 +4063,6 @@ void main() {
         isTrue,
       );
 
-      var rejectC3 = false;
       final posts = <Map<String, Object?>>[];
       Map<String, Object?> sameIdSnap() {
         final backup = h.db.exportBackup(ws);
@@ -4189,18 +4188,10 @@ void main() {
             (body['payload'] as Map?) ?? const {},
           );
           final localId = '${body['localEventId'] ?? ''}';
-          final lot = '${payload['meltedLotId'] ?? ''}'.trim();
-          if (rejectC3 && lot.isNotEmpty) {
-            req.response.statusCode = 400;
-            req.response.headers.contentType = ContentType.json;
-            req.response.write(jsonEncode({'message': 'c3 rejected'}));
-            await req.response.close();
-            return;
-          }
           req.response.headers.contentType = ContentType.json;
           req.response.write(
             jsonEncode({
-              'eventId': lot.isNotEmpty ? 'srv-$localId' : localId,
+              'eventId': localId,
               'payloadFingerprint': h.db.eventPayloadFingerprint(localId),
               'idempotencyKey': body['idempotencyKey'],
               'workspaceId': ws,
@@ -4230,6 +4221,7 @@ void main() {
         accounting: h.db,
         onAccountingSnapshotApplied: h.repo.rehydrateFromSqlite,
       );
+      final recvEventId = recv.value!.event.eventId;
       final outbox = ZarSyncOutbox(h.db.local!);
       for (final row in await outbox.pending()) {
         if (row.entityType != 'accounting_event') continue;
@@ -4237,10 +4229,7 @@ void main() {
           jsonDecode(row.payloadJson) as Map,
         );
         final command = Map<String, Object?>.from(envelope['command'] as Map);
-        final payload = Map<String, Object?>.from(
-          (command['payload'] as Map?) ?? const {},
-        );
-        if ('${payload['meltedLotId'] ?? ''}'.trim().isNotEmpty) continue;
+        if ('${command['idempotencyKey'] ?? ''}' != 'r4a-ba') continue;
         h.db.markEventSyncStatus(
           row.entityId,
           ZarAccountingLedgerStore.syncAcknowledged,
@@ -4250,17 +4239,43 @@ void main() {
       h.repo.rehydrateFromSqlite();
       await cloud.drainOutbox();
       expect(posts, isNotEmpty);
+      expect(posts.any((p) {
+        final pl = Map<String, Object?>.from((p['payload'] as Map?) ?? const {});
+        return '${pl['meltedLotId'] ?? ''}'.trim().isNotEmpty;
+      }), isFalse);
+      final postCountAfterFirst = posts.length;
       expect(
-        h.repo.memoryStore.eventSyncStatus[recv.value!.event.eventId],
+        h.repo.memoryStore.eventSyncStatus[recvEventId],
         isNot(ZarAccountingLedgerStore.syncAcknowledged),
       );
-      final pendingAfter = await ZarSyncOutbox(h.db.local!).pending();
       expect(
-        pendingAfter.any((e) => e.entityId == recv.value!.event.eventId),
-        isTrue,
+        h.repo.memoryStore.eventSyncStatus[recvEventId],
+        isNot(ZarAccountingLedgerStore.syncRejected),
       );
+      final pendingAfter = await ZarSyncOutbox(h.db.local!).pending();
+      final recvRow = pendingAfter.firstWhere(
+        (e) => e.entityId == recvEventId,
+      );
+      expect(recvRow.lastError, contains('blocked until C5'));
       expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
       expect(h.repo.meltedLotRemainingGrams('lotR4a'), '8');
+      final afterFirstDrain = freeze(h.db, h.repo);
+
+      await cloud.drainOutbox();
+      expect(posts, hasLength(postCountAfterFirst));
+      expect(
+        h.repo.memoryStore.eventSyncStatus[recvEventId],
+        isNot(ZarAccountingLedgerStore.syncAcknowledged),
+      );
+      expect(
+        (await outbox.pending()).any((e) => e.entityId == recvEventId),
+        isTrue,
+      );
+      expect(h.repo.meltedLotRemainingGrams('lotR4a'), '8');
+      expect(
+        h.db.loadMeltedLotBindings(ws).length,
+        afterFirstDrain['bindings'],
+      );
 
       final backup = h.db.exportBackup(ws);
       final remapped = {
@@ -4288,43 +4303,6 @@ void main() {
         throwsFormatException,
       );
       expectDurableFrozen(freeze(h.db, h.repo), beforePull);
-
-      rejectC3 = true;
-      await cloud.drainOutbox();
-      h.repo.rehydrateFromSqlite();
-      expect(
-        h.repo.memoryStore.eventSyncStatus[recv.value!.event.eventId],
-        ZarAccountingLedgerStore.syncRejected,
-      );
-      expect(h.repo.meltedLotRemainingGrams('lotR4a'), '0');
-      expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
-      final sell = h.cmds.postSaleAgreement(
-        permissions: owner(),
-        workspaceId: ws,
-        personId: 'cust-r4a',
-        asset: gold,
-        quantity: '8',
-        amountToman: BigInt.from(90000000),
-        actorId: actor,
-        effectiveAt: day.add(const Duration(minutes: 2)),
-        tradeId: 'r4a-s',
-        idempotencyKey: 'r4a-sa',
-      );
-      expect(sell.allowed, isTrue, reason: sell.denialFa);
-      final beforeSale = freeze(h.db, h.repo);
-      final sdlv = h.cmds.postDelivery(
-        permissions: owner(),
-        workspaceId: ws,
-        obligationId: goldReceiveObl(sell.value!, 'gold:750'),
-        quantity: '8',
-        cashboxId: cash,
-        actorId: actor,
-        effectiveAt: day.add(const Duration(minutes: 3)),
-        idempotencyKey: 'r4a-sd',
-        meltedLotId: 'lotR4a',
-      );
-      expect(sdlv.allowed, isFalse);
-      expectDurableFrozen(freeze(h.db, h.repo), beforeSale);
       h.db.close();
     },
   );
