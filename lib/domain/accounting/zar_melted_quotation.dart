@@ -3,6 +3,67 @@ import 'zar_canonical_command.dart';
 import 'zar_exact_money_and_metal.dart';
 import 'zar_manufactured_pricing.dart';
 
+/// Reduced exact rational `numerator / denominator` with [denominator] > 0.
+/// Used only as the unrounded consideration witness — never as money.
+class ZarExactConsiderationRational {
+  ZarExactConsiderationRational._(this.numerator, this.denominator);
+
+  factory ZarExactConsiderationRational.reduced(
+    BigInt numerator,
+    BigInt denominator,
+  ) {
+    if (denominator == BigInt.zero) {
+      throw const FormatException('مخرج محاسبه مظنه صفر است.');
+    }
+    var n = numerator;
+    var d = denominator;
+    if (d.isNegative) {
+      n = -n;
+      d = -d;
+    }
+    final g = n.gcd(d);
+    return ZarExactConsiderationRational._(n ~/ g, d ~/ g);
+  }
+
+  final BigInt numerator;
+  final BigInt denominator;
+
+  /// Terminating decimal string when the reduced denominator is of the form
+  /// `2^a * 5^b`; otherwise null (non-terminating).
+  String? get terminatingDecimalString {
+    var d = denominator;
+    var twos = 0;
+    var fives = 0;
+    while (d.isEven) {
+      d = d ~/ BigInt.two;
+      twos++;
+    }
+    while (d.remainder(BigInt.from(5)) == BigInt.zero) {
+      d = d ~/ BigInt.from(5);
+      fives++;
+    }
+    if (d != BigInt.one) return null;
+    final scale = twos > fives ? twos : fives;
+    var unscaled = numerator;
+    for (var i = 0; i < scale - twos; i++) {
+      unscaled *= BigInt.two;
+    }
+    for (var i = 0; i < scale - fives; i++) {
+      unscaled *= BigInt.from(5);
+    }
+    if (scale == 0) return unscaled.toString();
+    final digits = unscaled.abs().toString().padLeft(scale + 1, '0');
+    final split = digits.length - scale;
+    final sign = unscaled.isNegative ? '-' : '';
+    final frac = digits.substring(split).replaceFirst(RegExp(r'0+$'), '');
+    if (frac.isEmpty) return '$sign${digits.substring(0, split)}';
+    return '$sign${digits.substring(0, split)}.$frac';
+  }
+
+  @override
+  String toString() => '$numerator/$denominator';
+}
+
 /// E2-C2 melted-gold exact weight / fineness / quotation contract (MLT-02 partial,
 /// ACC-14 evidence extension). Domain-only — no accounting events, outbox, or PB sync.
 ///
@@ -21,13 +82,26 @@ abstract final class ZarMeltedQuotationMath {
   /// Display-only equivalent weight scale (ACC-14 / O3). Never a monetary input.
   static const int equivalentDisplayDecimalPlaces = 12;
 
+  static final RegExp _canonicalPositiveDecimal = RegExp(
+    r'^(0|[1-9]\d*)(\.\d*[1-9])?$',
+  );
+  static final RegExp _canonicalPositiveMoney = RegExp(r'^[1-9]\d{0,37}$');
+
+  /// User-input boundary only: UI grouping / Persian digits → canonical decimal.
+  /// Wire decode must **not** call this.
+  static String canonicalizeUserExactDecimal(String raw) {
+    final parsed = ZarExactDecimal.parse(raw);
+    if (parsed.unscaled <= BigInt.zero) {
+      throw const FormatException('مقدار اعشاری باید مثبت باشد.');
+    }
+    return parsed.toString();
+  }
+
   /// O1 — convert physical mithqal quantity to canonical grams **once**.
   static String physicalMithqalToGrams(String mithqalQuantity) {
-    final raw = mithqalQuantity.trim();
-    if (raw.isEmpty) {
-      throw const FormatException('مقدار مثقال فیزیکی خالی است.');
-    }
-    final grams = ZarExactMoneyAndMetal.weightMithqalToGrams(raw);
+    final grams = ZarExactMoneyAndMetal.weightMithqalToGrams(
+      canonicalizeUserExactDecimal(mithqalQuantity),
+    );
     final parsed = ZarExactDecimal.parse(grams);
     if (parsed.unscaled <= BigInt.zero) {
       throw const FormatException('وزن مثقال فیزیکی باید مثبت باشد.');
@@ -41,9 +115,9 @@ abstract final class ZarMeltedQuotationMath {
     required int fineness,
   }) {
     _requireFineness(fineness, field: 'عیار واقعی');
-    final n = _requirePositiveExactDecimal(actualAlloyGrams, field: 'وزن آلیاژ');
+    final n = canonicalizeUserExactDecimal(actualAlloyGrams);
     return ZarExactMoneyAndMetal.pureGoldGrams(
-      weightGrams: n.toString(),
+      weightGrams: n,
       fineness: fineness.toString().padLeft(3, '0'),
     );
   }
@@ -57,9 +131,9 @@ abstract final class ZarMeltedQuotationMath {
   }) {
     _requireFineness(fineness, field: 'عیار واقعی');
     _requireFineness(referenceFineness, field: 'عیار مرجع');
-    final n = _requirePositiveExactDecimal(actualAlloyGrams, field: 'وزن آلیاژ');
+    final n = canonicalizeUserExactDecimal(actualAlloyGrams);
     return ZarExactMoneyAndMetal.equivalentFinenessGrams(
-      weightGrams: n.toString(),
+      weightGrams: n,
       sourceFineness: fineness.toString().padLeft(3, '0'),
       targetFineness: referenceFineness.toString().padLeft(3, '0'),
     );
@@ -68,8 +142,9 @@ abstract final class ZarMeltedQuotationMath {
   /// Exact consideration rational before money rounding:
   /// `C_exact = (N × F × Q) / (F_ref × W_ref)`.
   ///
+  /// Returns reduced numerator/denominator. Never a rounded approximation.
   /// Prefer [previewConsiderationToman] for monetary results (single half-up).
-  static ZarExactDecimal exactConsiderationRational({
+  static ZarExactConsiderationRational exactConsiderationRational({
     required String actualAlloyGramsN,
     required int finenessF,
     required int referenceFinenessFRef,
@@ -77,62 +152,20 @@ abstract final class ZarMeltedQuotationMath {
     required BigInt quotationTomanQ,
   }) {
     final parts = _validatedRationalParts(
-      actualAlloyGramsN: actualAlloyGramsN,
+      actualAlloyGramsN: canonicalizeUserExactDecimal(actualAlloyGramsN),
       finenessF: finenessF,
       referenceFinenessFRef: referenceFinenessFRef,
-      referenceWeightGramsWRef: referenceWeightGramsWRef,
+      referenceWeightGramsWRef: canonicalizeUserExactDecimal(
+        referenceWeightGramsWRef,
+      ),
       quotationTomanQ: quotationTomanQ,
     );
-    final n = parts.n;
-    final w = parts.wRef;
-    var num = n.unscaled *
-        BigInt.from(finenessF) *
-        quotationTomanQ *
-        BigInt.from(10).pow(w.scale);
-    var den = BigInt.from(referenceFinenessFRef) *
-        w.unscaled *
-        BigInt.from(10).pow(n.scale);
-    if (den == BigInt.zero) {
-      throw const FormatException('مخرج محاسبه مظنه صفر است.');
-    }
-    final g = num.gcd(den);
-    num = num ~/ g;
-    den = den ~/ g;
-
-    var twos = 0;
-    var fives = 0;
-    var d = den;
-    while (d.isEven) {
-      d = d ~/ BigInt.two;
-      twos++;
-    }
-    while (d.remainder(BigInt.from(5)) == BigInt.zero) {
-      d = d ~/ BigInt.from(5);
-      fives++;
-    }
-    if (d != BigInt.one) {
-      // Non-terminating rational — high-scale witness only (not a money path).
-      return ZarExactDecimal.parse(num.toString()).divide(
-        ZarExactDecimal.parse(den.toString()),
-        decimalPlaces: 24,
-      );
-    }
-    final scale = twos > fives ? twos : fives;
-    var unscaled = num;
-    for (var i = 0; i < scale - twos; i++) {
-      unscaled *= BigInt.two;
-    }
-    for (var i = 0; i < scale - fives; i++) {
-      unscaled *= BigInt.from(5);
-    }
-    if (scale == 0) {
-      return ZarExactDecimal.parse(unscaled.toString());
-    }
-    final digits = unscaled.abs().toString().padLeft(scale + 1, '0');
-    final split = digits.length - scale;
-    final sign = unscaled.isNegative ? '-' : '';
-    return ZarExactDecimal.parse(
-      '$sign${digits.substring(0, split)}.${digits.substring(split)}',
+    return _rationalFromParts(
+      n: parts.n,
+      wRef: parts.wRef,
+      finenessF: finenessF,
+      referenceFinenessFRef: referenceFinenessFRef,
+      quotationTomanQ: quotationTomanQ,
     );
   }
 
@@ -146,15 +179,16 @@ abstract final class ZarMeltedQuotationMath {
     required BigInt quotationTomanQ,
   }) {
     final parts = _validatedRationalParts(
-      actualAlloyGramsN: actualAlloyGramsN,
+      actualAlloyGramsN: canonicalizeUserExactDecimal(actualAlloyGramsN),
       finenessF: finenessF,
       referenceFinenessFRef: referenceFinenessFRef,
-      referenceWeightGramsWRef: referenceWeightGramsWRef,
+      referenceWeightGramsWRef: canonicalizeUserExactDecimal(
+        referenceWeightGramsWRef,
+      ),
       quotationTomanQ: quotationTomanQ,
     );
     final n = parts.n;
     final w = parts.wRef;
-    // (N_unscaled * F * Q * 10^w.scale) / (F_ref * W_unscaled * 10^n.scale)
     final numerator = n.unscaled *
         BigInt.from(finenessF) *
         quotationTomanQ *
@@ -168,24 +202,21 @@ abstract final class ZarMeltedQuotationMath {
     );
   }
 
-  /// Forbidden Q3-neg path: round display equivalent then × Q as money.
-  /// Exposed only so tests prove it must **not** be used for consideration.
-  static BigInt forbiddenPrematureDisplayRoundMoney({
-    required String actualAlloyGramsN,
+  static ZarExactConsiderationRational _rationalFromParts({
+    required ZarExactDecimal n,
+    required ZarExactDecimal wRef,
     required int finenessF,
     required int referenceFinenessFRef,
     required BigInt quotationTomanQ,
   }) {
-    final display = equivalentGramsDisplay(
-      actualAlloyGrams: actualAlloyGramsN,
-      fineness: finenessF,
-      referenceFineness: referenceFinenessFRef,
-    );
-    final approx = ZarExactDecimal.parse(display);
-    final product = approx.multiply(
-      ZarExactDecimal.parse(quotationTomanQ.toString()),
-    );
-    return ZarManufacturedPricingCalculator.roundHalfUpToman(product);
+    final numerator = n.unscaled *
+        BigInt.from(finenessF) *
+        quotationTomanQ *
+        BigInt.from(10).pow(wRef.scale);
+    final denominator = BigInt.from(referenceFinenessFRef) *
+        wRef.unscaled *
+        BigInt.from(10).pow(n.scale);
+    return ZarExactConsiderationRational.reduced(numerator, denominator);
   }
 
   static void _requireFineness(int fineness, {required String field}) {
@@ -194,19 +225,38 @@ abstract final class ZarMeltedQuotationMath {
     }
   }
 
-  static ZarExactDecimal _requirePositiveExactDecimal(
+  static ZarExactDecimal parseCanonicalPositiveDecimal(
     String raw, {
     required String field,
   }) {
-    final t = raw.trim();
-    if (t.isEmpty) {
-      throw FormatException('$field خالی است.');
+    if (!_canonicalPositiveDecimal.hasMatch(raw)) {
+      throw FormatException('$field باید رشته اعشاری کانونیکال مثبت باشد.');
     }
-    final d = ZarExactDecimal.parse(t);
-    if (d.unscaled <= BigInt.zero) {
+    final parts = raw.split('.');
+    final unscaled = BigInt.parse(parts.join());
+    if (unscaled <= BigInt.zero) {
       throw FormatException('$field باید مثبت باشد.');
     }
-    return d;
+    final parsed = ZarExactDecimal.parse(raw);
+    if (parsed.toString() != raw) {
+      throw FormatException('$field باید رشته اعشاری کانونیکال باشد.');
+    }
+    return parsed;
+  }
+
+  static BigInt parseCanonicalPositiveMoney(Object? raw, {required String field}) {
+    if (raw is! String) {
+      throw FormatException('$field باید رشته مبلغ کانونیکال باشد.');
+    }
+    if (!_canonicalPositiveMoney.hasMatch(raw)) {
+      throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
+    }
+    final value = BigInt.parse(raw);
+    ZarCanonicalAccountingCommand.assertSafeTomanInteger(value, field: field);
+    if (value.toString() != raw) {
+      throw FormatException('$field باید عدد صحیح تومان کانونیکال باشد.');
+    }
+    return value;
   }
 
   static ({ZarExactDecimal n, ZarExactDecimal wRef}) _validatedRationalParts({
@@ -225,11 +275,11 @@ abstract final class ZarMeltedQuotationMath {
       quotationTomanQ,
       field: 'quotationTomanQ',
     );
-    final n = _requirePositiveExactDecimal(
+    final n = parseCanonicalPositiveDecimal(
       actualAlloyGramsN,
       field: 'وزن آلیاژ',
     );
-    final w = _requirePositiveExactDecimal(
+    final w = parseCanonicalPositiveDecimal(
       referenceWeightGramsWRef,
       field: 'وزن مرجع مظنه',
     );
@@ -242,8 +292,9 @@ enum ZarMeltedQuoteReferenceBasis {
   /// [W_ref] is an explicit gram mass (commercial or physical).
   explicitGrams,
 
-  /// Caller labels a physical-mithqal commercial reference; [W_ref] must still
-  /// be the explicit gram mass of that reference (never silently 1.000 g).
+  /// Caller labels a physical-mithqal commercial reference; [W_ref] must be
+  /// exactly one physical mithqal (`4.6083` g). Arbitrary gram references use
+  /// [explicitGrams]. Multiple mithqal counts are not a C2 wire field.
   physicalMithqalLabeled,
 }
 
@@ -268,6 +319,7 @@ class ZarMeltedQuotationEnvelope {
   });
 
   /// Build a validated preview envelope (not yet accepted).
+  /// Construction is the user-input boundary: decimals may be UI-normalized.
   factory ZarMeltedQuotationEnvelope.preview({
     required String quoteId,
     required String actualAlloyGramsN,
@@ -289,22 +341,28 @@ class ZarMeltedQuotationEnvelope {
     if (source.isEmpty) {
       throw const FormatException('منبع مظنه خالی است.');
     }
-    if (roundingPolicyVersion.trim().isEmpty) {
-      throw const FormatException('نسخه سیاست گرد کردن خالی است.');
+    if (roundingPolicyVersion !=
+        ZarMeltedQuotationMath.roundingPolicyVersion) {
+      throw const FormatException('نسخه سیاست گرد کردن پشتیبانی نمی‌شود.');
     }
+    final n = ZarMeltedQuotationMath.canonicalizeUserExactDecimal(
+      actualAlloyGramsN,
+    );
+    final w = ZarMeltedQuotationMath.canonicalizeUserExactDecimal(
+      referenceWeightGramsWRef,
+    );
     _rejectContradictoryBasis(
       referenceBasis: referenceBasis,
-      referenceWeightGramsWRef: referenceWeightGramsWRef,
+      referenceWeightGramsWRef: w,
     );
     final preview = ZarMeltedQuotationMath.previewConsiderationToman(
-      actualAlloyGramsN: actualAlloyGramsN,
+      actualAlloyGramsN: n,
       finenessF: finenessF,
       referenceFinenessFRef: referenceFinenessFRef,
-      referenceWeightGramsWRef: referenceWeightGramsWRef,
+      referenceWeightGramsWRef: w,
       quotationTomanQ: quotationTomanQ,
     );
-    final n = ZarExactDecimal.parse(actualAlloyGramsN.trim()).toString();
-    final w = ZarExactDecimal.parse(referenceWeightGramsWRef.trim()).toString();
+    final quotedUtc = quotedAt.toUtc();
     final envelope = ZarMeltedQuotationEnvelope._(
       quoteId: id,
       actualAlloyGramsN: n,
@@ -314,10 +372,10 @@ class ZarMeltedQuotationEnvelope {
       referenceFinenessFRef: referenceFinenessFRef,
       referenceBasis: referenceBasis,
       quoteSource: source,
-      quotedAt: quotedAt.toUtc(),
-      roundingPolicyVersion: roundingPolicyVersion.trim(),
+      quotedAt: quotedUtc,
+      roundingPolicyVersion: roundingPolicyVersion,
       previewConsiderationToman: preview,
-      contentFingerprint: '', // filled below
+      contentFingerprint: '',
     );
     final fp = deriveContentFingerprint(envelope);
     return envelope._copyWithFingerprint(fp);
@@ -366,6 +424,10 @@ class ZarMeltedQuotationEnvelope {
         );
       }
     }
+    final at = (acceptedAt ?? DateTime.now()).toUtc();
+    if (at.isBefore(quotedAt)) {
+      throw const FormatException('زمان پذیرش نمی‌تواند قبل از زمان مظنه باشد.');
+    }
     final next = ZarMeltedQuotationEnvelope._(
       quoteId: quoteId,
       actualAlloyGramsN: actualAlloyGramsN,
@@ -380,8 +442,8 @@ class ZarMeltedQuotationEnvelope {
       previewConsiderationToman: previewConsiderationToman,
       contentFingerprint: contentFingerprint,
       agreedConsiderationToman: agreedConsiderationToman,
-      negotiationNote: note,
-      acceptedAt: (acceptedAt ?? DateTime.now()).toUtc(),
+      negotiationNote: (note == null || note.isEmpty) ? null : note,
+      acceptedAt: at,
     );
     final fp = deriveContentFingerprint(next);
     return next._copyWithFingerprint(fp);
@@ -438,35 +500,87 @@ class ZarMeltedQuotationEnvelope {
       };
 
   factory ZarMeltedQuotationEnvelope.fromMap(Map<String, Object?> map) {
-    final currency = '${map['quoteCurrency'] ?? ''}'.trim();
+    final currency = _requireExactString(map['quoteCurrency'], 'quoteCurrency');
     if (currency != ZarMeltedQuotationMath.quoteCurrencyToman) {
       throw const FormatException('ارز مظنه فقط تومان مجاز است.');
     }
-    final basisName = '${map['referenceBasis'] ?? ''}'.trim();
+    final basisName = _requireExactString(map['referenceBasis'], 'referenceBasis');
     final basis = ZarMeltedQuoteReferenceBasis.values.asNameMap()[basisName];
     if (basis == null) {
       throw const FormatException('مرجع واحد مظنه نامعتبر است.');
     }
-    final qRaw = '${map['quotationTomanQ'] ?? ''}'.trim();
-    final previewRaw = '${map['previewConsiderationToman'] ?? ''}'.trim();
-    final fpRaw = '${map['contentFingerprint'] ?? ''}'.trim();
-    final quotedAtRaw = '${map['quotedAt'] ?? ''}'.trim();
-    if (qRaw.isEmpty || previewRaw.isEmpty || fpRaw.isEmpty || quotedAtRaw.isEmpty) {
-      throw const FormatException('فیلدهای اجباری مظنه ناقص است.');
-    }
-    final q = BigInt.parse(qRaw);
-    final preview = BigInt.parse(previewRaw);
-    final f = _intField(map['finenessF'], 'عیار واقعی');
-    final fRef = _intField(map['referenceFinenessFRef'], 'عیار مرجع');
-    final n = '${map['actualAlloyGramsN'] ?? ''}'.trim();
-    final w = '${map['referenceWeightGramsWRef'] ?? ''}'.trim();
-    final source = '${map['quoteSource'] ?? ''}'.trim();
-    final policy = '${map['roundingPolicyVersion'] ?? ''}'.trim();
-    final id = '${map['quoteId'] ?? ''}'.trim();
-    if (id.isEmpty || source.isEmpty || policy.isEmpty) {
-      throw const FormatException('فیلدهای اجباری مظنه ناقص است.');
+    final q = ZarMeltedQuotationMath.parseCanonicalPositiveMoney(
+      map['quotationTomanQ'],
+      field: 'quotationTomanQ',
+    );
+    final preview = ZarMeltedQuotationMath.parseCanonicalPositiveMoney(
+      map['previewConsiderationToman'],
+      field: 'previewConsiderationToman',
+    );
+    final fpRaw = _requireExactString(
+      map['contentFingerprint'],
+      'contentFingerprint',
+    );
+    final quotedAt = _requireCanonicalUtc(map['quotedAt'], 'quotedAt');
+    final f = _requireCanonicalFineness(map['finenessF'], 'عیار واقعی');
+    final fRef = _requireCanonicalFineness(
+      map['referenceFinenessFRef'],
+      'عیار مرجع',
+    );
+    final n = _requireCanonicalDecimalString(
+      map['actualAlloyGramsN'],
+      'وزن آلیاژ',
+    );
+    final w = _requireCanonicalDecimalString(
+      map['referenceWeightGramsWRef'],
+      'وزن مرجع مظنه',
+    );
+    final source = _requireExactString(map['quoteSource'], 'quoteSource');
+    final policy = _requireExactString(
+      map['roundingPolicyVersion'],
+      'roundingPolicyVersion',
+    );
+    final id = _requireExactString(map['quoteId'], 'quoteId');
+    if (policy != ZarMeltedQuotationMath.roundingPolicyVersion) {
+      throw const FormatException('نسخه سیاست گرد کردن پشتیبانی نمی‌شود.');
     }
     _rejectContradictoryBasis(referenceBasis: basis, referenceWeightGramsWRef: w);
+
+    BigInt? agreed;
+    DateTime? acceptedAt;
+    String? note;
+    final agreedPresent = map.containsKey('agreedConsiderationToman') &&
+        map['agreedConsiderationToman'] != null;
+    final acceptedPresent =
+        map.containsKey('acceptedAt') && map['acceptedAt'] != null;
+    final notePresent =
+        map.containsKey('negotiationNote') && map['negotiationNote'] != null;
+    if (agreedPresent != acceptedPresent) {
+      throw const FormatException('پذیرش مظنه ناقص یا ناسازگار است.');
+    }
+    if (agreedPresent) {
+      agreed = ZarMeltedQuotationMath.parseCanonicalPositiveMoney(
+        map['agreedConsiderationToman'],
+        field: 'agreedConsiderationToman',
+      );
+      acceptedAt = _requireCanonicalUtc(map['acceptedAt'], 'acceptedAt');
+      if (acceptedAt.isBefore(quotedAt)) {
+        throw const FormatException(
+          'زمان پذیرش نمی‌تواند قبل از زمان مظنه باشد.',
+        );
+      }
+      if (notePresent) {
+        note = _requireExactString(map['negotiationNote'], 'negotiationNote');
+      }
+      if (agreed != preview && (note == null || note.isEmpty)) {
+        throw const FormatException(
+          'تفاوت مبلغ توافقی با پیش‌نمایش مظنه نیازمند توضیح است.',
+        );
+      }
+    } else if (notePresent) {
+      throw const FormatException('یادداشت مذاکره بدون پذیرش رد شد.');
+    }
+
     final recomputed = ZarMeltedQuotationMath.previewConsiderationToman(
       actualAlloyGramsN: n,
       finenessF: f,
@@ -477,58 +591,22 @@ class ZarMeltedQuotationEnvelope {
     if (recomputed != preview) {
       throw const FormatException('پیش‌نمایش مظنه با ورودی‌ها ناسازگار است.');
     }
-    BigInt? agreed;
-    final agreedRaw = map['agreedConsiderationToman'];
-    if (agreedRaw != null) {
-      final s = '$agreedRaw'.trim();
-      if (s.isEmpty) {
-        throw const FormatException('مبلغ توافقی مظنه نامعتبر است.');
-      }
-      agreed = BigInt.parse(s);
-      ZarCanonicalAccountingCommand.assertSafeTomanInteger(
-        agreed,
-        field: 'agreedConsiderationToman',
-      );
-    }
-    DateTime? acceptedAt;
-    final acceptedRaw = map['acceptedAt'];
-    if (acceptedRaw != null) {
-      final s = '$acceptedRaw'.trim();
-      if (s.isEmpty) {
-        throw const FormatException('زمان پذیرش مظنه نامعتبر است.');
-      }
-      acceptedAt = DateTime.parse(s).toUtc();
-    }
-    if (agreed != null && acceptedAt == null) {
-      throw const FormatException('پذیرش مظنه بدون زمان پذیرش رد شد.');
-    }
-    if (agreed == null && acceptedAt != null) {
-      throw const FormatException('زمان پذیرش بدون مبلغ توافقی رد شد.');
-    }
-    final noteRaw = map['negotiationNote'];
-    final note = noteRaw == null ? null : '$noteRaw'.trim();
-    if (agreed != null &&
-        agreed != preview &&
-        (note == null || note.isEmpty)) {
-      throw const FormatException(
-        'تفاوت مبلغ توافقی با پیش‌نمایش مظنه نیازمند توضیح است.',
-      );
-    }
+
     final envelope = ZarMeltedQuotationEnvelope._(
       quoteId: id,
-      actualAlloyGramsN: ZarExactDecimal.parse(n).toString(),
+      actualAlloyGramsN: n,
       finenessF: f,
       quotationTomanQ: q,
-      referenceWeightGramsWRef: ZarExactDecimal.parse(w).toString(),
+      referenceWeightGramsWRef: w,
       referenceFinenessFRef: fRef,
       referenceBasis: basis,
       quoteSource: source,
-      quotedAt: DateTime.parse(quotedAtRaw).toUtc(),
+      quotedAt: quotedAt,
       roundingPolicyVersion: policy,
       previewConsiderationToman: preview,
       contentFingerprint: fpRaw,
       agreedConsiderationToman: agreed,
-      negotiationNote: (note == null || note.isEmpty) ? null : note,
+      negotiationNote: note,
       acceptedAt: acceptedAt,
     );
     final derived = deriveContentFingerprint(envelope);
@@ -585,53 +663,66 @@ class ZarMeltedQuotationEnvelope {
     required ZarMeltedQuoteReferenceBasis referenceBasis,
     required String referenceWeightGramsWRef,
   }) {
-    final w = ZarExactDecimal.parse(referenceWeightGramsWRef.trim());
-    if (w.unscaled <= BigInt.zero) {
-      throw const FormatException('وزن مرجع مظنه باید مثبت باشد.');
-    }
-    // Q6: mithqal label with contradictory 1-gram basis.
+    final w = ZarMeltedQuotationMath.parseCanonicalPositiveDecimal(
+      referenceWeightGramsWRef,
+      field: 'وزن مرجع مظنه',
+    );
     if (referenceBasis == ZarMeltedQuoteReferenceBasis.physicalMithqalLabeled) {
-      final oneGram = ZarExactDecimal.parse('1');
       final mithqal = ZarExactDecimal.parse(
         ZarMeltedQuotationMath.physicalMithqalGrams,
       );
-      final sameAsOne = ZarManufacturedPricingCalculator.exactDecimalEqual(
-        w.toString(),
-        oneGram.toString(),
-      );
-      if (sameAsOne) {
-        throw const FormatException(
-          'برچسب مثقال فیزیکی با وزن مرجع ۱ گرم ناسازگار است.',
-        );
-      }
-      // Allow any positive explicit gram W_ref that is not the contradictory
-      // silent 1 g shortcut; typical physical-mithqal ref uses 4.6083 g.
       final sameAsMithqal = ZarManufacturedPricingCalculator.exactDecimalEqual(
         w.toString(),
         mithqal.toString(),
       );
       if (!sameAsMithqal) {
-        // Still valid if caller documents a multi-mithqal gram mass explicitly
-        // (exact positive grams). Only the 1 g contradiction is hard-rejected.
+        throw const FormatException(
+          'برچسب مثقال فیزیکی نیازمند وزن مرجع دقیقاً ۴٫۶۰۸۳ گرم است.',
+        );
       }
     }
   }
 
-  static int _intField(Object? raw, String field) {
-    if (raw is int) {
-      if (raw < 1 || raw > 1000) {
-        throw FormatException('$field باید عدد صحیح ۱ تا ۱۰۰۰ باشد.');
-      }
-      return raw;
+  static String _requireExactString(Object? raw, String field) {
+    if (raw is! String) {
+      throw FormatException('$field باید رشته باشد.');
     }
-    final s = '$raw'.trim();
-    if (!RegExp(r'^\d{1,4}$').hasMatch(s)) {
+    if (raw.isEmpty || raw != raw.trim()) {
       throw FormatException('$field نامعتبر است.');
     }
-    final v = int.parse(s);
-    if (v < 1 || v > 1000) {
-      throw FormatException('$field باید عدد صحیح ۱ تا ۱۰۰۰ باشد.');
+    return raw;
+  }
+
+  static String _requireCanonicalDecimalString(Object? raw, String field) {
+    if (raw is! String) {
+      throw FormatException('$field باید رشته اعشاری کانونیکال باشد.');
     }
-    return v;
+    ZarMeltedQuotationMath.parseCanonicalPositiveDecimal(raw, field: field);
+    return raw;
+  }
+
+  static int _requireCanonicalFineness(Object? raw, String field) {
+    if (raw is! int) {
+      throw FormatException('$field باید عدد صحیح کانونیکال باشد.');
+    }
+    ZarMeltedQuotationMath._requireFineness(raw, field: field);
+    return raw;
+  }
+
+  static DateTime _requireCanonicalUtc(Object? raw, String field) {
+    if (raw is! String) {
+      throw FormatException('$field باید مهرزمان کانونیکال UTC باشد.');
+    }
+    late final DateTime parsed;
+    try {
+      parsed = DateTime.parse(raw);
+    } on FormatException {
+      throw FormatException('$field نامعتبر است.');
+    }
+    final utc = parsed.toUtc();
+    if (utc.toIso8601String() != raw) {
+      throw FormatException('$field باید مهرزمان کانونیکال UTC باشد.');
+    }
+    return utc;
   }
 }
