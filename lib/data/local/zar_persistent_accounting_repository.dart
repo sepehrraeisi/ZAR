@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_industry_types.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import '../../domain/industry/zar_workspace_capabilities.dart';
 import '../../domain/zar_amount_parser.dart';
 import 'zar_accounting_outbox.dart';
 import 'zar_accounting_sqlite.dart';
@@ -149,6 +151,7 @@ class ZarPersistentAccountingRepository {
           command.idempotencyKey,
         );
         if (!existing) {
+          _assertPersistedC3Industry(command: command, store: store);
           _c3Binder().validateBeforePost(command: command, store: store);
         }
         final receipt = engine.post(command);
@@ -613,5 +616,100 @@ ON CONFLICT(id) DO UPDATE SET
     store.financialPosterIds
       ..clear()
       ..addAll(posters);
+  }
+
+  /// Authoritative C3 eligibility from persisted industry config.
+  /// Replay of an existing idempotency key is skipped by the caller.
+  void _assertPersistedC3Industry({
+    required ZarPostAccountingCommand command,
+    required ZarAccountingLedgerStore store,
+  }) {
+    final path = _explicitC3IndustryPath(command, store);
+    if (path == null) return;
+    late final Map<String, Object?>? raw;
+    try {
+      raw = db.loadIndustryConfig(workspaceId);
+    } on Object {
+      throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
+    }
+    if (raw == null) {
+      throw const FormatException(
+        'پیکربندی صنفی برای مسیر C3 آب‌شده موجود نیست.',
+      );
+    }
+    late final ZarWorkspaceCapabilities caps;
+    try {
+      caps = ZarWorkspaceCapabilities.fromMap(raw);
+    } on FormatException {
+      throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
+    }
+    if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
+      throw const FormatException(
+        'فعالیت طلای آب‌شده در این پروفایل صنفی پیکربندی نشده است.',
+      );
+    }
+    if (path.requireEnabledAsset && !caps.tradingAssets.isEnabled(path.asset)) {
+      throw const FormatException(
+        'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+  }
+
+  ({ZarAssetIdentity asset, bool requireEnabledAsset})? _explicitC3IndustryPath(
+    ZarPostAccountingCommand command,
+    ZarAccountingLedgerStore store,
+  ) {
+    final payload = command.payload;
+    final type = command.economicType;
+    final lot = (payload['meltedLotId'] as String?)?.trim() ?? '';
+    final quote =
+        payload['meltedQuotation'] != null ||
+        payload['meltedQuoteId'] != null ||
+        payload['meltedQuoteFingerprint'] != null ||
+        payload['agreedConsiderationToman'] != null;
+    if (type == ZarSettlementEconomicType.tradeAgreement && quote) {
+      final key = payload['assetIdentityKey'] as String?;
+      if (key == null || key.isEmpty) {
+        throw const FormatException('هویت دارایی معامله C3 نامعتبر است.');
+      }
+      final asset = ZarAssetIdentity.parse(key);
+      if (!asset.isMeltedGold) return null;
+      return (asset: asset, requireEnabledAsset: true);
+    }
+    if (type == ZarSettlementEconomicType.delivery && lot.isNotEmpty) {
+      final oblId = payload['obligationId'] as String?;
+      final obl = oblId == null ? null : store.obligations[oblId];
+      final asset = obl?.assetIdentity;
+      if (asset == null || !asset.isMeltedGold) {
+        throw const FormatException(
+          'تعهد تحویل پیوندخورده برای احراز صنفی موجود نیست.',
+        );
+      }
+      return (asset: asset, requireEnabledAsset: true);
+    }
+    if (type == ZarSettlementEconomicType.saleReturn ||
+        type == ZarSettlementEconomicType.purchaseReturn) {
+      final original = (payload['originalEventId'] as String?)?.trim() ?? '';
+      final originalBound =
+          original.isNotEmpty &&
+          db
+              .loadMeltedLotBindings(workspaceId)
+              .any((b) => b.eventId == original);
+      if (lot.isEmpty && !originalBound) return null;
+      ZarAssetIdentity? asset;
+      final key = payload['assetIdentityKey'] as String?;
+      if (key != null && key.isNotEmpty) {
+        asset = ZarAssetIdentity.parse(key);
+      } else {
+        for (final m in store.movements.values) {
+          if (m.eventId != original) continue;
+          asset = m.assetIdentity;
+          break;
+        }
+      }
+      if (asset == null || !asset.isMeltedGold) return null;
+      return (asset: asset, requireEnabledAsset: false);
+    }
+    return null;
   }
 }

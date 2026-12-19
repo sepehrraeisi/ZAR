@@ -761,6 +761,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         targetWorkspaceId: targetWorkspaceId,
         restoreUserPrefs: restoreUserPrefs,
       );
+      validateDurableMeltedBindings(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -2488,7 +2489,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     ZarMeltedLotBindingRecord record, {
     required bool alreadyInTransaction,
   }) {
-    if (!alreadyInTransaction) {
+    if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
         'پیوند محمولهٔ C3 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
@@ -2514,6 +2515,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         record.actorId,
       ],
     );
+    validateDurableMeltedBindings(record.workspaceId);
   }
 
   /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
@@ -2528,13 +2530,14 @@ WHERE obligation_id = ? AND workspace_id = ?
     final isSchema8 =
         schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 8;
     final isCurrent = isSchema7 || isSchema8;
-    // Legacy v5/v6: melted keys optional; if absent, skip (compatibility).
+    // Legacy v5/v6: melted keys optional; C3-intent stripping is never skipped.
     if (!hasLotsKey && !hasAssaysKey) {
       if (isCurrent) {
         throw const FormatException(
           'بک‌آپ schema-7/8 بدون بلوک meltedLots/meltedAssays ناقص است.',
         );
       }
+      _rejectStrippedC3BindingEvidence(backup, workspaceId: workspaceId);
       return;
     }
     if (hasLotsKey != hasAssaysKey) {
@@ -2801,9 +2804,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (ws != workspaceId.trim()) continue;
       final payloadJson = raw['payload_json'] as String?;
       if (payloadJson == null || payloadJson.isEmpty) continue;
-      final payload = Map<String, Object?>.from(
-        jsonDecode(payloadJson) as Map,
-      );
+      final payload = Map<String, Object?>.from(jsonDecode(payloadJson) as Map);
       final lot = (payload['meltedLotId'] as String?)?.trim();
       if (lot != null && lot.isNotEmpty) {
         throw const FormatException(

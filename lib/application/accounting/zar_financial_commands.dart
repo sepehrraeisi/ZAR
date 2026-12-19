@@ -630,7 +630,7 @@ class ZarFinancialCommands {
         asset: oblForC3.assetIdentity,
         explicitC3Path: true,
         idempotencyKey: idempotencyKey,
-        settlementOrReturn: true,
+        settlementOrReturn: false,
       );
       if (!c3Industry.allowed) {
         return ZarFinancialCommandResult.denied(
@@ -1136,7 +1136,9 @@ class ZarFinancialCommands {
       );
     }
     final lotTrimPr = meltedLotId?.trim();
-    final implicitC3PurchaseReturn = _originalEventHasC3Binding(originalEventId);
+    final implicitC3PurchaseReturn = _originalEventHasC3Binding(
+      originalEventId,
+    );
     if ((lotTrimPr != null && lotTrimPr.isNotEmpty) ||
         implicitC3PurchaseReturn) {
       final asset = _meltedAssetForReturnPath(

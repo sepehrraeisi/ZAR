@@ -275,7 +275,9 @@ abstract final class ZarMeltedLotC3Math {
       }
       final qtyParsed = ZarExactDecimal.parse(b.quantityGrams);
       if (qtyParsed.toString() != b.quantityGrams) {
-        throw const FormatException('مقدار پیوند باید شکل کانونی دقیق داشته باشد.');
+        throw const FormatException(
+          'مقدار پیوند باید شکل کانونی دقیق داشته باشد.',
+        );
       }
       final lot = lotsById[b.lotId];
       if (lot == null) {
@@ -312,9 +314,7 @@ abstract final class ZarMeltedLotC3Math {
       }
       final mv = movementsById[b.movementId];
       if (mv == null) {
-        throw const FormatException(
-          'پیوند محموله به گردش ناموجود اشاره دارد.',
-        );
+        throw const FormatException('پیوند محموله به گردش ناموجود اشاره دارد.');
       }
       if (mv['event_id'] != b.eventId) {
         throw const FormatException(
@@ -344,6 +344,21 @@ abstract final class ZarMeltedLotC3Math {
       if (!increases && delta.unscaled >= BigInt.zero) {
         throw const FormatException('علامت گردش با نوع پیوند ناسازگار است.');
       }
+      final eventType = ev['economic_type'] as String? ?? '';
+      final expectedKind = eventType == 'delivery'
+          ? (delta.unscaled > BigInt.zero
+                ? ZarMeltedLotBindingKind.receive
+                : ZarMeltedLotBindingKind.deliver)
+          : eventType == 'saleReturn'
+          ? ZarMeltedLotBindingKind.saleReturn
+          : eventType == 'purchaseReturn'
+          ? ZarMeltedLotBindingKind.purchaseReturn
+          : null;
+      if (expectedKind == null || b.kind != expectedKind) {
+        throw const FormatException(
+          'نوع پیوند با نوع/جهت رویداد کانونی ناسازگار است.',
+        );
+      }
       if (!movementSeen.add(b.movementId)) {
         throw const FormatException('گردش فیزیکی در بیش از یک پیوند تکرار شد.');
       }
@@ -353,11 +368,15 @@ abstract final class ZarMeltedLotC3Math {
       }
       final payload = _payloadOf(ev);
       final payloadLot = payload['meltedLotId'];
-      if (payloadLot is String &&
-          payloadLot.isNotEmpty &&
-          payloadLot != b.lotId) {
+      final payloadLotId = payloadLot is String ? payloadLot.trim() : '';
+      if (payloadLotId.isNotEmpty && payloadLotId != b.lotId) {
         throw const FormatException(
           'meltedLotId فرمان با پیوند durable ناسازگار است.',
+        );
+      }
+      if (eventType == 'delivery' && payloadLotId.isEmpty) {
+        throw const FormatException(
+          'تحویل پیوندخورده نیازمند meltedLotId صریح است.',
         );
       }
       byEvent.putIfAbsent(b.eventId, () => []).add(b);
@@ -369,17 +388,43 @@ abstract final class ZarMeltedLotC3Math {
       final eventId = ev['event_id'] as String? ?? '';
       final type = ev['economic_type'] as String? ?? '';
       final payloadLot = payload['meltedLotId'];
+      final payloadLotId = payloadLot is String ? payloadLot.trim() : '';
       final bound = byEvent[eventId] ?? const <ZarMeltedLotBindingRecord>[];
-      if (payloadLot is String && payloadLot.isNotEmpty && bound.isEmpty) {
+      if (payloadLotId.isNotEmpty && bound.isEmpty) {
         throw const FormatException(
           'رویداد با meltedLotId بدون پیوند durable رد شد.',
         );
       }
+      if (bound.isNotEmpty &&
+          type != 'delivery' &&
+          type != 'saleReturn' &&
+          type != 'purchaseReturn') {
+        throw const FormatException('پیوند محموله روی رویداد نامرتبط رد شد.');
+      }
+      if (type == 'delivery' && bound.isNotEmpty && payloadLotId.isEmpty) {
+        throw const FormatException(
+          'پیوند روی تحویل بدون meltedLotId صریح رد شد.',
+        );
+      }
       if (type == 'saleReturn' || type == 'purchaseReturn') {
         final original = payload['originalEventId'] as String?;
-        if (original == null || original.isEmpty) continue;
+        if (original == null || original.isEmpty) {
+          if (bound.isNotEmpty) {
+            throw const FormatException(
+              'برگشت پیوندخورده بدون رویداد اصلی رد شد.',
+            );
+          }
+          continue;
+        }
         final originalBound = byEvent[original] ?? const [];
-        if (originalBound.isEmpty) continue;
+        if (originalBound.isEmpty) {
+          if (bound.isNotEmpty) {
+            throw const FormatException(
+              'پیوند برگشت بدون اصل پیوندخورده رد شد.',
+            );
+          }
+          continue;
+        }
         if (bound.length != 1) {
           throw const FormatException(
             'برگشت رویداد پیوندخورده باید دقیقاً یک پیوند داشته باشد.',
@@ -391,6 +436,12 @@ abstract final class ZarMeltedLotC3Math {
             'برگشت باید به محموله و مکان رویداد اصلی پیوند بخورد.',
           );
         }
+        if (payloadLotId.isNotEmpty &&
+            payloadLotId != originalBound.single.lotId) {
+          throw const FormatException(
+            'meltedLotId برگشت با محموله رویداد اصلی ناسازگار است.',
+          );
+        }
       }
     }
 
@@ -399,12 +450,35 @@ abstract final class ZarMeltedLotC3Math {
       byLot.putIfAbsent(b.lotId, () => []).add(b);
     }
     for (final entry in byLot.entries) {
-      final rem = ZarExactDecimal.parse(remainingGrams(entry.value));
+      final ordered = [...entry.value]
+        ..sort((a, b) {
+          final byTime = a.boundAt.toUtc().compareTo(b.boundAt.toUtc());
+          if (byTime != 0) return byTime;
+          return a.bindingId.compareTo(b.bindingId);
+        });
+      var prefix = ZarExactDecimal.parse('0');
       final cap = ZarExactDecimal.parse(
         lotsById[entry.key]!.observationalAlloyGrams,
       );
+      for (final b in ordered) {
+        final q = ZarExactDecimal.parse(b.quantityGrams);
+        prefix = b.increasesRemaining
+            ? prefix.add(q)
+            : prefix.addSignedNegative(q);
+        if (prefix.unscaled < BigInt.zero) {
+          throw const FormatException('مانده محمولهٔ C3 منفی است.');
+        }
+        if (prefix.isGreaterThan(cap)) {
+          throw const FormatException(
+            'مانده محموله از ظرفیت مشاهده‌ای بیشتر است.',
+          );
+        }
+      }
+      final rem = ZarExactDecimal.parse(remainingGrams(entry.value));
       if (rem.isGreaterThan(cap)) {
-        throw const FormatException('مانده محموله از ظرفیت مشاهده‌ای بیشتر است.');
+        throw const FormatException(
+          'مانده محموله از ظرفیت مشاهده‌ای بیشتر است.',
+        );
       }
     }
 
@@ -414,10 +488,7 @@ abstract final class ZarMeltedLotC3Math {
       if ((mv['ownership'] as String?) != ZarOwnershipKind.owned.name) continue;
       final key = mv['asset_identity_key'] as String? ?? '';
       if (!key.startsWith('gold:')) continue;
-      scopes.add((
-        assetKey: key,
-        cashboxId: mv['cashbox_id'] as String? ?? '',
-      ));
+      scopes.add((assetKey: key, cashboxId: mv['cashbox_id'] as String? ?? ''));
     }
     for (final scope in scopes) {
       var inv = ZarExactDecimal.parse('0');
@@ -689,19 +760,14 @@ class ZarMeltedLotC3Binder {
     }
     final strayLot = (payload['meltedLotId'] as String?)?.trim();
     if (strayLot != null && strayLot.isNotEmpty) {
-      throw const FormatException(
-        'meltedLotId برای این نوع فرمان مجاز نیست.',
-      );
+      throw const FormatException('meltedLotId برای این نوع فرمان مجاز نیست.');
     }
   }
 
   /// Pre-commit invariant: non-negative lot remaining, observational cap,
   /// and per-cashbox conservation (attributed + legacy = owned inventory).
   void assertPostCommitInvariants({required ZarAccountingLedgerStore store}) {
-    final bindings = ZarMeltedLotC3Math.operationalOnly(
-      loadBindings(),
-      store,
-    );
+    final bindings = ZarMeltedLotC3Math.operationalOnly(loadBindings(), store);
     final lots = _lotsById();
     final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
     for (final b in bindings) {
@@ -710,14 +776,18 @@ class ZarMeltedLotC3Binder {
     for (final entry in byLot.entries) {
       final lot = lots[entry.key];
       if (lot == null) {
-        throw const FormatException('پیوند به محمولهٔ ناموجود پس از ثبت رد شد.');
+        throw const FormatException(
+          'پیوند به محمولهٔ ناموجود پس از ثبت رد شد.',
+        );
       }
       final rem = ZarExactDecimal.parse(
         ZarMeltedLotC3Math.remainingGrams(entry.value),
       );
       final cap = ZarExactDecimal.parse(lot.observationalAlloyGrams);
       if (rem.isGreaterThan(cap)) {
-        throw const FormatException('مانده محموله از ظرفیت مشاهده‌ای بیشتر است.');
+        throw const FormatException(
+          'مانده محموله از ظرفیت مشاهده‌ای بیشتر است.',
+        );
       }
     }
     final scopes = <({String assetKey, String cashboxId})>{};
@@ -1008,7 +1078,9 @@ class ZarMeltedLotC3Binder {
     required ZarPostAccountingCommand command,
   }) {
     if (movement.workspaceId != lot.workspaceId) {
-      throw const FormatException('گردش فیزیکی با فضای کاری محموله ناسازگار است.');
+      throw const FormatException(
+        'گردش فیزیکی با فضای کاری محموله ناسازگار است.',
+      );
     }
     if (movement.cashboxId != lot.cashboxId) {
       throw const FormatException('گردش فیزیکی با صندوق محموله ناسازگار است.');
@@ -1024,10 +1096,14 @@ class ZarMeltedLotC3Binder {
         kind == ZarMeltedLotBindingKind.receive ||
         kind == ZarMeltedLotBindingKind.saleReturn;
     if (increases && signed.unscaled <= BigInt.zero) {
-      throw const FormatException('علامت گردش با دریافت/برگشت فروش ناسازگار است.');
+      throw const FormatException(
+        'علامت گردش با دریافت/برگشت فروش ناسازگار است.',
+      );
     }
     if (!increases && signed.unscaled >= BigInt.zero) {
-      throw const FormatException('علامت گردش با تحویل/برگشت خرید ناسازگار است.');
+      throw const FormatException(
+        'علامت گردش با تحویل/برگشت خرید ناسازگار است.',
+      );
     }
     final cmdQty = ZarExactDecimal.parse(
       (command.payload['quantity'] as String).trim(),
