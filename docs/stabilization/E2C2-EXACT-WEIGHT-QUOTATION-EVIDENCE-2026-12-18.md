@@ -1,7 +1,12 @@
 # E2-C2 — Exact Weight, Fineness & Quotation Contract
 
-**Package status:** **E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW**  
-**Owner authorization:** implementation authorized (DEV scope only) — **not** product acceptance, accounting-policy approval, production readiness, merge, or C3.  
+**Package status:** **E2-C2 — ACCEPTED — DEV SCOPE ONLY**  
+**Independent acceptance review:** `6422767391` (2026-12-19) — final independent boundary review.  
+**Frozen engineering HEAD:** **`0d054fba7e4deb76fecb0a13e4b45ba61c02d638`** — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) Draft/unmerged; CI pin Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) (do not merge).  
+**CI-verified documentation SHA:** `204aeeb14fc10ba7b2e0c1d5027f648c7fd7c593` (5/5 SUCCESS). Acceptance recording is a later docs-only tip; **do not treat tip as engineering freeze** and **do not recursively pin** that tip.  
+**Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, or C3–C5 authorization.  
+**Independent review trail:** `6422490845` (R1–R4) → `6422643899` (R1a) → **`6422767391` (DEV acceptance)**. Do **not** reopen without a concrete integrity defect.
+
 **Primary Requirement IDs:** **MLT-02** (partial); **ACC-14** (preserve accepted baseline; extend evidence).  
 **153 Requirement IDs / InitialStatus:** unchanged.  
 **ECC:** FALLBACK.
@@ -22,10 +27,11 @@
 | Draft PR base | `feature/e2c1-melted-lot-assay-foundation` |
 | Prior C2 engineering HEAD (review `6422490845`) | `37a131e8f6c4dc11ec3df71142d912404d6e77da` |
 | Residual engineering HEAD (R1–R4; review `6422490845`) | `a4a9068ab15ea689dbb92cbbc557bd9086b35183` — Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) historical pin |
-| **E2-C2 R1a engineering HEAD** | **`0d054fba7e4deb76fecb0a13e4b45ba61c02d638`** — Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) CI pin only (do not merge) |
-| Independent boundary review | **`6422643899`** — R1a + outbox fixture only; **do not reopen** accepted R2/R3/R4 / prior R1 |
+| **E2-C2 accepted / frozen engineering HEAD** | **`0d054fba7e4deb76fecb0a13e4b45ba61c02d638`** — Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) CI pin only (do not merge) |
+| Independent acceptance review | **`6422767391`** — **ACCEPTED — DEV SCOPE ONLY** |
+| Independent boundary review (R1a) | `6422643899` — R1a + outbox fixture; R1/R2/R3/R4 remain accepted |
 | Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
-| **E2-C2 prior CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — residual docs (superseded for R1a memory) |
+| **E2-C2 CI-verified documentation SHA** | **`204aeeb14fc10ba7b2e0c1d5027f648c7fd7c593`** — Phase A2 `50470725896`; Supply `50470725885` |
 
 ---
 
@@ -186,6 +192,18 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50374961181](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961181) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `4d7589e…` |
 
+### CI verification (R1a documentation SHA `204aeeb…` — post-engineering diff docs-only)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50470725896](https://github.com/sepehrraeisi/ZAR/actions/runs/50470725896) |
+| pocketbase-authorization | SUCCESS | [50470725896](https://github.com/sepehrraeisi/ZAR/actions/runs/50470725896) |
+| secrets-scan | SUCCESS | [50470725885](https://github.com/sepehrraeisi/ZAR/actions/runs/50470725885) |
+| dependency-sbom | SUCCESS | [50470725885](https://github.com/sepehrraeisi/ZAR/actions/runs/50470725885) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `204aeeb…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **963 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks. Diff vs engineering `0d054fb…` is docs-only.
+
 ### CI verification (residual documentation tip `6cca518…` — post-engineering diff docs-only)
 
 | Check | Conclusion | Run / job |
@@ -196,7 +214,7 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50466464433](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464433) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `6cca518…` |
 
-Requirements blob unchanged vs R1a engineering `0d054fb…`. No recursive CI pin chain.
+Requirements blob unchanged vs frozen engineering `0d054fb…` (`0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`). No recursive CI pin of the acceptance-recording tip.
 
 ---
 
@@ -230,6 +248,10 @@ Requirements blob unchanged vs R1a engineering `0d054fb…`. No recursive CI pin
 
 ## 11. Disposition
 
-**E2-C2 — NOT ACCEPTED — PENDING FINAL INDEPENDENT BOUNDARY REVIEW**
+**E2-C2 — ACCEPTED — DEV SCOPE ONLY**
 
-Do not commence C3. No merge / force-push / production / self-acceptance.
+Independent review `6422767391`. Frozen engineering: `0d054fba7e4deb76fecb0a13e4b45ba61c02d638`. CI-verified docs: `204aeeb14fc10ba7b2e0c1d5027f648c7fd7c593`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) remains Draft/unmerged. **MLT-02 remains PARTIAL.** ACC-14 baseline preserved. No approved market convention, PB quotation sync, product readiness, RPT-14, GATE-06, E3, or C4 closure.
+
+**STOP: E2-C3 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+
+No merge / force-push / production / C3 implementation.
