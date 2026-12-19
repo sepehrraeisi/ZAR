@@ -1,6 +1,6 @@
 # E2-C2 — Exact Weight, Fineness & Quotation Contract
 
-**Package status:** **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**  
+**Package status:** **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**  
 **Owner authorization:** implementation authorized (DEV scope only) — **not** product acceptance, accounting-policy approval, production readiness, merge, or C3.  
 **Primary Requirement IDs:** **MLT-02** (partial); **ACC-14** (preserve accepted baseline; extend evidence).  
 **153 Requirement IDs / InitialStatus:** unchanged.  
@@ -20,9 +20,10 @@
 | Authoritative contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` §5 / §14 C2 |
 | Implementation branch | `feature/e2c2-exact-weight-quotation` (from C1 docs HEAD `270d397…`) |
 | Draft PR base | `feature/e2c1-melted-lot-assay-foundation` |
-| **E2-C2 engineering HEAD** | **`37a131e8f6c4dc11ec3df71142d912404d6e77da`** — Draft [#207](https://github.com/sepehrraeisi/ZAR/pull/207) CI pin only (do not merge) |
+| Prior C2 engineering HEAD (review `6422490845`) | `37a131e8f6c4dc11ec3df71142d912404d6e77da` |
+| **E2-C2 residual engineering HEAD** | **`a4a9068ab15ea689dbb92cbbc557bd9086b35183`** — Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) CI pin only (do not merge) |
+| Independent implementation review | `6422490845` — **NOT ACCEPTED**; residuals R1–R4 |
 | Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
-| **E2-C2 CI-verified documentation SHA** | **`4d7589ee648b86bd80ce9a500c3c5778b4c270eb`** — Phase A2 `50374961426`; Supply `50374961181` |
 
 ---
 
@@ -63,7 +64,8 @@
 - Pure: `alloy × F / 1000` (ACC-14 helper).
 - Equivalent@ref: display-only scale-12 half-up (ACC-14 / O3); **never** monetary input.
 - Money: BigInt rational `C = (N×F×Q)/(F_ref×W_ref)` then **one** `round_half_up_toman`.
-- No double/float; no premature display-round pricing (Q3-neg trap yields 2; money path stays 3).
+- `exactConsiderationRational` returns reduced numerator/denominator (e.g. `1/3`); never a rounded 24-decimal approximation.
+- No double/float; no premature display-round pricing (Q3-neg trap yields 2; money path stays 3). Q3-neg helper is test-only.
 
 ---
 
@@ -71,7 +73,11 @@
 
 Immutable `ZarMeltedQuotationEnvelope`: `N`, `F`, `Q`, `W_ref`, `F_ref`, `quoteCurrency=TOMAN`, `referenceBasis`, `quoteSource`, `quotedAt`, `roundingPolicyVersion=e2c2-r1-v1`, `previewConsiderationToman`, optional `agreedConsiderationToman` + note + `acceptedAt`, internally derived `contentFingerprint`.
 
-Distinguishes raw inputs / preview / negotiated accept / sealed snapshot. Identity mutation after accept rejected. Fail-closed validation per §5 / task §5 (incl. Q6 mithqal label + 1 g contradiction).
+Distinguishes raw inputs / preview / negotiated accept / sealed snapshot. Identity mutation after accept rejected. Fail-closed validation per §5 / task §5.
+
+**Residual R1:** wire decode requires canonical decimal strings for `N`/`W_ref`, canonical money strings for `Q`/preview/agreed, typed integer fineness, exact text fields, known policy `e2c2-r1-v1` only, and canonical UTC timestamps. User-input normalization is a separate construction boundary. Fingerprint is verified after typed validation. Unknown policy is rejected even with a recomputed fingerprint.
+
+**Residual R2:** `physicalMithqalLabeled` requires `W_ref` exactly `4.6083` g. Arbitrary gram references use `explicitGrams`. Q2 preserved.
 
 Local/domain evidence only — **no** PB quotation sync authority in C2.
 
@@ -95,9 +101,9 @@ Local/domain evidence only — **no** PB quotation sync authority in C2.
 
 ## 7. Zero financial effect
 
-Populated melted purchase+delivery + C1 lot baseline. Quote calc / display / envelope accept leave events/journals/movements/obligations/cost layers/accounts/periods/policies/outbox/C1 lot+assay freeze unchanged.
+Populated melted purchase+delivery + C1 lot **and assay** baseline (nonempty events/journals/obligations/cost layers/outbox/lots/assays). Quote calc / display / envelope accept / round-trip / failed decode leave durable financial + C1 freeze unchanged.
 
-Q7: quote-only freeze intact; separate `postPurchaseAgreement(..., amountToman: agreed 295000000)` mutates ledger — preview never posted as consideration.
+**Residual R4 / Q7:** quote is `gold:740` / `100` g. Quote-only freeze intact. Separate unchanged `postPurchaseAgreement` uses agreed `295000000` (not preview `296000000`) for matching `gold:740` / `100` g. Durable Toman obligation, consideration, delivery journal amount, and recognized payable are `295000000`. File reopen/hydrate preserves the posted witness. C3 owns trade orchestration/replay binding.
 
 ---
 
@@ -105,19 +111,33 @@ Q7: quote-only freeze intact; separate `postPurchaseAgreement(..., amountToman: 
 
 | Suite | Result |
 | --- | ---: |
-| C2 focused | **18 PASS** |
-| C2 + C1 + E1-C2/ACC-14 slice | **41 PASS** |
+| C2 focused (incl. R1–R4) | **25 PASS** |
+| C2 + C1 + E1-C2/ACC-14 slice | **48 PASS** |
 | `flutter analyze --no-fatal-infos` | exit **0** (pre-existing infos only) |
-| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **952 PASS / 3 SKIP / 0 FAIL** locally |
+| E1-C5 Dart parity | dartMatched=34; rejectionChecks=19 |
+| B5 Dart shared parity | **PASS** |
+| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` | **959 PASS / 3 SKIP / 0 FAIL** locally |
 | Web release | **SUCCESS** (`√ Built build\web`) |
 
 ---
 
 ## 9. CI verification
 
-Frozen C1 CI baseline: **936 PASS / 1 SKIP**. C2 adds **18** tests (954 total); **no** new SKIP.
+Frozen C1 CI baseline: **936 PASS / 1 SKIP**. Residual C2 CI: **961 PASS / 1 SKIP**; **no** new SKIP.
 
-### CI verification (engineering HEAD `37a131e…`)
+### CI verification (residual engineering HEAD `a4a9068…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50465925095](https://github.com/sepehrraeisi/ZAR/actions/runs/50465925095) |
+| pocketbase-authorization | SUCCESS | [50465925095](https://github.com/sepehrraeisi/ZAR/actions/runs/50465925095) |
+| secrets-scan | SUCCESS | [50465924996](https://github.com/sepehrraeisi/ZAR/actions/runs/50465924996) |
+| dependency-sbom | SUCCESS | [50465924996](https://github.com/sepehrraeisi/ZAR/actions/runs/50465924996) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) / [#208](https://github.com/sepehrraeisi/ZAR/pull/208) @ `a4a9068…` |
+
+Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **961 PASS / 1 SKIP / 0 FAIL**. E1-C5: dartMatched=34; rejectionChecks=19; pbMatched=34. Web release SUCCESS in flutter-checks.
+
+### Prior CI verification (engineering HEAD `37a131e…` — review baseline)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
@@ -149,7 +169,18 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50374961181](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961181) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `4d7589e…` |
 
-Requirements blob unchanged vs engineering `37a131e…`. No recursive CI pin chain.
+Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive CI pin chain. Documentation tip after this residual memory update will receive five-check CI; run IDs for that docs tip are recorded only after SUCCESS, without chasing a further pin commit.
+
+---
+
+## 9b. Residual closures (review `6422490845`)
+
+| Residual | Correction |
+| --- | --- |
+| R1 | Strict canonical wire; supported policy only; UTC timestamp round-trip; independent fingerprint negatives (equal-preview source change) |
+| R2 | Physical mithqal label requires exact `4.6083` g |
+| R3 | Exact num/den rational API; test-only Q3-neg helper |
+| R4 | Durable Q7 post of `295000000`; nonempty assay/ledger/outbox freeze |
 
 ---
 
@@ -165,6 +196,6 @@ Requirements blob unchanged vs engineering `37a131e…`. No recursive CI pin cha
 
 ## 11. Disposition
 
-**E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**
+**E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**
 
 Do not commence C3. No merge / force-push / production / self-acceptance.
