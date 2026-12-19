@@ -110,6 +110,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C1 I1–I3 integrity engineering HEAD | `3191f708d6b1c05f1506982132d612dfab40aefd` |
 | E2-C2 prior engineering HEAD (review `6422490845`) | `37a131e8f6c4dc11ec3df71142d912404d6e77da` — Phase A2 `50373605583`; Supply `50373605669` |
 | **E2-C2 residual engineering HEAD** | **`a4a9068ab15ea689dbb92cbbc557bd9086b35183`** — Phase A2 `50465925095`; Supply `50465924996`; CI Flutter **961 PASS / 1 SKIP** |
+| **E2-C2 residual CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — Phase A2 `50466464432`; Supply `50466464433` |
 | E2-C2 implementation branch / Draft | `feature/e2c2-exact-weight-quotation` — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) on C1 base — **NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW** |
 | E2-C2 residual eng CI pin (do not merge) | Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) @ `a4a9068…` |
 | E2-C2 evidence | `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md` — MLT-02 partial; ACC-14 preserved |
@@ -281,7 +282,7 @@ Independent review `6416591210`. Frozen engineering: `f1e02ec2a1929ef35a786e4f0d
 Scope (DEV): local observational lot/assay provenance; authz; exact canonical identities; append-only lifecycle/replay; SQLite/backup restore; hydration preservation; zero financial effect. Exact-identity residual **CLOSED**.  
 **MLT-02 partial** — not product-complete. **F16** melted PB cross-device sync **DEFERRED**. ≠ product / merge / production.  
 **E2-C2 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW.**  
-Independent review `6422490845` required residuals R1–R4. Residual engineering: `a4a9068ab15ea689dbb92cbbc557bd9086b35183`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206). Five-check CI SUCCESS on residual engineering (A2 `50465925095`, Supply `50465924996`). Flutter **961 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
+Independent review `6422490845` required residuals R1–R4. Residual engineering: `a4a9068ab15ea689dbb92cbbc557bd9086b35183`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206). Five-check CI SUCCESS on residual engineering (A2 `50465925095`, Supply `50465924996`) and docs `6cca518…` (A2 `50466464432`, Supply `50466464433`). Flutter **961 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×W_ref)` single half-up; strict quotation envelope; Q7 agreed handoff of `295000000`; zero financial effect for calc-only.  
 **MLT-02 partial**; ACC-14 preserved. No C3 / merge / prod / self-acceptance.
 

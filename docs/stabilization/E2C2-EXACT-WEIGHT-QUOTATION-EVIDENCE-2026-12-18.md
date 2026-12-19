@@ -24,6 +24,7 @@
 | **E2-C2 residual engineering HEAD** | **`a4a9068ab15ea689dbb92cbbc557bd9086b35183`** — Draft [#208](https://github.com/sepehrraeisi/ZAR/pull/208) CI pin only (do not merge) |
 | Independent implementation review | `6422490845` — **NOT ACCEPTED**; residuals R1–R4 |
 | Draft PR (package) | [#206](https://github.com/sepehrraeisi/ZAR/pull/206) stacked on C1 branch |
+| **E2-C2 residual CI-verified documentation SHA** | **`6cca518178a9ac4232c6127d5a196d45c93fe7d1`** — Phase A2 `50466464432`; Supply `50466464433` |
 
 ---
 
@@ -169,7 +170,17 @@ Raw Flutter CI (`ZAR_B5_REQUIRE_SYNC=1`): **954 PASS / 1 SKIP / 0 FAIL**. E1-C5:
 | dependency-sbom | SUCCESS | [50374961181](https://github.com/sepehrraeisi/ZAR/actions/runs/50374961181) |
 | GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `4d7589e…` |
 
-Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive CI pin chain. Documentation tip after this residual memory update will receive five-check CI; run IDs for that docs tip are recorded only after SUCCESS, without chasing a further pin commit.
+### CI verification (residual documentation tip `6cca518…` — post-engineering diff docs-only)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50466464432](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464432) |
+| pocketbase-authorization | SUCCESS | [50466464432](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464432) |
+| secrets-scan | SUCCESS | [50466464433](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464433) |
+| dependency-sbom | SUCCESS | [50466464433](https://github.com/sepehrraeisi/ZAR/actions/runs/50466464433) |
+| GitGuardian Security Checks | SUCCESS | Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) @ `6cca518…` |
+
+Requirements blob unchanged vs residual engineering `a4a9068…`. No recursive CI pin chain.
 
 ---
 
