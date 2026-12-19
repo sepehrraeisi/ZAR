@@ -4028,21 +4028,28 @@ void main() {
   test(
     'C3-R4b drain blocks C3 POST pre-transport; unrelated traffic acks',
     () async {
-      final h = await boot();
+      final dir = await Directory.systemTemp.createTemp('e2c3-r4b-');
+      addTearDown(() async {
+        try {
+          await dir.delete(recursive: true);
+        } catch (_) {}
+      });
+      final path = '${dir.path}/acct.db';
+      var h = await boot(path: path);
       seedCash(h.writer, BigInt.from(1000000000));
-      createLot(lots: h.lots, lotId: 'lotR4a', grams: '8');
+      createLot(lots: h.lots, lotId: 'lotR4b', grams: '8');
       final gold = ZarAssetIdentity.gold(fineness: '750');
       final buy = h.cmds.postPurchaseAgreement(
         permissions: owner(),
         workspaceId: ws,
-        personId: 'sup-r4a',
+        personId: 'sup-r4b',
         asset: gold,
         quantity: '8',
         amountToman: BigInt.from(80000000),
         actorId: actor,
         effectiveAt: day,
-        tradeId: 'r4a-b',
-        idempotencyKey: 'r4a-ba',
+        tradeId: 'r4b-b',
+        idempotencyKey: 'r4b-ba',
       );
       final recv = h.cmds.postDelivery(
         permissions: owner(),
@@ -4052,22 +4059,114 @@ void main() {
         cashboxId: cash,
         actorId: actor,
         effectiveAt: day.add(const Duration(minutes: 1)),
-        idempotencyKey: 'r4a-bd',
-        meltedLotId: 'lotR4a',
+        idempotencyKey: 'r4b-bd',
+        meltedLotId: 'lotR4b',
       );
       expect(recv.allowed, isTrue, reason: recv.denialFa);
-      expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
-      final pendingBefore = await ZarSyncOutbox(h.db.local!).pending();
-      expect(
-        pendingBefore.any((e) => e.entityId == recv.value!.event.eventId),
-        isTrue,
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'cust-r4b',
+        asset: gold,
+        quantity: '4',
+        amountToman: BigInt.from(52000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        tradeId: 'r4b-s',
+        idempotencyKey: 'r4b-sa',
       );
+      final sdlv = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: ws,
+        obligationId: goldReceiveObl(sell.value!, 'gold:750'),
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        idempotencyKey: 'r4b-sd',
+        meltedLotId: 'lotR4b',
+      );
+      expect(sdlv.allowed, isTrue, reason: sdlv.denialFa);
+      final implicitRet = h.cmds.postSaleReturn(
+        permissions: owner(),
+        workspaceId: ws,
+        originalEventId: sdlv.value!.event.eventId,
+        personId: 'cust-r4b',
+        quantity: '4',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        reason: 'برگشت ضمنی محموله',
+        idempotencyKey: 'r4b-ret',
+      );
+      expect(implicitRet.allowed, isTrue, reason: implicitRet.denialFa);
+      expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
+      expect(h.repo.meltedLotRemainingGrams('lotR4b'), '8');
+
+      Map<String, Object?> commandOf(dynamic row) {
+        final envelope = Map<String, Object?>.from(
+          jsonDecode(row.payloadJson as String) as Map,
+        );
+        return Map<String, Object?>.from(envelope['command'] as Map);
+      }
+
+      bool rowIsC3(dynamic row) {
+        if (row.entityType != 'accounting_event') return false;
+        final command = commandOf(row);
+        final payload = Map<String, Object?>.from(
+          (command['payload'] as Map?) ?? const {},
+        );
+        if ('${payload['meltedLotId'] ?? ''}'.trim().isNotEmpty) return true;
+        final bindings = h.db.loadMeltedLotBindings(ws);
+        if (bindings.any((b) => b.eventId == '${row.entityId}')) return true;
+        final type = '${command['economicType'] ?? ''}';
+        if (type == 'saleReturn' || type == 'purchaseReturn') {
+          final original = '${payload['originalEventId'] ?? ''}'.trim();
+          return original.isNotEmpty &&
+              bindings.any((b) => b.eventId == original);
+        }
+        return false;
+      }
+
+      String eventSync(ZarAccountingSqlite db, String eventId) {
+        final rows = db.rawDatabase.select(
+          'SELECT sync_status FROM zar_acct_events WHERE event_id = ?',
+          [eventId],
+        );
+        return '${rows.single['sync_status'] ?? ''}';
+      }
+
+      Future<Map<String, String>> c3QueuedCommands(ZarAccountingSqlite db) async {
+        final rows = await ZarSyncOutbox(db.local!).pending(limit: 200);
+        return {
+          for (final row in rows)
+            if (rowIsC3(row)) row.entityId: jsonEncode(commandOf(row)),
+        };
+      }
+
+      final recvEventId = recv.value!.event.eventId;
+      final saleEventId = sdlv.value!.event.eventId;
+      final retEventId = implicitRet.value!.event.eventId;
+      final c3Ids = {recvEventId, saleEventId, retEventId};
+      final queuedBefore = await c3QueuedCommands(h.db);
+      expect(queuedBefore.keys.toSet(), containsAll(c3Ids));
+      expect(queuedBefore, isNotEmpty);
+      final bindingsBefore = [
+        for (final b in h.db.loadMeltedLotBindings(ws))
+          '${b.eventId}|${b.lotId}|${b.kind}|${b.quantityGrams}',
+      ]..sort();
+      for (final id in c3Ids) {
+        expect(eventSync(h.db, id), ZarAccountingLedgerStore.syncProvisional);
+      }
 
       final posts = <Map<String, Object?>>[];
+      var rejectUnrelatedKey = '';
+      late ZarAccountingSqlite snapDb;
+      snapDb = h.db;
       Map<String, Object?> sameIdSnap() {
-        final backup = h.db.exportBackup(ws);
+        final backup = snapDb.exportBackup(ws);
         final boundEvents = {
-          for (final b in h.db.loadMeltedLotBindings(ws)) b.eventId,
+          for (final b in snapDb.loadMeltedLotBindings(ws)) b.eventId,
         };
         final events = [
           for (final raw in ((backup['events'] as Map)['rows'] as List))
@@ -4184,12 +4283,20 @@ void main() {
         if (req.method == 'POST' && req.uri.path.contains('/accounting/post')) {
           final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
           posts.add(body);
+          final key = '${body['idempotencyKey'] ?? ''}';
+          if (rejectUnrelatedKey.isNotEmpty && key == rejectUnrelatedKey) {
+            req.response.statusCode = 400;
+            req.response.headers.contentType = ContentType.json;
+            req.response.write(jsonEncode({'message': 'unrelated rejected'}));
+            await req.response.close();
+            return;
+          }
           final localId = '${body['localEventId'] ?? ''}';
           req.response.headers.contentType = ContentType.json;
           req.response.write(
             jsonEncode({
               'eventId': localId,
-              'payloadFingerprint': h.db.eventPayloadFingerprint(localId),
+              'payloadFingerprint': snapDb.eventPayloadFingerprint(localId),
               'idempotencyKey': body['idempotencyKey'],
               'workspaceId': ws,
             }),
@@ -4203,78 +4310,143 @@ void main() {
         await req.response.close();
       });
 
-      final client = ZarPocketBaseClient(
-        baseUrl: 'http://${server.address.host}:${server.port}',
-        requireHttps: false,
-      );
-      final cloud = ZarCloudOfflineRepository(
-        remote: ZarPocketBaseRepository(
-          client: client,
-          workspaceId: ws,
-          businessId: ws,
-        ),
-        local: ZarLocalRepository(h.db.local!),
-        outbox: ZarSyncOutbox(h.db.local!),
-        accounting: h.db,
-        onAccountingSnapshotApplied: h.repo.rehydrateFromSqlite,
-      );
-      final recvEventId = recv.value!.event.eventId;
-      final outbox = ZarSyncOutbox(h.db.local!);
-      for (final row in await outbox.pending()) {
-        if (row.entityType != 'accounting_event') continue;
-        final envelope = Map<String, Object?>.from(
-          jsonDecode(row.payloadJson) as Map,
+      ZarCloudOfflineRepository cloudFor(
+        ZarAccountingSqlite db,
+        ZarPersistentAccountingRepository repo,
+      ) {
+        return ZarCloudOfflineRepository(
+          remote: ZarPocketBaseRepository(
+            client: ZarPocketBaseClient(
+              baseUrl: 'http://${server.address.host}:${server.port}',
+              requireHttps: false,
+            ),
+            workspaceId: ws,
+            businessId: ws,
+          ),
+          local: ZarLocalRepository(db.local!),
+          outbox: ZarSyncOutbox(db.local!),
+          accounting: db,
+          onAccountingSnapshotApplied: repo.rehydrateFromSqlite,
         );
-        final command = Map<String, Object?>.from(envelope['command'] as Map);
-        if ('${command['idempotencyKey'] ?? ''}' != 'r4a-ba') continue;
-        h.db.markEventSyncStatus(
-          row.entityId,
-          ZarAccountingLedgerStore.syncAcknowledged,
-        );
-        await outbox.remove(row.id);
       }
-      h.repo.rehydrateFromSqlite();
+
+      bool postIsC3(Map<String, Object?> body) {
+        final localId = '${body['localEventId'] ?? ''}';
+        if (c3Ids.contains(localId)) return true;
+        final payload = Map<String, Object?>.from(
+          (body['payload'] as Map?) ?? const {},
+        );
+        if ('${payload['meltedLotId'] ?? ''}'.trim().isNotEmpty) return true;
+        final type = '${body['economicType'] ?? ''}';
+        if (type == 'saleReturn' || type == 'purchaseReturn') {
+          final original = '${payload['originalEventId'] ?? ''}'.trim();
+          return original.isNotEmpty && c3Ids.contains(original);
+        }
+        return false;
+      }
+
+      Future<void> expectC3Held({
+        required ZarAccountingSqlite db,
+        required ZarPersistentAccountingRepository repo,
+      }) async {
+        expect(posts.any(postIsC3), isFalse);
+        final queued = await c3QueuedCommands(db);
+        expect(queued, queuedBefore);
+        expect(
+          [
+            for (final b in db.loadMeltedLotBindings(ws))
+              '${b.eventId}|${b.lotId}|${b.kind}|${b.quantityGrams}',
+          ]..sort(),
+          bindingsBefore,
+        );
+        final pending = await ZarSyncOutbox(db.local!).pending(limit: 200);
+        for (final id in c3Ids) {
+          final row = pending.firstWhere((e) => e.entityId == id);
+          expect(row.lastError, contains('blocked until C5'));
+          expect(eventSync(db, id), ZarAccountingLedgerStore.syncProvisional);
+          expect(
+            eventSync(db, id),
+            isNot(ZarAccountingLedgerStore.syncAcknowledged),
+          );
+          expect(
+            eventSync(db, id),
+            isNot(ZarAccountingLedgerStore.syncRejected),
+          );
+        }
+        expect(repo.meltedLotRemainingGrams('lotR4b'), '8');
+      }
+
+      var cloud = cloudFor(h.db, h.repo);
       await cloud.drainOutbox();
       expect(posts, isNotEmpty);
-      expect(posts.any((p) {
-        final pl = Map<String, Object?>.from((p['payload'] as Map?) ?? const {});
-        return '${pl['meltedLotId'] ?? ''}'.trim().isNotEmpty;
-      }), isFalse);
+      expect(
+        posts.any((p) => '${p['idempotencyKey'] ?? ''}'.startsWith('c3-open-cash-')),
+        isTrue,
+      );
+      await expectC3Held(db: h.db, repo: h.repo);
+      final openCashPending = (await ZarSyncOutbox(h.db.local!).pending(
+        limit: 200,
+      )).where((row) {
+        if (row.entityType != 'accounting_event') return false;
+        return '${commandOf(row)['idempotencyKey'] ?? ''}'.startsWith(
+          'c3-open-cash-',
+        );
+      });
+      expect(openCashPending, isEmpty);
       final postCountAfterFirst = posts.length;
-      expect(
-        h.repo.memoryStore.eventSyncStatus[recvEventId],
-        isNot(ZarAccountingLedgerStore.syncAcknowledged),
-      );
-      expect(
-        h.repo.memoryStore.eventSyncStatus[recvEventId],
-        isNot(ZarAccountingLedgerStore.syncRejected),
-      );
-      final pendingAfter = await ZarSyncOutbox(h.db.local!).pending();
-      final recvRow = pendingAfter.firstWhere(
-        (e) => e.entityId == recvEventId,
-      );
-      expect(recvRow.lastError, contains('blocked until C5'));
-      expect(h.db.loadMeltedLotBindings(ws), isNotEmpty);
-      expect(h.repo.meltedLotRemainingGrams('lotR4a'), '8');
-      final afterFirstDrain = freeze(h.db, h.repo);
 
       await cloud.drainOutbox();
       expect(posts, hasLength(postCountAfterFirst));
-      expect(
-        h.repo.memoryStore.eventSyncStatus[recvEventId],
-        isNot(ZarAccountingLedgerStore.syncAcknowledged),
+      await expectC3Held(db: h.db, repo: h.repo);
+
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        idempotencyKey: 'r4b-unrelated-reject',
       );
+      rejectUnrelatedKey = 'r4b-unrelated-reject';
+      await cloud.drainOutbox();
       expect(
-        (await outbox.pending()).any((e) => e.entityId == recvEventId),
+        posts.any((p) => '${p['idempotencyKey'] ?? ''}' == rejectUnrelatedKey),
         isTrue,
       );
-      expect(h.repo.meltedLotRemainingGrams('lotR4a'), '8');
+      await expectC3Held(db: h.db, repo: h.repo);
+      final rejectedRows = h.db.rawDatabase.select(
+        'SELECT sync_status FROM zar_acct_events WHERE idempotency_key = ?',
+        [rejectUnrelatedKey],
+      );
       expect(
-        h.db.loadMeltedLotBindings(ws).length,
-        afterFirstDrain['bindings'],
+        '${rejectedRows.single['sync_status']}',
+        ZarAccountingLedgerStore.syncRejected,
       );
 
-      final backup = h.db.exportBackup(ws);
+      h.db.close();
+      final db2 = await ZarAccountingSqlite.openUnifiedFile(path);
+      final repo2 = ZarPersistentAccountingRepository(
+        db: db2,
+        workspaceId: ws,
+        enqueueOutbox: true,
+      );
+      repo2.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+      repo2.rehydrateFromSqlite();
+      snapDb = db2;
+      h = (
+        db: db2,
+        repo: repo2,
+        cmds: h.cmds,
+        writer: h.writer,
+        lots: ZarMeltedLotRepository(db2, workspaceId: ws),
+      );
+      cloud = cloudFor(db2, repo2);
+      final postsBeforeReopenDrain = posts.length;
+      await cloud.drainOutbox();
+      expect(posts.any(postIsC3), isFalse);
+      expect(posts.length, postsBeforeReopenDrain);
+      await expectC3Held(db: db2, repo: repo2);
+
+      final backup = db2.exportBackup(ws);
       final remapped = {
         'workspaceId': ws,
         'complete': true,
@@ -4294,13 +4466,13 @@ void main() {
             },
         ],
       };
-      final beforePull = freeze(h.db, h.repo);
+      final beforePull = freeze(db2, repo2);
       expect(
-        () => h.db.applyServerAccountingSnapshot(remapped, workspaceId: ws),
+        () => db2.applyServerAccountingSnapshot(remapped, workspaceId: ws),
         throwsFormatException,
       );
-      expectDurableFrozen(freeze(h.db, h.repo), beforePull);
-      h.db.close();
+      expectDurableFrozen(freeze(db2, repo2), beforePull);
+      db2.close();
     },
   );
 

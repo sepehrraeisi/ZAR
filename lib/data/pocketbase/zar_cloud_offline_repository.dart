@@ -431,6 +431,21 @@ class ZarCloudOfflineRepository
               jsonDecode(fresh.payloadJson) as Map,
             );
             var command = Map<String, Object?>.from(envelope['command'] as Map);
+            // C3-R4b: classify binding-dependent rows before remap mutations
+            // and before any accounting POST. Unsupported C3 transport must
+            // not rewrite payload, auto-ack, or reach the remote server.
+            if (_isC3BoundAccountingCommand(
+              command: command,
+              eventId: fresh.entityId,
+            )) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError:
+                    'C3 lot-bound transport blocked until C5; pending payload retained',
+              );
+              continue;
+            }
             // Recover half-applied remaps, and re-resolve authoritative
             // obligation ids when agreement was already acked but dependent
             // remap was interrupted before the delivery POST.
@@ -497,18 +512,6 @@ class ZarCloudOfflineRepository
               continue;
             }
             if (!alreadyAckedAgreement) {
-              if (_isC3BoundAccountingCommand(
-                command: command,
-                eventId: fresh.entityId,
-              )) {
-                await acctOutbox.markStatus(
-                  entry.id,
-                  ZarAccountingSyncStatus.pending,
-                  lastError:
-                      'C3 lot-bound transport blocked until C5; pending payload retained',
-                );
-                continue;
-              }
               late final Map<String, Object?> response;
               try {
                 response = await _remote.syncAccountingPost(command);
@@ -736,14 +739,14 @@ class ZarCloudOfflineRepository
     required Map<String, Object?> command,
     required String eventId,
   }) {
-    final accounting = _accounting;
-    if (accounting == null) return false;
     final payload = command['payload'];
     final map = payload is Map
         ? Map<String, Object?>.from(payload)
         : const <String, Object?>{};
     final lot = (map['meltedLotId'] as String?)?.trim() ?? '';
     if (lot.isNotEmpty) return true;
+    final accounting = _accounting;
+    if (accounting == null) return false;
     final bindings = accounting.loadMeltedLotBindings(_remote.workspaceId);
     if (bindings.any((b) => b.eventId == eventId.trim())) return true;
     final type = '${command['economicType'] ?? ''}';
@@ -754,6 +757,22 @@ class ZarCloudOfflineRepository
       }
     }
     return false;
+  }
+
+  bool _outboxRowIsC3Bound(ZarSyncOutboxEntryRow row) {
+    if (row.entityType != ZarAccountingOutbox.entityType) return false;
+    try {
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(row.payloadJson) as Map,
+      );
+      final command = Map<String, Object?>.from(envelope['command'] as Map);
+      return _isC3BoundAccountingCommand(
+        command: command,
+        eventId: row.entityId,
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   bool _acceptAccountingPostResponse({
@@ -995,6 +1014,7 @@ class ZarCloudOfflineRepository
         >[];
     for (final entry in pending) {
       if (entry.entityType != ZarAccountingOutbox.entityType) continue;
+      if (_outboxRowIsC3Bound(entry)) continue;
       final envelope = Map<String, Object?>.from(
         jsonDecode(entry.payloadJson) as Map,
       );
@@ -1428,6 +1448,7 @@ class ZarCloudOfflineRepository
     final pending = await _outbox.pending();
     for (final row in pending) {
       if (row.entityType != ZarAccountingOutbox.entityType) continue;
+      if (_outboxRowIsC3Bound(row)) continue;
       try {
         final envelope = Map<String, Object?>.from(
           jsonDecode(row.payloadJson) as Map,
