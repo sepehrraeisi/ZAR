@@ -302,6 +302,14 @@ abstract final class ZarMeltedLotC3Math {
       if ((ev['actor_id'] as String?) != b.actorId) {
         throw const FormatException('عامل رویداد با پیوند ناسازگار است.');
       }
+      final createdRaw = ev['created_at'];
+      if (createdRaw is! String || createdRaw.isEmpty) {
+        throw const FormatException('زمان رویداد پیوند نامعتبر است.');
+      }
+      final createdAt = DateTime.parse(createdRaw).toUtc();
+      if (b.boundAt.toUtc() != createdAt) {
+        throw const FormatException('زمان پیوند با رویداد ناسازگار است.');
+      }
       final mv = movementsById[b.movementId];
       if (mv == null) {
         throw const FormatException(
@@ -339,7 +347,7 @@ abstract final class ZarMeltedLotC3Math {
       if (!movementSeen.add(b.movementId)) {
         throw const FormatException('گردش فیزیکی در بیش از یک پیوند تکرار شد.');
       }
-      final triple = '${b.eventId}\0${b.movementId}\0${b.lotId}';
+      final triple = '${b.eventId}|${b.movementId}|${b.lotId}';
       if (!tripleSeen.add(triple)) {
         throw const FormatException('پیوند تکراری رویداد/گردش/محموله رد شد.');
       }
