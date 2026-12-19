@@ -1,9 +1,11 @@
 # E2-C3 — Melted Gold Purchase, Sale, Settlement & Authoritative Lot Binding
 
-**Package status:** **E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**  
+**Package status:** **E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**  
 **Owner authorization:** DEV SCOPE ONLY (2026-12-19 task package §1); covers C3 only — not C4, C5, production, merge, or product acceptance.  
-**Frozen engineering HEAD:** **`764918182fcf02d828fbf3e467d526d6c464fd90`** — Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged; stacked on C2 branch `feature/e2c2-exact-weight-quotation`.  
-**CI-verified documentation SHA:** **`117f2ef7c803b43a5aa4f2f030b464339822f4be`** — post-engineering diff docs-only; **do not treat as engineering freeze** and **do not recursively pin** beyond evidence recording.  
+**Residual engineering HEAD:** **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** — C3-R1…R6 integrity package after independent review `6425360079`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
+**Prior residual engineering HEAD:** **`8f777813108a73be098d8de4a4ffc57c77ea4df9`** (Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**).  
+**Prior engineering HEAD (review `6425360079`):** **`764918182fcf02d828fbf3e467d526d6c464fd90`**.  
+**Prior documentation SHA:** **`117f2ef7c803b43a5aa4f2f030b464339822f4be`**. Docs CI `50478398473` / `50478398474` ran on **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not on `117f2ef…`. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
 **Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, GATE-06, RPT-14, or C4/C5 authorization.  
 **ECC:** FALLBACK.
 
@@ -26,7 +28,9 @@
 | Authoritative design contract | `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` (§§4.3–4.9, 6–8, 11–14; F1–F10) |
 | Implementation branch | `feature/e2c3-melted-purchase-sale-lot-binding` (from C2 docs HEAD `52c4c71…`) |
 | Draft PR base | `feature/e2c2-exact-weight-quotation` |
-| **E2-C3 engineering HEAD** | **`764918182fcf02d828fbf3e467d526d6c464fd90`** |
+| Prior E2-C3 engineering HEAD (review `6425360079`) | `764918182fcf02d828fbf3e467d526d6c464fd90` |
+| Prior E2-C3 residual engineering HEAD | `8f777813108a73be098d8de4a4ffc57c77ea4df9` |
+| **E2-C3 residual engineering HEAD** | **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** |
 | Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; **DEV implementation ≠ acceptance** |
 | C2 CI baseline (immutable) | Flutter **963 PASS / 1 SKIP**; E1-C5 **34/34** |
 
@@ -56,7 +60,7 @@
 | `lib/data/local/zar_accounting_ddl.dart` | Additive schema **8**: `zar_acct_melted_lot_bindings` |
 | `lib/data/local/zar_accounting_sqlite_io.dart` | Backup/restore/hydrate bindings; schema-7/8 validation |
 | `lib/data/local/zar_persistent_accounting_repository.dart` | C3 validate + bind after post; atomic failure hook |
-| `test/accounting/zar_e2c3_melted_purchase_sale_lot_binding_test.dart` | T02/T04, F1–F7, Q7, negatives, durability (**21** tests) |
+| `test/accounting/zar_e2c3_melted_purchase_sale_lot_binding_test.dart` | T02/T04, F1–F7, Q7, negatives, durability, residual adversarial witnesses (**37** tests) |
 | `test/zar_backup_v11_*` | Empty `meltedLotBindings` in schema-current v11 fixtures |
 | `.github/workflows/phase_a2_ci.yml` / `supply_chain.yml` | Stacked PR base allowlist: `feature/e2c2-exact-weight-quotation` |
 | Project State / coverage / blockers / this evidence | Resume memory |
@@ -78,7 +82,7 @@
 | **F5** | Native gold obligation identity; reject wrong fineness | PASS |
 | **F6** | Original-cost return 320M; full WAC depletion to zero qty/carrying | PASS |
 | **F7** | Display-only — no events/journals/movements/outbox/lot changes | PASS |
-| **Q7** | Preview 296M; agreed/durable **295M** | PASS |
+| **Q7** | Preview 296M; agreed/durable **295M**; quote-bound receipt through delivery/AP 295M + reopen | PASS |
 
 **F8:** excluded except display-only preservation (F7). **F9:** not executed — preserve B5 H2/sync; PB remaining/remap deferred to C5.
 
@@ -91,55 +95,46 @@
 
 ---
 
-## 6. Local verification (engineering SHA `7649181…`)
+## 6. Local verification (residual engineering SHA `f0b1eff…`)
 
 | Suite | Result |
 | --- | ---: |
-| Focused C3 | **21 PASS** |
-| C1 + C2 + C3 combined | **59 PASS** |
-| E1/B5 Dart regression slice | **155 PASS / 1 SKIP** |
-| `flutter analyze --no-fatal-infos` | exit **0** |
+| Focused C3 | **37 PASS** |
+| C1 + C2 + E1-C5 Dart | C1/C2 regression PASS; dartMatched=**34**; rejectionChecks=19 |
+| `flutter analyze --no-fatal-infos` | exit **0** (26 infos, `--no-fatal-infos`) |
 | E1-C5 Dart | dartMatched=**34**; rejectionChecks=19 |
 | E1-C5 PB + corruption | pbMatched=**34**; rejectionChecks=19; sync=PASS; corruption **13/13** |
 | B5 sync lab + semantic negatives + PB parity/support | PASS (H2 checkpoints; matched=13) |
-| Hydration (E1-C5 + B5 snapshots) | exactHydrationSemanticMatches=34; B5 hydration 4 PASS |
-| Full Flutter `ZAR_B5_REQUIRE_SYNC=1` + `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` | **984 PASS / 1 SKIP / 0 FAIL** |
+| Hydration (E1-C5 + B5 snapshots) | exactHydrationSemanticMatches=34 |
+| Full Flutter `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` + `ZAR_B5_REQUIRE_SYNC=1` | **1000 PASS / 1 SKIP / 0 FAIL** |
 | Web release | **SUCCESS** (`build/web`) |
-
-Prior full run before v11 `meltedLotBindings` fixture fix: 981 PASS / 3 FAIL (schema-8 backup + Windows Q7 temp lock) — **corrected in same engineering SHA**.
 
 ---
 
-## 7. CI verification (engineering HEAD `7649181…`)
+## 7. CI verification (residual engineering HEAD `f0b1eff…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS | [50477690168](https://github.com/sepehrraeisi/ZAR/actions/runs/50477690168) |
-| pocketbase-authorization | SUCCESS | [50477690168](https://github.com/sepehrraeisi/ZAR/actions/runs/50477690168) |
-| secrets-scan | SUCCESS | [50477690149](https://github.com/sepehrraeisi/ZAR/actions/runs/50477690149) |
-| dependency-sbom | SUCCESS | [50477690149](https://github.com/sepehrraeisi/ZAR/actions/runs/50477690149) |
-| GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `7649181…` |
+| flutter-checks | SUCCESS | [50527719079](https://github.com/sepehrraeisi/ZAR/actions/runs/50527719079) job `155907010212` |
+| pocketbase-authorization | SUCCESS | [50527719079](https://github.com/sepehrraeisi/ZAR/actions/runs/50527719079) job `155907010048` |
+| secrets-scan | SUCCESS | [50527719089](https://github.com/sepehrraeisi/ZAR/actions/runs/50527719089) job `155907009974` |
+| dependency-sbom | SUCCESS | [50527719089](https://github.com/sepehrraeisi/ZAR/actions/runs/50527719089) job `155907010211` |
+| GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `f0b1eff…` |
 
-CI job witnesses (flutter-checks log): E1-C5 dartMatched=**34**; pbMatched=**34**; sync=PASS. Full-suite raw count aligns with local **984 PASS / 1 SKIP** (+21 vs frozen C2 **963** baseline). Web release SUCCESS in flutter-checks. **No new CI SKIP** vs C2 baseline.
+CI job witnesses (flutter-checks log): E1-C5 dartMatched=**34**; pbMatched=**34**; sync=PASS; exactHydrationSemanticMatches=**34**; web `Built build/web`. Full-suite raw count **1000 PASS / 1 SKIP**. **No new CI SKIP** vs C2 baseline.
 
-### CI verification (documentation SHA `117f2ef…` — post-engineering diff docs-only; branch tip `c401962…`)
+### Prior CI (historical; not residual freeze)
 
-| Check | Conclusion | Run / job |
-| --- | --- | --- |
-| flutter-checks | SUCCESS | [50478398473](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398473) |
-| pocketbase-authorization | SUCCESS | [50478398473](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398473) |
-| secrets-scan | SUCCESS | [50478398474](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398474) |
-| dependency-sbom | SUCCESS | [50478398474](https://github.com/sepehrraeisi/ZAR/actions/runs/50478398474) |
-| GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `c401962…` |
-
-Diff vs frozen engineering `7649181…` is docs-only. **Do not treat documentation tip as engineering freeze.**
+Prior residual `8f77781…`: Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**.  
+Prior engineering `7649181…`: Phase A2 `50477690168` / Supply `50477690149`; Flutter **984 PASS / 1 SKIP**.  
+Prior docs CI `50478398473` / `50478398474` belongs to **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not `117f2ef…`.
 
 ---
 
 ## 8. Known limitations / deferred
 
 - **C4** transformation, shortage, loss policy — excluded.
-- **C5** melted UI/reporting, cross-device PB persistence of C3 bindings, event-id remap after sync — **not claimed**; orphaned bindings possible if sync remaps event ids without C5 work.
+- **C5** melted UI/reporting, cross-device PB persistence of C3 bindings, event-id remap after sync — **not claimed**. Residual C3-R4 **blocks** unsafe remap/orphan instead of discarding bindings or inventing a local→server map. F9 not executed.
 - **F9** executable cross-device recovery — design oracle only.
 - **MLT-01** dashboard / five market paths UI — incomplete.
 - **MLT-02** — remains **PARTIAL** (C1+C2+C3 lab paths; not product-complete).
@@ -150,10 +145,14 @@ Diff vs frozen engineering `7649181…` is docs-only. **Do not treat documentati
 
 ---
 
-## 9. Disposition
+## 9. Residual integrity package (review `6425360079`)
 
-**E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW**
+C3-R1…R6 implemented as one bounded package. Residual engineering freeze **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** closes remaining restore timestamp/actor-link validation and non-vacuous durable witnesses after `8f777813108a73be098d8de4a4ffc57c77ea4df9`. No engine rewrite. T02/T04 and F1–F7 literals preserved. Schema 7 C1-only restore still works; C3 binding evidence cannot be stripped. Sync remap fail-closes without discarding bindings. `bound_at` must match the canonical event `created_at`.
 
-Owner-authorized DEV implementation at **`764918182fcf02d828fbf3e467d526d6c464fd90`**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. Five-check CI SUCCESS on engineering SHA. No self-acceptance. No merge / force-push / production.
+## 10. Disposition
 
-**STOP: E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**
+**E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW**
+
+Owner-authorized DEV residual engineering at **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. Five-check CI SUCCESS on residual engineering SHA. No self-acceptance. No merge / force-push / production.
+
+**STOP: E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT RESIDUAL REVIEW.**
