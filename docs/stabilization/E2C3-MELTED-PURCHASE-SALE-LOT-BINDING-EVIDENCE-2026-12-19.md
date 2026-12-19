@@ -2,13 +2,13 @@
 
 **Package status:** **E2-C3 — NOT ACCEPTED — PENDING FINAL SYNC-CONTAINMENT REVIEW**  
 **Owner authorization:** DEV SCOPE ONLY (2026-12-19 task package §1); covers C3 only — not C4, C5, production, merge, or product acceptance.  
-**Residual engineering HEAD:** **`6dfb7a9645d032a464897010dd106a88776dd0af`** — C3-R4b sync-containment after independent review `6426338295` (R3a/R5a accepted; R4a superseded); prior R3a/R4a/R5a eng `88a482fb4fc8810fed6f3838616f5ccba51d03ef`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
+**Residual engineering HEAD:** **`0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`** — C3-R4b pre-remap/pre-POST containment after independent review `6426338295` (R3a/R5a accepted); prior incomplete R4b `6dfb7a9645d032a464897010dd106a88776dd0af`; prior R3a/R4a/R5a eng `88a482fb4fc8810fed6f3838616f5ccba51d03ef`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
 **Prior residual engineering HEAD (review `6425977156`):** **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** (Phase A2 `50527719079` / Supply `50527719089`; Flutter **1000 PASS / 1 SKIP**).  
 **Prior residual engineering HEAD:** **`8f777813108a73be098d8de4a4ffc57c77ea4df9`** (Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**).  
 **Prior engineering HEAD (review `6425360079`):** **`764918182fcf02d828fbf3e467d526d6c464fd90`**.  
 **Prior documentation SHA:** **`5969d3ceb26729cb238fdbfa444450c0e1a58840`** — docs-only after engineering `f0b1eff…`. Docs CI `50529765445` / `50529765464` ran on **`5969d3c…`**. Pointer `ab7861f6865a8a08971ea62e5ac974b5019e4455`.  
 **Prior boundary documentation SHA (R3a/R4a/R5a):** `144d53cbad7563a3a302867c51436baf70740772` — docs-only after engineering `88a482f…`. Docs CI `50537829582` / `50537829581`.  
-**Boundary documentation SHA:** **`dd10c4333505a8bdf90d28ea0d1f37a48e73d358`** — docs-only after engineering `6dfb7a9…`. Docs CI `50541862828` / `50541862870` ran on **`dd10c43…`**. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
+**Prior boundary documentation SHA (incomplete R4b):** `dd10c4333505a8bdf90d28ea0d1f37a48e73d358` — docs-only after engineering `6dfb7a9…`. Docs CI `50541862828` / `50541862870`. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
 **Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, GATE-06, RPT-14, or C4/C5 authorization.  
 **ECC:** FALLBACK.
 
@@ -35,8 +35,8 @@
 | Prior E2-C3 residual engineering HEAD | `8f777813108a73be098d8de4a4ffc57c77ea4df9` |
 | Prior E2-C3 residual engineering HEAD (review `6425977156`) | `f0b1eff49a193ae8c83bb4be13134ac9d9043a2c` |
 | Prior E2-C3 residual engineering HEAD (R3a/R4a/R5a) | `88a482fb4fc8810fed6f3838616f5ccba51d03ef` |
-| Prior E2-C3 sync-containment engineering HEAD (R4b) | `ac1e4a9f48a1da2d2d1ac57e6c8bc28fbd099e14` |
-| **E2-C3 residual engineering HEAD** | **`6dfb7a9645d032a464897010dd106a88776dd0af`** |
+| Prior E2-C3 sync-containment engineering HEAD (incomplete R4b) | `6dfb7a9645d032a464897010dd106a88776dd0af` |
+| **E2-C3 residual engineering HEAD** | **`0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`** |
 | Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; **DEV implementation ≠ acceptance** |
 | C2 CI baseline (immutable) | Flutter **963 PASS / 1 SKIP**; E1-C5 **34/34** |
 
@@ -66,7 +66,7 @@
 | `lib/data/local/zar_accounting_ddl.dart` | Additive schema **8**: `zar_acct_melted_lot_bindings` |
 | `lib/data/local/zar_accounting_sqlite_io.dart` | Backup/restore/hydrate bindings; schema-independent C3 strip reject; restore-txn graph validation; insert requires actual open txn |
 | `lib/data/local/zar_persistent_accounting_repository.dart` | C3 validate + bind after post; persisted industry eligibility at durable post boundary |
-| `lib/data/pocketbase/zar_cloud_offline_repository.dart` | C3-bound drain: pre-transport guard (no accounting POST before C5); pending payload retained; unrelated legacy/B5 traffic unchanged |
+| `lib/data/pocketbase/zar_cloud_offline_repository.dart` | C3-bound drain: classify before remap/POST; pending payload/binding retained; C3 rows excluded from B5 obligation remap; unrelated legacy/B5 traffic unchanged |
 | `test/accounting/zar_e2c3_melted_purchase_sale_lot_binding_test.dart` | T02/T04, F1–F7, Q7, negatives, durability, residual adversarial witnesses (**40** tests) |
 | `test/zar_backup_v11_*` | Empty `meltedLotBindings` in schema-current v11 fixtures |
 | `.github/workflows/phase_a2_ci.yml` / `supply_chain.yml` | Stacked PR base allowlist: `feature/e2c2-exact-weight-quotation` |
@@ -99,13 +99,13 @@
 
 - Wrong workspace/person/cashbox/lot/asset/actor/permission; disabled melted industry; duplicate/excessive allocation; over-delivery/payment/collection; missing cost; custody COGS; unresolved assay; wrong quotation identity/amount/fineness; changed-payload replay; period-lock; `debugFailAt=after_accounting_before_lot`; malformed restore; SQLite reopen + backup/restore; schema-7 restore vs schema-8 missing bindings fail-closed.
 - Schema-6 strip of meltedLots/Assays/Bindings after schemaVersion rewrite rejected before destructive restore; same-sign kind substitutions and forged bindings on unbound legacy deliveries fail-closed; public insert with `alreadyInTransaction: true` outside a validated posting is denied.
-- C3-bound drain classifies lot-bound commands **before** `_remote.syncAccountingPost` — **zero HTTP POST** for blocked C3 rows; pending outbox retained with explicit blocker; repeated drain does not ack/reject/remap C3 payloads; unrelated non-C3 traffic may POST/ack normally; remapped-snapshot negative preserved; live 4xx rejection still rehydrates operational remaining for eligible unrelated traffic.
+- C3-bound drain classifies lot-bound commands, durable bindings, and implicit returns **before** remap and `_remote.syncAccountingPost` — **zero HTTP POST** for blocked C3 rows including dependent/implicit return; pending payload, provisional status and bindings retained with explicit blocker across repeated drain and SQLite re-open; unrelated non-C3 traffic may POST/ack normally; unrelated 4xx still rejects eligible traffic; remapped-snapshot negative preserved.
 - Direct writer/repo complete-quote and fresh lot-bind posts consult persisted industry config (absent, malformed, melted-disabled, `gold:750` disabled).
 - Rejected operations leave financial state, lot/assay state, bindings, and outbox unchanged (witnessed in focused suite).
 
 ---
 
-## 6. Local verification (residual engineering SHA `6dfb7a9…`)
+## 6. Local verification (residual engineering SHA `0edc5fc…`)
 
 | Suite | Result |
 | --- | ---: |
@@ -121,14 +121,23 @@
 
 ---
 
-## 7. CI verification (residual engineering HEAD `6dfb7a9…`)
+## 7. CI verification (residual engineering HEAD `0edc5fc…`)
+
+| Check | Conclusion | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS | [50545117842](https://github.com/sepehrraeisi/ZAR/actions/runs/50545117842) job `155961462248` |
+| pocketbase-authorization | SUCCESS | [50545117842](https://github.com/sepehrraeisi/ZAR/actions/runs/50545117842) job `155961462632` |
+| secrets-scan | SUCCESS | [50545117863](https://github.com/sepehrraeisi/ZAR/actions/runs/50545117863) job `155961462599` |
+| dependency-sbom | SUCCESS | [50545117863](https://github.com/sepehrraeisi/ZAR/actions/runs/50545117863) job `155961462875` |
+| GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `0edc5fc…` |
+
+### Prior CI (incomplete R4b engineering `6dfb7a9…`)
 
 | Check | Conclusion | Run / job |
 | --- | --- | --- |
 | flutter-checks | SUCCESS | [50540385566](https://github.com/sepehrraeisi/ZAR/actions/runs/50540385566) job `155946663803` |
 | pocketbase-authorization | SUCCESS | [50540385566](https://github.com/sepehrraeisi/ZAR/actions/runs/50540385566) job `155946663510` |
-| secrets-scan | SUCCESS | [50540385559](https://github.com/sepehrraeisi/ZAR/actions/runs/50540385559) job `155946664044` |
-| dependency-sbom | SUCCESS | [50540385559](https://github.com/sepehrraeisi/ZAR/actions/runs/50540385559) job `155946663709` |
+| secrets-scan / dependency-sbom | SUCCESS | [50540385559](https://github.com/sepehrraeisi/ZAR/actions/runs/50540385559) |
 | GitGuardian Security Checks | SUCCESS | Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) @ `6dfb7a9…` |
 
 ### Prior CI (R3a/R4a/R5a engineering `88a482f…`)
@@ -173,12 +182,12 @@ C3-R1…R6 implemented as one bounded package on **`f0b1eff49a193ae8c83bb4be1313
 
 C3-R3a/R4a/R5a implemented as one bounded package on **`88a482fb4fc8810fed6f3838616f5ccba51d03ef`** after review `6425977156`. Restore rejects schema-6 C3-intent stripping independent of claimed schema and validates the durable graph inside the restore transaction. Binding kind must match canonical type and direction; bound delivery requires explicit `meltedLotId`; prefix remaining/capacity is walked; insert cannot mint authority from a caller flag outside an actual open validated transaction. R3a/R5a accepted at review `6426338295`. Prior R4a post-response containment was **not** sufficient (remote commit before local C3 guard).
 
-C3-R4b on **`ac1e4a9f48a1da2d2d1ac57e6c8bc28fbd099e14`** (+ analyze-only tip **`6dfb7a9…`**) after review `6426338295`. `_isC3BoundAccountingCommand` runs **before** `_remote.syncAccountingPost`; blocked rows stay pending with explicit deferred reason; **no** success-then-retry-reject witness. Focused **C3-R4b** transport spy: zero POSTs carrying C3 lot bind, unrelated opening traffic may POST/ack, repeated drain stable. Fresh C3 writes still consult persisted industry config at the repository posting boundary. Exact replay and authorized settlement/return after asset disable remain allowed; manual no-envelope E1 legacy is preserved.
+C3-R4b on **`0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`** after review `6426338295`. Prior `ac1e4a9…`/`6dfb7a9…` moved the guard before POST but still remapped C3 delivery payloads and lacked the required implicit-return / re-open witness. Current freeze classifies C3 binding-dependent rows, including implicit returns, **before** remap mutations and **before** any accounting POST. Blocked rows retain exact queued command payload, provisional status and bindings, with explicit deferred reason. C3 deliveries are excluded from B5 obligation remap so agreement transport does not rewrite C3 payloads. Focused **C3-R4b** transport spy: nonempty bound pending commands including implicit return; **zero** C3 HTTP POSTs; no confirmed promotion or outbox removal; identical payload/binding across repeated drain and re-open; independent no-C3 contribution POSTs and acks in the same drain; unrelated 4xx still rejects eligible traffic; snapshot remap negative retained. Fresh C3 writes still consult persisted industry config at the repository posting boundary. Exact replay and authorized settlement/return after asset disable remain allowed; manual no-envelope E1 legacy is preserved.
 
 ## 10. Disposition
 
 **E2-C3 — NOT ACCEPTED — PENDING FINAL SYNC-CONTAINMENT REVIEW**
 
-Owner-authorized DEV residual engineering at **`6dfb7a9645d032a464897010dd106a88776dd0af`**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. Five-check CI SUCCESS on residual engineering SHA (Phase A2 `50540385566` / Supply `50540385559`). Independent review `6426338295`: R3a/R5a accepted; R4b correction delivered; no self-acceptance. No merge / force-push / production.
+Owner-authorized DEV residual engineering at **`0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. Five-check CI SUCCESS on residual engineering SHA (Phase A2 `50545117842` / Supply `50545117863`). Independent review `6426338295`: R3a/R5a accepted; R4b correction delivered; no self-acceptance. No merge / force-push / production.
 
 **STOP: E2-C3 — NOT ACCEPTED — PENDING FINAL SYNC-CONTAINMENT REVIEW.**
