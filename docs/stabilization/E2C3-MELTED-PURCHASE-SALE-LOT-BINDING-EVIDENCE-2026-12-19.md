@@ -7,7 +7,7 @@
 **Prior residual engineering HEAD:** **`8f777813108a73be098d8de4a4ffc57c77ea4df9`** (Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**).  
 **Prior engineering HEAD (review `6425360079`):** **`764918182fcf02d828fbf3e467d526d6c464fd90`**.  
 **Prior documentation SHA:** **`5969d3ceb26729cb238fdbfa444450c0e1a58840`** — docs-only after engineering `f0b1eff…`. Docs CI `50529765445` / `50529765464` ran on **`5969d3c…`**. Pointer `ab7861f6865a8a08971ea62e5ac974b5019e4455`.  
-**Boundary documentation SHA:** recorded after this docs-only commit on Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210). **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
+**Boundary documentation SHA:** **`144d53cbad7563a3a302867c51436baf70740772`** — docs-only after engineering `88a482f…`. Docs CI `50537829582` / `50537829581` ran on **`144d53c…`**. **Do not treat documentation tip as engineering freeze** and **do not recursively pin**.  
 **Not:** product acceptance, accounting-policy approval, production readiness, merge, FeatureRegistry readiness, GATE-06, RPT-14, or C4/C5 authorization.  
 **ECC:** FALLBACK.
 
@@ -136,7 +136,8 @@ Prior residual `f0b1eff…`: Phase A2 `50527719079` / Supply `50527719089`; Flut
 Prior residual `8f77781…`: Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**.  
 Prior engineering `7649181…`: Phase A2 `50477690168` / Supply `50477690149`; Flutter **984 PASS / 1 SKIP**.  
 Prior docs CI `50478398473` / `50478398474` belongs to **`c4019626f237fc759c1eed3756492b4e6dcc8681`**, not `117f2ef…`.  
-Residual docs CI `50529765445` / `50529765464` belongs to **`5969d3ceb26729cb238fdbfa444450c0e1a58840`**. Flutter **1000 PASS / 1 SKIP** on that docs SHA. A later pointer-only commit, if present, is not the CI SHA.
+Residual docs CI `50529765445` / `50529765464` belongs to **`5969d3ceb26729cb238fdbfa444450c0e1a58840`**. Flutter **1000 PASS / 1 SKIP** on that docs SHA.  
+Boundary docs CI `50537829582` / `50537829581` belongs to **`144d53cbad7563a3a302867c51436baf70740772`**. Flutter **1003 PASS / 1 SKIP** on that docs SHA. A later pointer-only commit, if present, is not the CI SHA.
 
 ---
 
