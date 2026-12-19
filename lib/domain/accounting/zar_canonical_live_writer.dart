@@ -25,8 +25,7 @@ class ZarCanonicalLiveWriter {
     body, {
     void Function()? opsWriter,
     String? debugFailAt,
-  }) =>
-      repo.runAtomic(body, opsWriter: opsWriter, debugFailAt: debugFailAt);
+  }) => repo.runAtomic(body, opsWriter: opsWriter, debugFailAt: debugFailAt);
 
   ZarPostingReceipt postOpeningReceivable({
     required String personId,
@@ -356,12 +355,14 @@ class ZarCanonicalLiveWriter {
     String? tradeId,
     String? dealId,
     String? idempotencyKey,
+
     /// Legacy gold helpers — only valid for gold assets.
     String? goldGrams,
     String? fineness,
     String? pricingSnapshotId,
     Map<String, Object?>? catalogPiece,
     Map<String, Object?>? pricingSnapshot,
+    Map<String, Object?>? meltedQuotationBind,
   }) {
     final qty = quantity.isNotEmpty ? quantity : (goldGrams ?? '');
     if (qty.isEmpty) {
@@ -383,12 +384,14 @@ class ZarCanonicalLiveWriter {
           if (unit != null) 'unit': unit,
           if (tradeId != null) 'tradeId': tradeId,
           if (dealId != null) 'dealId': dealId,
-          if (fineness != null && asset.key.startsWith('gold:')) 'fineness': fineness,
+          if (fineness != null && asset.key.startsWith('gold:'))
+            'fineness': fineness,
           // Keep goldGrams for older PB parity payloads when gold.
           if (asset.key.startsWith('gold:')) 'goldGrams': qty,
           if (pricingSnapshotId != null) 'pricingSnapshotId': pricingSnapshotId,
           if (catalogPiece != null) 'catalogPiece': catalogPiece,
           if (pricingSnapshot != null) 'pricingSnapshot': pricingSnapshot,
+          if (meltedQuotationBind != null) ...meltedQuotationBind,
         },
       ),
     );
@@ -405,6 +408,7 @@ class ZarCanonicalLiveWriter {
     String? settleCashboxId,
     String? unit,
     String? idempotencyKey,
+    String? meltedLotId,
   }) {
     return repo.post(
       ZarPostAccountingCommand(
@@ -422,6 +426,8 @@ class ZarCanonicalLiveWriter {
           if (settleAmountToman != null)
             'settleAmountToman': settleAmountToman.toString(),
           if (settleCashboxId != null) 'settleCashboxId': settleCashboxId,
+          if (meltedLotId != null && meltedLotId.trim().isNotEmpty)
+            'meltedLotId': meltedLotId.trim(),
         },
       ),
     );
@@ -437,6 +443,7 @@ class ZarCanonicalLiveWriter {
     required String reason,
     String? assetIdentityKey,
     String? idempotencyKey,
+    String? meltedLotId,
   }) {
     return repo.post(
       ZarPostAccountingCommand(
@@ -452,6 +459,8 @@ class ZarCanonicalLiveWriter {
           'cashboxId': cashboxId,
           'reason': reason,
           if (assetIdentityKey != null) 'assetIdentityKey': assetIdentityKey,
+          if (meltedLotId != null && meltedLotId.trim().isNotEmpty)
+            'meltedLotId': meltedLotId.trim(),
         },
       ),
     );
@@ -467,6 +476,7 @@ class ZarCanonicalLiveWriter {
     required String reason,
     String? assetIdentityKey,
     String? idempotencyKey,
+    String? meltedLotId,
   }) {
     return repo.post(
       ZarPostAccountingCommand(
@@ -482,6 +492,8 @@ class ZarCanonicalLiveWriter {
           'cashboxId': cashboxId,
           'reason': reason,
           if (assetIdentityKey != null) 'assetIdentityKey': assetIdentityKey,
+          if (meltedLotId != null && meltedLotId.trim().isNotEmpty)
+            'meltedLotId': meltedLotId.trim(),
         },
       ),
     );

@@ -28,6 +28,17 @@ class ZarPersistentAccountingRepository {
   ZarPostAccountingEvent? _engine;
   ZarAccountingOutbox? _outbox;
 
+  ZarMeltedLotC3Binder _c3Binder() => ZarMeltedLotC3Binder(
+    loadLot: (lotId) =>
+        db.loadMeltedLotInternal(workspaceId: workspaceId, lotId: lotId),
+    loadAssays: (lotId) =>
+        db.loadMeltedAssaysInternal(workspaceId: workspaceId, lotId: lotId),
+    loadBindings: () => db.loadMeltedLotBindings(workspaceId),
+  );
+
+  String meltedLotRemainingGrams(String lotId) =>
+      _c3Binder().remainingForLot(lotId);
+
   ZarAccountingOutbox? get outbox {
     final local = db.local;
     if (local == null) return null;
@@ -41,6 +52,7 @@ class ZarPersistentAccountingRepository {
   void bootstrap({
     required Iterable<String> cashboxIds,
     required String actorId,
+
     /// Lab/shell must pass true only after an authoritative permission check.
     /// Membership alone never implies financial posting.
     bool authorizeActorToPost = false,
@@ -133,6 +145,12 @@ class ZarPersistentAccountingRepository {
     try {
       final receipts = <ZarPostingReceipt>[];
       ZarPostingReceipt postOne(ZarPostAccountingCommand command) {
+        final existing = store.idempotencyToEventId.containsKey(
+          command.idempotencyKey,
+        );
+        if (!existing) {
+          _c3Binder().validateBeforePost(command: command, store: store);
+        }
         final receipt = engine.post(command);
         if (!receipt.replayed) {
           // Demote to provisional only when a real sync outbox exists.
@@ -153,10 +171,20 @@ class ZarPersistentAccountingRepository {
           if (pendingSync) {
             store.eventSyncStatus[receipt.event.eventId] =
                 ZarAccountingLedgerStore.syncProvisional;
-            _enqueueOutboxRaw(
-              eventId: receipt.event.eventId,
-              command: command,
+            _enqueueOutboxRaw(eventId: receipt.event.eventId, command: command);
+          }
+          if (debugFailAt == 'after_accounting_before_lot') {
+            throw const FormatException(
+              'injected failure between accounting and lot writes',
             );
+          }
+          final binding = _c3Binder().bindAfterPost(
+            command: command,
+            receipt: receipt,
+            store: store,
+          );
+          if (binding != null) {
+            db.insertMeltedLotBinding(binding, alreadyInTransaction: true);
           }
         }
         receipts.add(receipt);
@@ -289,15 +317,13 @@ ON CONFLICT(id) DO UPDATE SET
   /// Backfills ops currency deal rows missing minor units from accounting events.
   /// Safe to call on every bootstrap; only updates incomplete rows.
   int repairOpsCurrencyMinorUnits() {
-    final rows = db.rawDatabase.select(
-      '''
+    final rows = db.rawDatabase.select('''
 SELECT id, currency_code
 FROM zar_deals
 WHERE asset_type = 'currency'
   AND currency_code IS NOT NULL
   AND (currency_minor_units IS NULL OR currency_minor_unit_scale IS NULL)
-''',
-    );
+''');
     var fixed = 0;
     for (final row in rows) {
       final id = row['id'] as String;
@@ -313,15 +339,11 @@ LIMIT 1
         ['%"dealId":"$id"%', '%"tradeId":"$id"%'],
       );
       if (events.isEmpty) continue;
-      final payload =
-          jsonDecode(events.first['payload_json'] as String) as Map;
+      final payload = jsonDecode(events.first['payload_json'] as String) as Map;
       final qtyRaw = payload['quantity']?.toString();
       if (qtyRaw == null || qtyRaw.trim().isEmpty) continue;
       try {
-        final parsed = ZarAmountParser.currency(
-          qtyRaw,
-          code: code,
-        );
+        final parsed = ZarAmountParser.currency(qtyRaw, code: code);
         db.rawDatabase.execute(
           '''
 UPDATE zar_deals
