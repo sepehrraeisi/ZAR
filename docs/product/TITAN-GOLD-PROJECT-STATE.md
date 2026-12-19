@@ -128,7 +128,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C3 evidence | `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md` — MLT-01/04 + ACC-15/16/17 lab; MLT-02 partial |
 | Prior E2-C3 documentation SHA | `117f2ef7c803b43a5aa4f2f030b464339822f4be` — docs CI `50478398473` / `50478398474` ran on `c4019626f237fc759c1eed3756492b4e6dcc8681`, not `117f2ef…` |
 | Prior E2-C3 residual documentation SHA | `5969d3ceb26729cb238fdbfa444450c0e1a58840` — docs-only after engineering `f0b1eff…`; Phase A2 `50529765445`; Supply `50529765464`; **not** the engineering freeze |
-| **E2-C3 boundary documentation SHA** | **`144d53cbad7563a3a302867c51436baf70740772`** — docs-only after engineering `88a482f…`; Phase A2 `50537829582`; Supply `50537829581`; **not** the engineering freeze |
+| Prior E2-C3 boundary documentation SHA (R3a/R4a/R5a) | `144d53cbad7563a3a302867c51436baf70740772` — Phase A2 `50537829582`; Supply `50537829581` |
+| **E2-C3 boundary documentation SHA** | **`dd10c4333505a8bdf90d28ea0d1f37a48e73d358`** — docs-only after engineering `6dfb7a9…`; Phase A2 `50541862828`; Supply `50541862870`; **not** the engineering freeze |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
