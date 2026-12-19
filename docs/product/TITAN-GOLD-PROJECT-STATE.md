@@ -4,8 +4,9 @@
 **Does not replace:** Master Handoff, Requirements CSV, or owner-approved ADRs.  
 **Documentation gate status:** **ACCEPTED — GOVERNANCE SCOPE ONLY** (independent review 2026-12-14; reviewed HEAD `628df8c9ca78d9f638781d7fc09c72ee6891db1b`). Not product acceptance; not exhaustive verification of every product requirement.  
 **Last independent engineering decision recorded here:** E2-C2 **ACCEPTED — DEV SCOPE ONLY** (frozen engineering `0d054fba7e4deb76fecb0a13e4b45ba61c02d638`; CI-verified docs `204aeeb14fc10ba7b2e0c1d5027f648c7fd7c593`; review `6422767391`; Phase A2 `50470120819` / Supply `50470120856` on engineering; docs A2 `50470725896` / Supply `50470725885`; Flutter **963 PASS / 1 SKIP**; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206)).  
+**Current authorized implementation (not accepted):** E2-C3 on `feature/e2c3-melted-purchase-sale-lot-binding` — engineering `764918182fcf02d828fbf3e467d526d6c464fd90`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210); Phase A2 `50477690168` / Supply `50477690149`; Flutter **984 PASS / 1 SKIP**; evidence `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md`.  
 **Prior:** E2-C1 / E2-B5 / E2-B4 / E2-B3 / E2-B2 / E2-B1 **ACCEPTED — DEV SCOPE ONLY**; E2-C **DESIGN ACCEPTED — DEV SCOPE ONLY**; E2-B **DESIGN ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-A **ACCEPTED — DEV SCOPE ONLY**; E1-C5 **ACCEPTED — DEV SCOPE ONLY**.  
-**Current package:** **E2-C2 — ACCEPTED — DEV SCOPE ONLY** on `feature/e2c2-exact-weight-quotation` (frozen eng `0d054fb…`; docs `204aeeb…`; review `6422767391`; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206); MLT-02 partial + ACC-14; evidence `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`). **STOP: E2-C3 — WAITING FOR SEPARATE OWNER AUTHORIZATION.** Prior: E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)); E2-C design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)).
+**Current package:** **E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** on `feature/e2c3-melted-purchase-sale-lot-binding` (engineering `7649181…`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) stacked on C2; MLT-01/04 + ACC-15/16/17 lab oracles; MLT-02 + ACC-14 coordination only; evidence `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md`). Prior accepted: E2-C2 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `0d054fb…`; Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206)); E2-C1 **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec…`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205)); E2-C design ACCEPTED DEV (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204)). **STOP: E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**
 
 ---
 
@@ -36,7 +37,8 @@ Engineering-first sequence (`TITAN-GOLD-ENGINEERING-FIRST-ADR.md`):
 11. **E2-B5** manufactured reporting / PocketBase parity / Quick Add integration — **ACCEPTED — DEV SCOPE ONLY** on `feature/e2b5-manufactured-reporting-parity` (engineering `e7ffd94…`).  
 12. **E2-C** melted gold — **DESIGN ACCEPTED — DEV SCOPE ONLY** (`2acd182…`; Draft [#204](https://github.com/sepehrraeisi/ZAR/pull/204); contract `E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md`).  
 13. **E2-C1** lot/assay provenance foundation — **ACCEPTED — DEV SCOPE ONLY** (frozen eng `f1e02ec2a1929ef35a786e4f0d1929a3e49c5cfe`; review `6416591210`; Draft [#205](https://github.com/sepehrraeisi/ZAR/pull/205); evidence `E2C1-MELTED-LOT-ASSAY-FOUNDATION-EVIDENCE-2026-12-18.md`; **MLT-02 partial**; F16 deferred).  
-14. **E2-C2** exact weight / quotation — **ACCEPTED — DEV SCOPE ONLY** (`feature/e2c2-exact-weight-quotation`; frozen eng `0d054fb…`; docs `204aeeb…`; review `6422767391`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`; MLT-02 partial; ACC-14 preserved). C3–C5 / E2-D…H / E3 unauthorized.
+14. **E2-C2** exact weight / quotation — **ACCEPTED — DEV SCOPE ONLY** (`feature/e2c2-exact-weight-quotation`; frozen eng `0d054fb…`; docs `204aeeb…`; review `6422767391`; evidence `E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`; MLT-02 partial; ACC-14 preserved).  
+15. **E2-C3** purchase / sale / settlement / authoritative lot binding — **NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW** (`feature/e2c3-melted-purchase-sale-lot-binding`; eng `7649181…`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210); evidence `E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md`). C4–C5 / E2-D…H / E3 unauthorized.
 
 Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production activation.
 
@@ -115,6 +117,11 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C2 implementation branch / Draft | `feature/e2c2-exact-weight-quotation` — Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) on C1 base — **ACCEPTED — DEV SCOPE ONLY** (Draft/unmerged) |
 | E2-C2 eng CI pin (do not merge) | Draft [#209](https://github.com/sepehrraeisi/ZAR/pull/209) @ `0d054fb…` |
 | E2-C2 evidence | `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md` — MLT-02 partial; ACC-14 preserved |
+| E2-C3 stacked branch | `feature/e2c3-melted-purchase-sale-lot-binding` — base C2 docs HEAD `52c4c71…` — **NOT ACCEPTED — PENDING REVIEW** |
+| **E2-C3 engineering HEAD** | **`764918182fcf02d828fbf3e467d526d6c464fd90`** — Phase A2 `50477690168`; Supply `50477690149`; CI Flutter **984 PASS / 1 SKIP** |
+| E2-C3 Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; stacked on `feature/e2c2-exact-weight-quotation` |
+| E2-C3 evidence | `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md` — MLT-01/04 + ACC-15/16/17 lab; MLT-02 partial |
+| **E2-C3 CI-verified documentation SHA** | **`117f2ef7c803b43a5aa4f2f030b464339822f4be`** — Phase A2 `50478398473` / Supply `50478398474` on docs-only diff vs `7649181…`; tip `c401962…` is pointer-only |
 | E2-B5.1 reporting impl | `3803f09…` |
 | E2-B5.2 PB support impl | `6247b7a…` |
 | E2-B5.3 Fixture P / sync | `969740e…` / `d1172ae…` |
@@ -285,7 +292,10 @@ Scope (DEV): local observational lot/assay provenance; authz; exact canonical id
 **E2-C2 — ACCEPTED — DEV SCOPE ONLY.**  
 Independent review `6422767391`. Frozen engineering: `0d054fba7e4deb76fecb0a13e4b45ba61c02d638`. CI-verified docs: `204aeeb14fc10ba7b2e0c1d5027f648c7fd7c593`. Draft [#206](https://github.com/sepehrraeisi/ZAR/pull/206) Draft/unmerged. Five-check CI SUCCESS on engineering (A2 `50470120819`, Supply `50470120856`) and docs `204aeeb…` (A2 `50470725896`, Supply `50470725885`). Flutter **963 PASS / 1 SKIP**; E1-C5 **34/34**. Evidence: `docs/stabilization/E2C2-EXACT-WEIGHT-QUOTATION-EVIDENCE-2026-12-18.md`.  
 Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×W_ref)` single half-up; strict quotation envelope including canonical zero-rounded preview; Q7 agreed handoff of `295000000`; zero financial effect for calc-only.  
-**MLT-02 partial**; ACC-14 preserved. ≠ product / merge / production. **STOP: E2-C3 — WAITING FOR SEPARATE OWNER AUTHORIZATION.**
+**MLT-02 partial**; ACC-14 preserved. ≠ product / merge / production.  
+**E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**  
+Independent owner authorization recorded 2026-12-19. Engineering `764918182fcf02d828fbf3e467d526d6c464fd90`. Five-check CI SUCCESS (A2 `50477690168`, Supply `50477690149`). Flutter **984 PASS / 1 SKIP**; E1-C5 **34/34**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged. Evidence: `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md`.  
+Scope (DEV): canonical melted purchase/sale/receipt/delivery/settlement/returns via existing financial commands; authoritative lot binding to event/movement identities; pooled WAC oracles T02/T04/F1–F7; Q7 agreed handoff; schema-8 bindings backup. F9 not claimed; C4/C5/UI/RPT-14/GATE-06 open. ≠ product / merge / production. **STOP: E2-C3 — NOT ACCEPTED — PENDING INDEPENDENT IMPLEMENTATION REVIEW.**
 
 ---
 
@@ -297,7 +307,7 @@ Scope (DEV): exact mithqal/grams; pure/equivalent display; `C=(N×F×Q)/(F_ref×
 - Enabling accounting foundation in production without explicit owner decision.
 - Merge to `master`, force-push, production deploy, destructive worktree cleanup, secret introduction.
 - Rewriting historical ADR decisions or silently rewriting E0 audit conclusions.
-- Starting E2-C3…C5 / E2-D…H / E3 without a separate authorized task. Reopening accepted E2-C1 or E2-C2 without a concrete integrity defect.
+- Claiming E2-C3 product acceptance before independent implementation review. Starting C4–C5 / E2-D…H / E3 without a separate authorized task. Reopening accepted E2-C1 or E2-C2 without a concrete integrity defect.
 
 ---
 

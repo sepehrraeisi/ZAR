@@ -4,8 +4,9 @@
 /// Schema 5 adds manufactured gold piece/SKU catalog (E2-B1 foundation).
 /// Schema 6 adds manufactured commercial pricing snapshots (E2-B2).
 /// Schema 7 adds melted-gold lot + assay provenance overlay (E2-C1; non-financial).
+/// Schema 8 adds C3 movement-bound melted lot allocations (remaining derived).
 abstract final class ZarAccountingDdl {
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   static const statements = <String>[
     '''
@@ -252,7 +253,26 @@ CREATE TABLE IF NOT EXISTS zar_acct_melted_assays (
   PRIMARY KEY (workspace_id, assay_id)
 )''',
     'CREATE INDEX IF NOT EXISTS idx_acct_melted_assays_lot ON zar_acct_melted_assays (workspace_id, lot_id, recorded_at)',
-    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '7')",
-    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '7')",
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_melted_lot_bindings (
+  workspace_id TEXT NOT NULL,
+  binding_id TEXT NOT NULL,
+  lot_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  movement_id TEXT NOT NULL,
+  economic_asset_key TEXT NOT NULL,
+  cashbox_id TEXT NOT NULL,
+  ownership TEXT NOT NULL,
+  quantity_grams TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  bound_at TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  PRIMARY KEY (workspace_id, binding_id),
+  UNIQUE (workspace_id, event_id, movement_id, lot_id)
+)''',
+    'CREATE INDEX IF NOT EXISTS idx_acct_melted_bindings_lot ON zar_acct_melted_lot_bindings (workspace_id, lot_id)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_melted_bindings_event ON zar_acct_melted_lot_bindings (workspace_id, event_id)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '8')",
+    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '8')",
   ];
 }
