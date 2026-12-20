@@ -208,4 +208,4 @@ C3-R4c on **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** after review `642908110
 
 Independent acceptance review **`6429365878`** on exact frozen engineering **`215943626209c6d624f2ee98d7c9bf4a1225faf1`**. Five-check CI SUCCESS on frozen engineering (Phase A2 `50603088064` / Supply `50603088075`; flutter-checks job `156142220576`: **1004 PASS / 1 SKIP**). CI-verified documentation boundary **`9ef83621d3ef023b005033e50948c963b5ac8088`** (Phase A2 `50604563514` / Supply `50604563505`). Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. **MLT-01 / MLT-02 / MLT-04** remain **PARTIAL**; ACC-15/16/17 contributed lab support only; ≠ product / merge / production. F9 not claimed; PB C3 binding persistence/remap, C5, GATE-06, RPT-14, E3, ACC-20/21 open. No merge / force-push / production.
 
-**STOP: E2-C4 — DESIGN ACCEPTED — DEV SCOPE ONLY — WAITING FOR OWNER/ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.** Implementation unauthorized.
+**STOP: E2-C4 — OWNER CANDIDATE SCOPE CONFIRMED — PENDING ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.** Implementation unauthorized.

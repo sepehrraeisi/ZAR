@@ -1,10 +1,12 @@
 # E2-C4 — Melting, Fineness Transformation & Verified Loss
 
 **Document type:** Accounting **Policy ADR** + technical design contract.  
-**Package status:** **E2-C4 — DESIGN ACCEPTED — DEV SCOPE ONLY — WAITING FOR OWNER/ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION**  
+**Package status:** **E2-C4 — OWNER CANDIDATE SCOPE CONFIRMED — PENDING ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION**  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
 **Independent design acceptance review:** **`6429515607`** on exact reviewed design HEAD **`7dd34ffec12a55cc35df0e3166b552babdb9e700`**. Prior residual review `6429478791`. **C4-D-R1…R4 CLOSED at design-contract level only.**  
-**No** owner/accountant policy approval is claimed. **D5–D9 remain policy-gated.** Design acceptance ≠ policy approval ≠ implementation authorization.  
+**Owner candidate scope confirmation:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7884664291`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7884664291). Confirms ADR §10.1 **for accountant review only**. **Not** D5/D9 activation.  
+**No** accountant policy approval is claimed. **D5 and D9 remain unactivated.** **D6/D7/D8 remain blocked.** Design acceptance ≠ owner candidate-scope confirmation ≠ accountant approval ≠ implementation authorization.  
+**Accountant decision package:** `docs/stabilization/E2C4-NO-LOSS-TRANSFORMATION-ACCOUNTANT-POLICY-DECISION-2026-12-20.md`  
 **Not:** product acceptance; financial-policy activation; Flutter / engine / schema / PocketBase / production change; merge; C5; self-acceptance; statutory / tax / accounting-standard compliance claim.  
 **ECC:** FALLBACK.
 
@@ -69,7 +71,7 @@ These closures are **design only**. They are not executable evidence and do not 
 | D11 | Unsupported C4 sync | Hold C4 events **and** affected-pool cost-dependent posts/descendants **pre-transport** until separately authorized C4 sync | Preserve C3-R4b/R4c + B5 | **Proposed** |
 | D12 | Policy ID/version | Immutable `policyId` + version + approver provenance on every activated financial path | ACC-20 | **Proposed** |
 
-**This ADR does not activate D5–D9.** Those remain proposals or explicitly blocked decisions until a later recorded owner/accountant approval. Design acceptance ≠ policy approval. Choosing D6 is **not** required for this design acceptance. A later **no-loss-only** implementation candidate (§10.1) still requires recorded approval of **D5**, residual rounding, account roles, **D9** precision, and first-slice bounds before any implementation authorization.
+**This ADR does not activate D5–D9.** Owner comment `7884664291` confirms the §10.1 candidate **scope** for accountant review. D5, residual rounding, account roles, D9, reversal and containment still require **recorded specialist accountant approval**. D6/D7/D8 remain blocked. Design acceptance ≠ candidate-scope confirmation ≠ policy approval. Choosing D6 is **not** required for this no-loss candidate.
 
 ---
 
@@ -456,9 +458,9 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 9. Sync authorization separate from local posting; until then D11 / §8.1 containment.
 10. C5, GATE-06, RPT-14, E3 remain separately gated.
 
-### 10.1 Proposed next candidate — bounded no-loss-only slice (not approved; not authorized)
+### 10.1 Bounded no-loss-only candidate — owner scope confirmed; accountant approval pending
 
-Recommended for the **next** owner/accountant policy decision. This is a **proposal**, not activation.
+Owner comment `7884664291` confirmed this candidate **scope** for specialist accountant review. This is **not** activation and **not** accountant approval. Decision package: `E2C4-NO-LOSS-TRANSFORMATION-ACCOUNTANT-POLICY-DECISION-2026-12-20.md`.
 
 | Item | Candidate bound |
 | --- | --- |
@@ -470,7 +472,7 @@ Recommended for the **next** owner/accountant policy decision. This is a **propo
 | Integrity | §7.3 reversal; §8.1 pre-transport containment; C3-R4b/R4c + B5 preserved |
 | Out / remain blocked | **D6** verified-loss A/B/C; **D7** normal/abnormal/unexplained shortage; **D8** processing-fee posting; zero recovery; same-key recast; multi-source; custody; C5; PB C4 sync |
 
-Do **not** treat this candidate as owner/accountant approval or implementation authorization.
+Do **not** treat this candidate, or the owner scope confirmation, as accountant approval or implementation authorization.
 
 ---
 
@@ -501,7 +503,7 @@ Do **not** treat this candidate as owner/accountant approval or implementation a
 6. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams — **D9**.
 7. Name expense / recovery accounts if A or C is chosen.
 8. Approve first-slice bound (owned, one source lot, child dest, same cashbox, distinct keys, positive recovery).
-9. Independent design acceptance is recorded (`6429515607`). Next: recorded owner/accountant policy approval (start with §10.1 no-loss-only candidate if desired); later still: **separate** implementation authorization.
+9. Independent design acceptance is recorded (`6429515607`). Owner candidate scope is confirmed (`7884664291`). Next: **recorded specialist accountant approval** of the no-loss decision package; later still: **separate** implementation authorization. D6/D7/D8 stay blocked.
 
 ---
 
@@ -512,9 +514,9 @@ Do **not** treat this candidate as owner/accountant approval or implementation a
 - No recursive CI pin of documentation tips.
 - Workflows are **not** modified to manufacture green design CI. Stacked PR base is `feature/e2c3-melted-purchase-sale-lot-binding`, which is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist; actual check status must be reported honestly.
 - Independent design acceptance review `6429515607` on exact HEAD `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Do **not** treat a later docs-only tip as the reviewed design HEAD. **Do not recursively pin** documentation CI.
-- No accountant or owner policy approval claimed. D5–D9 remain gated.
+- Owner candidate scope confirmation `7884664291` is recorded. No accountant policy approval claimed. D5/D9 remain unactivated. D6/D7/D8 remain blocked.
 - C4-D-R1…R4 closed at design-contract level only.
 
-**STOP: E2-C4 — DESIGN ACCEPTED — DEV SCOPE ONLY — WAITING FOR OWNER/ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.**
+**STOP: E2-C4 — OWNER CANDIDATE SCOPE CONFIRMED — PENDING ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.**
 
 Implementation remains unauthorized.
