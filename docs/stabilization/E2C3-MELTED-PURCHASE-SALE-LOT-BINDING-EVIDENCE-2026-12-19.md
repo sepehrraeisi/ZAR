@@ -1,8 +1,9 @@
 # E2-C3 — Melted Gold Purchase, Sale, Settlement & Authoritative Lot Binding
 
-**Package status:** **E2-C3 — NOT ACCEPTED — PENDING DEPENDENT-SETTLEMENT CONTAINMENT**  
+**Package status:** **E2-C3 — ACCEPTED — DEV SCOPE ONLY**  
 **Owner authorization:** DEV SCOPE ONLY (2026-12-19 task package §1); covers C3 only — not C4, C5, production, merge, or product acceptance.  
-**Residual engineering HEAD:** **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** — C3-R4c dependent-settlement containment after independent review `6429081104` (direct R4b accepted on `0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`; R3a/R5a accepted); prior incomplete R4b `6dfb7a9645d032a464897010dd106a88776dd0af`; prior R3a/R4a/R5a eng `88a482fb4fc8810fed6f3838616f5ccba51d03ef`; Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
+**Accepted / frozen engineering HEAD:** **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** — full C3 package including C3-R4c dependent-settlement containment; independent acceptance review **`6429365878`** (after review `6429081104` C3-R4c scope); direct R4b accepted on `0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`; R3a/R5a accepted at `88a482fb4fc8810fed6f3838616f5ccba51d03ef`. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) Draft/unmerged.  
+**CI-verified documentation SHA (engineering boundary):** **`9ef83621d3ef023b005033e50948c963b5ac8088`** — Phase A2 `50604563514` / Supply `50604563505`; docs-only vs frozen engineering; **do not recursively pin**.  
 **Prior residual engineering HEAD (review `6425977156`):** **`f0b1eff49a193ae8c83bb4be13134ac9d9043a2c`** (Phase A2 `50527719079` / Supply `50527719089`; Flutter **1000 PASS / 1 SKIP**).  
 **Prior residual engineering HEAD:** **`8f777813108a73be098d8de4a4ffc57c77ea4df9`** (Phase A2 `50524221418` / Supply `50524221424`; Flutter **992 PASS / 1 SKIP**).  
 **Prior engineering HEAD (review `6425360079`):** **`764918182fcf02d828fbf3e467d526d6c464fd90`**.  
@@ -37,8 +38,10 @@
 | Prior E2-C3 residual engineering HEAD (R3a/R4a/R5a) | `88a482fb4fc8810fed6f3838616f5ccba51d03ef` |
 | Prior E2-C3 sync-containment engineering HEAD (incomplete R4b) | `6dfb7a9645d032a464897010dd106a88776dd0af` |
 | Prior E2-C3 residual engineering HEAD (accepted R4b) | `0edc5fc2a46234ddf78ee096de8e95a4a26b1bca` |
-| **E2-C3 residual engineering HEAD** | **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** |
-| Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; **DEV implementation ≠ acceptance** |
+| **E2-C3 accepted / frozen engineering HEAD** | **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** |
+| C3 acceptance review | `6429365878` |
+| CI-verified documentation SHA (engineering boundary) | `9ef83621d3ef023b005033e50948c963b5ac8088` |
+| Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; **ACCEPTED — DEV SCOPE ONLY** at frozen engineering SHA |
 | C2 CI baseline (immutable) | Flutter **963 PASS / 1 SKIP**; E1-C5 **34/34** |
 
 ---
@@ -197,12 +200,12 @@ C3-R3a/R4a/R5a implemented as one bounded package on **`88a482fb4fc8810fed6f3838
 
 C3-R4b on **`0edc5fc2a46234ddf78ee096de8e95a4a26b1bca`** after review `6426338295`. Prior `ac1e4a9…`/`6dfb7a9…` moved the guard before POST but still remapped C3 delivery payloads and lacked the required implicit-return / re-open witness. Direct R4b freeze classifies C3 binding-dependent rows, including implicit returns, **before** remap mutations and **before** any accounting POST. Independent review `6429081104` accepted that direct bound-event guard and left only dependent-settlement classification outstanding.
 
-C3-R4c on **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** after review `6429081104`. `payablePayment` and `collection` are classified from durable settlement-to-obligation lineage: explicit `obligationId` when present, plus fulfilment rows recorded for the settlement event when the ID was omitted. Recognized AP/AR whose opening event is a held C3 delivery stay pending; payloads, provisional status and bindings are retained across repeated drain and SQLite re-open; **zero** HTTP POST for those settlement children. Independent non-C3 settlement and contribution continue to POST. Direct R4b, R3a and R5a paths are preserved.
+C3-R4c on **`215943626209c6d624f2ee98d7c9bf4a1225faf1`** after review `6429081104`; **accepted** at package level in independent review **`6429365878`**. `payablePayment` and `collection` are classified from durable settlement-to-obligation lineage: explicit `obligationId` when present, plus fulfilment rows recorded for the settlement event when the ID was omitted. Recognized AP/AR whose opening event is a held C3 delivery stay pending; payloads, provisional status and bindings are retained across repeated drain and SQLite re-open; **zero** HTTP POST for those settlement children. Independent non-C3 settlement and contribution continue to POST. Direct R4b, R3a and R5a paths are preserved.
 
 ## 10. Disposition
 
-**E2-C3 — NOT ACCEPTED — PENDING DEPENDENT-SETTLEMENT CONTAINMENT**
+**E2-C3 — ACCEPTED — DEV SCOPE ONLY**
 
-Owner-authorized DEV residual engineering at **`215943626209c6d624f2ee98d7c9bf4a1225faf1`**. Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. Five-check CI SUCCESS on residual engineering SHA (Phase A2 `50603088064` / Supply `50603088075`). Independent review `6429081104`: direct R4b accepted; R4c correction delivered for review; no self-acceptance. No merge / force-push / production.
+Independent acceptance review **`6429365878`** on exact frozen engineering **`215943626209c6d624f2ee98d7c9bf4a1225faf1`**. Five-check CI SUCCESS on frozen engineering (Phase A2 `50603088064` / Supply `50603088075`; flutter-checks job `156142220576`: **1004 PASS / 1 SKIP**). CI-verified documentation boundary **`9ef83621d3ef023b005033e50948c963b5ac8088`** (Phase A2 `50604563514` / Supply `50604563505`). Draft [#210](https://github.com/sepehrraeisi/ZAR/pull/210) remains Draft/unmerged. **MLT-01 / MLT-02 / MLT-04** remain **PARTIAL**; ACC-15/16/17 contributed lab support only; ≠ product / merge / production. F9 not claimed; PB C3 binding persistence/remap, C5, GATE-06, RPT-14, E3, ACC-20/21 open. No merge / force-push / production.
 
-**STOP: E2-C3 — NOT ACCEPTED — PENDING DEPENDENT-SETTLEMENT CONTAINMENT.**
+**STOP: E2-C4 — WAITING FOR SEPARATE OWNER AUTHORIZATION AND POLICY DESIGN.**
