@@ -1,7 +1,7 @@
 # E2-C4 — No-loss transformation accountant policy decision package
 
 **Document type:** Bounded **policy decision record** for specialist accountant review.  
-**Package status:** **E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW**  
+**Package status:** **E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW**  
 **Date:** 2026-12-20 (package); partial feedback recorded 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -22,7 +22,7 @@
 | Owner confirmation meaning | Confirms the **bounded no-loss-only candidate scope** as the next policy decision. **Not** accountant sign-off. **Not** D5/D9 activation. **Not** implementation authorization. |
 | Partial owner-transmitted accountant feedback | Recorded from Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Verbatim Persian text and reconciliation: `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. Supports 750-equivalent normalization and unchanged aggregate amount in the stated 75 g → 74 g example. **Not** independently authenticated specialist approval. |
 | Specialist accountant approval of D5/D9 package | **Not recorded. Do not fabricate.** §5 remains pending. |
-| Owner research-based DEV policy path | Recorded from comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md` (`C4-NOLOSS-DEV-GOV-v0.1`). **Not** authenticated specialist approval. **Not** commercial compliance. **Not** activated. |
+| Owner research-based DEV policy path | Recorded from comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. Reviewed `C4-NOLOSS-DEV-GOV-v0.1` @ `8f1eee10f591cab8eb247d02b1a10df9d30f5825` was **NOT ACCEPTED** by review [`6432855199`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432855199). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` is pending independent residual review. **Not** authenticated specialist approval. **Not** commercial compliance. **Not** activated. |
 | Toman storage | Integer Toman preserved. Toman-to-Rial migration **permanently rejected**. |
 | D6 verified-loss A/B/C | **POLICY-BLOCKED — not selected** |
 | D7 normal/abnormal/unexplained shortage | **Blocked** |
@@ -144,18 +144,23 @@ Net shared `inventory_gold` GL: **0**.
 
 ### 3.4 D9 — exact physical precision and fail-closed validation
 
-**Proposed fail-closed rule (unapproved; scale \(S\) not approved):**
+**Proposed fail-closed rule (unapproved; GOV-R3 residual; no named scale \(S\)):**
 
-- Store alloy grams as exact decimal strings. No float.
-- Compute \(P_s\) and \(P_d\) as exact rationals.
+Authoritative residual contract: amendment `C4-NOLOSS-DEV-GOV-v0.2` §4.5.
+
+- Use the accepted **variable-scale** `ZarExactDecimal` domain. No new arbitrary scale cap. No named scale \(S\).
+- Representable physical grams are finite native decimals that parse and survive canonical round-trip.
+- Compute \(P_s\) and \(P_d\) as exact rationals and compare by aligned integer arithmetic. Display rounding (`decimalPlaces: 12`) is **not** an equality oracle.
 - Caller-supplied dest alloy must equal the exact no-loss dest \(A_s F_s / F_d\). Do **not** auto-round dest qty into a no-loss transform.
-- If \(A_s F_s / F_d\) is **not** a terminating decimal at the stored physical scale, **reject** the no-loss path. Operator must supply an independently weighed dest quantity; any pure difference is then **rejected** while D6 remains blocked.
+- If \(A_s F_s / F_d\) is **not** a finite native decimal, **reject** the no-loss path before mutation. Operator-supplied independently weighed dest that differs is **rejected** while D6 remains blocked.
 - Scale-12 display of a non-terminating equivalent is allowed **only** as labeled display. F8: 100 g @ 740 → pure **74**; displayed equiv @ 750 **`98.666666666667`**. That display string is **not** a physical dest quantity.
 - Never classify display/rounding residue as physical loss.
 
-**Nonrepresentable example:** 1 g @ 740 → dest @ 750 exact alloy \(740/750 = 74/75\) g (repeating). Auto-fill dest **`0.986666666667`** and call the residue loss → **reject**.
+**Positive fractional witness GOV-R3-P:** 15 g @ 740 → **14.8** g @ 750; pure **11.1** both; canonical `14.8` round-trip succeeds.
 
-**Accountant decision requested:** approve reject-only for nonrepresentable dest grams, **or** name an explicit physical scale \(S\) and the rounding rule. Until then, reject-only remains the **proposal**, not an activated policy.
+**Nonrepresentable example GOV-R3-N / W20 / W11:** 1 g @ 740 → dest @ 750 exact alloy \(740/750 = 74/75\) g (repeating). Auto-fill dest **`0.986666666667`** and call the residue loss → **reject**. Unsupported `74/75` also rejects.
+
+**Accountant decision requested (commercial / production gate, preserved):** approve this reject-only D9 contract, **or** revise it in writing. The research-based DEV lab path does **not** fill this commercial gate. Until then, reject-only remains the **proposal**, not an activated policy.
 
 ### 3.5 First-slice operational bounds
 
@@ -280,7 +285,7 @@ Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 ap
 | D5 pooled WAC transfer | _pending approve / reject / revise_ |
 | Integer residual / full-depletion rule | _pending_ |
 | `inventory_gold` / `acct-1400` + `gold:<F>` mapping | _pending_ |
-| D9 reject-only **or** named scale \(S\) | _pending_ |
+| D9 reject-only on accepted variable-scale `ZarExactDecimal` (no named \(S\)) | _pending_ |
 | First-slice bounds (§3.5) | _pending_ |
 | Reversal + pre-transport containment | _pending_ |
 | Witness matrix as design oracle | _pending_ |
@@ -315,8 +320,8 @@ Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 ap
 - Actual CI on stacked Draft #211: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 - Do not treat this package as independently authenticated specialist approval or policy activation.
-- Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` awaits independent review. Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval.
+- Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Reviewed amendment `v0.1` @ `8f1eee1…` is **NOT ACCEPTED** (`6432855199`). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` awaits independent residual review. Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval. Commercial/production still requires that specialist gate. The proposed lab-only exception (ADR §10.2) is not effective now and does not fill §5.
 
-**STOP: E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW.**
+**STOP: E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW.**
 
 Implementation remains unauthorized.

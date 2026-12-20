@@ -1,13 +1,14 @@
 # E2-C4 — Melting, Fineness Transformation & Verified Loss
 
 **Document type:** Accounting **Policy ADR** + technical design contract.  
-**Package status:** **E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW**  
+**Package status:** **E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW**  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
 **Independent design acceptance review:** **`6429515607`** on exact reviewed design HEAD **`7dd34ffec12a55cc35df0e3166b552babdb9e700`**. Prior residual review `6429478791`. **C4-D-R1…R4 CLOSED at design-contract level only.**  
 **Owner candidate scope confirmation:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7884664291`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7884664291). Confirms ADR §10.1 **for accountant review only**. **Not** D5/D9 activation.  
 **Partial accountant feedback:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Owner-transmitted verbatim Persian text is recorded in `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. **Not** independently authenticated specialist approval.  
-**Owner research-based DEV policy path:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1`: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. **Pending independent review. Not activated.**  
-**No** D5/D9 activation is claimed. **D5 and D9 remain unactivated** until independent amendment review. **D6/D7/D8 remain blocked.** Design acceptance ≠ owner candidate-scope confirmation ≠ owner-transmitted partial feedback ≠ owner-authorized research-based DEV policy path ≠ independently authenticated specialist approval ≠ commercial compliance ≠ implementation authorization.  
+**Owner research-based DEV policy path:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274).  
+**Independent review of proposed amendment `v0.1`:** review [`6432855199`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432855199) on exact reviewed amendment HEAD `8f1eee10f591cab8eb247d02b1a10df9d30f5825`. **NOT ACCEPTED — PENDING BOUNDED GOVERNANCE RESIDUAL REVIEW (GOV-R1–R3).** Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2`: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. **Not activated.**  
+**No** D5/D9 activation is claimed. **D5 and D9 remain unactivated** until independent residual review. **D6/D7/D8 remain blocked.** Design acceptance ≠ owner candidate-scope confirmation ≠ owner-transmitted partial feedback ≠ owner-authorized research-based DEV policy path ≠ independently authenticated specialist approval ≠ commercial compliance ≠ implementation authorization. Legacy accountant prerequisites in D5, the paragraph after D12, and §10(2) remain the default and commercial/production rule. Any lab-only exception is the explicit conditional path in §10.2 and is **not effective** now.  
 **Toman storage:** integer Toman preserved. Toman-to-Rial migration **permanently rejected**.  
 **Accountant decision package:** `docs/stabilization/E2C4-NO-LOSS-TRANSFORMATION-ACCOUNTANT-POLICY-DECISION-2026-12-20.md`  
 **Not:** product acceptance; financial-policy activation; Flutter / engine / schema / PocketBase / production change; merge; C5; self-acceptance; statutory / tax / accounting-standard compliance claim.  
@@ -65,16 +66,16 @@ These closures are **design only**. They are not executable evidence and do not 
 | D2 | Display-only never posts | Zero events, journals, movements, outbox | Design (preserve ACC-14 / F8) | **Proposed invariant** |
 | D3 | Assay mismatch ≠ physical loss | Unresolved mismatch stays provenance; no auto transform / loss / COGS release | Owner + design review | **Proposed** |
 | D4 | Pure-gold conservation identity | `pureGrams = alloyGrams × fineness / 1000` exact rational | Preserve accepted math | **Proposed invariant** |
-| D5 | No-loss cost transfer | Transfer **allocated source-pool WAC carrying** to destination pool; total carrying unchanged | Owner/accountant confirmation **required before any impl** of a no-loss path | **Proposed — not approved** |
+| D5 | No-loss cost transfer | Transfer **allocated source-pool WAC carrying** to destination pool; total carrying unchanged | **Default / commercial / production:** owner **and** specialist accountant confirmation required before any impl of a no-loss path. **Proposed lab-only exception:** §10.2 only; **not effective** until independent amendment acceptance **and** separate owner implementation authorization | **Proposed — not approved** |
 | D6 | Verified-loss financial treatment | Alternatives **A expense**, **B capitalize**, **C other approved** | **Owner + specialist accountant** | **POLICY-BLOCKED — not selected** |
 | D7 | Normal vs abnormal loss; unexplained shortage | Explicit classification + approval; unsupported remains blocked | Owner/accountant | **Open / blocked** |
 | D8 | Processing charges | Separate recognition; settlement of recognized AP is **not** a second expense; do **not** silently capitalize into dest carrying | Owner/accountant | **Proposed default: separate; capitalization POLICY-BLOCKED** |
-| D9 | Physical precision | Reject quantities whose exact rational is not finitely representable at an **explicitly approved** physical scale; never classify rounding residue as loss | Owner + design review | **Proposed fail-closed — S not approved** |
+| D9 | Physical precision | Use accepted variable-scale `ZarExactDecimal` finite canonical native decimals; compare exact rationals by aligned integer arithmetic; never apply display rounding; reject unsupported or nonrepresentable quantities before mutation; never classify rounding residue as loss | Owner + design review; GOV-R3 residual proposal | **Proposed fail-closed — no named \(S\); unactivated** |
 | D10 | First impl bound (when later authorized) | Owned stock; one explicit source lot; destination **child** lot; same cashbox; **distinct** source/dest `gold:<F>` keys; strictly positive recovered qty | Owner impl auth (separate) | **Proposed bound** |
 | D11 | Unsupported C4 sync | Hold C4 events **and** affected-pool cost-dependent posts/descendants **pre-transport** until separately authorized C4 sync | Preserve C3-R4b/R4c + B5 | **Proposed** |
 | D12 | Policy ID/version | Immutable `policyId` + version + approver provenance on every activated financial path | ACC-20 | **Proposed** |
 
-**This ADR does not activate D5–D9.** Owner comment `7884664291` confirms the §10.1 candidate **scope** for accountant review. D5, residual rounding, account roles, D9, reversal and containment still require **recorded specialist accountant approval**. D6/D7/D8 remain blocked. Design acceptance ≠ candidate-scope confirmation ≠ policy approval. Choosing D6 is **not** required for this no-loss candidate.
+**This ADR does not activate D5–D9.** Owner comment `7884664291` confirms the §10.1 candidate **scope** for accountant review. D5, residual rounding, account roles, D9, reversal and containment still require **recorded specialist accountant approval** for commercial / production use, and remain the default rule before any financial implementation. The only proposed exception is the explicit lab-only conditional path in §10.2, which is **not effective** now and does not silently override this paragraph. D6/D7/D8 remain blocked. Design acceptance ≠ candidate-scope confirmation ≠ policy approval. Choosing D6 is **not** required for this no-loss candidate.
 
 ---
 
@@ -188,17 +189,21 @@ P_s = A_s F_s / 1000,\quad P_d = A_d F_d / 1000
 
 Assay observation that dest/source fineness **differs from declared** does **not** rewrite \(F_s\)/\(F_d\) on posted identity. Unresolved mismatch remains C1/C3 fail-closed (fresh sale COGS blocked on that lot) until an explicit later authorized path.
 
-### 5.4 Nonrepresentable physical quantities (proposed precision policy)
+### 5.4 Nonrepresentable physical quantities (proposed precision policy; GOV-R3)
 
-**Proposed fail-closed rule (D9):**
+**Proposed fail-closed rule (D9):** full residual contract is in amendment §4.5. Summary:
 
-- Store alloy grams as `ZarExactDecimal` strings (no float).
-- Compute \(P_s\) and \(P_d\) as exact rationals (integer arithmetic on unscaled values).
+- Use the accepted **variable-scale** `ZarExactDecimal` domain. No new arbitrary scale cap. No named scale \(S\).
+- A physical quantity is representable **iff** it is a finite native decimal: `normalizeDecimal` / `ZarExactDecimal.parse` succeed, and canonical persist/reload recovers the same `{unscaled, scale}` and canonical `toString()`.
+- Compare \(P_s = P_d\) and dest equality \(A_d F_d = A_s F_s\) by aligned integer arithmetic on unscaled values. Never use `divide(..., decimalPlaces: 12)` or display helpers for posting equality.
 - If the **caller-supplied** dest alloy is not equal to the exact no-loss dest \(A_s F_s / F_d\), do **not** auto-round it into a no-loss transform.
-- If \(A_s F_s / F_d\) is **not** a terminating decimal at an **owner-approved physical scale** \(S\) (proposal: require exact equality at the stored scale; **S is not yet approved**), **reject** the no-loss path. The operator must supply an independently weighed dest quantity; any pure difference is then either rejected or classified as verified loss **only** under an approved D6 policy.
+- If \(A_s F_s / F_d\) is **not** a finite native decimal, **reject** the no-loss path before mutation. Unsupported strings also reject before mutation.
+- Independently weighed dest that differs from exact no-loss dest is **Reject** while D6 remains blocked.
 - Scale-12 display of a non-terminating equivalent (F8 `98.666666666667`) is allowed **only** as labeled display.
 
-Example of non-terminating no-loss dest: **1** g @ **740** → dest @ **750** exact alloy \(740/750 = 74/75\) g, which is a repeating decimal. **Reject** auto dest fill. Do **not** post `0.986666666667` as physical dest and call the residue loss.
+Positive fractional witness **GOV-R3-P:** **15** g @ **740** → **14.8** g @ **750**; pure **11.1** both; integer identity \(148 \times 750 = 15 \times 740 \times 10\). Canonical round-trip of `14.8` succeeds.
+
+Negative witness **GOV-R3-N** / **W20** / **W11:** **1** g @ **740** → dest @ **750** exact alloy \(740/750 = 74/75\) g, which is a repeating decimal. **Reject** auto dest fill and reject `0.986666666667` as physical dest (\(986666666667 \times 75 \neq 74 \times 10^{12}\)). Do **not** call the residue loss.
 
 ---
 
@@ -451,7 +456,7 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 ## 10. Implementation prerequisites (all unmet; implementation unauthorized)
 
 1. Independent design acceptance of this ADR is recorded (`6429515607` @ `7dd34ff…`). Design acceptance ≠ policy approval.
-2. **Before any implementation** of a financial path: recorded owner **and** specialist accountant confirmation of **D5** if a no-loss path is in that slice; exact approval of **every** activated financial path, including residual rounding (§6.0), account roles, and precision **S** / reject-only (**D9**); **or** an explicit blocked/deferred decision for paths not activated.
+2. **Before any implementation** of a financial path: recorded owner **and** specialist accountant confirmation of **D5** if a no-loss path is in that slice; exact approval of **every** activated financial path, including residual rounding (§6.0), account roles, and D9 reject-only / accepted `ZarExactDecimal` representability; **or** an explicit blocked/deferred decision for paths not activated. This remains the **default and commercial/production rule**. The only proposed exception is §10.2, which is **not effective** now.
 3. **D6** A/B/C is required **only** before activating a **verified-loss** path. D6 selection is **not** required for this design acceptance, and is **not** required to propose the no-loss-only candidate below.
 4. D7 / D8 recorded confirmation or explicit block before activating loss classification or processing-fee posting.
 5. Separate **implementation** authorization (this document is not that authorization).
@@ -470,12 +475,29 @@ Owner comment `7884664291` confirmed this candidate **scope** for specialist acc
 | In | Display-only remains non-posting; assay remains provenance-only; **kind 3 no-loss** physical transformation only |
 | Cost | Proposed **D5** pooled WAC transfer + §6.0 residual rule — **requires recorded approval** |
 | Journals | Proposed Dr dest / Cr source same Toman; GL net 0 — **account roles require recorded approval** |
-| Precision | **D9** reject-only or approved scale **S** — **requires recorded approval** |
+| Precision | **D9** reject-only on accepted variable-scale `ZarExactDecimal` (amendment §4.5) — **requires recorded approval** for commercial/production; lab-only path remains §10.2 and is not effective now |
 | First-slice bounds | Owned; one source lot; dest child; same cashbox; distinct keys; positive recovered qty |
 | Integrity | §7.3 reversal; §8.1 pre-transport containment; C3-R4b/R4c + B5 preserved |
 | Out / remain blocked | **D6** verified-loss A/B/C; **D7** normal/abnormal/unexplained shortage; **D8** processing-fee posting; zero recovery; same-key recast; multi-source; custody; C5; PB C4 sync |
 
 Do **not** treat this candidate, or the owner scope confirmation, as accountant approval or implementation authorization.
+
+### 10.2 Proposed lab-only conditional precedence (GOV-R1; not effective now)
+
+Review `6432855199` found that D5, the paragraph after D12, and §10(2) still require owner **and** specialist accountant approval before any financial implementation, while the research-based DEV proposal described specialist sign-off only before commercial/production. This subsection resolves that contradiction **explicitly**. There is **no silent override**.
+
+The legacy clauses remain in force now. A narrow lab-only exception may apply **only after all** of the following later events:
+
+1. Independent acceptance of residual-corrected amendment `C4-NOLOSS-DEV-GOV-v0.2` (GOV-R1–R3).
+2. A **separate** owner implementation authorization naming that accepted policy/version and isolated lab-only scope.
+
+**If and only if both later events occur**, implementation of **this** no-loss lab policy/version may proceed in an authorized isolated disposable lab/fixture workspace under amendment §4.10, without authenticated specialist sign-off.
+
+The exception does **not** extend to commercial use, production, any other policy/version, D6–D8, C5, PocketBase C4 sync, merge, or production.
+
+**Preserved commercial gate:** independently authenticated specialist accountant approval remains required before commercial or production use. Accountant decision-package §5 remains blank. This writing does not accept the amendment, activate D5/D9, or authorize implementation.
+
+Lab isolation for any later authorized path is fail-closed at the authoritative repository/writer boundary (amendment §4.10), not a UI-only switch. D9 for any later authorized path uses amendment §4.5 / ADR §5.4.
 
 ---
 
@@ -503,10 +525,10 @@ Do **not** treat this candidate, or the owner scope confirmation, as accountant 
 3. Define normal vs abnormal loss and any numeric tolerance (or keep blocked) — **D7**.
 4. Define unexplained shortage vs TX-15 adjustment (separate from melt).
 5. Confirm processing charges stay separate; approve recognition vs settlement rules — **D8**.
-6. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams — **D9**.
+6. Approve D9 reject-only representability on the accepted variable-scale `ZarExactDecimal` domain — **D9**. Named scale \(S\) is **not** proposed as a rounding substitute.
 7. Name expense / recovery accounts if A or C is chosen.
 8. Approve first-slice bound (owned, one source lot, child dest, same cashbox, distinct keys, positive recovery).
-9. Independent design acceptance is recorded (`6429515607`). Owner candidate scope is confirmed (`7884664291`). Partial owner-transmitted accountant feedback is recorded (`7895483482`). Owner confirmed the research-based DEV policy path (`7895609274`). Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` is pending **independent policy-governance review**. Later still: authenticated specialist approval before commercial / production use, and **separate** implementation authorization. D6/D7/D8 stay blocked.
+9. Independent design acceptance is recorded (`6429515607`). Owner candidate scope is confirmed (`7884664291`). Partial owner-transmitted accountant feedback is recorded (`7895483482`). Owner confirmed the research-based DEV policy path (`7895609274`). Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` was independently reviewed as **NOT ACCEPTED** (`6432855199` @ `8f1eee1…`). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` addresses GOV-R1–R3 and is pending **independent governance residual review**. Later still: authenticated specialist approval before commercial / production use, and **separate** implementation authorization. D6/D7/D8 stay blocked.
 
 ---
 
@@ -517,10 +539,10 @@ Do **not** treat this candidate, or the owner scope confirmation, as accountant 
 - No recursive CI pin of documentation tips.
 - Workflows are **not** modified to manufacture green design CI. Stacked PR base is `feature/e2c3-melted-purchase-sale-lot-binding`, which is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist; actual check status must be reported honestly.
 - Independent design acceptance review `6429515607` on exact HEAD `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Do **not** treat a later docs-only tip as the reviewed design HEAD. **Do not recursively pin** documentation CI.
-- Owner candidate scope confirmation `7884664291` is recorded. Partial owner-transmitted accountant feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Independently authenticated specialist approval is **not** claimed. Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` is **not activated**. D5/D9 remain unactivated pending independent review. D6/D7/D8 remain blocked.
+- Owner candidate scope confirmation `7884664291` is recorded. Partial owner-transmitted accountant feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Independently authenticated specialist approval is **not** claimed. Reviewed amendment `v0.1` @ `8f1eee1…` is **NOT ACCEPTED** (`6432855199`). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` is **not activated**. D5/D9 remain unactivated pending independent residual review. D6/D7/D8 remain blocked. Legacy accountant prerequisites remain the default/commercial rule; §10.2 is not effective now.
 - Integer Toman storage is preserved. Toman-to-Rial migration is permanently rejected.
 - C4-D-R1…R4 closed at design-contract level only.
 
-**STOP: E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW.**
+**STOP: E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW.**
 
 Implementation remains unauthorized.
