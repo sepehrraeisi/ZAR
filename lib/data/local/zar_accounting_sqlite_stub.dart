@@ -237,6 +237,14 @@ class ZarAccountingSqlite {
     required String eventId,
   }) => _webUnavailable();
 
+  String? obligationOpeningEventId(String obligationId) => _webUnavailable();
+
+  Set<String> obligationIdsFulfilledBySettlementEvent(
+    String settlementEventId,
+  ) => _webUnavailable();
+
+  bool obligationIsRecognizedMonetary(String obligationId) => _webUnavailable();
+
   ({String linkedTradeId, String assetIdentityKey, String direction})?
   obligationCorrelationKeys(String obligationId) => _webUnavailable();
 

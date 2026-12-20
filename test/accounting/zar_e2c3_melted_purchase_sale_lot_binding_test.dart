@@ -4136,7 +4136,9 @@ void main() {
         return '${rows.single['sync_status'] ?? ''}';
       }
 
-      Future<Map<String, String>> c3QueuedCommands(ZarAccountingSqlite db) async {
+      Future<Map<String, String>> c3QueuedCommands(
+        ZarAccountingSqlite db,
+      ) async {
         final rows = await ZarSyncOutbox(db.local!).pending(limit: 200);
         return {
           for (final row in rows)
@@ -4380,18 +4382,19 @@ void main() {
       await cloud.drainOutbox();
       expect(posts, isNotEmpty);
       expect(
-        posts.any((p) => '${p['idempotencyKey'] ?? ''}'.startsWith('c3-open-cash-')),
+        posts.any(
+          (p) => '${p['idempotencyKey'] ?? ''}'.startsWith('c3-open-cash-'),
+        ),
         isTrue,
       );
       await expectC3Held(db: h.db, repo: h.repo);
-      final openCashPending = (await ZarSyncOutbox(h.db.local!).pending(
-        limit: 200,
-      )).where((row) {
-        if (row.entityType != 'accounting_event') return false;
-        return '${commandOf(row)['idempotencyKey'] ?? ''}'.startsWith(
-          'c3-open-cash-',
-        );
-      });
+      final openCashPending =
+          (await ZarSyncOutbox(h.db.local!).pending(limit: 200)).where((row) {
+            if (row.entityType != 'accounting_event') return false;
+            return '${commandOf(row)['idempotencyKey'] ?? ''}'.startsWith(
+              'c3-open-cash-',
+            );
+          });
       expect(openCashPending, isEmpty);
       final postCountAfterFirst = posts.length;
 
@@ -4475,6 +4478,475 @@ void main() {
       db2.close();
     },
   );
+
+  test('C3-R4c drain blocks dependent AP/AR settlements pre-transport', () async {
+    final dir = await Directory.systemTemp.createTemp('e2c3-r4c-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final path = '${dir.path}/acct.db';
+    var h = await boot(path: path);
+    seedCash(h.writer, BigInt.from(2000000000));
+    createLot(lots: h.lots, lotId: 'lotR4c', grams: '20');
+    final gold = ZarAssetIdentity.gold(fineness: '750');
+
+    String? openRecognized({
+      required String personId,
+      required ZarObligationEconomicKind kind,
+    }) {
+      for (final o in h.repo.memoryStore.obligations.values) {
+        if (o.personId != personId) continue;
+        if (o.economicKind != kind) continue;
+        if (o.assetIdentity.key != 'currency:TOMAN' || !o.isOpen) continue;
+        return o.obligationId;
+      }
+      return null;
+    }
+
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r4c',
+      asset: gold,
+      quantity: '8',
+      amountToman: BigInt.from(80000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'r4c-b',
+      idempotencyKey: 'r4c-ba',
+    );
+    final recv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(buy.value!, 'gold:750'),
+      quantity: '8',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'r4c-bd',
+      meltedLotId: 'lotR4c',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    expect(recognizedAp(h.repo, 'sup-r4c'), BigInt.from(80000000));
+    final payImplicit = h.cmds.postPayment(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r4c',
+      cashboxId: cash,
+      amountToman: BigInt.from(30000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 2)),
+      idempotencyKey: 'r4c-pay-i',
+    );
+    expect(payImplicit.allowed, isTrue, reason: payImplicit.denialFa);
+    final apObl = openRecognized(
+      personId: 'sup-r4c',
+      kind: ZarObligationEconomicKind.recognizedPayable,
+    );
+    expect(apObl, isNotNull);
+    final payExplicit = h.cmds.postPayment(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r4c',
+      cashboxId: cash,
+      amountToman: BigInt.from(50000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 2, seconds: 30)),
+      idempotencyKey: 'r4c-pay-e',
+      obligationId: apObl,
+    );
+    expect(payExplicit.allowed, isTrue, reason: payExplicit.denialFa);
+    expect(recognizedAp(h.repo, 'sup-r4c'), BigInt.zero);
+
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-r4c',
+      asset: gold,
+      quantity: '4',
+      amountToman: BigInt.from(52000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 3)),
+      tradeId: 'r4c-s',
+      idempotencyKey: 'r4c-sa',
+    );
+    final saleDlv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(sell.value!, 'gold:750'),
+      quantity: '4',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 4)),
+      idempotencyKey: 'r4c-sd',
+      meltedLotId: 'lotR4c',
+    );
+    expect(saleDlv.allowed, isTrue, reason: saleDlv.denialFa);
+    expect(recognizedAr(h.repo, 'cust-r4c'), BigInt.from(52000000));
+    final colImplicit = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-r4c',
+      cashboxId: cash,
+      amountToman: BigInt.from(20000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 5)),
+      idempotencyKey: 'r4c-col-i',
+    );
+    expect(colImplicit.allowed, isTrue, reason: colImplicit.denialFa);
+    final arObl = openRecognized(
+      personId: 'cust-r4c',
+      kind: ZarObligationEconomicKind.recognizedReceivable,
+    );
+    expect(arObl, isNotNull);
+    final colExplicit = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust-r4c',
+      cashboxId: cash,
+      amountToman: BigInt.from(10000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 6)),
+      idempotencyKey: 'r4c-col-e',
+      obligationId: arObl,
+    );
+    expect(colExplicit.allowed, isTrue, reason: colExplicit.denialFa);
+
+    // Same supplier, independent non-lot AP: durable lineage proves independence.
+    final sameBuy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r4c',
+      asset: gold,
+      quantity: '1',
+      amountToman: BigInt.from(10000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 7)),
+      tradeId: 'r4c-same-b',
+      idempotencyKey: 'r4c-same-ba',
+    );
+    final sameDlv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldReceiveObl(sameBuy.value!, 'gold:750'),
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 8)),
+      idempotencyKey: 'r4c-same-bd',
+    );
+    expect(sameDlv.allowed, isTrue, reason: sameDlv.denialFa);
+    final sameAp = openRecognized(
+      personId: 'sup-r4c',
+      kind: ZarObligationEconomicKind.recognizedPayable,
+    );
+    expect(sameAp, isNotNull);
+      final samePay = h.cmds.postPayment(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'sup-r4c',
+        cashboxId: cash,
+        amountToman: BigInt.from(4000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 9)),
+        idempotencyKey: 'r4c-same-pay',
+        obligationId: sameAp,
+      );
+    expect(samePay.allowed, isTrue, reason: samePay.denialFa);
+
+    h.writer.postContribution(
+      cashboxId: cash,
+      amountToman: BigInt.from(2500),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 10)),
+      idempotencyKey: 'r4c-unrelated-contrib',
+    );
+
+    final recvEventId = recv.value!.event.eventId;
+    final payImplicitId = payImplicit.value!.event.eventId;
+    final payExplicitId = payExplicit.value!.event.eventId;
+    final saleEventId = saleDlv.value!.event.eventId;
+    final colImplicitId = colImplicit.value!.event.eventId;
+    final colExplicitId = colExplicit.value!.event.eventId;
+    final samePayEventId = samePay.value!.event.eventId;
+    final blockedLocalEventIds = {
+      recvEventId,
+      payImplicitId,
+      payExplicitId,
+      saleEventId,
+      colImplicitId,
+      colExplicitId,
+    };
+
+    Map<String, Object?> commandOf(dynamic row) {
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(row.payloadJson as String) as Map,
+      );
+      return Map<String, Object?>.from(envelope['command'] as Map);
+    }
+
+    Future<Map<String, String>> queuedPayloadsFor(
+      Set<String> eventIds,
+      ZarAccountingSqlite db,
+    ) async {
+      final rows = await ZarSyncOutbox(db.local!).pending(limit: 300);
+      return {
+        for (final row in rows)
+          if (eventIds.contains(row.entityId))
+            row.entityId: jsonEncode(commandOf(row)),
+      };
+    }
+
+    String eventSync(ZarAccountingSqlite db, String eventId) {
+      final rows = db.rawDatabase.select(
+        'SELECT sync_status FROM zar_acct_events WHERE event_id = ?',
+        [eventId],
+      );
+      return '${rows.single['sync_status'] ?? ''}';
+    }
+
+    final queuedBefore = await queuedPayloadsFor(blockedLocalEventIds, h.db);
+    expect(queuedBefore.keys.toSet(), blockedLocalEventIds);
+    final implicitPayCmd = jsonDecode(queuedBefore[payImplicitId]!) as Map;
+    expect(
+      (implicitPayCmd['payload'] as Map).containsKey('obligationId'),
+      isFalse,
+    );
+    final bindingsBefore = [
+      for (final b in h.db.loadMeltedLotBindings(ws))
+        '${b.eventId}|${b.lotId}|${b.kind}|${b.quantityGrams}',
+    ]..sort();
+    for (final id in blockedLocalEventIds) {
+      expect(eventSync(h.db, id), ZarAccountingLedgerStore.syncProvisional);
+    }
+
+    final posts = <Map<String, Object?>>[];
+    late ZarAccountingSqlite snapDb;
+    snapDb = h.db;
+    Map<String, Object?> sameIdSnap() {
+      final backup = snapDb.exportBackup(ws);
+      final boundEvents = {
+        for (final b in snapDb.loadMeltedLotBindings(ws)) b.eventId,
+        ...blockedLocalEventIds,
+      };
+      final events = [
+        for (final raw in ((backup['events'] as Map)['rows'] as List))
+          if (!boundEvents.contains(raw['event_id'])) raw,
+      ];
+      final keepIds = {for (final raw in events) raw['event_id']};
+      final movements = [
+        for (final raw in ((backup['movements'] as Map)['rows'] as List))
+          if (keepIds.contains(raw['event_id'])) raw,
+      ];
+      final journals = [
+        for (final raw in ((backup['journals'] as Map)['rows'] as List))
+          if (keepIds.contains(raw['event_id'])) raw,
+      ];
+      final lines = ((backup['lines'] as Map)['rows'] as List);
+      final obligations = [
+        for (final raw in ((backup['obligations'] as Map)['rows'] as List))
+          if (keepIds.contains(raw['event_id'])) raw,
+      ];
+      return {
+        'workspaceId': ws,
+        'complete': true,
+        'events': [
+          for (final raw in events)
+            {
+              'id': raw['event_id'],
+              'idempotencyKey': raw['idempotency_key'],
+              'payloadFingerprint': raw['payload_fingerprint'],
+              'data': {
+                'economicType': raw['economic_type'],
+                'effectiveAt': raw['effective_at'],
+                'createdAt': raw['created_at'],
+                'actorId': raw['actor_id'],
+                'payload': jsonDecode(raw['payload_json'] as String),
+              },
+            },
+        ],
+        'movements': [
+          for (final raw in movements)
+            {
+              'id': raw['movement_id'],
+              'data': {
+                'eventId': raw['event_id'],
+                'cashboxId': raw['cashbox_id'],
+                'assetIdentityKey': raw['asset_identity_key'],
+                'quantityDelta': raw['quantity_delta'],
+                'ownership': raw['ownership'],
+                'effectiveAt': raw['effective_at'],
+              },
+            },
+        ],
+        'journals': [
+          for (final raw in journals)
+            {
+              'id': raw['journal_id'],
+              'data': {
+                'eventId': raw['event_id'],
+                'effectiveAt': raw['effective_at'],
+                'documentNumber': raw['document_number'],
+                'periodId': raw['period_id'],
+                'policyVersion': raw['policy_version'],
+                'actorId': raw['actor_id'],
+                'lines': [
+                  for (final lr in lines)
+                    if (lr['journal_id'] == raw['journal_id'])
+                      {
+                        'accountId': lr['account_id'],
+                        'debitToman': lr['debit_toman'],
+                        'creditToman': lr['credit_toman'],
+                      },
+                ],
+              },
+            },
+        ],
+        'obligations': [
+          for (final raw in obligations)
+            {
+              'id': raw['obligation_id'],
+              'data': {
+                ...Map<String, Object?>.from(
+                  jsonDecode(raw['payload_json'] as String) as Map,
+                ),
+                'eventId': raw['event_id'],
+                'personId': raw['person_id'],
+                'assetIdentityKey': raw['asset_identity_key'],
+                'direction': raw['direction'],
+                'openedQuantity': raw['opened_quantity'],
+                'remainingQuantity': raw['remaining_quantity'],
+                'openedAt': raw['opened_at'],
+              },
+            },
+        ],
+        'fulfilments': const [],
+        'receipts': const [],
+        'costBasis': const [],
+        'accounts': const [],
+        'periods': const [],
+        'policies': const [],
+        'audits': const [],
+      };
+    }
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() async => server.close(force: true));
+    server.listen((req) async {
+      final raw = await utf8.decoder.bind(req).join();
+      if (req.method == 'GET' &&
+          req.uri.path.contains('/accounting/snapshot')) {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(sameIdSnap()));
+        await req.response.close();
+        return;
+      }
+      if (req.method == 'POST' && req.uri.path.contains('/accounting/post')) {
+        final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
+        posts.add(body);
+        final localId = '${body['localEventId'] ?? ''}';
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'eventId': localId,
+            'payloadFingerprint': snapDb.eventPayloadFingerprint(localId),
+            'idempotencyKey': body['idempotencyKey'],
+            'workspaceId': ws,
+          }),
+        );
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 200;
+      req.response.headers.contentType = ContentType.json;
+      req.response.write('{}');
+      await req.response.close();
+    });
+
+    ZarCloudOfflineRepository cloudFor(
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+    ) {
+      return ZarCloudOfflineRepository(
+        remote: ZarPocketBaseRepository(
+          client: ZarPocketBaseClient(
+            baseUrl: 'http://${server.address.host}:${server.port}',
+            requireHttps: false,
+          ),
+          workspaceId: ws,
+          businessId: ws,
+        ),
+        local: ZarLocalRepository(db.local!),
+        outbox: ZarSyncOutbox(db.local!),
+        accounting: db,
+        onAccountingSnapshotApplied: repo.rehydrateFromSqlite,
+      );
+    }
+
+    Future<void> expectHeld({required ZarAccountingSqlite db}) async {
+      final postedIds = {for (final p in posts) '${p['localEventId'] ?? ''}'};
+      for (final id in blockedLocalEventIds) {
+        expect(postedIds.contains(id), isFalse);
+      }
+      final queued = await queuedPayloadsFor(blockedLocalEventIds, db);
+      expect(queued, queuedBefore);
+      expect(
+        [
+          for (final b in db.loadMeltedLotBindings(ws))
+            '${b.eventId}|${b.lotId}|${b.kind}|${b.quantityGrams}',
+        ]..sort(),
+        bindingsBefore,
+      );
+      final pending = await ZarSyncOutbox(db.local!).pending(limit: 300);
+      for (final id in blockedLocalEventIds) {
+        final row = pending.firstWhere((e) => e.entityId == id);
+        expect(row.lastError, contains('blocked until C5'));
+        expect(eventSync(db, id), ZarAccountingLedgerStore.syncProvisional);
+        expect(
+          eventSync(db, id),
+          isNot(ZarAccountingLedgerStore.syncAcknowledged),
+        );
+        expect(eventSync(db, id), isNot(ZarAccountingLedgerStore.syncRejected));
+      }
+    }
+
+    var cloud = cloudFor(h.db, h.repo);
+    await cloud.drainOutbox();
+    expect(
+      posts.map((p) => '${p['localEventId'] ?? ''}'),
+      contains(samePayEventId),
+    );
+    expect(
+      posts.any(
+        (p) => '${p['idempotencyKey'] ?? ''}' == 'r4c-unrelated-contrib',
+      ),
+      isTrue,
+    );
+    await expectHeld(db: h.db);
+    final postCountAfterFirst = posts.length;
+    await cloud.drainOutbox();
+    expect(posts, hasLength(postCountAfterFirst));
+    await expectHeld(db: h.db);
+
+    h.db.close();
+    final db2 = await ZarAccountingSqlite.openUnifiedFile(path);
+    final repo2 = ZarPersistentAccountingRepository(
+      db: db2,
+      workspaceId: ws,
+      enqueueOutbox: true,
+    );
+    repo2.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+    repo2.rehydrateFromSqlite();
+    snapDb = db2;
+    cloud = cloudFor(db2, repo2);
+    final postsBeforeReopen = posts.length;
+    await cloud.drainOutbox();
+    expect(posts.length, postsBeforeReopen);
+    await expectHeld(db: db2);
+    db2.close();
+  });
 
   test(
     'C3-R5a writer/repo reject complete quote and fresh lot without config',

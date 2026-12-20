@@ -3538,6 +3538,54 @@ WHERE obligation_id = ? AND workspace_id = ?
     return true;
   }
 
+  /// Opening accounting event that created this obligation row.
+  String? obligationOpeningEventId(String obligationId) {
+    final oid = obligationId.trim();
+    if (oid.isEmpty) return null;
+    final rows = _db.select(
+      'SELECT event_id FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [oid],
+    );
+    if (rows.isEmpty) return null;
+    final eventId = (rows.first['event_id'] as String?)?.trim() ?? '';
+    return eventId.isEmpty ? null : eventId;
+  }
+
+  /// Obligation ids fulfilled (reduced) by a settlement posting event.
+  Set<String> obligationIdsFulfilledBySettlementEvent(
+    String settlementEventId,
+  ) {
+    final eid = settlementEventId.trim();
+    if (eid.isEmpty) return const {};
+    final rows = _db.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE event_id = ?''',
+      [eid],
+    );
+    return {
+      for (final r in rows)
+        if ('${r['obligation_id'] ?? ''}'.trim().isNotEmpty)
+          '${r['obligation_id']}'.trim(),
+    };
+  }
+
+  /// True when obligation is recognized AP/AR (not executory trade leg).
+  bool obligationIsRecognizedMonetary(String obligationId) {
+    final oid = obligationId.trim();
+    if (oid.isEmpty) return false;
+    final rows = _db.select(
+      'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [oid],
+    );
+    if (rows.isEmpty) return false;
+    final map = Map<String, Object?>.from(
+      jsonDecode(rows.first['payload_json'] as String) as Map,
+    );
+    final kind = '${map['economicKind'] ?? ''}';
+    return kind == ZarObligationEconomicKind.recognizedPayable.name ||
+        kind == ZarObligationEconomicKind.recognizedReceivable.name;
+  }
+
   /// Reads durable obligation correlation keys for a local obligation id.
   ({String linkedTradeId, String assetIdentityKey, String direction})?
   obligationCorrelationKeys(String obligationId) {

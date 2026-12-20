@@ -748,13 +748,87 @@ class ZarCloudOfflineRepository
     final accounting = _accounting;
     if (accounting == null) return false;
     final bindings = accounting.loadMeltedLotBindings(_remote.workspaceId);
-    if (bindings.any((b) => b.eventId == eventId.trim())) return true;
+    final id = eventId.trim();
+    if (bindings.any((b) => b.eventId == id)) return true;
     final type = '${command['economicType'] ?? ''}';
     if (type == 'saleReturn' || type == 'purchaseReturn') {
       final original = (map['originalEventId'] as String?)?.trim() ?? '';
       if (original.isNotEmpty && bindings.any((b) => b.eventId == original)) {
         return true;
       }
+    }
+    if (_settlementDependsOnHeldC3Delivery(
+      command: command,
+      settlementEventId: id,
+    )) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Recognized AP/AR that originated from a held C3 delivery must not POST alone.
+  bool _settlementDependsOnHeldC3Delivery({
+    required Map<String, Object?> command,
+    required String settlementEventId,
+  }) {
+    final type = '${command['economicType'] ?? ''}';
+    if (type != 'payablePayment' && type != 'collection') return false;
+    final accounting = _accounting;
+    if (accounting == null || settlementEventId.trim().isEmpty) return false;
+    final payload = command['payload'];
+    final map = payload is Map
+        ? Map<String, Object?>.from(payload)
+        : const <String, Object?>{};
+    final fulfillments = accounting.obligationIdsFulfilledBySettlementEvent(
+      settlementEventId,
+    );
+    final obligationIds = <String>{...fulfillments};
+    final explicit = (map['obligationId'] as String?)?.trim() ?? '';
+    if (explicit.isNotEmpty) obligationIds.add(explicit);
+    // Implicit selection is recorded only by fulfilment rows. Missing lineage
+    // cannot prove independence from a held C3 delivery.
+    if (obligationIds.isEmpty) return true;
+    if (explicit.isNotEmpty &&
+        fulfillments.isNotEmpty &&
+        !fulfillments.contains(explicit)) {
+      return true;
+    }
+    for (final obl in obligationIds) {
+      final opening = accounting.obligationOpeningEventId(obl);
+      if (opening == null || opening.isEmpty) return true;
+      if (_eventIdIsC3LotBound(opening)) return true;
+    }
+    return false;
+  }
+
+  bool _eventIdIsC3LotBound(String eventId) {
+    final accounting = _accounting;
+    final id = eventId.trim();
+    if (accounting == null || id.isEmpty) return false;
+    final bindings = accounting.loadMeltedLotBindings(_remote.workspaceId);
+    if (bindings.any((b) => b.eventId == id)) return true;
+    final rows = accounting.rawDatabase.select(
+      '''SELECT economic_type, payload_json FROM zar_acct_events
+         WHERE event_id = ? LIMIT 1''',
+      [id],
+    );
+    if (rows.isEmpty) return false;
+    try {
+      final commandPayload = Map<String, Object?>.from(
+        jsonDecode(rows.first['payload_json'] as String) as Map,
+      );
+      if ('${commandPayload['meltedLotId'] ?? ''}'.trim().isNotEmpty) {
+        return true;
+      }
+      final economicType = '${rows.first['economic_type'] ?? ''}';
+      if (economicType == 'saleReturn' || economicType == 'purchaseReturn') {
+        final original = '${commandPayload['originalEventId'] ?? ''}'.trim();
+        if (original.isNotEmpty && bindings.any((b) => b.eventId == original)) {
+          return true;
+        }
+      }
+    } catch (_) {
+      return false;
     }
     return false;
   }
