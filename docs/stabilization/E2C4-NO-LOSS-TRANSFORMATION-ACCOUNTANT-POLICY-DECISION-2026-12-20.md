@@ -1,14 +1,14 @@
 # E2-C4 — No-loss transformation accountant policy decision package
 
 **Document type:** Bounded **policy decision record** for specialist accountant review.  
-**Package status:** **E2-C4 — OWNER CANDIDATE SCOPE CONFIRMED — PENDING ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION**  
-**Date:** 2026-12-20  
+**Package status:** **E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION**  
+**Date:** 2026-12-20 (package); partial feedback recorded 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
 **153 Requirement IDs / InitialStatus:** unchanged (`REQUIREMENTS.csv` blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`).  
 **ECC:** FALLBACK.
 
-**This document does not:** record accountant approval; activate D5 or D9; select D6/D7/D8; authorize implementation; change Flutter, engine, schema, PocketBase, workflows, merge, C5, or production.
+**This document does not:** independently authenticate specialist approval; activate D5 or D9; select D6/D7/D8; authorize implementation; change Flutter, engine, schema, PocketBase, workflows, merge, C5, or production. Partial owner-transmitted feedback is recorded separately and does **not** fill the §5 approval block.
 
 ---
 
@@ -20,7 +20,9 @@
 | C4 design-acceptance docs tip | `33a96db34468a0a7d820ffab1b7299543abe76ee`. **Not** the reviewed design HEAD. Do not recursively pin documentation CI. |
 | Owner candidate **scope** confirmation | Recorded from Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7884664291`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7884664291) (`sepehrraeisi`, `author_association: OWNER`, 2026-12-20T10:02:39Z). Owner replied «بله، موافقم و تأیید می‌کنم.» to confirming ADR §10.1 **for further accountant review and final policy approval**. |
 | Owner confirmation meaning | Confirms the **bounded no-loss-only candidate scope** as the next policy decision. **Not** accountant sign-off. **Not** D5/D9 activation. **Not** implementation authorization. |
-| Specialist accountant approval | **Not recorded. Do not fabricate.** |
+| Partial owner-transmitted accountant feedback | Recorded from Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Verbatim Persian text and reconciliation: `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. Supports 750-equivalent normalization and unchanged aggregate amount in the stated 75 g → 74 g example. **Not** independently authenticated specialist approval. |
+| Specialist accountant approval of D5/D9 package | **Not recorded. Do not fabricate.** §5 remains pending. |
+| Toman storage | Integer Toman preserved. Toman-to-Rial migration **permanently rejected**. |
 | D6 verified-loss A/B/C | **POLICY-BLOCKED — not selected** |
 | D7 normal/abnormal/unexplained shortage | **Blocked** |
 | D8 processing-fee posting | **Blocked** |
@@ -266,7 +268,9 @@ A pure decrease \(0 < P_d < P_s\) under this candidate is **Reject**, not silent
 
 ---
 
-## 5. Accountant recording block (blank — do not pre-fill)
+## 5. Accountant recording block (D5/D9 approval still blank — do not pre-fill)
+
+Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 approval. The fields below remain pending.
 
 | Field | Value |
 | --- | --- |
@@ -309,8 +313,9 @@ A pure decrease \(0 < P_d < P_s\) under this candidate is **Reject**, not silent
 - Reviewed C4 design HEAD remains `7dd34ffec12a55cc35df0e3166b552babdb9e700`.
 - Actual CI on stacked Draft #211: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
-- Do not treat this package as accountant approval or policy activation.
+- Do not treat this package as independently authenticated specialist approval or policy activation.
+- Partial owner-transmitted feedback `7895483482` is recorded. Final policy scope confirmation remains pending. Integer Toman storage is preserved.
 
-**STOP: E2-C4 — OWNER CANDIDATE SCOPE CONFIRMED — PENDING ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.**
+**STOP: E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION.**
 
 Implementation remains unauthorized.
