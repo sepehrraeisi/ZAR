@@ -5,6 +5,7 @@
 **Policy:** `C4-NOLOSS-DEV-GOV-v0.2` — isolated **DEV/LAB ONLY**.  
 **Engineering SHA:** `369718bcc2d6871a81505dc9bf7ff507c7b60eb7`  
 **Implementation branch:** `feature/e2c4-noloss-transformation-lab-impl`  
+**Draft implementation PR:** [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — stacked on `#211` tip; **NOT ACCEPTED**  
 **Draft design record (unchanged):** [#211](https://github.com/sepehrraeisi/ZAR/pull/211) @ `af92086ada809f2ab044fb82ea3f1a228dadc018`  
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, C5, or D6/D7/D8 loss/fee/byproduct activation.  
 **ECC:** FALLBACK.
@@ -26,6 +27,8 @@
 | Owner implementation authorization | comment `7895916871` |
 | Implementation branch | `feature/e2c4-noloss-transformation-lab-impl` from `#211` tip `af92086…` |
 | **Engineering SHA** | **`369718bcc2d6871a81505dc9bf7ff507c7b60eb7`** |
+| First evidence/docs SHA | `7572c8b6bd10ed7a9732d3487e532699e34f7a3b` |
+| Implementation Draft PR | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — Draft/unmerged; **NOT ACCEPTED** |
 | Design Draft PR | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — left unchanged as the design record |
 
 ---
@@ -139,7 +142,16 @@ First B5 staged-roundtrip timeout was not reproduced on isolated retry (`PASS ma
 
 Required checks: `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `dependency-sbom`, plus GitGuardian.
 
-Stacked Draft PR base is `feature/e2c4-melting-transformation-loss-policy-design`. That base is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist. Workflows were **not** modified. Actual check status on the exact engineering SHA is recorded after the Draft PR is opened; unexecuted checks are **not** claimed as passed.
+Stacked Draft PR [#212](https://github.com/sepehrraeisi/ZAR/pull/212) base is `feature/e2c4-melting-transformation-loss-policy-design`. That base is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist, which currently stops at `feature/e2c2-exact-weight-quotation`. Workflows were **not** modified.
+
+Observed GitHub results after Draft #212 was opened:
+
+| Ref | Result |
+| --- | --- |
+| Engineering SHA `369718bcc2d6871a81505dc9bf7ff507c7b60eb7` | **0** check-runs; GitHub Actions workflow runs on the implementation branch: **0** |
+| Evidence/docs SHA `7572c8b6bd10ed7a9732d3487e532699e34f7a3b` (PR #212 HEAD at observation) | GitGuardian Security Checks **SUCCESS** (`https://github.com/sepehrraeisi/ZAR/runs/156431166072`); required `flutter-checks` / `pocketbase-authorization` / `secrets-scan` / `dependency-sbom` **not executed** |
+
+Unexecuted checks are **not** claimed as passed. Local verification in §6 remains the executed engineering witness. A later docs-only commit that records this CI observation is **not** a recursive CI pin and is **not** independently claimed as five-check green.
 
 No recursive CI pinning.
 
@@ -165,6 +177,6 @@ D5/D9 remain unactivated for commercial use. D6/D7/D8 remain blocked. Independen
 
 **E2-C4 — NOT ACCEPTED — PENDING INDEPENDENT DEV/LAB IMPLEMENTATION REVIEW**
 
-Engineering SHA **`369718bcc2d6871a81505dc9bf7ff507c7b60eb7`**. Draft #211 remains the design/governance record and was not modified. No self-acceptance, merge, force-push, production, C5, commercial compliance claim, or fabricated specialist approval.
+Engineering SHA **`369718bcc2d6871a81505dc9bf7ff507c7b60eb7`**. Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) is the stacked implementation review record. Draft #211 remains the design/governance record and was not modified. No self-acceptance, merge, force-push, production, C5, commercial compliance claim, or fabricated specialist approval.
 
 **STOP: E2-C4 — NOT ACCEPTED — PENDING INDEPENDENT DEV/LAB IMPLEMENTATION REVIEW.**
