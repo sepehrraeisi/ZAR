@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/industry/zar_industry_types.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import '../../domain/industry/zar_workspace_capabilities.dart';
 import '../../domain/zar_amount_parser.dart';
 import 'zar_accounting_outbox.dart';
 import 'zar_accounting_sqlite.dart';
@@ -28,6 +30,17 @@ class ZarPersistentAccountingRepository {
   ZarPostAccountingEvent? _engine;
   ZarAccountingOutbox? _outbox;
 
+  ZarMeltedLotC3Binder _c3Binder() => ZarMeltedLotC3Binder(
+    loadLot: (lotId) =>
+        db.loadMeltedLotInternal(workspaceId: workspaceId, lotId: lotId),
+    loadAssays: (lotId) =>
+        db.loadMeltedAssaysInternal(workspaceId: workspaceId, lotId: lotId),
+    loadBindings: () => db.loadMeltedLotBindings(workspaceId),
+  );
+
+  String meltedLotRemainingGrams(String lotId) =>
+      _c3Binder().remainingForLot(lotId, memoryStore);
+
   ZarAccountingOutbox? get outbox {
     final local = db.local;
     if (local == null) return null;
@@ -41,6 +54,7 @@ class ZarPersistentAccountingRepository {
   void bootstrap({
     required Iterable<String> cashboxIds,
     required String actorId,
+
     /// Lab/shell must pass true only after an authoritative permission check.
     /// Membership alone never implies financial posting.
     bool authorizeActorToPost = false,
@@ -133,6 +147,13 @@ class ZarPersistentAccountingRepository {
     try {
       final receipts = <ZarPostingReceipt>[];
       ZarPostingReceipt postOne(ZarPostAccountingCommand command) {
+        final existing = store.idempotencyToEventId.containsKey(
+          command.idempotencyKey,
+        );
+        if (!existing) {
+          _assertPersistedC3Industry(command: command, store: store);
+          _c3Binder().validateBeforePost(command: command, store: store);
+        }
         final receipt = engine.post(command);
         if (!receipt.replayed) {
           // Demote to provisional only when a real sync outbox exists.
@@ -150,13 +171,24 @@ class ZarPersistentAccountingRepository {
                 : ZarAccountingLedgerStore.syncAcknowledged,
             alreadyInTransaction: true,
           );
+          store.eventSyncStatus[receipt.event.eventId] = pendingSync
+              ? ZarAccountingLedgerStore.syncProvisional
+              : ZarAccountingLedgerStore.syncAcknowledged;
           if (pendingSync) {
-            store.eventSyncStatus[receipt.event.eventId] =
-                ZarAccountingLedgerStore.syncProvisional;
-            _enqueueOutboxRaw(
-              eventId: receipt.event.eventId,
-              command: command,
+            _enqueueOutboxRaw(eventId: receipt.event.eventId, command: command);
+          }
+          if (debugFailAt == 'after_accounting_before_lot') {
+            throw const FormatException(
+              'injected failure between accounting and lot writes',
             );
+          }
+          final binding = _c3Binder().bindAfterPost(
+            command: command,
+            receipt: receipt,
+            store: store,
+          );
+          if (binding != null) {
+            db.insertMeltedLotBinding(binding, alreadyInTransaction: true);
           }
         }
         receipts.add(receipt);
@@ -180,6 +212,9 @@ class ZarPersistentAccountingRepository {
       }
       if (debugFailAt == 'before_commit') {
         throw const FormatException('injected failure before commit');
+      }
+      if (receipts.any((r) => !r.replayed)) {
+        _c3Binder().assertPostCommitInvariants(store: store);
       }
       db.rawDatabase.execute('COMMIT');
       return receipts;
@@ -289,15 +324,13 @@ ON CONFLICT(id) DO UPDATE SET
   /// Backfills ops currency deal rows missing minor units from accounting events.
   /// Safe to call on every bootstrap; only updates incomplete rows.
   int repairOpsCurrencyMinorUnits() {
-    final rows = db.rawDatabase.select(
-      '''
+    final rows = db.rawDatabase.select('''
 SELECT id, currency_code
 FROM zar_deals
 WHERE asset_type = 'currency'
   AND currency_code IS NOT NULL
   AND (currency_minor_units IS NULL OR currency_minor_unit_scale IS NULL)
-''',
-    );
+''');
     var fixed = 0;
     for (final row in rows) {
       final id = row['id'] as String;
@@ -313,15 +346,11 @@ LIMIT 1
         ['%"dealId":"$id"%', '%"tradeId":"$id"%'],
       );
       if (events.isEmpty) continue;
-      final payload =
-          jsonDecode(events.first['payload_json'] as String) as Map;
+      final payload = jsonDecode(events.first['payload_json'] as String) as Map;
       final qtyRaw = payload['quantity']?.toString();
       if (qtyRaw == null || qtyRaw.trim().isEmpty) continue;
       try {
-        final parsed = ZarAmountParser.currency(
-          qtyRaw,
-          code: code,
-        );
+        final parsed = ZarAmountParser.currency(qtyRaw, code: code);
         db.rawDatabase.execute(
           '''
 UPDATE zar_deals
@@ -587,5 +616,100 @@ ON CONFLICT(id) DO UPDATE SET
     store.financialPosterIds
       ..clear()
       ..addAll(posters);
+  }
+
+  /// Authoritative C3 eligibility from persisted industry config.
+  /// Replay of an existing idempotency key is skipped by the caller.
+  void _assertPersistedC3Industry({
+    required ZarPostAccountingCommand command,
+    required ZarAccountingLedgerStore store,
+  }) {
+    final path = _explicitC3IndustryPath(command, store);
+    if (path == null) return;
+    late final Map<String, Object?>? raw;
+    try {
+      raw = db.loadIndustryConfig(workspaceId);
+    } on Object {
+      throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
+    }
+    if (raw == null) {
+      throw const FormatException(
+        'پیکربندی صنفی برای مسیر C3 آب‌شده موجود نیست.',
+      );
+    }
+    late final ZarWorkspaceCapabilities caps;
+    try {
+      caps = ZarWorkspaceCapabilities.fromMap(raw);
+    } on FormatException {
+      throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
+    }
+    if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
+      throw const FormatException(
+        'فعالیت طلای آب‌شده در این پروفایل صنفی پیکربندی نشده است.',
+      );
+    }
+    if (path.requireEnabledAsset && !caps.tradingAssets.isEnabled(path.asset)) {
+      throw const FormatException(
+        'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+  }
+
+  ({ZarAssetIdentity asset, bool requireEnabledAsset})? _explicitC3IndustryPath(
+    ZarPostAccountingCommand command,
+    ZarAccountingLedgerStore store,
+  ) {
+    final payload = command.payload;
+    final type = command.economicType;
+    final lot = (payload['meltedLotId'] as String?)?.trim() ?? '';
+    final quote =
+        payload['meltedQuotation'] != null ||
+        payload['meltedQuoteId'] != null ||
+        payload['meltedQuoteFingerprint'] != null ||
+        payload['agreedConsiderationToman'] != null;
+    if (type == ZarSettlementEconomicType.tradeAgreement && quote) {
+      final key = payload['assetIdentityKey'] as String?;
+      if (key == null || key.isEmpty) {
+        throw const FormatException('هویت دارایی معامله C3 نامعتبر است.');
+      }
+      final asset = ZarAssetIdentity.parse(key);
+      if (!asset.isMeltedGold) return null;
+      return (asset: asset, requireEnabledAsset: true);
+    }
+    if (type == ZarSettlementEconomicType.delivery && lot.isNotEmpty) {
+      final oblId = payload['obligationId'] as String?;
+      final obl = oblId == null ? null : store.obligations[oblId];
+      final asset = obl?.assetIdentity;
+      if (asset == null || !asset.isMeltedGold) {
+        throw const FormatException(
+          'تعهد تحویل پیوندخورده برای احراز صنفی موجود نیست.',
+        );
+      }
+      return (asset: asset, requireEnabledAsset: true);
+    }
+    if (type == ZarSettlementEconomicType.saleReturn ||
+        type == ZarSettlementEconomicType.purchaseReturn) {
+      final original = (payload['originalEventId'] as String?)?.trim() ?? '';
+      final originalBound =
+          original.isNotEmpty &&
+          db
+              .loadMeltedLotBindings(workspaceId)
+              .any((b) => b.eventId == original);
+      if (lot.isEmpty && !originalBound) return null;
+      ZarAssetIdentity? asset;
+      final key = payload['assetIdentityKey'] as String?;
+      if (key != null && key.isNotEmpty) {
+        asset = ZarAssetIdentity.parse(key);
+      } else {
+        for (final m in store.movements.values) {
+          if (m.eventId != original) continue;
+          asset = m.assetIdentity;
+          break;
+        }
+      }
+      if (asset == null || !asset.isMeltedGold) return null;
+      return (asset: asset, requireEnabledAsset: false);
+    }
+    return null;
   }
 }

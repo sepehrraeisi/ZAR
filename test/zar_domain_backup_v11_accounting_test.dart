@@ -34,6 +34,8 @@ void main() {
           // E2-C1 schema-7: melted provenance blocks required (may be empty).
           'meltedLots',
           'meltedAssays',
+          // E2-C3 schema-8: movement-bound lot allocations (may be empty).
+          'meltedLotBindings',
         ])
           key: {'rows': <Map<String, Object?>>[]},
         'ops': {
