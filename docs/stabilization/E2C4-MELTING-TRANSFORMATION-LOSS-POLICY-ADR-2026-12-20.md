@@ -25,7 +25,9 @@
 | **C3 acceptance closure (this branch base)** | **`bfecdd7fd27152800cdbcc3e3886f2960556e188`** |
 | C3 Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; **do not merge** |
 | Design branch | `feature/e2c4-melting-transformation-loss-policy-design` from `bfecdd7…` |
+| Design Draft PR | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — Draft/unmerged |
 | Design Draft PR base | `feature/e2c3-melted-purchase-sale-lot-binding` |
+| Observed CI on proposal HEAD `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` | GitGuardian **pass**; Phase A2 / Supply / secrets-scan / SBOM **not triggered** (base allowlist; workflows **not** modified) |
 
 Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, or F8 mass oracles. Do **not** treat C3 docs tip `bfecdd7…` as the C3 engineering freeze.
 

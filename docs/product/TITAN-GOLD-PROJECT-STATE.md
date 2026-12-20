@@ -129,6 +129,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C3 Draft PR | [#210](https://github.com/sepehrraeisi/ZAR/pull/210) — Draft/unmerged; stacked on `feature/e2c2-exact-weight-quotation` |
 | E2-C3 evidence | `docs/stabilization/E2C3-MELTED-PURCHASE-SALE-LOT-BINDING-EVIDENCE-2026-12-19.md` — MLT-01/04 + ACC-15/16/17 lab; MLT-02 partial |
 | E2-C4 design branch | `feature/e2c4-melting-transformation-loss-policy-design` — docs-only from C3 closure `bfecdd7…` — **POLICY DESIGN PROPOSED — NOT ACCEPTED** |
+| E2-C4 Draft PR | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — Draft/unmerged; stacked on `feature/e2c3-melted-purchase-sale-lot-binding` |
+| E2-C4 design HEAD (proposal) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; **not** accepted; GitGuardian pass; Phase A2 / Supply **not triggered** (PR base not allowlisted; workflows unchanged) |
 | E2-C4 Policy ADR | `docs/stabilization/E2C4-MELTING-TRANSFORMATION-LOSS-POLICY-ADR-2026-12-20.md` — MLT-03 / TX-15; D6 loss treatment POLICY-BLOCKED |
 | Prior E2-C3 documentation SHA | `117f2ef7c803b43a5aa4f2f030b464339822f4be` — docs CI `50478398473` / `50478398474` ran on `c4019626f237fc759c1eed3756492b4e6dcc8681`, not `117f2ef…` |
 | Prior E2-C3 residual documentation SHA | `5969d3ceb26729cb238fdbfa444450c0e1a58840` — docs-only after engineering `f0b1eff…`; Phase A2 `50529765445`; Supply `50529765464`; **not** the engineering freeze |
