@@ -1,9 +1,10 @@
 # E2-C4 — Melting, Fineness Transformation & Verified Loss
 
-**Document type:** Accounting **Policy ADR** + technical design contract (proposal).  
-**Package status:** **E2-C4 — POLICY DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW AND OWNER/ACCOUNTANT POLICY APPROVAL**  
+**Document type:** Accounting **Policy ADR** + technical design contract.  
+**Package status:** **E2-C4 — DESIGN ACCEPTED — DEV SCOPE ONLY — WAITING FOR OWNER/ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION**  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
-**Independent design review:** `6429478791` on Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — **NOT ACCEPTED**; bounded residuals **C4-D-R1…R4** addressed in this revision. **No** owner/accountant policy approval is claimed.  
+**Independent design acceptance review:** **`6429515607`** on exact reviewed design HEAD **`7dd34ffec12a55cc35df0e3166b552babdb9e700`**. Prior residual review `6429478791`. **C4-D-R1…R4 CLOSED at design-contract level only.**  
+**No** owner/accountant policy approval is claimed. **D5–D9 remain policy-gated.** Design acceptance ≠ policy approval ≠ implementation authorization.  
 **Not:** product acceptance; financial-policy activation; Flutter / engine / schema / PocketBase / production change; merge; C5; self-acceptance; statutory / tax / accounting-standard compliance claim.  
 **ECC:** FALLBACK.
 
@@ -30,9 +31,24 @@
 | Design Draft PR base | `feature/e2c3-melted-purchase-sale-lot-binding` |
 | Prior C4 proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` |
 | Prior C4 docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |
-| Observed CI on proposal / pointer | GitGuardian **pass**; Phase A2 / Supply / secrets-scan / SBOM **not triggered** (base allowlist; workflows **not** modified) |
+| **C4 accepted design HEAD (exact)** | **`7dd34ffec12a55cc35df0e3166b552babdb9e700`** |
+| C4 design acceptance review | `6429515607` |
+| Observed CI on reviewed design HEAD | GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered** (base allowlist; workflows **not** modified; **not** a five-check pass) |
 
 Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, or F8 mass oracles. Do **not** treat C3 docs tip `bfecdd7…` as the C3 engineering freeze. Accepted **C3-R4b / C3-R4c** containment is preserved and **not** rewritten.
+
+---
+
+## 1.1 Design residual closure (review `6429515607`)
+
+| Residual | Design-level disposition |
+| --- | --- |
+| **C4-D-R1** | **CLOSED** at design-contract level. §7.3 pooled reversal eligibility; W18/W19/W19-P |
+| **C4-D-R2** | **CLOSED** at design-contract level. §8.1 affected-pool containment; W16-U / W16-I / W17 |
+| **C4-D-R3** | **CLOSED** at design-contract level. Positive distinct keys; zero-recovery exclusion; A/B journals; W4-R; W23-C/A/S |
+| **C4-D-R4** | **CLOSED** at design-contract level. D5–D9 remain proposed/blocked; W3 63 g / 635,000,000; negative-row invariant |
+
+These closures are **design only**. They are not executable evidence and do not activate D5–D9.
 
 ---
 
@@ -53,7 +69,7 @@ Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, 
 | D11 | Unsupported C4 sync | Hold C4 events **and** affected-pool cost-dependent posts/descendants **pre-transport** until separately authorized C4 sync | Preserve C3-R4b/R4c + B5 | **Proposed** |
 | D12 | Policy ID/version | Immutable `policyId` + version + approver provenance on every activated financial path | ACC-20 | **Proposed** |
 
-**This ADR does not activate D5–D9.** Those remain proposals or explicitly blocked decisions until a later recorded owner/accountant approval. Design acceptance ≠ policy approval. Choosing D6 is **not** required to accept this *design* or to later propose a separately scoped **no-loss-only** slice — but **D5** (and rounding / account roles / precision for that slice) **must** be recorded before any such implementation.
+**This ADR does not activate D5–D9.** Those remain proposals or explicitly blocked decisions until a later recorded owner/accountant approval. Design acceptance ≠ policy approval. Choosing D6 is **not** required for this design acceptance. A later **no-loss-only** implementation candidate (§10.1) still requires recorded approval of **D5**, residual rounding, account roles, **D9** precision, and first-slice bounds before any implementation authorization.
 
 ---
 
@@ -429,9 +445,9 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 
 ## 10. Implementation prerequisites (all unmet; implementation unauthorized)
 
-1. Independent design review of this ADR (including C4-D-R1…R4). Design acceptance ≠ policy approval.
+1. Independent design acceptance of this ADR is recorded (`6429515607` @ `7dd34ff…`). Design acceptance ≠ policy approval.
 2. **Before any implementation** of a financial path: recorded owner **and** specialist accountant confirmation of **D5** if a no-loss path is in that slice; exact approval of **every** activated financial path, including residual rounding (§6.0), account roles, and precision **S** / reject-only (**D9**); **or** an explicit blocked/deferred decision for paths not activated.
-3. **D6** A/B/C is required **only** before activating a **verified-loss** path. D6 selection is **not** required to accept this design, and is **not** required to later propose a separately scoped **no-loss-only** slice.
+3. **D6** A/B/C is required **only** before activating a **verified-loss** path. D6 selection is **not** required for this design acceptance, and is **not** required to propose the no-loss-only candidate below.
 4. D7 / D8 recorded confirmation or explicit block before activating loss classification or processing-fee posting.
 5. Separate **implementation** authorization (this document is not that authorization).
 6. Versioned policy object extending ACC-20 (no silent default activation).
@@ -440,14 +456,30 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 9. Sync authorization separate from local posting; until then D11 / §8.1 containment.
 10. C5, GATE-06, RPT-14, E3 remain separately gated.
 
+### 10.1 Proposed next candidate — bounded no-loss-only slice (not approved; not authorized)
+
+Recommended for the **next** owner/accountant policy decision. This is a **proposal**, not activation.
+
+| Item | Candidate bound |
+| --- | --- |
+| In | Display-only remains non-posting; assay remains provenance-only; **kind 3 no-loss** physical transformation only |
+| Cost | Proposed **D5** pooled WAC transfer + §6.0 residual rule — **requires recorded approval** |
+| Journals | Proposed Dr dest / Cr source same Toman; GL net 0 — **account roles require recorded approval** |
+| Precision | **D9** reject-only or approved scale **S** — **requires recorded approval** |
+| First-slice bounds | Owned; one source lot; dest child; same cashbox; distinct keys; positive recovered qty |
+| Integrity | §7.3 reversal; §8.1 pre-transport containment; C3-R4b/R4c + B5 preserved |
+| Out / remain blocked | **D6** verified-loss A/B/C; **D7** normal/abnormal/unexplained shortage; **D8** processing-fee posting; zero recovery; same-key recast; multi-source; custody; C5; PB C4 sync |
+
+Do **not** treat this candidate as owner/accountant approval or implementation authorization.
+
 ---
 
 ## 11. Requirement traceability
 
 | ID | InitialStatus | This ADR | Product / package claim |
 | --- | --- | --- | --- |
-| **MLT-03** | PLANNED | Transformation/shortage **policy design proposed** | **Not closed**; still unimplemented |
-| **TX-15** | PLANNED | Inventory adjust / melt / shortage **policy design proposed** | **Not closed**; still unimplemented |
+| **MLT-03** | PLANNED | Transformation/shortage **design accepted DEV**; policy still gated | **Not closed**; still unimplemented |
+| **TX-15** | PLANNED | Inventory adjust / melt / shortage **design accepted DEV**; policy still gated | **Not closed**; still unimplemented |
 | MLT-02 | PARTIAL | Coordination: fineness identity + assay vs transform | Remains **PARTIAL** |
 | MLT-04 | PARTIAL | Coordination: WAC preserved; gold-weight profit still open | Remains **PARTIAL** |
 | ACC-14 | BASELINE | Display conversion preserved; no silent identity change | Unchanged |
@@ -469,7 +501,7 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 6. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams — **D9**.
 7. Name expense / recovery accounts if A or C is chosen.
 8. Approve first-slice bound (owned, one source lot, child dest, same cashbox, distinct keys, positive recovery).
-9. Later: independent design acceptance of this ADR; later still: implementation authorization.
+9. Independent design acceptance is recorded (`6429515607`). Next: recorded owner/accountant policy approval (start with §10.1 no-loss-only candidate if desired); later still: **separate** implementation authorization.
 
 ---
 
@@ -479,9 +511,10 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 - No merge of Draft #210 or Draft #211.
 - No recursive CI pin of documentation tips.
 - Workflows are **not** modified to manufacture green design CI. Stacked PR base is `feature/e2c3-melted-purchase-sale-lot-binding`, which is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist; actual check status must be reported honestly.
-- No self-acceptance. No accountant or owner policy approval claimed.
-- Review `6429478791` residuals C4-D-R1…R4 are addressed as design text only.
+- Independent design acceptance review `6429515607` on exact HEAD `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Do **not** treat a later docs-only tip as the reviewed design HEAD. **Do not recursively pin** documentation CI.
+- No accountant or owner policy approval claimed. D5–D9 remain gated.
+- C4-D-R1…R4 closed at design-contract level only.
 
-**STOP: E2-C4 — POLICY DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW AND OWNER/ACCOUNTANT POLICY APPROVAL.**
+**STOP: E2-C4 — DESIGN ACCEPTED — DEV SCOPE ONLY — WAITING FOR OWNER/ACCOUNTANT POLICY APPROVAL AND SEPARATE IMPLEMENTATION AUTHORIZATION.**
 
 Implementation remains unauthorized.
