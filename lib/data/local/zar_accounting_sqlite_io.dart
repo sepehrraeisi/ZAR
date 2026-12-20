@@ -683,6 +683,13 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'meltedLotBindings': dump(
         'SELECT * FROM zar_acct_melted_lot_bindings WHERE workspace_id = ?',
       ),
+      // Backup key must not contain "authorization"; V11 codec scrubs that substring.
+      'c4LabPermit': dump(
+        'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+      ),
+      'c4PolicyProvenance': dump(
+        'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
+      ),
     };
     if (includeUserPrefs) {
       out['userPrefs'] = dump(
@@ -735,7 +742,8 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         version == 4 ||
         version == 5 ||
         version == 6 ||
-        version == 7;
+        version == 7 ||
+        version == 8;
     if (!versionOk ||
         fileWs == null ||
         fileWs.isEmpty ||
@@ -749,6 +757,11 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
     }
     _validateBackupJournals(backup, workspaceId: targetWorkspaceId);
     _validateMeltedBackupBlocks(
+      backup,
+      workspaceId: targetWorkspaceId,
+      schemaVersion: version,
+    );
+    _validateC4BackupBlocks(
       backup,
       workspaceId: targetWorkspaceId,
       schemaVersion: version,
@@ -805,6 +818,8 @@ WHERE account_id IN (
       'zar_acct_policies',
       'zar_acct_industry_config',
       'zar_acct_market_rates',
+      'zar_acct_c4_policy_provenance',
+      'zar_acct_c4_lab_authorization',
       'zar_acct_melted_lot_bindings',
       'zar_acct_melted_assays',
       'zar_acct_melted_lots',
@@ -1037,6 +1052,40 @@ WHERE account_id IN (
       'bound_at',
       'actor_id',
     ], 'meltedLotBindings');
+    if (backup.containsKey('c4LabPermit')) {
+      insertRows('zar_acct_c4_lab_authorization', [
+        'workspace_id',
+        'lab_workspace_id',
+        'policy_id',
+        'policy_version',
+        'authorized_at',
+        'disposable',
+      ], 'c4LabPermit');
+    }
+    if (backup.containsKey('c4PolicyProvenance')) {
+      insertRows('zar_acct_c4_policy_provenance', [
+        'workspace_id',
+        'event_id',
+        'policy_id',
+        'policy_version',
+        'kind',
+        'source_lot_id',
+        'dest_lot_id',
+        'source_asset_key',
+        'dest_asset_key',
+        'source_alloy_grams',
+        'dest_alloy_grams',
+        'allocated_carrying_toman',
+        'source_qty_after',
+        'source_carrying_after',
+        'dest_qty_after',
+        'dest_carrying_after',
+        'actor_id',
+        'recorded_at',
+        'original_event_id',
+        'reversed_by_event_id',
+      ], 'c4PolicyProvenance');
+    }
     if (restoreUserPrefs) {
       insertRows('zar_acct_user_prefs', [
         'workspace_id',
@@ -1412,6 +1461,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
     }
     store.openPeriod ??= store.periods.isEmpty ? null : store.periods.last;
+    _hydrateC4LabAuthorization(store);
 
     final eventRows = _db.select(
       'SELECT * FROM zar_acct_events WHERE workspace_id = ?',
@@ -2488,6 +2538,7 @@ WHERE obligation_id = ? AND workspace_id = ?
   void insertMeltedLotBinding(
     ZarMeltedLotBindingRecord record, {
     required bool alreadyInTransaction,
+    bool validateNow = true,
   }) {
     if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
@@ -2515,7 +2566,314 @@ WHERE obligation_id = ? AND workspace_id = ?
         record.actorId,
       ],
     );
-    validateDurableMeltedBindings(record.workspaceId);
+    if (validateNow) {
+      validateDurableMeltedBindings(record.workspaceId);
+    }
+  }
+
+  void _hydrateC4LabAuthorization(ZarAccountingLedgerStore store) {
+    store.c4LabAuthorized = false;
+    store.c4LabWorkspaceId = null;
+    store.c4PolicyId = null;
+    store.c4PolicyVersion = null;
+    store.c4Provenance.clear();
+    final auth = loadC4LabAuthorization(store.workspaceId);
+    if (auth != null &&
+        auth.disposable &&
+        ZarC4NoLossPolicy.isDisposableLabWorkspaceId(auth.labWorkspaceId) &&
+        auth.labWorkspaceId == store.workspaceId &&
+        auth.policyId == ZarC4NoLossPolicy.policyId &&
+        auth.policyVersion == ZarC4NoLossPolicy.policyVersion) {
+      store.c4LabAuthorized = true;
+      store.c4LabWorkspaceId = auth.labWorkspaceId;
+      store.c4PolicyId = auth.policyId;
+      store.c4PolicyVersion = auth.policyVersion;
+    }
+    for (final row in loadC4PolicyProvenance(store.workspaceId)) {
+      store.c4Provenance[row.eventId] = row;
+    }
+  }
+
+  ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) {
+    final rows = _db.select(
+      'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    if (rows.isEmpty) return null;
+    return ZarC4LabAuthorizationRecord.fromSqlRow(
+      {for (final k in rows.first.keys) k: rows.first[k]},
+    );
+  }
+
+  List<ZarC4PolicyProvenanceRecord> loadC4PolicyProvenance(String workspaceId) {
+    final rows = _db.select(
+      'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    return [
+      for (final r in rows)
+        ZarC4PolicyProvenanceRecord.fromSqlRow(
+          {for (final k in r.keys) k: r[k]},
+        ),
+    ];
+  }
+
+  /// Isolated lab fixture authorization. Not reachable from industry config.
+  void authorizeC4LabWorkspace({
+    required String workspaceId,
+    required String policyId,
+    required String policyVersion,
+  }) {
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      throw const FormatException(
+        'مجوز C4 فقط برای فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: policyId,
+      policyVersion: policyVersion,
+    );
+    _db.execute(
+      '''INSERT OR REPLACE INTO zar_acct_c4_lab_authorization(
+           workspace_id, lab_workspace_id, policy_id, policy_version,
+           authorized_at, disposable
+         ) VALUES (?,?,?,?,?,1)''',
+      [
+        workspaceId,
+        workspaceId,
+        policyId,
+        policyVersion,
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  void insertC4ChildLot(
+    ZarMeltedLotRecord record, {
+    required bool alreadyInTransaction,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'ایجاد محموله مقصد C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    if ((record.originalLotId ?? '').trim().isEmpty) {
+      throw const FormatException('محموله مقصد C4 نیازمند lineage مبدأ است.');
+    }
+    _db.execute(
+      '''INSERT INTO zar_acct_melted_lots(
+           workspace_id, lot_id, payload_json, created_at, actor_id
+         ) VALUES (?,?,?,?,?)''',
+      [
+        record.workspaceId,
+        record.lotId,
+        jsonEncode(record.toMap()),
+        record.createdAt.toUtc().toIso8601String(),
+        record.actorId,
+      ],
+    );
+  }
+
+  void insertC4PolicyProvenance(
+    ZarC4PolicyProvenanceRecord record, {
+    required bool alreadyInTransaction,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'سابقه سیاست C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    final row = record.toSqlRow();
+    _db.execute(
+      '''INSERT INTO zar_acct_c4_policy_provenance(
+           workspace_id, event_id, policy_id, policy_version, kind,
+           source_lot_id, dest_lot_id, source_asset_key, dest_asset_key,
+           source_alloy_grams, dest_alloy_grams, allocated_carrying_toman,
+           source_qty_after, source_carrying_after, dest_qty_after,
+           dest_carrying_after, actor_id, recorded_at, original_event_id,
+           reversed_by_event_id
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+      [
+        row['workspace_id'],
+        row['event_id'],
+        row['policy_id'],
+        row['policy_version'],
+        row['kind'],
+        row['source_lot_id'],
+        row['dest_lot_id'],
+        row['source_asset_key'],
+        row['dest_asset_key'],
+        row['source_alloy_grams'],
+        row['dest_alloy_grams'],
+        row['allocated_carrying_toman'],
+        row['source_qty_after'],
+        row['source_carrying_after'],
+        row['dest_qty_after'],
+        row['dest_carrying_after'],
+        row['actor_id'],
+        row['recorded_at'],
+        row['original_event_id'],
+        row['reversed_by_event_id'],
+      ],
+    );
+  }
+
+  void markC4ProvenanceReversed({
+    required String workspaceId,
+    required String originalEventId,
+    required String reversalEventId,
+    required bool alreadyInTransaction,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'علامت برگشت C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    _db.execute(
+      '''UPDATE zar_acct_c4_policy_provenance
+         SET reversed_by_event_id = ?
+         WHERE workspace_id = ? AND event_id = ?''',
+      [reversalEventId, workspaceId, originalEventId],
+    );
+  }
+
+  void _validateC4BackupBlocks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Object? schemaVersion,
+  }) {
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+    final hasAuth = backup.containsKey('c4LabPermit');
+    final hasProv = backup.containsKey('c4PolicyProvenance');
+    if (isSchema9 && (!hasAuth || !hasProv)) {
+      throw const FormatException(
+        'بک‌آپ schema-9 بدون بلوک مجوز/سابقه C4 ناقص است.',
+      );
+    }
+    bool nonemptyBlock(String key) {
+      if (!backup.containsKey(key)) return false;
+      final block = backup[key];
+      if (block is! Map || block['rows'] is! List) return true;
+      return (block['rows'] as List).isNotEmpty;
+    }
+    List<Map<String, Object?>> rowsOf(String key) {
+      if (!backup.containsKey(key)) return const [];
+      final block = backup[key];
+      if (block is! Map || block['rows'] is! List) {
+        throw FormatException('بلوک $key باید map با rows باشد.');
+      }
+      return [
+        for (final raw in block['rows'] as List)
+          Map<String, Object?>.from(raw as Map),
+      ];
+    }
+
+    final events = <String, Map<String, Object?>>{};
+    final eventBlock = backup['events'];
+    if (eventBlock is Map && eventBlock['rows'] is List) {
+      for (final raw in eventBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        events[(row['event_id'] as String?) ?? ''] = row;
+      }
+    }
+    var hasC4Event = false;
+    for (final ev in events.values) {
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) {
+        hasC4Event = true;
+        break;
+      }
+    }
+    final lots = <String, ZarMeltedLotRecord>{};
+    final lotBlock = backup['meltedLots'];
+    if (lotBlock is Map && lotBlock['rows'] is List) {
+      for (final raw in lotBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final payload = Map<String, Object?>.from(
+          jsonDecode(row['payload_json'] as String) as Map,
+        );
+        final lot = ZarMeltedLotRecord.fromMap(payload);
+        lots[lot.lotId] = lot;
+      }
+    }
+    final lineageLots = lots.values
+        .where((l) => (l.originalLotId ?? '').trim().isNotEmpty)
+        .toList();
+    if (!isSchema9 &&
+        (hasC4Event ||
+            lineageLots.isNotEmpty ||
+            nonemptyBlock('c4LabPermit') ||
+            nonemptyBlock('c4PolicyProvenance'))) {
+      throw const FormatException(
+        'بک‌آپ غیر schema-9 نمی‌تواند رکورد آزمایشگاهی C4 را حمل کند.',
+      );
+    }
+    if (!isSchema9) return;
+
+    final authRows = rowsOf('c4LabPermit');
+    final provRows = rowsOf('c4PolicyProvenance');
+    if ((hasC4Event || lineageLots.isNotEmpty) && authRows.isEmpty) {
+      throw const FormatException(
+        'بازیابی رکورد C4 بدون مجوز آزمایشگاهی رد شد.',
+      );
+    }
+    for (final row in authRows) {
+      final auth = ZarC4LabAuthorizationRecord.fromSqlRow(row);
+      if (auth.workspaceId != workspaceId ||
+          auth.labWorkspaceId != workspaceId ||
+          !ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) ||
+          auth.policyId != ZarC4NoLossPolicy.policyId ||
+          auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+        throw const FormatException(
+          'مجوز آزمایشگاهی C4 در بک‌آپ با فضای مقصد هم‌خوان نیست.',
+        );
+      }
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) &&
+        (hasC4Event || lineageLots.isNotEmpty || authRows.isNotEmpty)) {
+      throw const FormatException(
+        'بازیابی رکورد آزمایشگاهی C4 به فضای غیرآزمایشگاهی رد شد.',
+      );
+    }
+    final provByEvent = <String, ZarC4PolicyProvenanceRecord>{};
+    for (final row in provRows) {
+      final rec = ZarC4PolicyProvenanceRecord.fromSqlRow(row);
+      if (rec.workspaceId != workspaceId) {
+        throw const FormatException('سابقه سیاست C4 متعلق به فضای دیگری است.');
+      }
+      if (rec.policyId != ZarC4NoLossPolicy.policyId ||
+          rec.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+        throw const FormatException('نسخه سیاست سابقه C4 نامعتبر است.');
+      }
+      final ev = events[rec.eventId];
+      if (ev == null) {
+        throw const FormatException('سابقه سیاست C4 به رویداد ناموجود اشاره دارد.');
+      }
+      provByEvent[rec.eventId] = rec;
+    }
+    for (final ev in events.values) {
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (!ZarC4NoLossPolicy.isC4EconomicTypeName(type)) continue;
+      final id = (ev['event_id'] as String?) ?? '';
+      if (!provByEvent.containsKey(id)) {
+        throw const FormatException('رویداد C4 بدون سابقه سیاست رد شد.');
+      }
+    }
+    for (final lot in lineageLots) {
+      final parent = lots[lot.originalLotId!];
+      if (parent == null) {
+        throw const FormatException('محموله والد C4 در بک‌آپ موجود نیست.');
+      }
+      final matched = provByEvent.values.any(
+        (p) => p.destLotId == lot.lotId && p.sourceLotId == lot.originalLotId,
+      );
+      if (!matched) {
+        throw const FormatException(
+          'ارجاع والد محموله بدون سابقه تبدیل C4 رد شد.',
+        );
+      }
+    }
   }
 
   /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
@@ -2527,14 +2885,15 @@ WHERE obligation_id = ? AND workspace_id = ?
     final hasLotsKey = backup.containsKey('meltedLots');
     final hasAssaysKey = backup.containsKey('meltedAssays');
     final isSchema7 = schemaVersion == 7;
-    final isSchema8 =
-        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 8;
-    final isCurrent = isSchema7 || isSchema8;
+    final isSchema8 = schemaVersion == 8;
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+    final isCurrent = isSchema7 || isSchema8 || isSchema9;
     // Legacy v5/v6: melted keys optional; C3-intent stripping is never skipped.
     if (!hasLotsKey && !hasAssaysKey) {
       if (isCurrent) {
         throw const FormatException(
-          'بک‌آپ schema-7/8 بدون بلوک meltedLots/meltedAssays ناقص است.',
+          'بک‌آپ schema-7/8/9 بدون بلوک meltedLots/meltedAssays ناقص است.',
         );
       }
       _rejectStrippedC3BindingEvidence(backup, workspaceId: workspaceId);
@@ -2614,7 +2973,10 @@ WHERE obligation_id = ? AND workspace_id = ?
         );
       }
       if (lot.originalLotId != null && lot.originalLotId!.trim().isNotEmpty) {
-        throw const FormatException('بک‌آپ شامل ارجاع والد غیرمجاز C1 است.');
+        if (schemaVersion != 9 &&
+            schemaVersion != ZarAccountingDdl.schemaVersion) {
+          throw const FormatException('بک‌آپ شامل ارجاع والد غیرمجاز C1 است.');
+        }
       }
       if (lotsById.containsKey(lotId)) {
         throw const FormatException('شناسه محموله در بک‌آپ تکراری است.');
@@ -2720,13 +3082,14 @@ WHERE obligation_id = ? AND workspace_id = ?
     required Object? schemaVersion,
     required Map<String, ZarMeltedLotRecord> lotsById,
   }) {
-    final isSchema8 =
-        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 8;
+    final isSchema8 = schemaVersion == 8;
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
     final hasKey = backup.containsKey('meltedLotBindings');
     if (!hasKey) {
-      if (isSchema8) {
+      if (isSchema8 || isSchema9) {
         throw const FormatException(
-          'بک‌آپ schema-8 بدون بلوک meltedLotBindings ناقص است.',
+          'بک‌آپ schema-8/9 بدون بلوک meltedLotBindings ناقص است.',
         );
       }
       return;

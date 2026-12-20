@@ -13,7 +13,16 @@ import 'zar_post_accounting_event.dart';
 
 /// C3 movement-bound lot allocation kind. Remaining is derived — never a
 /// second independently mutable stock ledger.
-enum ZarMeltedLotBindingKind { receive, deliver, saleReturn, purchaseReturn }
+enum ZarMeltedLotBindingKind {
+  receive,
+  deliver,
+  saleReturn,
+  purchaseReturn,
+  transformConsume,
+  transformProduce,
+  transformReverseConsume,
+  transformReverseProduce,
+}
 
 /// Durable C3 allocation row bound to a canonical event + movement.
 class ZarMeltedLotBindingRecord {
@@ -59,7 +68,9 @@ class ZarMeltedLotBindingRecord {
 
   bool get increasesRemaining =>
       kind == ZarMeltedLotBindingKind.receive ||
-      kind == ZarMeltedLotBindingKind.saleReturn;
+      kind == ZarMeltedLotBindingKind.saleReturn ||
+      kind == ZarMeltedLotBindingKind.transformProduce ||
+      kind == ZarMeltedLotBindingKind.transformReverseProduce;
 
   Map<String, Object?> toSqlRow() => {
     'workspace_id': workspaceId,
@@ -335,9 +346,7 @@ abstract final class ZarMeltedLotC3Math {
       if (delta.unsignedMagnitude().compareDecimal(qtyParsed) != 0) {
         throw const FormatException('مقدار گردش با پیوند ناسازگار است.');
       }
-      final increases =
-          b.kind == ZarMeltedLotBindingKind.receive ||
-          b.kind == ZarMeltedLotBindingKind.saleReturn;
+      final increases = b.increasesRemaining;
       if (increases && delta.unscaled <= BigInt.zero) {
         throw const FormatException('علامت گردش با نوع پیوند ناسازگار است.');
       }
@@ -353,6 +362,14 @@ abstract final class ZarMeltedLotC3Math {
           ? ZarMeltedLotBindingKind.saleReturn
           : eventType == 'purchaseReturn'
           ? ZarMeltedLotBindingKind.purchaseReturn
+          : eventType == 'physicalTransformation'
+          ? (delta.unscaled > BigInt.zero
+                ? ZarMeltedLotBindingKind.transformProduce
+                : ZarMeltedLotBindingKind.transformConsume)
+          : eventType == 'physicalTransformationReversal'
+          ? (delta.unscaled > BigInt.zero
+                ? ZarMeltedLotBindingKind.transformReverseProduce
+                : ZarMeltedLotBindingKind.transformReverseConsume)
           : null;
       if (expectedKind == null || b.kind != expectedKind) {
         throw const FormatException(
@@ -398,8 +415,17 @@ abstract final class ZarMeltedLotC3Math {
       if (bound.isNotEmpty &&
           type != 'delivery' &&
           type != 'saleReturn' &&
-          type != 'purchaseReturn') {
+          type != 'purchaseReturn' &&
+          type != 'physicalTransformation' &&
+          type != 'physicalTransformationReversal') {
         throw const FormatException('پیوند محموله روی رویداد نامرتبط رد شد.');
+      }
+      if ((type == 'physicalTransformation' ||
+              type == 'physicalTransformationReversal') &&
+          bound.length != 2) {
+        throw const FormatException(
+          'رویداد تبدیل C4 باید دقیقاً دو پیوند محموله داشته باشد.',
+        );
       }
       if (type == 'delivery' && bound.isNotEmpty && payloadLotId.isEmpty) {
         throw const FormatException(
@@ -758,6 +784,10 @@ class ZarMeltedLotC3Binder {
       _validateTransfer(command, store);
       return;
     }
+    if (type == ZarSettlementEconomicType.physicalTransformation ||
+        type == ZarSettlementEconomicType.physicalTransformationReversal) {
+      return;
+    }
     final strayLot = (payload['meltedLotId'] as String?)?.trim();
     if (strayLot != null && strayLot.isNotEmpty) {
       throw const FormatException('meltedLotId برای این نوع فرمان مجاز نیست.');
@@ -823,6 +853,12 @@ class ZarMeltedLotC3Binder {
     required ZarAccountingLedgerStore store,
   }) {
     if (receipt.replayed) return null;
+    if (command.economicType ==
+            ZarSettlementEconomicType.physicalTransformation ||
+        command.economicType ==
+            ZarSettlementEconomicType.physicalTransformationReversal) {
+      return null;
+    }
     final lotId = _resolveLotId(command, store);
     if (lotId == null) return null;
     final goldMove = _goldMovement(receipt.movements);

@@ -15,6 +15,7 @@ import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_accounting_types.dart';
+import '../../domain/accounting/zar_c4_noloss_policy.dart';
 import '../../domain/accounting/zar_canonical_command.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
@@ -446,6 +447,18 @@ class ZarCloudOfflineRepository
               );
               continue;
             }
+            if (_isC4HeldAccountingCommand(
+              command: command,
+              eventId: fresh.entityId,
+            )) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError:
+                    'C4 lab transform transport blocked; pending payload retained',
+              );
+              continue;
+            }
             // Recover half-applied remaps, and re-resolve authoritative
             // obligation ids when agreement was already acked but dependent
             // remap was interrupted before the delivery POST.
@@ -801,6 +814,111 @@ class ZarCloudOfflineRepository
     return false;
   }
 
+  /// C4 events and later affected-pool cost-dependent posts stay pre-transport.
+  bool _isC4HeldAccountingCommand({
+    required Map<String, Object?> command,
+    required String eventId,
+  }) {
+    final type = '${command['economicType'] ?? ''}';
+    if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final provenance = accounting.loadC4PolicyProvenance(_remote.workspaceId);
+    if (provenance.isEmpty) return false;
+    final id = eventId.trim();
+    if (provenance.any((p) => p.eventId == id)) return true;
+    final affected = <String>{
+      for (final p in provenance) p.sourceAssetKey,
+      for (final p in provenance) p.destAssetKey,
+    };
+    DateTime? firstC4;
+    for (final p in provenance) {
+      if (p.kind != 'physicalTransformation') continue;
+      if (firstC4 == null || p.recordedAt.isBefore(firstC4)) {
+        firstC4 = p.recordedAt;
+      }
+    }
+    if (firstC4 == null) return false;
+    final eventRows = accounting.rawDatabase.select(
+      '''SELECT created_at FROM zar_acct_events WHERE event_id = ? LIMIT 1''',
+      [id],
+    );
+    if (eventRows.isEmpty) return false;
+    final created = DateTime.parse(
+      eventRows.first['created_at'] as String,
+    ).toUtc();
+    if (!created.isAfter(firstC4) && created != firstC4) {
+      // Earlier independent traffic may still POST.
+    }
+    final moves = accounting.rawDatabase.select(
+      '''SELECT asset_identity_key FROM zar_acct_movements
+         WHERE event_id = ?''',
+      [id],
+    );
+    final touchesAffected = moves.any(
+      (m) => affected.contains('${m['asset_identity_key'] ?? ''}'),
+    );
+    if (touchesAffected && !created.isBefore(firstC4)) {
+      return true;
+    }
+    if (type == 'payablePayment' || type == 'collection') {
+      final fulfillments = accounting.obligationIdsFulfilledBySettlementEvent(
+        id,
+      );
+      final payload = command['payload'];
+      final map = payload is Map
+          ? Map<String, Object?>.from(payload)
+          : const <String, Object?>{};
+      final explicit = (map['obligationId'] as String?)?.trim() ?? '';
+      final obligationIds = <String>{...fulfillments};
+      if (explicit.isNotEmpty) obligationIds.add(explicit);
+      if (obligationIds.isEmpty) return true;
+      for (final obl in obligationIds) {
+        final opening = accounting.obligationOpeningEventId(obl);
+        if (opening == null || opening.isEmpty) return true;
+        if (_isC4HeldAccountingCommand(
+          command: const {'economicType': 'delivery'},
+          eventId: opening,
+        )) {
+          return true;
+        }
+        final corr = accounting.obligationCorrelationKeys(obl);
+        if (corr == null) continue;
+        final trade = corr.linkedTradeId;
+        if (trade.isEmpty) continue;
+        final related = accounting.rawDatabase.select(
+          '''SELECT f.event_id AS event_id, o.payload_json AS payload_json
+             FROM zar_acct_obligation_fulfilments f
+             JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
+             WHERE o.workspace_id = ?''',
+          [_remote.workspaceId],
+        );
+        for (final row in related) {
+          try {
+            final payloadMap = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+            );
+            final linked =
+                '${payloadMap['linkedTradeId'] ?? payloadMap['sourceDealId'] ?? ''}'
+                    .trim();
+            if (linked != trade) continue;
+            final deliveryId = '${row['event_id'] ?? ''}'.trim();
+            if (deliveryId.isEmpty) continue;
+            if (_isC4HeldAccountingCommand(
+              command: const {'economicType': 'delivery'},
+              eventId: deliveryId,
+            )) {
+              return true;
+            }
+          } catch (_) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   bool _eventIdIsC3LotBound(String eventId) {
     final accounting = _accounting;
     final id = eventId.trim();
@@ -841,9 +959,13 @@ class ZarCloudOfflineRepository
       );
       final command = Map<String, Object?>.from(envelope['command'] as Map);
       return _isC3BoundAccountingCommand(
-        command: command,
-        eventId: row.entityId,
-      );
+            command: command,
+            eventId: row.entityId,
+          ) ||
+          _isC4HeldAccountingCommand(
+            command: command,
+            eventId: row.entityId,
+          );
     } catch (_) {
       return false;
     }

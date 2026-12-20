@@ -195,6 +195,37 @@ class ZarAccountingSqlite {
   void insertMeltedLotBinding(
     ZarMeltedLotBindingRecord record, {
     required bool alreadyInTransaction,
+    bool validateNow = true,
+  }) => _webUnavailable();
+
+  ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) =>
+      _webUnavailable();
+
+  List<ZarC4PolicyProvenanceRecord> loadC4PolicyProvenance(
+    String workspaceId,
+  ) => _webUnavailable();
+
+  void authorizeC4LabWorkspace({
+    required String workspaceId,
+    required String policyId,
+    required String policyVersion,
+  }) => _webUnavailable();
+
+  void insertC4ChildLot(
+    ZarMeltedLotRecord record, {
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
+
+  void insertC4PolicyProvenance(
+    ZarC4PolicyProvenanceRecord record, {
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
+
+  void markC4ProvenanceReversed({
+    required String workspaceId,
+    required String originalEventId,
+    required String reversalEventId,
+    required bool alreadyInTransaction,
   }) => _webUnavailable();
 
   ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({

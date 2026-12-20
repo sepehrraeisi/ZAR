@@ -1,5 +1,6 @@
 import '../zar_domain_models.dart';
 import 'zar_account.dart';
+import 'zar_c4_noloss_policy.dart';
 import 'zar_accounting_event.dart';
 import 'zar_accounting_policy.dart';
 import 'zar_accounting_types.dart';
@@ -53,6 +54,13 @@ class ZarAccountingLedgerStore {
 
   /// Session permissions for authoritative manufactured catalog/pricing reads.
   ZarUserPermissionSnapshot? manufacturedAuthSession;
+
+  /// Durable C4 lab authorization hydrated from SQLite. Default fail-closed.
+  bool c4LabAuthorized = false;
+  String? c4LabWorkspaceId;
+  String? c4PolicyId;
+  String? c4PolicyVersion;
+  final Map<String, ZarC4PolicyProvenanceRecord> c4Provenance = {};
 
   final Map<String, ZarAccount> accounts = {};
   final Map<String, ZarAccountingEvent> events = {};
@@ -312,6 +320,11 @@ class ZarAccountingLedgerStore {
     'idempotencyFingerprint': Map<String, String>.from(idempotencyFingerprint),
     'eventSyncStatus': Map<String, String>.from(eventSyncStatus),
     'memberUserIds': memberUserIds.toList(growable: false),
+    'c4LabAuthorized': c4LabAuthorized,
+    'c4LabWorkspaceId': c4LabWorkspaceId,
+    'c4PolicyId': c4PolicyId,
+    'c4PolicyVersion': c4PolicyVersion,
+    'c4Provenance': c4Provenance.map((k, v) => MapEntry(k, v.toSqlRow())),
     'openPeriod': openPeriod == null
         ? null
         : {
@@ -426,6 +439,22 @@ class ZarAccountingLedgerStore {
     memberUserIds
       ..clear()
       ..addAll((snap['memberUserIds']! as List).cast<String>());
+    c4LabAuthorized = snap['c4LabAuthorized'] == true;
+    c4LabWorkspaceId = snap['c4LabWorkspaceId'] as String?;
+    c4PolicyId = snap['c4PolicyId'] as String?;
+    c4PolicyVersion = snap['c4PolicyVersion'] as String?;
+    c4Provenance
+      ..clear()
+      ..addAll(
+        ((snap['c4Provenance'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarC4PolicyProvenanceRecord.fromSqlRow(
+              Map<String, Object?>.from(v as Map),
+            ),
+          ),
+        ),
+      );
     final p = snap['openPeriod'] as Map?;
     openPeriod = p == null
         ? null

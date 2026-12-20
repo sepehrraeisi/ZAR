@@ -35,6 +35,9 @@ void main() {
           'meltedAssays',
           // E2-C3 schema-8: movement-bound lot allocations (may be empty).
           'meltedLotBindings',
+          // E2-C4 schema-9: isolated lab auth + policy provenance (may be empty).
+          'c4LabPermit',
+          'c4PolicyProvenance',
         ])
           key: {'rows': <Map<String, Object?>>[]},
         'ops': {

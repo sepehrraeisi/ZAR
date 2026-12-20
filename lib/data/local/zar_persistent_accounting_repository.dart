@@ -38,6 +38,34 @@ class ZarPersistentAccountingRepository {
     loadBindings: () => db.loadMeltedLotBindings(workspaceId),
   );
 
+  ZarC4NoLossBinder _c4Binder() => ZarC4NoLossBinder(
+    loadLot: (lotId) =>
+        db.loadMeltedLotInternal(workspaceId: workspaceId, lotId: lotId),
+    loadAssays: (lotId) =>
+        db.loadMeltedAssaysInternal(workspaceId: workspaceId, lotId: lotId),
+    loadBindings: () => db.loadMeltedLotBindings(workspaceId),
+    loadProvenance: () => db.loadC4PolicyProvenance(workspaceId),
+  );
+
+  /// Isolated disposable lab authorization. Industry config cannot activate C4.
+  void authorizeC4Lab({
+    String policyId = ZarC4NoLossPolicy.policyId,
+    String policyVersion = ZarC4NoLossPolicy.policyVersion,
+  }) {
+    db.authorizeC4LabWorkspace(
+      workspaceId: workspaceId,
+      policyId: policyId,
+      policyVersion: policyVersion,
+    );
+    final store = _store;
+    if (store != null) {
+      store.c4LabAuthorized = true;
+      store.c4LabWorkspaceId = workspaceId;
+      store.c4PolicyId = policyId;
+      store.c4PolicyVersion = policyVersion;
+    }
+  }
+
   String meltedLotRemainingGrams(String lotId) =>
       _c3Binder().remainingForLot(lotId, memoryStore);
 
@@ -60,6 +88,7 @@ class ZarPersistentAccountingRepository {
     bool authorizeActorToPost = false,
   }) {
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    db.ensureSchema();
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     if (db.hasAccounts(workspaceId)) {
       db.hydrateInto(store);
@@ -153,6 +182,7 @@ class ZarPersistentAccountingRepository {
         if (!existing) {
           _assertPersistedC3Industry(command: command, store: store);
           _c3Binder().validateBeforePost(command: command, store: store);
+          _assertC4WriterBoundary(command: command, store: store);
         }
         final receipt = engine.post(command);
         if (!receipt.replayed) {
@@ -189,6 +219,62 @@ class ZarPersistentAccountingRepository {
           );
           if (binding != null) {
             db.insertMeltedLotBinding(binding, alreadyInTransaction: true);
+          }
+          if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
+            if (debugFailAt == 'after_accounting_before_c4_lot') {
+              throw const FormatException(
+                'injected failure between accounting and C4 lot writes',
+              );
+            }
+            final child = _c4Binder().destLotToInsert(
+              command: command,
+              receipt: receipt,
+            );
+            if (child != null) {
+              db.insertC4ChildLot(child, alreadyInTransaction: true);
+            }
+            final c4Bindings = _c4Binder().bindAfterPost(
+              command: command,
+              receipt: receipt,
+              store: store,
+            );
+            for (final row in c4Bindings) {
+              db.insertMeltedLotBinding(
+                row,
+                alreadyInTransaction: true,
+                validateNow: false,
+              );
+            }
+            if (c4Bindings.isNotEmpty) {
+              db.validateDurableMeltedBindings(workspaceId);
+            }
+            final provenance = _c4Binder().provenanceAfterPost(
+              command: command,
+              receipt: receipt,
+              store: store,
+            );
+            db.insertC4PolicyProvenance(
+              provenance,
+              alreadyInTransaction: true,
+            );
+            store.c4Provenance[provenance.eventId] = provenance;
+            if (command.economicType ==
+                ZarSettlementEconomicType.physicalTransformationReversal) {
+              final originalId =
+                  (command.payload['originalEventId'] as String).trim();
+              db.markC4ProvenanceReversed(
+                workspaceId: workspaceId,
+                originalEventId: originalId,
+                reversalEventId: receipt.event.eventId,
+                alreadyInTransaction: true,
+              );
+              final prior = store.c4Provenance[originalId];
+              if (prior != null) {
+                store.c4Provenance[originalId] = prior.copyWith(
+                  reversedByEventId: receipt.event.eventId,
+                );
+              }
+            }
           }
         }
         receipts.add(receipt);
@@ -711,5 +797,34 @@ ON CONFLICT(id) DO UPDATE SET
       return (asset: asset, requireEnabledAsset: false);
     }
     return null;
+  }
+
+  void _assertC4WriterBoundary({
+    required ZarPostAccountingCommand command,
+    required ZarAccountingLedgerStore store,
+  }) {
+    if (!ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
+      return;
+    }
+    ZarC4NoLossPolicy.assertLabAuthorized(store);
+    _c4Binder().validateBeforePost(command: command, store: store);
+    try {
+      final raw = db.loadIndustryConfig(workspaceId);
+      if (raw == null) {
+        throw const FormatException(
+          'پیکربندی صنفی برای مسیر C4 آب‌شده موجود نیست.',
+        );
+      }
+      final caps = ZarWorkspaceCapabilities.fromMap(raw);
+      if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
+        throw const FormatException(
+          'فعالیت طلای آب‌شده در این پروفایل صنفی پیکربندی نشده است.',
+        );
+      }
+    } on FormatException {
+      rethrow;
+    } on Object {
+      throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
+    }
   }
 }

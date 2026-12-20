@@ -1790,7 +1790,7 @@ void main() {
         );
         expect(h.repo.meltedLotRemainingGrams('lotD'), '20');
         backup = h.db.exportBackup(ws);
-        expect(backup['schemaVersion'], 8);
+        expect(backup['schemaVersion'], ZarAccountingSqlite.schemaVersion);
         expect(backup.containsKey('meltedLotBindings'), isTrue);
         h.db.close();
       }
@@ -2370,7 +2370,7 @@ void main() {
         meltedLotId: 'lotS',
       );
       final backup8 = h.db.exportBackup(ws);
-      expect(backup8['schemaVersion'], 8);
+      expect(backup8['schemaVersion'], ZarAccountingSqlite.schemaVersion);
       h.db.close();
 
       final schema7 = Map<String, Object?>.from(backup8)
