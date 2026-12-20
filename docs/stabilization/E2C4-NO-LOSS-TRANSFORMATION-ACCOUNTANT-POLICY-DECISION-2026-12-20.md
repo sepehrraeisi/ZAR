@@ -1,7 +1,7 @@
 # E2-C4 — No-loss transformation accountant policy decision package
 
 **Document type:** Bounded **policy decision record** for specialist accountant review.  
-**Package status:** **E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW**  
+**Package status:** **E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION**  
 **Date:** 2026-12-20 (package); partial feedback recorded 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -22,7 +22,7 @@
 | Owner confirmation meaning | Confirms the **bounded no-loss-only candidate scope** as the next policy decision. **Not** accountant sign-off. **Not** D5/D9 activation. **Not** implementation authorization. |
 | Partial owner-transmitted accountant feedback | Recorded from Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Verbatim Persian text and reconciliation: `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. Supports 750-equivalent normalization and unchanged aggregate amount in the stated 75 g → 74 g example. **Not** independently authenticated specialist approval. |
 | Specialist accountant approval of D5/D9 package | **Not recorded. Do not fabricate.** §5 remains pending. |
-| Owner research-based DEV policy path | Recorded from comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. Reviewed `C4-NOLOSS-DEV-GOV-v0.1` @ `8f1eee10f591cab8eb247d02b1a10df9d30f5825` was **NOT ACCEPTED** by review [`6432855199`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432855199). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` is pending independent residual review. **Not** authenticated specialist approval. **Not** commercial compliance. **Not** activated. |
+| Owner research-based DEV policy path | Recorded from comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Amendment: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. Reviewed `C4-NOLOSS-DEV-GOV-v0.1` @ `8f1eee10f591cab8eb247d02b1a10df9d30f5825` was **NOT ACCEPTED** by review [`6432855199`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432855199). `C4-NOLOSS-DEV-GOV-v0.2` is independently accepted at **DEV/LAB policy-governance** scope by review [`6432882886`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432882886) on exact HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`. **Not** authenticated specialist approval. **Not** commercial compliance. **Not** activated. |
 | Toman storage | Integer Toman preserved. Toman-to-Rial migration **permanently rejected**. |
 | D6 verified-loss A/B/C | **POLICY-BLOCKED — not selected** |
 | D7 normal/abnormal/unexplained shortage | **Blocked** |
@@ -320,8 +320,8 @@ Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 ap
 - Actual CI on stacked Draft #211: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 - Do not treat this package as independently authenticated specialist approval or policy activation.
-- Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Reviewed amendment `v0.1` @ `8f1eee1…` is **NOT ACCEPTED** (`6432855199`). Residual-corrected proposal `C4-NOLOSS-DEV-GOV-v0.2` awaits independent residual review. Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval. Commercial/production still requires that specialist gate. The proposed lab-only exception (ADR §10.2) is not effective now and does not fill §5.
+- Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Reviewed amendment `v0.1` @ `8f1eee1…` is **NOT ACCEPTED** (`6432855199`). `C4-NOLOSS-DEV-GOV-v0.2` is independently accepted at DEV/LAB policy-governance scope (`6432882886` @ `e4a3ba9…`). Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval. Commercial/production still requires that specialist gate. The lab-only exception (ADR §10.2) is not effective until separate owner implementation authorization and does not fill §5.
 
-**STOP: E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW.**
+**STOP: E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
 
 Implementation remains unauthorized.

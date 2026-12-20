@@ -1,9 +1,9 @@
 # E2-C4 — Research-based DEV policy governance amendment
 
 **Document type:** Versioned **docs-only** policy-governance amendment.  
-**Policy ID / version:** `C4-NOLOSS-DEV-GOV-v0.2` (residual-corrected proposal; supersedes unaccepted `v0.1` as proposal text only).  
-**Amendment status:** **PROPOSED — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW (GOV-R1–R3)**  
-**Package status:** **E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW**  
+**Policy ID / version:** `C4-NOLOSS-DEV-GOV-v0.2`  
+**Amendment status:** **ACCEPTED — DEV/LAB POLICY GOVERNANCE ONLY** (review `6432882886` on exact reviewed amendment HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`). **Not activated.**  
+**Package status:** **E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION**  
 **Date:** 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -23,17 +23,20 @@
 | Partial owner-transmitted accountant feedback | Comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). **Not** authenticated specialist approval. Recording: `E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. |
 | Owner confirmation of research-based DEV policy path | Comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274) (`sepehrraeisi`, `author_association: OWNER`, `2026-12-20T22:15:15Z`). Owner replied «بله، تأیید می‌کنم.» |
 | Independent review of proposed `C4-NOLOSS-DEV-GOV-v0.1` | Review [`6432855199`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432855199) on exact reviewed amendment HEAD `8f1eee10f591cab8eb247d02b1a10df9d30f5825`. **NOT ACCEPTED — PENDING BOUNDED GOVERNANCE RESIDUAL REVIEW (GOV-R1–R3).** |
-| This residual-corrected proposal (`v0.2`) | Docs-only correction of **GOV-R1–R3 only**. Independent residual review is **pending**. Not accepted by this writing. |
+| Independent residual review of `C4-NOLOSS-DEV-GOV-v0.2` | Review [`6432882886`](https://github.com/sepehrraeisi/ZAR/pull/211#pullrequestreview-6432882886) on exact reviewed amendment HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`. **ACCEPTED — DEV/LAB POLICY GOVERNANCE ONLY.** GOV-R1–R3 **CLOSED** at policy-governance design level only. |
 | Authenticated accountant approval | **Not recorded. Do not fabricate.** Specialist review remains required for commercial / production use. Decision-package §5 remains blank. |
+| Separate owner implementation authorization | **Not recorded. Waiting.** Governance acceptance ≠ implementation authorization. |
 | Implementation / C5 / merge / production | **Unauthorized**. |
 
 Owner comment `7895609274` authorizes preparation of a **docs-only, versioned** amendment for independent review. It requires documentation and independent review **before** any separate implementation authorization. It does **not** activate D5/D9, does **not** implement C4, and does **not** convert partial accountant feedback into specialist sign-off.
 
 Review `6432855199` accepted, as **proposal content only**, integer Toman, no Rial migration, native fineness/weight, distinct WAC pools, display-only 750 conversion, proposed D5, integer residual, existing account mapping, C4 reversal/containment, D6–D8 blocked, partial accountant attribution, and the W2/W3/W4-R / distinct-vs-homogeneous numerical distinctions. Those accepted design items are preserved. This writing addresses **only** GOV-R1–R3.
 
-**Classification of this amendment:** research-backed, owner-authorized **DEV / lab** policy proposal. It is not authenticated accountant approval and not commercial / statutory readiness.
+Review `6432882886` accepted this bounded v0.2 research-based DEV/lab policy-governance contract. That fulfills the independent-review prerequisite. It does **not** fulfill separate owner implementation authorization, does **not** activate D5/D9, and does **not** authorize posting. GOV-R1–R3 are closed at policy-governance design level only. Prospective GOV-R2/R3 controls still require executable implementation witnesses after later authorization. Design oracles are not runtime evidence.
 
-Reviewed technical design HEAD remains `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Reviewed amendment HEAD remains `8f1eee10f591cab8eb247d02b1a10df9d30f5825`. Later docs tips are **not** the reviewed design HEAD and **not** the reviewed amendment HEAD.
+**Classification of this amendment:** research-backed, owner-authorized **DEV / lab** policy-governance contract, independently accepted at that bounded scope. It is not authenticated accountant approval and not commercial / statutory readiness.
+
+Reviewed technical design HEAD remains `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Reviewed unaccepted `v0.1` HEAD remains `8f1eee10f591cab8eb247d02b1a10df9d30f5825`. Reviewed and accepted `v0.2` amendment HEAD is `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`. Later docs tips that record this acceptance are **not** the reviewed design HEAD and **not** the reviewed amendment HEAD.
 
 ---
 
@@ -88,9 +91,9 @@ Cited sources support **general** inventory-cost, fine-content, transferred-cost
 
 ---
 
-## 4. Proposed DEV policy content (`C4-NOLOSS-DEV-GOV-v0.2`)
+## 4. Accepted DEV/lab policy-governance content (`C4-NOLOSS-DEV-GOV-v0.2`)
 
-These rows are the **proposed** research-based DEV policy for independent residual review. They are **not activated**. Accepted `v0.1` numerical content is preserved; GOV-R1–R3 add the missing governance, isolation, and D9 contracts.
+These rows are the independently accepted research-based DEV/lab policy-governance contract (review `6432882886`). They are **not activated**. Accepted `v0.1` numerical content is preserved; GOV-R1–R3 closed the governance, isolation, and D9 contracts at design level only.
 
 ### 4.1 Operation distinctions (mandatory)
 
@@ -103,7 +106,7 @@ These rows are the **proposed** research-based DEV policy for independent residu
 | Shortage classification (D7) | **Blocked**. |
 | Processing-fee posting (D8) | **Blocked**. Real fees, additional valued inputs, and separately valued byproducts are **out** of this limited no-loss oracle. |
 
-Partial accountant feedback supports the display-normalization / amount-constancy example. It does **not** by itself approve physical transformation. Physical transformation is proposed here only as an owner-authorized research-based DEV path, still pending independent residual review.
+Partial accountant feedback supports the display-normalization / amount-constancy example. It does **not** by itself approve physical transformation. Physical transformation is accepted here only as an owner-authorized research-based DEV/lab governance path. Implementation remains unauthorized pending separate owner authorization.
 
 ### 4.2 D5 — pooled WAC carrying transfer (proposed DEV; unactivated)
 
@@ -164,7 +167,7 @@ Proposed no-loss journal shape:
 
 Net shared `inventory_gold` GL: **0**. Sources do **not** mandate `acct-1400`. This mapping reuses the accepted engine chart.
 
-### 4.5 D9 — exact finite canonical native-decimal storage (GOV-R3; proposed DEV; unactivated)
+### 4.5 D9 — exact finite canonical native-decimal storage (GOV-R3 CLOSED at design level; unactivated)
 
 D9 uses the **accepted variable-scale** `ZarExactDecimal` domain. This amendment introduces **no** new arbitrary physical-scale cap and **no** named scale \(S\). Accepted engine, schema, and money units are unchanged.
 
@@ -262,7 +265,7 @@ Until C4 sync is separately authorized, classify **before** remap and HTTP POST:
 
 Accepted C3-R4b/R4c and B5 containment remain in force. This §4.8 containment remains required for any **later** authorized local lab posting. It is not C5 implementation and not PocketBase C4 sync.
 
-### 4.9 GOV-R1 — explicit conditional precedence (proposed; not effective now)
+### 4.9 GOV-R1 — explicit conditional precedence (CLOSED at policy-governance design level; lab exception still not effective)
 
 The legacy ADR accountant prerequisites remain the **default and commercial/production rule**. They are **not** silently deleted:
 
@@ -270,14 +273,14 @@ The legacy ADR accountant prerequisites remain the **default and commercial/prod
 - Paragraph after D12: D5, residual rounding, account roles, D9, reversal and containment still require recorded specialist accountant approval.
 - ADR §10(2): before any implementation of a financial path, recorded owner **and** specialist accountant confirmation of D5 if a no-loss path is in that slice, including residual rounding, account roles, and D9.
 
-This amendment proposes a **narrow conditional override** of those three clauses. The override is **not effective** in this writing.
+This amendment records a **narrow conditional override** of those three clauses. The override is **not effective** now.
 
 **Conditions that must all hold before the override can apply:**
 
-1. Independent acceptance of this residual-corrected amendment (`C4-NOLOSS-DEV-GOV-v0.2`), including GOV-R1–R3.
-2. A **separate** owner implementation authorization that names this policy ID/version and the isolated lab-only scope.
+1. Independent acceptance of this amendment (`C4-NOLOSS-DEV-GOV-v0.2`), including GOV-R1–R3. **Fulfilled** by review `6432882886` on exact HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`.
+2. A **separate** owner implementation authorization that names this policy ID/version and the isolated lab-only scope. **Not recorded. Waiting.**
 
-**If and only if both conditions later hold**, the override applies **only** to:
+**If and only if both conditions hold**, the override applies **only** to:
 
 - this no-loss lab policy/version;
 - an authorized isolated disposable lab/fixture workspace under §4.10;
@@ -294,9 +297,9 @@ This amendment proposes a **narrow conditional override** of those three clauses
 
 **Commercial / production gate (preserved):** independently authenticated specialist accountant approval remains required before any commercial or production use. Accountant decision-package §5 stays blank. This research-based DEV path is not a substitute for that gate, is not authenticated accountant approval, and is not commercial / statutory compliance.
 
-No silent override. This document does not itself accept the amendment or authorize implementation.
+No silent override. Governance acceptance does not activate D5/D9 and does not authorize implementation.
 
-### 4.10 GOV-R2 — fail-closed lab-only authorization at the authoritative writer boundary
+### 4.10 GOV-R2 — fail-closed lab-only authorization at the authoritative writer boundary (CLOSED at design level; executable witnesses still required after later authorization)
 
 A release label or UI switch is **not** isolation. Isolation is the reason a research-based DEV policy may later be considered without authenticated specialist sign-off. Any later authorized C4 mutation must therefore be gated at the **authoritative repository/writer boundary**, before durable mutation.
 
@@ -334,7 +337,7 @@ Reject means **zero** new event, journal, movement, outbox, lot-remaining, carry
 
 | ID | Context | Expected |
 | --- | --- | --- |
-| **GOV-R2-P** | Authorized isolated disposable lab workspace + exact `C4-NOLOSS-DEV-GOV-v0.2` + later independent acceptance + later separate owner implementation authorization + otherwise eligible W2 no-loss command | Writer may proceed **only after** those later gates. This proposal itself still authorizes **no** posting. If those later gates are unmet, treat as **GOV-R2-N2/N3** |
+| **GOV-R2-P** | Authorized isolated disposable lab workspace + exact `C4-NOLOSS-DEV-GOV-v0.2` + recorded independent acceptance `6432882886` + later separate owner implementation authorization + otherwise eligible W2 no-loss command | Writer may proceed **only after** separate owner implementation authorization. Governance acceptance itself authorizes **no** posting. If implementation authorization is unmet, treat as **GOV-R2-N2/N3** |
 | **GOV-R2-N1** | Same W2 command on a normal / commercial workspace | **Reject** before mutation. Event/journal/movement/outbox/lot/policy deltas **all 0** |
 | **GOV-R2-N2** | Lab-looking command with **missing** lab authorization | **Reject** before mutation. All durable deltas **0** |
 | **GOV-R2-N3** | Lab workspace with mismatched or unknown policy version (for example `v0.1` after this residual proposal, or any unnamed version) | **Reject** before mutation. All durable deltas **0** |
@@ -370,7 +373,7 @@ W5-A / W5-B / W23 remain **out** because D6 and D8 stay blocked. Real fees, addi
 
 | Item | Status |
 | --- | --- |
-| Activation of `C4-NOLOSS-DEV-GOV-v0.2` | **Not activated**. Pending independent residual review of GOV-R1–R3. |
+| Activation of `C4-NOLOSS-DEV-GOV-v0.2` | **Not activated**. Governance accepted DEV/LAB only. Waiting for separate owner implementation authorization. |
 | Reviewed unaccepted `v0.1` | HEAD `8f1eee10f591cab8eb247d02b1a10df9d30f5825`; review `6432855199` **NOT ACCEPTED**. |
 | Authenticated accountant approval | **Not recorded**. Required before commercial / production use. §5 of the decision package remains blank. |
 | D6 verified-loss A/B/C | **Blocked** |
@@ -380,7 +383,7 @@ W5-A / W5-B / W23 remain **out** because D6 and D8 stay blocked. Real fees, addi
 | Homogeneous 750-equivalent WAC pool | **Rejected** |
 | Toman-to-Rial migration | **Permanently rejected** |
 | C5 / PB C4 sync / F9 | **Unauthorized** |
-| Implementation | **Unauthorized** until independent residual review **and** separate owner implementation authorization |
+| Implementation | **Unauthorized**. Independent residual review `6432882886` is recorded. Separate owner implementation authorization is still required. |
 | ACC-20 / ACC-21 | **Open**. No statutory / tax / NRV / FX compliance claim. |
 | MLT-03 / TX-15 | Remain **PLANNED / unimplemented** |
 
@@ -395,9 +398,10 @@ W5-A / W5-B / W23 remain **out** because D6 and D8 stay blocked. Real fees, addi
 | E2-C2 | `0d054fba7e4deb76fecb0a13e4b45ba61c02d638` |
 | E2-C3 | `215943626209c6d624f2ee98d7c9bf4a1225faf1`; review `6429365878` |
 | C4 design | reviewed HEAD `7dd34ffec12a55cc35df0e3166b552babdb9e700`; review `6429515607`; C4-D-R1…R4 closed at design-contract level only |
-| C4 proposed amendment `v0.1` | reviewed HEAD `8f1eee10f591cab8eb247d02b1a10df9d30f5825`; review `6432855199` **NOT ACCEPTED** pending GOV-R1–R3 |
+| C4 proposed amendment `v0.1` | reviewed HEAD `8f1eee10f591cab8eb247d02b1a10df9d30f5825`; review `6432855199` **NOT ACCEPTED** |
+| **C4 accepted amendment `v0.2`** | **reviewed HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`; review `6432882886` ACCEPTED — DEV/LAB POLICY GOVERNANCE ONLY** |
 
-Do not reopen accepted C1 / C2 / C3 / B5. Do not reopen C4-D-R1…R4. Do not treat this docs tip as the reviewed design HEAD or the reviewed amendment HEAD.
+Do not reopen accepted C1 / C2 / C3 / B5. Do not reopen C4-D-R1…R4. Do not treat a later acceptance-recording docs tip as the reviewed design HEAD or the reviewed amendment HEAD.
 
 ---
 
@@ -405,7 +409,7 @@ Do not reopen accepted C1 / C2 / C3 / B5. Do not reopen C4-D-R1…R4. Do not tre
 
 | ID | InitialStatus | This amendment | Product / package claim |
 | --- | --- | --- | --- |
-| **MLT-03** | PLANNED | Residual-corrected DEV policy proposed; pending independent residual review | **Not closed**; unimplemented |
+| **MLT-03** | PLANNED | DEV/lab policy-governance accepted; implementation unauthorized | **Not closed**; unimplemented |
 | **TX-15** | PLANNED | Melt / shortage still unimplemented; loss path blocked | **Not closed**; unimplemented |
 | MLT-02 | PARTIAL | Coordination only | Remains **PARTIAL** |
 | MLT-04 | PARTIAL | 750-equivalent remains display coordination | Remains **PARTIAL** |
@@ -424,11 +428,12 @@ Do not reopen accepted C1 / C2 / C3 / B5. Do not reopen C4-D-R1…R4. Do not tre
 - No merge of Draft #210 or Draft #211.
 - Reviewed C4 design HEAD remains `7dd34ffec12a55cc35df0e3166b552babdb9e700`.
 - Reviewed unaccepted amendment HEAD remains `8f1eee10f591cab8eb247d02b1a10df9d30f5825`.
-- This residual-corrected amendment is **proposed**, not independently reviewed, not activated, and not implementation authorization.
+- Reviewed and accepted `v0.2` amendment HEAD is `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b` (review `6432882886`).
+- This amendment is independently accepted at **DEV/LAB policy-governance** scope only. It is **not activated** and is **not** implementation authorization.
 - Distinguish: owner-authorized research-based DEV policy ≠ authenticated accountant approval ≠ commercial / statutory compliance.
-- Actual CI on stacked Draft #211 remains GitGuardian-only unless later checks actually run. Workflows not modified. Not a five-check pass.
+- Actual CI on reviewed amendment HEAD `e4a3ba9`: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 
-**STOP: E2-C4 — PENDING INDEPENDENT GOVERNANCE RESIDUAL REVIEW.**
+**STOP: E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
 
 Implementation remains unauthorized.
