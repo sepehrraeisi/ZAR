@@ -1,7 +1,8 @@
 # E2-C4 — Partial accountant feedback and research reconciliation
 
 **Document type:** Docs-only **recording and reconciliation**.  
-**Package status:** **E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION**  
+**Package status:** **E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW**  
+**Later owner path confirmation:** comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). This recording remains the verbatim partial-feedback source. It is **not** authenticated specialist approval. Proposed DEV policy amendment: `E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`.  
 **Date:** 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -107,7 +108,7 @@ Exact arithmetic of that example:
 - D6 / D7 / D8.
 - Implementation authorization.
 
-**Final policy scope confirmation remains pending.** Silence on those items is not approval.
+**This feedback recording itself does not confirm final policy scope.** Later owner comment `7895609274` confirmed the research-based DEV policy path for a separate amendment. Silence on D5/D9 details in the quoted feedback is still not specialist approval.
 
 ---
 
@@ -253,7 +254,8 @@ Do not reopen accepted C1 / C2 / C3 / B5. Do not treat this docs tip as the revi
 - Actual CI on stacked Draft #211 remains GitGuardian-only unless later checks actually run. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 - Do not treat this recording as independently authenticated specialist approval or policy activation.
+- Later owner path confirmation `7895609274` authorized a separate proposed DEV policy amendment, still pending independent review.
 
-**STOP: E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION.**
+**STOP: E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW.**
 
 Implementation remains unauthorized.

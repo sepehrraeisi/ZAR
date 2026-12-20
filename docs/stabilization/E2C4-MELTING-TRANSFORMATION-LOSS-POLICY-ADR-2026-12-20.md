@@ -1,12 +1,13 @@
 # E2-C4 — Melting, Fineness Transformation & Verified Loss
 
 **Document type:** Accounting **Policy ADR** + technical design contract.  
-**Package status:** **E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION**  
+**Package status:** **E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW**  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
 **Independent design acceptance review:** **`6429515607`** on exact reviewed design HEAD **`7dd34ffec12a55cc35df0e3166b552babdb9e700`**. Prior residual review `6429478791`. **C4-D-R1…R4 CLOSED at design-contract level only.**  
 **Owner candidate scope confirmation:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7884664291`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7884664291). Confirms ADR §10.1 **for accountant review only**. **Not** D5/D9 activation.  
 **Partial accountant feedback:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Owner-transmitted verbatim Persian text is recorded in `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. **Not** independently authenticated specialist approval.  
-**No** D5/D9 policy approval is claimed. **D5 and D9 remain unactivated.** **D6/D7/D8 remain blocked.** Design acceptance ≠ owner candidate-scope confirmation ≠ owner-transmitted partial feedback ≠ independently authenticated specialist approval ≠ implementation authorization.  
+**Owner research-based DEV policy path:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1`: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md`. **Pending independent review. Not activated.**  
+**No** D5/D9 activation is claimed. **D5 and D9 remain unactivated** until independent amendment review. **D6/D7/D8 remain blocked.** Design acceptance ≠ owner candidate-scope confirmation ≠ owner-transmitted partial feedback ≠ owner-authorized research-based DEV policy path ≠ independently authenticated specialist approval ≠ commercial compliance ≠ implementation authorization.  
 **Toman storage:** integer Toman preserved. Toman-to-Rial migration **permanently rejected**.  
 **Accountant decision package:** `docs/stabilization/E2C4-NO-LOSS-TRANSFORMATION-ACCOUNTANT-POLICY-DECISION-2026-12-20.md`  
 **Not:** product acceptance; financial-policy activation; Flutter / engine / schema / PocketBase / production change; merge; C5; self-acceptance; statutory / tax / accounting-standard compliance claim.  
@@ -505,7 +506,7 @@ Do **not** treat this candidate, or the owner scope confirmation, as accountant 
 6. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams — **D9**.
 7. Name expense / recovery accounts if A or C is chosen.
 8. Approve first-slice bound (owned, one source lot, child dest, same cashbox, distinct keys, positive recovery).
-9. Independent design acceptance is recorded (`6429515607`). Owner candidate scope is confirmed (`7884664291`). Partial owner-transmitted accountant feedback is recorded (`7895483482`). Next: **final policy scope confirmation** and, separately, independently authenticated specialist approval of D5/D9 details if those items are to be activated; later still: **separate** implementation authorization. D6/D7/D8 stay blocked.
+9. Independent design acceptance is recorded (`6429515607`). Owner candidate scope is confirmed (`7884664291`). Partial owner-transmitted accountant feedback is recorded (`7895483482`). Owner confirmed the research-based DEV policy path (`7895609274`). Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` is pending **independent policy-governance review**. Later still: authenticated specialist approval before commercial / production use, and **separate** implementation authorization. D6/D7/D8 stay blocked.
 
 ---
 
@@ -516,10 +517,10 @@ Do **not** treat this candidate, or the owner scope confirmation, as accountant 
 - No recursive CI pin of documentation tips.
 - Workflows are **not** modified to manufacture green design CI. Stacked PR base is `feature/e2c3-melted-purchase-sale-lot-binding`, which is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist; actual check status must be reported honestly.
 - Independent design acceptance review `6429515607` on exact HEAD `7dd34ffec12a55cc35df0e3166b552babdb9e700`. Do **not** treat a later docs-only tip as the reviewed design HEAD. **Do not recursively pin** documentation CI.
-- Owner candidate scope confirmation `7884664291` is recorded. Partial owner-transmitted accountant feedback `7895483482` is recorded. Independently authenticated specialist approval is **not** claimed. D5/D9 remain unactivated. D6/D7/D8 remain blocked.
+- Owner candidate scope confirmation `7884664291` is recorded. Partial owner-transmitted accountant feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Independently authenticated specialist approval is **not** claimed. Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` is **not activated**. D5/D9 remain unactivated pending independent review. D6/D7/D8 remain blocked.
 - Integer Toman storage is preserved. Toman-to-Rial migration is permanently rejected.
 - C4-D-R1…R4 closed at design-contract level only.
 
-**STOP: E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION.**
+**STOP: E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW.**
 
 Implementation remains unauthorized.

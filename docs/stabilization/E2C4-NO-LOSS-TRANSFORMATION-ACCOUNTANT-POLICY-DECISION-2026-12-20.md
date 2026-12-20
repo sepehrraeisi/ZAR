@@ -1,7 +1,7 @@
 # E2-C4 — No-loss transformation accountant policy decision package
 
 **Document type:** Bounded **policy decision record** for specialist accountant review.  
-**Package status:** **E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION**  
+**Package status:** **E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW**  
 **Date:** 2026-12-20 (package); partial feedback recorded 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -22,6 +22,7 @@
 | Owner confirmation meaning | Confirms the **bounded no-loss-only candidate scope** as the next policy decision. **Not** accountant sign-off. **Not** D5/D9 activation. **Not** implementation authorization. |
 | Partial owner-transmitted accountant feedback | Recorded from Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895483482`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895483482). Verbatim Persian text and reconciliation: `docs/stabilization/E2C4-ACCOUNTANT-FEEDBACK-AND-RESEARCH-RECONCILIATION-2026-12-21.md`. Supports 750-equivalent normalization and unchanged aggregate amount in the stated 75 g → 74 g example. **Not** independently authenticated specialist approval. |
 | Specialist accountant approval of D5/D9 package | **Not recorded. Do not fabricate.** §5 remains pending. |
+| Owner research-based DEV policy path | Recorded from comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). Proposed amendment: `docs/stabilization/E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md` (`C4-NOLOSS-DEV-GOV-v0.1`). **Not** authenticated specialist approval. **Not** commercial compliance. **Not** activated. |
 | Toman storage | Integer Toman preserved. Toman-to-Rial migration **permanently rejected**. |
 | D6 verified-loss A/B/C | **POLICY-BLOCKED — not selected** |
 | D7 normal/abnormal/unexplained shortage | **Blocked** |
@@ -314,8 +315,8 @@ Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 ap
 - Actual CI on stacked Draft #211: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 - Do not treat this package as independently authenticated specialist approval or policy activation.
-- Partial owner-transmitted feedback `7895483482` is recorded. Final policy scope confirmation remains pending. Integer Toman storage is preserved.
+- Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Proposed amendment `C4-NOLOSS-DEV-GOV-v0.1` awaits independent review. Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval.
 
-**STOP: E2-C4 — PARTIAL ACCOUNTANT FEEDBACK RECORDED — PENDING FINAL POLICY SCOPE CONFIRMATION.**
+**STOP: E2-C4 — OWNER CONFIRMED RESEARCH-BASED DEV POLICY PATH — PENDING INDEPENDENT POLICY-GOVERNANCE AMENDMENT REVIEW.**
 
 Implementation remains unauthorized.
