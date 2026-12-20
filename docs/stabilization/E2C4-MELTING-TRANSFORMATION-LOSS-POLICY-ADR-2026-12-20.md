@@ -3,6 +3,7 @@
 **Document type:** Accounting **Policy ADR** + technical design contract (proposal).  
 **Package status:** **E2-C4 — POLICY DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW AND OWNER/ACCOUNTANT POLICY APPROVAL**  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
+**Independent design review:** `6429478791` on Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — **NOT ACCEPTED**; bounded residuals **C4-D-R1…R4** addressed in this revision. **No** owner/accountant policy approval is claimed.  
 **Not:** product acceptance; financial-policy activation; Flutter / engine / schema / PocketBase / production change; merge; C5; self-acceptance; statutory / tax / accounting-standard compliance claim.  
 **ECC:** FALLBACK.
 
@@ -27,9 +28,11 @@
 | Design branch | `feature/e2c4-melting-transformation-loss-policy-design` from `bfecdd7…` |
 | Design Draft PR | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — Draft/unmerged |
 | Design Draft PR base | `feature/e2c3-melted-purchase-sale-lot-binding` |
-| Observed CI on proposal HEAD `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` | GitGuardian **pass**; Phase A2 / Supply / secrets-scan / SBOM **not triggered** (base allowlist; workflows **not** modified) |
+| Prior C4 proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` |
+| Prior C4 docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |
+| Observed CI on proposal / pointer | GitGuardian **pass**; Phase A2 / Supply / secrets-scan / SBOM **not triggered** (base allowlist; workflows **not** modified) |
 
-Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, or F8 mass oracles. Do **not** treat C3 docs tip `bfecdd7…` as the C3 engineering freeze.
+Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, or F8 mass oracles. Do **not** treat C3 docs tip `bfecdd7…` as the C3 engineering freeze. Accepted **C3-R4b / C3-R4c** containment is preserved and **not** rewritten.
 
 ---
 
@@ -41,16 +44,16 @@ Do **not** reopen accepted C1 / C2 / C3 packages, accepted E1 engines, T02/T04, 
 | D2 | Display-only never posts | Zero events, journals, movements, outbox | Design (preserve ACC-14 / F8) | **Proposed invariant** |
 | D3 | Assay mismatch ≠ physical loss | Unresolved mismatch stays provenance; no auto transform / loss / COGS release | Owner + design review | **Proposed** |
 | D4 | Pure-gold conservation identity | `pureGrams = alloyGrams × fineness / 1000` exact rational | Preserve accepted math | **Proposed invariant** |
-| D5 | No-loss cost transfer | Transfer **allocated source-pool WAC carrying** to destination pool; total carrying unchanged | Owner/accountant to confirm before impl | **Proposed DEV alternative — not approved** |
+| D5 | No-loss cost transfer | Transfer **allocated source-pool WAC carrying** to destination pool; total carrying unchanged | Owner/accountant confirmation **required before any impl** of a no-loss path | **Proposed — not approved** |
 | D6 | Verified-loss financial treatment | Alternatives **A expense**, **B capitalize**, **C other approved** | **Owner + specialist accountant** | **POLICY-BLOCKED — not selected** |
-| D7 | Normal vs abnormal loss; unexplained shortage | Explicit classification + approval; unsupported remains blocked | Owner/accountant | **Open** |
-| D8 | Processing charges | Separate expense event; do **not** silently capitalize into dest carrying unless later approved | Owner/accountant | **Proposed default: separate; capitalization POLICY-BLOCKED** |
-| D9 | Physical precision | Reject quantities whose exact rational is not finitely representable at an **explicitly approved** physical scale; never classify rounding residue as loss | Owner + design review | **Proposed fail-closed** |
-| D10 | First impl bound (when later authorized) | Owned stock; one explicit source lot; destination **child** lot; same cashbox | Owner impl auth (separate) | **Proposed bound** |
-| D11 | Unsupported C4 sync | Hold C4 events and dependents **pre-transport** until separately authorized C4/C5 sync | Preserve C3-R4b/R4c + B5 | **Proposed** |
-| D12 | Policy ID/version | Immutable `policyId` + version + approver provenance on every loss/transform that needs policy | ACC-20 | **Proposed** |
+| D7 | Normal vs abnormal loss; unexplained shortage | Explicit classification + approval; unsupported remains blocked | Owner/accountant | **Open / blocked** |
+| D8 | Processing charges | Separate recognition; settlement of recognized AP is **not** a second expense; do **not** silently capitalize into dest carrying | Owner/accountant | **Proposed default: separate; capitalization POLICY-BLOCKED** |
+| D9 | Physical precision | Reject quantities whose exact rational is not finitely representable at an **explicitly approved** physical scale; never classify rounding residue as loss | Owner + design review | **Proposed fail-closed — S not approved** |
+| D10 | First impl bound (when later authorized) | Owned stock; one explicit source lot; destination **child** lot; same cashbox; **distinct** source/dest `gold:<F>` keys; strictly positive recovered qty | Owner impl auth (separate) | **Proposed bound** |
+| D11 | Unsupported C4 sync | Hold C4 events **and** affected-pool cost-dependent posts/descendants **pre-transport** until separately authorized C4 sync | Preserve C3-R4b/R4c + B5 | **Proposed** |
+| D12 | Policy ID/version | Immutable `policyId` + version + approver provenance on every activated financial path | ACC-20 | **Proposed** |
 
-**This ADR does not activate D5–D8.** Those remain proposals until owner/accountant approval recorded in a later decision.
+**This ADR does not activate D5–D9.** Those remain proposals or explicitly blocked decisions until a later recorded owner/accountant approval. Design acceptance ≠ policy approval. Choosing D6 is **not** required to accept this *design* or to later propose a separately scoped **no-loss-only** slice — but **D5** (and rounding / account roles / precision for that slice) **must** be recorded before any such implementation.
 
 ---
 
@@ -74,6 +77,8 @@ When a later package is separately authorized:
 - Explicit `sourceLotId` with C3 authoritative remaining.
 - Destination **child** lot (`derivedFromLotId` / `originalLotId`) at destination `gold:<F>`.
 - Same `cashboxId` (no partial cashbox transfer).
+- **Distinct** source and destination economic keys (`gold:<Fs>` ≠ `gold:<Fd>`).
+- Strictly positive source alloy, dest alloy, source pure and dest pure.
 - One workspace; existing homogeneous WAC pools keyed by `(workspaceId, gold:<F>)`.
 
 ### 3.3 Deferred / blocked (must remain fail-closed)
@@ -82,10 +87,15 @@ When a later package is separately authorized:
 - Custody / consignment transformation.
 - Multi-source melt (several lots into one dest) without a later authorized allocation rule.
 - Partial cashbox transfer of a transforming lot.
+- Same-key recasting (`gold:750` → `gold:750`) in this bounded slice.
+- Total loss / **zero recovered** destination quantity (never capitalize positive carrying into zero quantity).
+- Standalone unexplained shortage (not a melt).
+- Scrap **byproducts** distinct from the single recovered dest child.
 - Manufactured ↔ melted reclass.
 - Formal FX / inflation / NRV (**ACC-21**).
 - Display-only conversion posted as physical movement.
 - Automatic loss from scale-12 display residue.
+- Retroactive rewrite of later pooled COGS to “make reversal possible”.
 - C5 UI/reporting, PB C3/C4 binding persistence, F9 executable recovery.
 - RPT-14, GATE-06, E3 shared industry config.
 
@@ -98,8 +108,8 @@ When a later package is separately authorized:
 | **1. Display-only normalization** | Show equivalent grams at a reference fineness (750 or other) | **0** | **0** | Unchanged | **0** |
 | **2. Assay observation or correction** | Record pending/confirmed/rejected/superseded assay | **0** | **0**; historical posts unchanged | Append-only | **0** for assay-only |
 | **3. Actual physical transformation** | Melt / refine / recast that changes economic identity and recorded alloy | Source − / dest + | No-loss: cost **transfer** (D5 proposal) | New dest assay may be recorded; does not rewrite source history | **+1** per accepted event (when impl authorized) |
-| **4. Verified physical loss** | Weighed pure-metal decrease with evidence | Source consumed; dest recorded; loss grams recorded | **POLICY-BLOCKED** A/B/C | Evidence refs required | **+1** if accepted |
-| **5. Processing expenses** | Cash/AP payment to melter, lab, transport | **0** inventory qty | Separate expense (proposed); not silent dest capitalization | Optional evidence | **+1** if accepted |
+| **4. Verified physical loss** | Weighed pure-metal decrease with evidence; recovered dest qty **> 0** | Source consumed; dest recorded; loss grams recorded | **POLICY-BLOCKED** A/B/C | Evidence refs required | **+1** if accepted |
+| **5. Processing expenses** | Melter / lab / transport fee | **0** inventory qty | **Recognition** of expense (cash **or** AP). Later **settlement** of that AP is a separate payment: **no second expense**, **no** dest capitalization | Optional evidence | **+1** per accepted recognition or settlement event |
 
 **Hard:** Assay mismatch must **not** automatically become physical loss. Display normalization must **never** generate financial or physical movements.
 
@@ -144,11 +154,14 @@ Given recorded source alloy \(A_s\), source fineness \(F_s\), dest alloy \(A_d\)
 P_s = A_s F_s / 1000,\quad P_d = A_d F_d / 1000
 \]
 
+**Quantity gates (first slice):** \(A_s > 0\), \(A_d > 0\), \(P_s > 0\), \(P_d > 0\), and \(F_s \neq F_d\). Zero dest / zero recovered pure → **reject** (do not capitalize carrying into zero quantity). Same-key recast → **reject** (deferred).
+
 | Relation | Classification |
 | --- | --- |
 | \(P_s = P_d\) exactly | **No-loss transformation** (kind 3) |
-| \(P_d < P_s\) **and** verified evidence + approved loss policy | **Verified physical loss** (kind 4) |
+| \(0 < P_d < P_s\) **and** verified evidence + approved loss policy | **Verified physical loss** (kind 4) |
 | \(P_d < P_s\) **without** evidence or **without** approved policy | **Reject** (unexplained shortage / missing policy) |
+| \(P_d = 0\) or \(A_d = 0\) | **Reject** (zero-recovery excluded) |
 | \(P_d > P_s\) | **Reject** (pure-metal gain is not a C4 transform) |
 | Dest qty copied from scale-12 display equivalent | **Reject** as physical dest unless independently weighed **and** exact rationals classify as above |
 
@@ -176,6 +189,18 @@ All Toman amounts are integer. Carrying allocation uses existing workspace-wide 
 
 Shared GL: both fineness pools post through system role `inventory_gold`. Subledger identity remains `gold:<F>`. A no-loss transfer must leave **total** `inventory_gold` carrying **unchanged**.
 
+### 6.0 Proposed carrying-split residual rule (D5/D6 rounding — not approved)
+
+For a partial take from a pool with remaining quantity \(Q\) and carrying \(C\):
+
+\[
+\mathrm{allocated} = \lfloor C \times q / Q \rfloor
+\]
+
+using the same integer division as `allocateCogs`. Residual \(C - \mathrm{allocated}\) stays on the source pool. When the take **fully depletes** source quantity, allocated = **entire** remaining carrying (no leftover source carrying, no double-count, no negative carrying). Destination carrying increases by exactly the allocated (or residual-on-full-depletion) amount.
+
+This residual rule is a **proposal**. It is not an approved accounting oracle until owner/accountant confirm it with D5 (and D6 if a loss path is later activated).
+
 ### 6.1 No-loss conversion — proposed DEV alternative (D5)
 
 Transfer allocated source-pool WAC carrying into the destination pool. No artificial revenue, COGS, cash, AP or AR.
@@ -194,34 +219,60 @@ Transfer allocated source-pool WAC carrying into the destination pool. No artifi
 | Total carrying | **1,760,000,000** unchanged |
 | P&L / cash / AP / AR | **none** |
 
-Proposed journals (when later authorized): balanced `inventory_gold` transfer lines that **net to zero** on the shared GL (Dr dest carrying / Cr source carrying for the same Toman amount), plus two canonical quantity movements and C3 lot deltas. Exact journal line shape is an implementation detail for a future authorized slice; net GL zero is the invariant.
+**Complete proposed journal (when later authorized; account mapping still unapproved as a *policy*, shape is the design invariant):**
+
+| Leg | Role (proposed) | Amount |
+| --- | --- | ---: |
+| Dr | dest subledger / `inventory_gold` (dest `gold:750`) | **750,000,000** |
+| Cr | source subledger / `inventory_gold` (source `gold:740`) | **750,000,000** |
+
+Net shared `inventory_gold` GL: **0**. Plus two canonical quantity movements and C3 lot deltas. One accounting event; outbox **+1**.
 
 ### 6.2 Verified loss — compare alternatives (D6) — POLICY-BLOCKED
 
-Same F8 mass: 100 g @ 740 (pure 74) → 98 g @ 750 (pure 73.5); pure loss **0.5**.  
+Same F8 mass: 100 g @ 740 (pure 74) → 98 g @ 750 (pure 73.5); pure loss **0.5**. Recovered dest qty **98 > 0**.  
 Illustrative source carrying **740,000,000** Toman (WAC **7,400,000**/g alloy).  
-Proportional **pure** allocation: \(740{,}000{,}000 \times 0.5 / 74 =\) **5,000,000** exactly.
+Proportional **pure** allocation: \(740{,}000{,}000 \times 0.5 / 74 =\) **5,000,000** exactly. Recovered carrying A: **735,000,000**.
 
-| Alternative | Loss recognition | Recovered dest inventory | Notes |
-| --- | --- | --- | --- |
-| **A. Expense verified loss at allocated source carrying** | Expense **5,000,000**; Cr `inventory_gold` **5,000,000** | **735,000,000** on 98 g | Expense account role **not** chosen here |
-| **B. Capitalize allocated cost into recovered inventory** | **0** expense (if policy permits) | **740,000,000** on 98 g | Higher dest WAC; integer carrying preserved; derived WAC \(740{,}000{,}000/98\) is display-only |
-| **C. Other explicitly approved treatment** | As approved in writing | As approved | Must name accounts, NRV interaction, and ACC-20 version |
+**These A/B journals are proposal-level alternatives, NOT approved accounting oracles. Account roles are unnamed. Do not select or activate a policy automatically.**
 
-**These A/B numbers are proposal-level alternatives, NOT approved accounting oracles. Do not select or activate a policy automatically.**
+#### Alternative A — expense verified loss (proposal)
 
-If proportional Toman is not integer, proposed DEV rule (not approved): floor like `allocateCogs`; residual stays with recovered inventory unless source pure is fully consumed (then residual follows the chosen A/B/C rule). Requires accountant confirmation.
+| Leg | Role (proposed; **unapproved**) | Amount |
+| --- | --- | ---: |
+| Dr | dest inventory (`gold:750` / `inventory_gold`) | **735,000,000** |
+| Dr | proposed loss / shortage expense (role **not chosen**) | **5,000,000** |
+| Cr | source inventory (`gold:740` / `inventory_gold`) | **740,000,000** |
+
+Net `inventory_gold`: **−5,000,000**. Expense **+5,000,000**. Recovered dest carrying **735,000,000** on **98** g.
+
+#### Alternative B — capitalize into recovered inventory (proposal)
+
+| Leg | Role (proposed; **unapproved**) | Amount |
+| --- | --- | ---: |
+| Dr | dest inventory (`gold:750` / `inventory_gold`) | **740,000,000** |
+| Cr | source inventory (`gold:740` / `inventory_gold`) | **740,000,000** |
+
+No expense. Recovered dest carrying **740,000,000** on **98** g. Derived WAC \(740{,}000{,}000 / 98\) is display-only. Requires dest qty **> 0**.
+
+#### Alternative C — other explicitly approved treatment
+
+Must name accounts, residual rule, NRV interaction and ACC-20 version in writing.
+
+If proportional Toman is not integer, apply §6.0: floor the loss (or transfer) allocation; residual stays with recovered inventory unless source is fully consumed (then residual follows the chosen A/B/C rule). Requires accountant confirmation before activation.
 
 ### 6.3 Normal vs abnormal loss; unexplained shortage; scrap; charges; approval
 
 | Topic | Proposed definition | First-slice stance |
 | --- | --- | --- |
-| **Verified loss** | Weighed \(P_d < P_s\) + actor + reason + assay/weight evidence + **approved** D6 policy | Required to post kind 4 |
+| **Verified loss** | Weighed \(0 < P_d < P_s\) + actor + reason + assay/weight evidence + **approved** D6 policy | Required to post kind 4 |
 | **Unexplained shortage** | Count/weight difference without transformation evidence | **POLICY-BLOCKED**; do not auto-post as melt loss |
 | **Normal / processing loss** | Expected melt shrink within a future approved tolerance | **No auto tolerance**; blocked until owner/accountant define |
 | **Abnormal loss** | Theft, accident, unexplained, or beyond tolerance | Separate classification; approval required; **blocked** until defined |
-| **Recovered scrap** | Dest child lot for recovered metal at dest fineness | Same dest movement as recovered inventory; scrap **sale** is a later sale, not this event |
-| **Processing charges** | Melter/lab fees | **Separate** expense event (kind 5); not silently added to dest carrying |
+| **Zero recovery** | Dest alloy or dest pure = 0 | **Reject**; never park positive carrying on zero quantity |
+| **Recovered scrap** | Single dest child lot for recovered metal at dest fineness | Same dest movement as recovered inventory; scrap **sale** is a later sale. Distinct byproduct lots **deferred** |
+| **Processing-fee recognition** | Kind 5: Dr expense / Cr cash **or** Cr AP | Separate from transform carrying |
+| **Processing-fee settlement** | Later `payablePayment` of an **already recognized** fee AP | Dr AP / Cr cash; **no** second expense; **no** dest capitalization; replay **+0** |
 | **Approval** | Loss and any capitalization require authorized actor + reason + evidence + policy ID/version | Missing any → reject |
 
 No claim of statutory, tax, or accounting-standard compliance without specialist approval (**ACC-20 / ACC-21**).
@@ -242,7 +293,7 @@ Conservation (owned, asset K):
 
 `sum(C3 remaining owned on K) + disclosedLegacyUnattributed(K) = owned inventory(K)`.
 
-A C4 event that consumes source lot remaining must decrease C3 remaining by the source alloy grams and create/increase dest child remaining by dest alloy grams. Negative remaining → reject.
+A C4 event that consumes source lot remaining must decrease C3 remaining by the source alloy grams and create/increase dest child remaining by dest alloy grams. Negative remaining → reject. Zero dest quantity with nonzero dest carrying → reject.
 
 ### 7.2 Proposed event shape (prospective; no schema change in this phase)
 
@@ -255,19 +306,43 @@ When later authorized, a single atomic accept should persist:
 - `destLotId` (child), `destAlloyGrams`, `destFineness`, same cashbox.
 - Pure in / pure out / pure loss (exact rational strings or reduced fractions).
 - `kind`: `physicalTransformation` \| `verifiedPhysicalLoss` (names prospective).
-- `policyId` / `policyVersion` / approval provenance when kind 4 or any POLICY path.
+- `policyId` / `policyVersion` / approval provenance when a financial path is activated.
 - Evidence refs: weight ticket, assay ids (observational; do not rewrite).
 - Source and dest movement ids bound to the same accounting event.
 
 Display-only and assay-only paths **must not** create this event.
 
-### 7.3 Correction / reversal (prospective)
+### 7.3 Correction / reversal (prospective) — C4-D-R1
 
-- Authorized reversal is a new correcting event; historical transform/loss rows stay immutable.
-- **Reject reversal** when dest remaining is insufficient because downstream consumption (sale delivery, further transform, partial allocation) makes restoration unsafe.
-- **Reject reversal** when source lot/pool cannot accept restored grams without breaking conservation or period lock.
-- Reversal of no-loss transfer restores source remaining and source carrying by the original allocated Toman; dest remaining/carrying decrease by the original dest grams / transferred Toman. If dest WAC pool has since mixed with later acquisitions, dest carrying restore uses the **original transferred carrying**, not a recomputed market value — if dest remaining < original dest grams, reject.
-- Reversal of verified loss follows the **same approved D6 policy version** recorded on the original event. Do not revalue at current quote.
+Authorized reversal is a new correcting event; historical transform/loss rows stay immutable. Retroactive rewrite of later pooled COGS or market reprice is **deferred** and **forbidden** in the first slice.
+
+**Conservative first-slice eligibility (all must hold):**
+
+1. Destination **child** remaining equals the original dest grams (child not consumed, not further transformed).
+2. **No** subsequent cost-consuming effect on **either** affected pool after the original C4 event (`gold:Fs` source pool **and** `gold:Fd` dest pool), including unbound / legacy-unattributed sales that allocate pooled WAC.
+3. Current dest pool carrying **≥** original transferred (or recovered) carrying; current source carrying + original allocated carrying is exactly restorable.
+4. After the proposed restore: no pool has **zero quantity with nonzero carrying**, **negative carrying**, or **negative quantity**.
+5. Period is unlocked; original event is not already reversed.
+6. Reversal uses the **original** `policyId` / `policyVersion` recorded on the event (D12). Do not revalue at current quote.
+
+If any check fails → **reject** reversal. Do **not** silently adjust later sales’ COGS.
+
+**Safe no-loss reversal postconditions (W18; no later pool consumption):**
+
+| Surface | After reversal |
+| --- | --- |
+| Source lot remaining | Restored by original source grams |
+| Dest child remaining | **0** |
+| Source pool qty / carrying | Original pre-transform values |
+| Dest pool qty / carrying | Original pre-transform values |
+| Shared `inventory_gold` | Unchanged vs pre-transform total |
+| Journals | Reverse of the original balanced transfer (Dr source / Cr dest for the original Toman) |
+| Outbox | **+1** for the fresh reversal event |
+| Original C4 event | Remains immutable; marked reversed via correcting event |
+
+**C4-D-R1 negative (quantity looks reversible; pooled cost is not):** After W2, dest pool is **100** g / **1,010,000,000** (WAC **10,100,000**/g). Sell **all 26** g independent legacy `gold:750` at pooled WAC: COGS \(26 \times 10{,}100{,}000 =\) **262,600,000**. Dest pool becomes **74** g / **747,400,000**. Child remaining is still **74** g, but subtracting the original **750,000,000** would leave **0** g / **−2,600,000**. **Reject** reversal. Do not rewrite the 26 g sale COGS.
+
+Verified-loss reversal, if ever authorized, follows the **same** D6 policy version recorded on the original event and the same pooled-cost eligibility checks.
 
 ---
 
@@ -284,10 +359,24 @@ Display-only and assay-only paths **must not** create this event.
 | Changed-payload conflict | Same command id, different fingerprint → reject; no partial apply |
 | Restart / backup / restore | C1 provenance + C3 remaining + policy provenance reload; fail-closed on stripped C4 evidence once C4 schema exists (schema **not** changed now) |
 | Availability / capacity | Source remaining ≥ consume; dest lot identity unused or explicit child create; insufficient source → reject |
-| Fail-closed | Missing cost, missing provenance, invalid ownership, unresolved assay mismatch, unresolved D6 policy, custody, multi-source, partial cashbox transfer |
-| Pre-transport containment | Until C4 sync is separately authorized: classify C4 events **before** remap and HTTP POST; hold pending/provisional; hold dependent settlements whose durable lineage opens from a held C4 event (same pattern as accepted C3-R4b/R4c). Preserve B5 D/B/H2. **No C5 implementation.** |
+| Fail-closed | Missing cost, missing provenance, invalid ownership, unresolved assay mismatch, unresolved activated policy, custody, multi-source, partial cashbox transfer, zero recovery, same-key recast |
+| Pre-transport containment (**C4-D-R2**) | See §8.1. Preserve accepted C3-R4b/R4c and B5 D/B/H2. **No C5 implementation.** **No** PB C4 persistence. **No** F9. **No** global sync rewrite. |
 
 Accepted C3 containment remains in force for C3-bound events. C4 design must not weaken it.
+
+### 8.1 Affected-pool cost-dependency containment (C4-D-R2)
+
+A C4 transform has **no** AR/AP by design. Obligation-lineage containment alone is therefore **insufficient**.
+
+Until C4 synchronization is separately authorized, drain classifies **before** remap and HTTP POST:
+
+1. **C4 events themselves** — hold pending/provisional; **zero** POST (same pre-transport pattern as C3-R4b).
+2. **Affected pools** — the source `gold:Fs` and dest `gold:Fd` workspace WAC pools of any **held** C4 event.
+3. **Cost-dependent posts** — any later local post whose COGS, carrying allocation, or inventory GL amount is computed from an affected pool, **including** a sale/delivery **without** `lotId` that consumes legacy-unattributed qty on that pool. Hold those posts pre-transport even if the payload contains no C4 event id and no recognized obligation id.
+4. **Descendants** — settlements / returns / further WAC operations whose durable lineage opens from a held cost-dependent post are also held (R4c *pattern*, without altering accepted C3-R4b/R4c rules).
+5. **Independently eligible traffic** — unrelated `gold:<other>` pools, unrelated cash contribution, manufactured B5 paths, and C3-unrelated settlements continue to POST.
+
+**Exact W2 mismatch if an unbound dest sale were POSTed while C4 is held:** after local W2, dest is **100** g / **1,010,000,000**. Sell **1** g legacy `gold:750` with **no** `lotId`: local COGS **10,100,000**. Server, where C4 has not posted, still sees **26** g / **260,000,000** and would allocate **10,000,000**. That POST is **unsafe**. Required design outcome: **zero** HTTP POST for that sale (hold) **or** deterministic local rejection before accept. This revision proposes **hold pre-transport** for cost-dependent posts; independent unrelated traffic still POSTs.
 
 ---
 
@@ -295,50 +384,61 @@ Accepted C3 containment remains in force for C3-bound events. C4 design must not
 
 All rows are **design oracles**. They are **not** implementation evidence. POLICY-BLOCKED rows are **not** approved financial oracles.
 
+**Negative-row invariant:** every **Reject** / fail-closed witness asserts **no** new accounting event, **no** movement, **no** journal, **no** outbox delta, **no** lot-remaining delta, and **no** policy-provenance write — not merely a denial label.
+
 Common opening unless noted: owned source lot `L740` remaining **150** g `gold:740`; pool 150 g / **1,500,000,000**; dest pool **26** g `gold:750` / **260,000,000**; cashbox `CB1`; ownership owned.
 
 | ID | Witness | Expected (design) |
 | --- | --- | --- |
 | W1 | Display-only 100 g @ 740 → equiv @ 750 | Pure **74**; display **`98.666666666667`**; events **0**; journals **0**; movements **0**; outbox **0**; lot remaining unchanged |
-| W2 | Exact no-loss 75 g @ 740 → 74 g @ 750 with existing dest pool | Pure **55.5** both; source **75** / **750,000,000**; dest **100** / **1,010,000,000**; total carrying unchanged; cash/AP/AR/P&L **0**; 1 event; outbox **+1** (when impl authorized) |
-| W3 | Fractional no-loss 37.5 g @ 740 → **37** g @ 750 | Pure **27.75** both (`37.5×740/1000=27.75`; `37×750/1000=27.75`); allocated carrying \(1{,}500{,}000{,}000 \times 37.5 / 150 =\) **375,000,000**; source rem **112.5** / **1,125,000,000** |
-| W4 | Full depletion: transform all **150** g @ 740 → **148** g @ 750 | Pure **111** both; source **0** / **0** (residual carrying fully transferred **1,500,000,000**); dest **174** g / **1,760,000,000** if dest opened at 26 / 260,000,000 |
-| W5-A | Verified loss F8 mass; carrying **740,000,000**; alternative A | Pure loss **0.5**; expense **5,000,000**; recovered **735,000,000**. **Not approved** |
-| W5-B | Same mass; alternative B | Recovered inventory **740,000,000**; expense **0**. **Not approved** |
-| W5-C | Same mass; no D6 policy recorded | **Reject**; events **0**; pools unchanged |
-| W6 | Missing policy on verified loss | **Reject**; fail-closed |
-| W7 | Denied actor permission | **Reject**; no lot delta |
-| W8 | Source allocation 76 g from 75 g lot remaining | **Reject** excessive source |
-| W9 | Unknown / incompatible fineness (`gold:unknown`, `740` vs dest `gold:unknown`) | **Reject** |
-| W10 | Assay mismatch 750 declared vs 740 confirmed; no transform command | Provenance append-only; **0** movements; fresh sale COGS on that lot **blocked** (accepted C rule); **not** auto loss |
-| W11 | Display dest `98.666666666667` used as physical dest for 100 g @ 740 no-loss | **Reject** (display ≠ weighed exact dest; 100 g @ 740 exact no-loss dest @ 750 is \(74\times1000/750\), display-rounded) |
-| W12 | Duplicate identical request | Idempotent replay; **+0** events / movements / outbox |
+| W2 | Exact no-loss 75 g @ 740 → 74 g @ 750 with existing dest pool | Pure **55.5** both; source **75** / **750,000,000**; dest **100** / **1,010,000,000**; total carrying **1,760,000,000**; cash/AP/AR/P&L **0**; journal Dr dest **750,000,000** / Cr source **750,000,000** (GL net **0**); **1** event; outbox **+1**; child lot **74** g |
+| W3 | Fractional no-loss 37.5 g @ 740 → **37** g @ 750 | Pure **27.75** both; allocated **375,000,000**; source rem **112.5** / **1,125,000,000**; dest **63** g / **635,000,000**; total carrying **1,760,000,000**; journal Dr dest **375,000,000** / Cr source **375,000,000** (GL net **0**); **1** event; outbox **+1** |
+| W4 | Full depletion: transform all **150** g @ 740 → **148** g @ 750 | Pure **111** both; source **0** / **0** (residual carrying fully transferred **1,500,000,000**); dest **174** g / **1,760,000,000**; journal Dr dest **1,500,000,000** / Cr source **1,500,000,000**; **1** event; outbox **+1** |
+| W4-R | Nonzero residual split: source **150** g / carrying **11**; dest **26** / **260**; transform **75** → **74** | allocated \(\lfloor 11 \times 75 / 150 \rfloor =\) **5**; source rem **75** / **6**; dest **100** / **265**; total **271**; then full depletion of remaining **75** → **74**: residual **6** transferred; source **0** / **0**; dest **174** / **271**. **Proposal rounding only** |
+| W5-A | Verified loss F8 mass; carrying **740,000,000**; alternative A | Pure loss **0.5**; recovered **98** g / **735,000,000**; journal Dr dest **735,000,000** + Dr proposed loss **5,000,000** / Cr source **740,000,000**; net inventory **−5,000,000**. **Not approved** |
+| W5-B | Same mass; alternative B | Recovered **98** g / **740,000,000**; journal Dr dest **740,000,000** / Cr source **740,000,000**; expense **0**. **Not approved** |
+| W5-C | Same mass; no D6 policy recorded | **Reject**; negative-row invariant |
+| W5-Z | F8 input 100 g @ 740; dest recovered **0** g | **Reject** zero-recovery; negative-row invariant; carrying not parked on zero qty |
+| W6 | Missing policy on verified loss | **Reject**; negative-row invariant |
+| W7 | Denied actor permission | **Reject**; negative-row invariant |
+| W8 | Source allocation 76 g from 75 g lot remaining | **Reject** excessive source; negative-row invariant |
+| W9 | Unknown / incompatible fineness | **Reject**; negative-row invariant |
+| W10 | Assay mismatch 750 declared vs 740 confirmed; no transform command | Provenance append-only; **0** movements / journals / outbox; fresh sale COGS on that lot **blocked**; **not** auto loss |
+| W11 | Display dest `98.666666666667` used as physical dest for 100 g @ 740 no-loss | **Reject**; negative-row invariant |
+| W12 | Duplicate identical request | Idempotent replay; **+0** events / movements / journals / outbox |
 | W13 | Same command id, changed dest grams | Conflict **reject**; original unchanged |
 | W14 | Atomic rollback (inject failure after source delta, before dest) | No remaining change; no journal; no outbox |
 | W15 | SQLite reopen / backup restore after accepted transform | Same remaining, carrying, lineage; replay **+0** |
-| W16 | Sync containment: accepted local C4 event before authorized sync | **Zero** HTTP POST; pending/provisional retained; independent non-C4 posts may proceed (B5 preserved) |
-| W17 | Dependent settlement whose durable obligation opens from held C4 event | Held pre-transport (R4c pattern) |
-| W18 | Reversal with **no** dest consumption | Restore source remaining/carrying; dest child remaining → 0; total carrying restored |
-| W19 | Reversal **after** dest sale consumption | **Reject** unsafe restore |
-| W20 | Nonrepresentable auto dest: 1 g @ 740 → dest @ 750 filled from scale-12 | **Reject** |
-| W21 | Custody lot transform | **Reject** |
-| W22 | Two source lots melted together | **Reject** (deferred multi-source) |
-| W23 | Processing fee paid in cash | Separate expense; dest carrying **unchanged** by the fee (proposed); kind 3 carrying still D5 if transform posted separately |
-| W24 | Pure-metal gain \(P_d > P_s\) | **Reject** |
+| W16 | Sync containment: accepted local C4 event before authorized sync | **Zero** HTTP POST for the C4 event; pending/provisional retained |
+| W16-U | After local W2 held: unbound dest-pool sale **1** g `gold:750`, **no** `lotId` | Local COGS would be **10,100,000**; server-without-C4 would allocate **10,000,000**. Drain: **zero** POST for that sale (or local reject). **C4-D-R2** |
+| W16-I | Independent unrelated traffic while W2/W16-U held: cash **contribution** (or other non-affected pool / B5 path) | Still **POSTs**; B5 preserved |
+| W17 | Dependent settlement whose durable obligation opens from a **held cost-dependent** dest sale (W16-U), if that sale was locally accepted | Held pre-transport |
+| W18 | Reversal with **no** subsequent source/dest pool consumption | §7.3 postconditions; dest child **0**; pools restored; reversal journal Dr source **750,000,000** / Cr dest **750,000,000**; outbox **+1** |
+| W19 | Reversal **after** dest **child** sale consumption | **Reject** unsafe restore; negative-row invariant vs current state |
+| W19-P | After W2, sell all **26** g independent legacy dest stock at WAC **10,100,000**; child still **74** g; dest pool **74** / **747,400,000** | Reversal **Reject** (would yield **0** / **−2,600,000**); later sale COGS **unchanged**; **C4-D-R1** |
+| W20 | Nonrepresentable auto dest: 1 g @ 740 → dest @ 750 filled from scale-12 | **Reject**; negative-row invariant |
+| W21 | Custody lot transform | **Reject**; negative-row invariant |
+| W22 | Two source lots melted together | **Reject** (deferred multi-source); negative-row invariant |
+| W23-C | Processing fee **1,000,000** recognized as **direct cash** expense | Journal Dr expense **1,000,000** / Cr cash **1,000,000**; dest carrying **unchanged**; **1** event; outbox **+1**. **Proposed; D8 unapproved** |
+| W23-A | Same fee recognized as **AP** (no cash yet) | Dr expense **1,000,000** / Cr AP **1,000,000**; dest carrying **unchanged**; **1** event; outbox **+1**. **Proposed** |
+| W23-S | Later `payablePayment` **1,000,000** of the W23-A AP | Dr AP **1,000,000** / Cr cash **1,000,000**; **no** second expense; dest carrying **unchanged**; replay **+0**. **Proposed** |
+| W24 | Pure-metal gain \(P_d > P_s\) | **Reject**; negative-row invariant |
+| W25 | Same-key recast `gold:750` → `gold:750` | **Reject**; negative-row invariant |
 
 ---
 
 ## 10. Implementation prerequisites (all unmet; implementation unauthorized)
 
-1. Independent design review of this ADR.
-2. Owner **and** specialist accountant recorded decision on **D6** (A / B / C) and on D7/D8.
-3. Owner-approved physical precision scale **S** (D9), or explicit reject-only rule.
-4. Separate **implementation** authorization (this document is not that authorization).
-5. Versioned policy object extending ACC-20 (no silent default activation).
-6. Prospective schema/event names reviewed; **this phase changes no schema**.
-7. Executable witnesses implementing §9 after impl auth — design rows above do not count.
-8. Sync authorization separate from local posting; until then D11 containment.
-9. C5, GATE-06, RPT-14, E3 remain separately gated.
+1. Independent design review of this ADR (including C4-D-R1…R4). Design acceptance ≠ policy approval.
+2. **Before any implementation** of a financial path: recorded owner **and** specialist accountant confirmation of **D5** if a no-loss path is in that slice; exact approval of **every** activated financial path, including residual rounding (§6.0), account roles, and precision **S** / reject-only (**D9**); **or** an explicit blocked/deferred decision for paths not activated.
+3. **D6** A/B/C is required **only** before activating a **verified-loss** path. D6 selection is **not** required to accept this design, and is **not** required to later propose a separately scoped **no-loss-only** slice.
+4. D7 / D8 recorded confirmation or explicit block before activating loss classification or processing-fee posting.
+5. Separate **implementation** authorization (this document is not that authorization).
+6. Versioned policy object extending ACC-20 (no silent default activation).
+7. Prospective schema/event names reviewed; **this phase changes no schema**.
+8. Executable witnesses implementing §9 after impl auth — design rows above do not count.
+9. Sync authorization separate from local posting; until then D11 / §8.1 containment.
+10. C5, GATE-06, RPT-14, E3 remain separately gated.
 
 ---
 
@@ -361,24 +461,26 @@ Common opening unless noted: owned source lot `L740` remaining **150** g `gold:7
 
 ## 12. Open owner / accountant decisions
 
-1. Select verified-loss treatment **A**, **B**, or written **C**.
-2. Define normal vs abnormal loss and any numeric tolerance (or keep blocked).
-3. Define unexplained shortage vs TX-15 adjustment (separate from melt).
-4. Confirm processing charges stay separate vs later capitalization.
-5. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams.
-6. Name expense / recovery accounts if A or C is chosen.
-7. Approve first-slice bound (owned, one source lot, child dest, same cashbox).
-8. Later: independent design acceptance of this ADR; later still: implementation authorization.
+1. Confirm or reject proposed **D5** no-loss WAC transfer, including §6.0 residual rounding and proposed inventory journal shape.
+2. Select verified-loss treatment **A**, **B**, or written **C** — **only** if/when a loss path is to be activated; not required to accept this design.
+3. Define normal vs abnormal loss and any numeric tolerance (or keep blocked) — **D7**.
+4. Define unexplained shortage vs TX-15 adjustment (separate from melt).
+5. Confirm processing charges stay separate; approve recognition vs settlement rules — **D8**.
+6. Approve physical decimal scale / reject-only rule for nonrepresentable dest grams — **D9**.
+7. Name expense / recovery accounts if A or C is chosen.
+8. Approve first-slice bound (owned, one source lot, child dest, same cashbox, distinct keys, positive recovery).
+9. Later: independent design acceptance of this ADR; later still: implementation authorization.
 
 ---
 
 ## 13. Governance
 
 - Docs-only. No Flutter, engine, schema, PocketBase, workflow, or production changes.
-- No merge of Draft #210 or the C4 design Draft.
+- No merge of Draft #210 or Draft #211.
 - No recursive CI pin of documentation tips.
 - Workflows are **not** modified to manufacture green design CI. Stacked PR base is `feature/e2c3-melted-purchase-sale-lot-binding`, which is **not** on the current Phase A2 / Supply Chain `pull_request.branches` allowlist; actual check status must be reported honestly.
-- No self-acceptance.
+- No self-acceptance. No accountant or owner policy approval claimed.
+- Review `6429478791` residuals C4-D-R1…R4 are addressed as design text only.
 
 **STOP: E2-C4 — POLICY DESIGN PROPOSED — NOT ACCEPTED — PENDING INDEPENDENT DESIGN REVIEW AND OWNER/ACCOUNTANT POLICY APPROVAL.**
 
