@@ -24,6 +24,20 @@ import 'zar_local_database.dart';
 ///
 /// Prefer [openUnifiedMemory] / [openUnifiedFile] so Drift ops tables and
 /// `zar_acct_*` share one connection and one transaction boundary.
+class _C4CausalGraph {
+  _C4CausalGraph({
+    required this.typeByEvent,
+    required this.predecessors,
+    required this.deltas,
+    required this.provenance,
+  });
+
+  final Map<String, String> typeByEvent;
+  final Map<String, Set<String>> predecessors;
+  final Map<String, Map<String, ZarExactDecimal>> deltas;
+  final List<ZarC4PolicyProvenanceRecord> provenance;
+}
+
 class ZarAccountingSqlite {
   ZarAccountingSqlite._(
     this._db, {
@@ -2851,46 +2865,97 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
   }
 
-  /// Durable insert-order: later cost-consuming movements on either C4 pool.
+  /// Later cost-consuming movements on either C4 pool.
+  ///
+  /// Backup `posting_seq` positivity/uniqueness is not causal authority.
+  /// An affected-pool cost event counts as later unless accounting history
+  /// independently proves it occurred before the original transformation.
   bool hasLaterC4PoolCostEffect({
     required String workspaceId,
     required String originalEventId,
     required String sourceAssetKey,
     required String destAssetKey,
   }) {
-    if (eventPostingSeq(originalEventId) == null) {
+    final graph = _c4LoadCausalGraph(workspaceId);
+    if (graph == null) return true;
+    ZarC4PolicyProvenanceRecord? original;
+    for (final rec in graph.provenance) {
+      if (rec.eventId == originalEventId &&
+          rec.kind == 'physicalTransformation') {
+        original = rec;
+        break;
+      }
+    }
+    if (original == null) return true;
+    if (original.sourceAssetKey != sourceAssetKey ||
+        original.destAssetKey != destAssetKey) {
       return true;
     }
-    final rows = _db.select(
-      '''SELECT 1 AS hit
-         FROM zar_acct_movements m
-         JOIN zar_acct_events e ON e.event_id = m.event_id
-         JOIN zar_acct_events o ON o.event_id = ?
-         WHERE m.workspace_id = ?
-           AND e.workspace_id = ?
-           AND o.workspace_id = ?
-           AND m.asset_identity_key IN (?, ?)
-           AND e.posting_seq IS NOT NULL
-           AND o.posting_seq IS NOT NULL
-           AND e.posting_seq > o.posting_seq
-           AND e.economic_type IN (
-             'delivery',
-             'saleReturn',
-             'purchaseReturn',
-             'physicalTransformation',
-             'physicalTransformationReversal'
-           )
-         LIMIT 1''',
-      [
-        originalEventId,
-        workspaceId,
-        workspaceId,
-        workspaceId,
-        sourceAssetKey,
-        destAssetKey,
-      ],
-    );
-    return rows.isNotEmpty;
+    const costTypes = {
+      'delivery',
+      'saleReturn',
+      'purchaseReturn',
+      'physicalTransformation',
+      'physicalTransformationReversal',
+    };
+    for (final entry in graph.typeByEvent.entries) {
+      final eventId = entry.key;
+      if (eventId == originalEventId) continue;
+      if (!costTypes.contains(entry.value)) continue;
+      final deltas = graph.deltas[eventId];
+      if (deltas == null) continue;
+      final touches =
+          (deltas[sourceAssetKey]?.unscaled ?? BigInt.zero) != BigInt.zero ||
+          (deltas[destAssetKey]?.unscaled ?? BigInt.zero) != BigInt.zero;
+      if (!touches) continue;
+      if (!_c4EventProvenBeforeTransform(
+        graph: graph,
+        eventId: eventId,
+        transform: original,
+      )) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Containment hold: affected-pool transport stays held unless history
+  /// independently proves the event preceded every relevant C4 transform.
+  bool c4AffectedPoolEventMustHold({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final id = eventId.trim();
+    if (id.isEmpty) return true;
+    final graph = _c4LoadCausalGraph(workspaceId);
+    if (graph == null) return true;
+    if (graph.provenance.any((p) => p.eventId == id)) return true;
+    if (graph.provenance.isEmpty) {
+      return graph.typeByEvent.values.any(
+        ZarC4NoLossPolicy.isC4EconomicTypeName,
+      );
+    }
+    final deltas = graph.deltas[id] ?? const <String, ZarExactDecimal>{};
+    final touched = <ZarC4PolicyProvenanceRecord>[];
+    for (final rec in graph.provenance) {
+      if (rec.kind != 'physicalTransformation') continue;
+      final sourceHit =
+          (deltas[rec.sourceAssetKey]?.unscaled ?? BigInt.zero) != BigInt.zero;
+      final destHit =
+          (deltas[rec.destAssetKey]?.unscaled ?? BigInt.zero) != BigInt.zero;
+      if (sourceHit || destHit) touched.add(rec);
+    }
+    if (touched.isEmpty) return false;
+    for (final rec in touched) {
+      if (!_c4EventProvenBeforeTransform(
+        graph: graph,
+        eventId: id,
+        transform: rec,
+      )) {
+        return true;
+      }
+    }
+    return false;
   }
 
   int? eventRowId(String eventId) {
@@ -3033,6 +3098,239 @@ WHERE obligation_id = ? AND workspace_id = ?
     if (raw is int) return raw;
     if (raw is BigInt) return raw.toInt();
     return int.tryParse('$raw');
+  }
+
+  _C4CausalGraph? _c4LoadCausalGraph(String workspaceId) {
+    try {
+      final events = _db.select(
+        '''SELECT event_id, economic_type, payload_json
+           FROM zar_acct_events WHERE workspace_id = ?''',
+        [workspaceId],
+      );
+      final typeByEvent = <String, String>{};
+      final payloadByEvent = <String, Map<String, Object?>>{};
+      for (final row in events) {
+        final id = '${row['event_id'] ?? ''}'.trim();
+        if (id.isEmpty) return null;
+        typeByEvent[id] = '${row['economic_type'] ?? ''}';
+        payloadByEvent[id] = Map<String, Object?>.from(
+          jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+        );
+      }
+      final deltas = <String, Map<String, ZarExactDecimal>>{};
+      final movements = _db.select(
+        '''SELECT event_id, asset_identity_key, quantity_delta, ownership
+           FROM zar_acct_movements WHERE workspace_id = ?''',
+        [workspaceId],
+      );
+      for (final row in movements) {
+        if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+        final eventId = '${row['event_id'] ?? ''}'.trim();
+        final key = '${row['asset_identity_key'] ?? ''}'.trim();
+        if (eventId.isEmpty || key.isEmpty) continue;
+        final delta = ZarExactDecimal.parseSigned(
+          '${row['quantity_delta'] ?? '0'}',
+        );
+        final byKey = deltas.putIfAbsent(
+          eventId,
+          () => <String, ZarExactDecimal>{},
+        );
+        byKey[key] = (byKey[key] ?? ZarExactDecimal.parse('0')).add(delta);
+      }
+      final openingByObligation = <String, String>{};
+      for (final row in _db.select(
+        '''SELECT obligation_id, event_id FROM zar_acct_obligations
+           WHERE workspace_id = ?''',
+        [workspaceId],
+      )) {
+        final oid = '${row['obligation_id'] ?? ''}'.trim();
+        final eid = '${row['event_id'] ?? ''}'.trim();
+        if (oid.isEmpty || eid.isEmpty) continue;
+        openingByObligation[oid] = eid;
+      }
+      final predecessors = <String, Set<String>>{
+        for (final id in typeByEvent.keys) id: <String>{},
+      };
+      for (final entry in payloadByEvent.entries) {
+        final id = entry.key;
+        final payload = entry.value;
+        final original = '${payload['originalEventId'] ?? ''}'.trim();
+        if (original.isNotEmpty && typeByEvent.containsKey(original)) {
+          predecessors[id]!.add(original);
+        }
+        final obligationId = '${payload['obligationId'] ?? ''}'.trim();
+        final opening = openingByObligation[obligationId];
+        if (opening != null &&
+            opening.isNotEmpty &&
+            opening != id &&
+            typeByEvent.containsKey(opening)) {
+          predecessors[id]!.add(opening);
+        }
+      }
+      return _C4CausalGraph(
+        typeByEvent: typeByEvent,
+        predecessors: predecessors,
+        deltas: deltas,
+        provenance: loadC4PolicyProvenance(workspaceId),
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  bool _c4EventProvenBeforeTransform({
+    required _C4CausalGraph graph,
+    required String eventId,
+    required ZarC4PolicyProvenanceRecord transform,
+  }) {
+    if (eventId == transform.eventId) return false;
+    if (!graph.typeByEvent.containsKey(eventId)) return false;
+    if (_c4HardDependsOn(
+      graph: graph,
+      eventId: eventId,
+      ancestorId: transform.eventId,
+    )) {
+      return false;
+    }
+    final prefixes = _c4FeasiblePrefixesBeforeTransform(
+      graph: graph,
+      transform: transform,
+    );
+    if (prefixes == null || prefixes.isEmpty) return false;
+    return prefixes.every((prefix) => prefix.contains(eventId));
+  }
+
+  bool _c4HardDependsOn({
+    required _C4CausalGraph graph,
+    required String eventId,
+    required String ancestorId,
+  }) {
+    final seen = <String>{};
+    final stack = <String>[eventId];
+    while (stack.isNotEmpty) {
+      final current = stack.removeLast();
+      if (!seen.add(current)) continue;
+      for (final pred in graph.predecessors[current] ?? const <String>{}) {
+        if (pred == ancestorId) return true;
+        stack.add(pred);
+      }
+    }
+    return false;
+  }
+
+  List<Set<String>>? _c4FeasiblePrefixesBeforeTransform({
+    required _C4CausalGraph graph,
+    required ZarC4PolicyProvenanceRecord transform,
+  }) {
+    final requiredSource = ZarExactDecimal.parse(
+      transform.sourceQtyAfter,
+    ).add(ZarExactDecimal.parse(transform.sourceAlloyGrams));
+    final requiredDest = ZarExactDecimal.parse(
+      transform.destQtyAfter,
+    ).add(ZarExactDecimal.parseSigned('-${transform.destAlloyGrams}'));
+    final candidates = <String>[];
+    for (final id in graph.typeByEvent.keys) {
+      if (id == transform.eventId) continue;
+      if (_c4HardDependsOn(
+        graph: graph,
+        eventId: id,
+        ancestorId: transform.eventId,
+      )) {
+        continue;
+      }
+      candidates.add(id);
+    }
+    candidates.sort();
+    // Bounded lab history only. Oversized graphs cannot establish order.
+    if (candidates.length > 16) return null;
+    final feasible = <Set<String>>[];
+    final limit = 1 << candidates.length;
+    for (var mask = 0; mask < limit; mask++) {
+      final prefix = <String>{};
+      for (var i = 0; i < candidates.length; i++) {
+        if ((mask & (1 << i)) != 0) prefix.add(candidates[i]);
+      }
+      if (!_c4PrefixIsDependencyClosed(graph: graph, prefix: prefix)) {
+        continue;
+      }
+      if (!_c4PrefixReachesRequiredPools(
+        graph: graph,
+        prefix: prefix,
+        sourceAssetKey: transform.sourceAssetKey,
+        destAssetKey: transform.destAssetKey,
+        requiredSource: requiredSource,
+        requiredDest: requiredDest,
+      )) {
+        continue;
+      }
+      feasible.add(prefix);
+    }
+    return feasible;
+  }
+
+  bool _c4PrefixIsDependencyClosed({
+    required _C4CausalGraph graph,
+    required Set<String> prefix,
+  }) {
+    for (final id in prefix) {
+      for (final pred in graph.predecessors[id] ?? const <String>{}) {
+        if (!prefix.contains(pred)) return false;
+      }
+    }
+    return true;
+  }
+
+  bool _c4PrefixReachesRequiredPools({
+    required _C4CausalGraph graph,
+    required Set<String> prefix,
+    required String sourceAssetKey,
+    required String destAssetKey,
+    required ZarExactDecimal requiredSource,
+    required ZarExactDecimal requiredDest,
+  }) {
+    final remaining = prefix.toList()..sort();
+    final placed = <String>{};
+    var source = ZarExactDecimal.parse('0');
+    var dest = ZarExactDecimal.parse('0');
+
+    bool search() {
+      if (remaining.isEmpty) {
+        return source.toString() == requiredSource.toString() &&
+            dest.toString() == requiredDest.toString();
+      }
+      for (var i = 0; i < remaining.length; i++) {
+        final id = remaining[i];
+        final preds = graph.predecessors[id] ?? const <String>{};
+        if (preds.any(
+          (pred) => prefix.contains(pred) && !placed.contains(pred),
+        )) {
+          continue;
+        }
+        final nextSource = source.add(
+          graph.deltas[id]?[sourceAssetKey] ?? ZarExactDecimal.parse('0'),
+        );
+        final nextDest = dest.add(
+          graph.deltas[id]?[destAssetKey] ?? ZarExactDecimal.parse('0'),
+        );
+        if (nextSource.unscaled.isNegative || nextDest.unscaled.isNegative) {
+          continue;
+        }
+        remaining.removeAt(i);
+        placed.add(id);
+        final prevSource = source;
+        final prevDest = dest;
+        source = nextSource;
+        dest = nextDest;
+        if (search()) return true;
+        source = prevSource;
+        dest = prevDest;
+        placed.remove(id);
+        remaining.insert(i, id);
+      }
+      return false;
+    }
+
+    return search();
   }
 
   void insertC4ChildLot(

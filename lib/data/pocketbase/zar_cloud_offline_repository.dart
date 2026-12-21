@@ -841,32 +841,15 @@ class ZarCloudOfflineRepository
     final id = eventId.trim();
     if (id.isEmpty) return true;
     if (provenance.any((p) => p.eventId == id)) return true;
-    final affected = <String>{
-      for (final p in provenance) p.sourceAssetKey,
-      for (final p in provenance) p.destAssetKey,
-    };
-    int? firstC4Seq;
-    for (final p in provenance) {
-      if (p.kind != 'physicalTransformation') continue;
-      final seq = accounting.eventPostingSeq(p.eventId);
-      if (seq == null) return true;
-      if (firstC4Seq == null || seq < firstC4Seq) {
-        firstC4Seq = seq;
-      }
-    }
-    if (firstC4Seq == null) return true;
-    final candidateSeq = accounting.eventPostingSeq(id);
-    if (candidateSeq == null) return true;
-    final moves = accounting.rawDatabase.select(
-      '''SELECT asset_identity_key FROM zar_acct_movements
-         WHERE event_id = ?''',
-      [id],
+    final hasTransform = provenance.any(
+      (p) => p.kind == 'physicalTransformation',
     );
-    final touchesAffected = moves.any(
-      (m) => affected.contains('${m['asset_identity_key'] ?? ''}'),
-    );
-    // Durable semantic posting order, surviving restore/snapshot (C4-R3a).
-    if (touchesAffected && candidateSeq >= firstC4Seq) {
+    if (!hasTransform) return true;
+    // posting_seq is not causal authority after backup/snapshot restore.
+    if (accounting.c4AffectedPoolEventMustHold(
+      workspaceId: _remote.workspaceId,
+      eventId: id,
+    )) {
       return true;
     }
     if (type == 'payablePayment' || type == 'collection') {

@@ -2563,6 +2563,247 @@ void main() {
   );
 
   test(
+    'C4-R3a/R4a mutated posting_seq cannot authorize reversal or release hold',
+    () async {
+      // Independent oracles for the existing source compensating-return path:
+      // W2 source 150 g / 1_500_000_000 -> 75 g / 750_000_000
+      // source sale 1 g COGS = 10_000_000; after sale 74 g / 740_000_000
+      // full original-cost return restores 75 g / 750_000_000
+      final dir = await Directory.systemTemp.createTemp('e2c4-r3a-seq-');
+      addTearDown(() async {
+        try {
+          await dir.delete(recursive: true);
+        } catch (_) {}
+      });
+      final path = '${dir.path}/acct.db';
+      late Map<String, Object?> originalBackup;
+      late String originalEventId;
+      late String saleAgreementId;
+      late String deliveryEventId;
+      late String returnEventId;
+      {
+        final h = await boot(ws: labWs, authorizeLab: true, path: path);
+        await seedW2Opening(h, labWs);
+        final posted = transform(h, ws: labWs, key: 'r3a-seq');
+        expect(posted.allowed, isTrue, reason: posted.denialFa);
+        originalEventId = posted.value!.event.eventId;
+        final sell = h.cmds.postSaleAgreement(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          personId: 'cust-r3a-seq',
+          asset: ZarAssetIdentity.gold(fineness: '740'),
+          quantity: '1',
+          amountToman: BigInt.from(12000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 7)),
+          tradeId: 'r3a-seq',
+          idempotencyKey: 'r3a-seq-a',
+        );
+        expect(sell.allowed, isTrue, reason: sell.denialFa);
+        saleAgreementId = sell.value!.event.eventId;
+        final dlv = h.cmds.postDelivery(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          obligationId: goldReceiveObl(sell.value!, 'gold:740'),
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 8)),
+          idempotencyKey: 'r3a-seq-d',
+          meltedLotId: 'L740',
+        );
+        expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+        deliveryEventId = dlv.value!.event.eventId;
+        final cogs = dlv.value!.journals
+            .expand((j) => j.lines)
+            .where((l) => l.debitToman == BigInt.from(10000000))
+            .fold<BigInt>(BigInt.zero, (s, l) => s + l.debitToman);
+        expect(cogs, BigInt.from(10000000));
+        expect(poolQty(h.repo, 'gold:740'), '74');
+        expect(carrying(h.repo, 'gold:740'), BigInt.from(740000000));
+        final ret = h.cmds.postSaleReturn(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          originalEventId: deliveryEventId,
+          personId: 'cust-r3a-seq',
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 9)),
+          reason: 'برگشت جبرانی فروش مبدأ',
+          idempotencyKey: 'r3a-seq-r',
+        );
+        expect(ret.allowed, isTrue, reason: ret.denialFa);
+        returnEventId = ret.value!.event.eventId;
+        expect(poolQty(h.repo, 'gold:740'), '75');
+        expect(carrying(h.repo, 'gold:740'), BigInt.from(750000000));
+        originalBackup = cloneBackup(h.db.exportBackup(labWs));
+        h.db.close();
+      }
+
+      Future<List<Map<String, Object?>>> drainTwice(
+        ZarAccountingSqlite db,
+        ZarPersistentAccountingRepository repo,
+      ) async {
+        final posts = <Map<String, Object?>>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
+        server.listen((req) async {
+          final raw = await utf8.decoder.bind(req).join();
+          if (req.method == 'GET' &&
+              req.uri.path.contains('/accounting/snapshot')) {
+            req.response.headers.contentType = ContentType.json;
+            req.response.write(
+              jsonEncode({
+                'workspaceId': labWs,
+                'complete': true,
+                'events': const [],
+                'movements': const [],
+                'journals': const [],
+                'obligations': const [],
+                'fulfilments': const [],
+                'receipts': const [],
+                'costBasis': const [],
+                'accounts': const [],
+                'periods': const [],
+                'policies': const [],
+                'audits': const [],
+              }),
+            );
+            await req.response.close();
+            return;
+          }
+          if (req.method == 'POST' &&
+              req.uri.path.contains('/accounting/post')) {
+            final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
+            posts.add(body);
+            req.response.headers.contentType = ContentType.json;
+            req.response.write(
+              jsonEncode({
+                'eventId': body['localEventId'],
+                'payloadFingerprint': db.eventPayloadFingerprint(
+                  '${body['localEventId'] ?? ''}',
+                ),
+                'idempotencyKey': body['idempotencyKey'],
+                'workspaceId': labWs,
+              }),
+            );
+            await req.response.close();
+            return;
+          }
+          req.response.statusCode = 200;
+          req.response.headers.contentType = ContentType.json;
+          req.response.write('{}');
+          await req.response.close();
+        });
+        final cloud = ZarCloudOfflineRepository(
+          remote: ZarPocketBaseRepository(
+            client: ZarPocketBaseClient(
+              baseUrl: 'http://${server.address.host}:${server.port}',
+              requireHttps: false,
+            ),
+            workspaceId: labWs,
+            businessId: labWs,
+          ),
+          local: ZarLocalRepository(db.local!),
+          outbox: ZarSyncOutbox(db.local!),
+          accounting: db,
+          onAccountingSnapshotApplied: repo.rehydrateFromSqlite,
+        );
+        await cloud.drainOutbox();
+        await cloud.drainOutbox();
+        return posts;
+      }
+
+      Future<void> assertHeldAfterRestore(Map<String, Object?> backup) async {
+        final target = await boot(ws: labWs, authorizeLab: false, path: path);
+        target.db.restoreBackup(backup, targetWorkspaceId: labWs);
+        target.repo.rehydrateFromSqlite();
+        target.repo.authorizeC4Lab();
+        expect(poolQty(target.repo, 'gold:740'), '75');
+        expect(carrying(target.repo, 'gold:740'), BigInt.from(750000000));
+        expect(
+          target.db.hasLaterC4PoolCostEffect(
+            workspaceId: labWs,
+            originalEventId: originalEventId,
+            sourceAssetKey: 'gold:740',
+            destAssetKey: 'gold:750',
+          ),
+          isTrue,
+        );
+        expect(
+          target.db.c4AffectedPoolEventMustHold(
+            workspaceId: labWs,
+            eventId: deliveryEventId,
+          ),
+          isTrue,
+        );
+        final beforeReverse = freeze(labWs, target.db, target.repo);
+        final blocked = target.cmds.reverseNoLossFinenessTransformation(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          originalEventId: originalEventId,
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 10)),
+          reason: 'برگشت پس از دستکاری ترتیب',
+          idempotencyKey: 'r3a-seq-rev',
+        );
+        expect(blocked.allowed, isFalse);
+        expectFrozen(freeze(labWs, target.db, target.repo), beforeReverse);
+        final posts = await drainTwice(target.db, target.repo);
+        expect(
+          posts.any((p) => p['economicType'] == 'physicalTransformation'),
+          isFalse,
+        );
+        expect(
+          posts.any((p) => '${p['localEventId']}' == deliveryEventId),
+          isFalse,
+        );
+        expect(posts.any((p) => p['idempotencyKey'] == 'c4-cash'), isTrue);
+        expect(target.db.loadC4PolicyProvenance(labWs), isNotEmpty);
+        target.db.close();
+      }
+
+      await assertHeldAfterRestore(cloneBackup(originalBackup));
+
+      final mutated = cloneBackup(originalBackup);
+      final events = backupRows(mutated, 'events');
+      int seqOf(String eventId) =>
+          events.firstWhere((r) => r['event_id'] == eventId)['posting_seq']
+              as int;
+      final transformSeq = seqOf(originalEventId);
+      final agreementSeq = seqOf(saleAgreementId);
+      final deliverySeq = seqOf(deliveryEventId);
+      final returnSeq = seqOf(returnEventId);
+      expect(agreementSeq < deliverySeq && deliverySeq < returnSeq, isTrue);
+      expect(transformSeq < agreementSeq, isTrue);
+      final slots = [transformSeq, agreementSeq, deliverySeq, returnSeq]
+        ..sort();
+      events.firstWhere(
+        (r) => r['event_id'] == saleAgreementId,
+      )['posting_seq'] = slots[0];
+      events.firstWhere(
+        (r) => r['event_id'] == deliveryEventId,
+      )['posting_seq'] = slots[1];
+      events.firstWhere((r) => r['event_id'] == returnEventId)['posting_seq'] =
+          slots[2];
+      events.firstWhere(
+        (r) => r['event_id'] == originalEventId,
+      )['posting_seq'] = slots[3];
+      mutated['events'] = {'rows': events};
+      expect(seqOf(saleAgreementId) < seqOf(deliveryEventId), isTrue);
+      expect(seqOf(deliveryEventId) < seqOf(returnEventId), isTrue);
+      expect(seqOf(returnEventId) < seqOf(originalEventId), isTrue);
+      final uniqueSeq = events.map((r) => r['posting_seq']).toSet();
+      expect(uniqueSeq, hasLength(events.length));
+      expect(events.every((r) => (r['posting_seq'] as int) > 0), isTrue);
+
+      await assertHeldAfterRestore(mutated);
+    },
+  );
+
+  test(
     'C4-R3a snapshot rejects affected-pool conflict and keeps dependents',
     () async {
       final h = await boot(ws: labWs, authorizeLab: true);
