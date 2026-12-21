@@ -820,6 +820,8 @@ class ZarReportingEngine {
       case ZarSettlementEconomicType.tradeAgreement:
       case ZarSettlementEconomicType.adjustment:
       case ZarSettlementEconomicType.other:
+      case ZarSettlementEconomicType.physicalTransformation:
+      case ZarSettlementEconomicType.physicalTransformationReversal:
         return ZarCashFlowSection.operating;
     }
   }

@@ -15,6 +15,7 @@ import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_accounting_types.dart';
+import '../../domain/accounting/zar_c4_noloss_policy.dart';
 import '../../domain/accounting/zar_canonical_command.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
@@ -52,7 +53,9 @@ class ZarCloudOfflineRepository
   final ValueNotifier<ZarCloudSyncStatus> syncStatus;
 
   /// Last non-transport accounting snapshot/ack failure (UI-visible).
-  final ValueNotifier<String?> accountingSyncError = ValueNotifier<String?>(null);
+  final ValueNotifier<String?> accountingSyncError = ValueNotifier<String?>(
+    null,
+  );
 
   /// Invoked after a successful authoritative accounting snapshot commit so the
   /// in-memory ledger / UI store can re-hydrate from SQLite.
@@ -237,10 +240,7 @@ class ZarCloudOfflineRepository
       rebuilt['$deals:${d.id}'] = _remote.readRevision(deals, d.id);
     }
     for (final s in snapshot.settlements) {
-      rebuilt['$settlements:${s.id}'] = _remote.readRevision(
-        settlements,
-        s.id,
-      );
+      rebuilt['$settlements:${s.id}'] = _remote.readRevision(settlements, s.id);
     }
     for (final c in snapshot.coinTypes) {
       rebuilt['$coinTypes:${c.id}'] = _remote.readRevision(coinTypes, c.id);
@@ -303,16 +303,15 @@ class ZarCloudOfflineRepository
   /// that already has its own rows, and skip foreign-workspace collisions so
   /// workspace switch cannot fail the whole snapshot load.
   Future<void> ensureDefaultCatalogs({bool pushRemote = true}) async {
-    final priorCoinIds = (await _local.loadCoinTypes(includeArchived: true))
-        .map((row) => row.id)
-        .toSet();
-    final priorCurrencyIds =
-        (await _local.loadCurrencyTypes(includeArchived: true))
-            .map((row) => row.id)
-            .toSet();
-    final priorCashboxIds = (await _local.loadCashboxes(includeArchived: true))
-        .map((row) => row.id)
-        .toSet();
+    final priorCoinIds = (await _local.loadCoinTypes(
+      includeArchived: true,
+    )).map((row) => row.id).toSet();
+    final priorCurrencyIds = (await _local.loadCurrencyTypes(
+      includeArchived: true,
+    )).map((row) => row.id).toSet();
+    final priorCashboxIds = (await _local.loadCashboxes(
+      includeArchived: true,
+    )).map((row) => row.id).toSet();
     await _local.ensureReady();
     if (!pushRemote || isOffline) return;
 
@@ -322,7 +321,8 @@ class ZarCloudOfflineRepository
       try {
         await write();
       } on ZarPocketBaseException catch (error) {
-        final foreign = error.statusCode == 403 &&
+        final foreign =
+            error.statusCode == 403 &&
             error.message.contains('another workspace');
         if (foreign) return;
         rethrow;
@@ -336,7 +336,8 @@ class ZarCloudOfflineRepository
       try {
         await saveCoinType(seed);
       } on ZarPocketBaseException catch (error) {
-        final foreign = error.statusCode == 403 &&
+        final foreign =
+            error.statusCode == 403 &&
             error.message.contains('another workspace');
         if (!foreign) rethrow;
         final scoped = ZarCoinType(
@@ -385,34 +386,35 @@ class ZarCloudOfflineRepository
     final pending = await _outbox.pending();
     // Prefer tradeAgreement before dependent delivery/payment children so
     // chained offline compounds can remap obligation ids after agreement ack.
-    final ordered = [...pending]..sort((a, b) {
-      int rank(ZarSyncOutboxEntryRow e) {
-        if (e.entityType != ZarAccountingOutbox.entityType) return 1;
-        try {
-          final envelope = Map<String, Object?>.from(
-            jsonDecode(e.payloadJson) as Map,
-          );
-          final command = Map<String, Object?>.from(
-            envelope['command'] as Map,
-          );
-          final t = '${command['economicType'] ?? ''}';
-          if (t == 'tradeAgreement') return 0;
-          if (t == 'delivery' ||
-              t == 'supplierPrepayment' ||
-              t == 'customerAdvance' ||
-              t == 'payablePayment' ||
-              t == 'collection') {
-            return 2;
-          }
-        } catch (_) {}
-        return 1;
-      }
+    final ordered = [...pending]
+      ..sort((a, b) {
+        int rank(ZarSyncOutboxEntryRow e) {
+          if (e.entityType != ZarAccountingOutbox.entityType) return 1;
+          try {
+            final envelope = Map<String, Object?>.from(
+              jsonDecode(e.payloadJson) as Map,
+            );
+            final command = Map<String, Object?>.from(
+              envelope['command'] as Map,
+            );
+            final t = '${command['economicType'] ?? ''}';
+            if (t == 'tradeAgreement') return 0;
+            if (t == 'delivery' ||
+                t == 'supplierPrepayment' ||
+                t == 'customerAdvance' ||
+                t == 'payablePayment' ||
+                t == 'collection') {
+              return 2;
+            }
+          } catch (_) {}
+          return 1;
+        }
 
-      final ra = rank(a);
-      final rb = rank(b);
-      if (ra != rb) return ra.compareTo(rb);
-      return a.createdAtMicros.compareTo(b.createdAtMicros);
-    });
+        final ra = rank(a);
+        final rb = rank(b);
+        if (ra != rb) return ra.compareTo(rb);
+        return a.createdAtMicros.compareTo(b.createdAtMicros);
+      });
     for (final entry in ordered) {
       try {
         if (entry.entityType == ZarAccountingOutbox.entityType) {
@@ -421,18 +423,42 @@ class ZarCloudOfflineRepository
             // Always re-read payload — chained remap may have rewritten
             // obligationId after a prior tradeAgreement ack in this drain.
             final freshRows = await (_local.database.select(
-                  _local.database.zarSyncOutboxEntries,
-                )..where((r) => r.id.equals(entry.id)))
-                .get();
+              _local.database.zarSyncOutboxEntries,
+            )..where((r) => r.id.equals(entry.id))).get();
             if (freshRows.isEmpty) continue;
             final fresh = freshRows.single;
             if (fresh.status != ZarSyncOutbox.statusPending) continue;
             final envelope = Map<String, Object?>.from(
               jsonDecode(fresh.payloadJson) as Map,
             );
-            var command = Map<String, Object?>.from(
-              envelope['command'] as Map,
-            );
+            var command = Map<String, Object?>.from(envelope['command'] as Map);
+            // C3-R4b: classify binding-dependent rows before remap mutations
+            // and before any accounting POST. Unsupported C3 transport must
+            // not rewrite payload, auto-ack, or reach the remote server.
+            if (_isC3BoundAccountingCommand(
+              command: command,
+              eventId: fresh.entityId,
+            )) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError:
+                    'C3 lot-bound transport blocked until C5; pending payload retained',
+              );
+              continue;
+            }
+            if (_isC4HeldAccountingCommand(
+              command: command,
+              eventId: fresh.entityId,
+            )) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError:
+                    'C4 lab transform transport blocked; pending payload retained',
+              );
+              continue;
+            }
             // Recover half-applied remaps, and re-resolve authoritative
             // obligation ids when agreement was already acked but dependent
             // remap was interrupted before the delivery POST.
@@ -450,7 +476,8 @@ class ZarCloudOfflineRepository
                 );
                 continue;
               }
-              final recovered = _accounting?.recoverPendingDeliveryRemapIfNeeded(
+              final recovered =
+                  _accounting?.recoverPendingDeliveryRemapIfNeeded(
                     outboxId: entry.id,
                     eventId: entry.entityId,
                   ) ??
@@ -465,9 +492,8 @@ class ZarCloudOfflineRepository
               }
               if (remapped) {
                 final refreshed = await (_local.database.select(
-                      _local.database.zarSyncOutboxEntries,
-                    )..where((t) => t.id.equals(entry.id)))
-                    .get();
+                  _local.database.zarSyncOutboxEntries,
+                )..where((t) => t.id.equals(entry.id))).get();
                 if (refreshed.isEmpty) continue;
                 final env2 = Map<String, Object?>.from(
                   jsonDecode(refreshed.single.payloadJson) as Map,
@@ -481,7 +507,8 @@ class ZarCloudOfflineRepository
             // Already-acked agreement retained for remap after snapshot/restart:
             // skip HTTP POST (local event id may have been superseded) and only
             // complete durable dependent remap.
-            final alreadyAckedAgreement = economicType == 'tradeAgreement' &&
+            final alreadyAckedAgreement =
+                economicType == 'tradeAgreement' &&
                 commandKey.isNotEmpty &&
                 (_accounting?.isIdempotencyAcknowledged(commandKey) ?? false);
             if (alreadyAckedAgreement &&
@@ -492,7 +519,8 @@ class ZarCloudOfflineRepository
               await acctOutbox.markStatus(
                 entry.id,
                 ZarAccountingSyncStatus.pending,
-                lastError: 'acknowledged agreement fingerprint/workspace mismatch',
+                lastError:
+                    'acknowledged agreement fingerprint/workspace mismatch',
               );
               continue;
             }
@@ -538,8 +566,8 @@ class ZarCloudOfflineRepository
               try {
                 final pendingRemaps =
                     await _capturePendingDeliveryObligationRemaps(
-                  agreementCommand: command,
-                );
+                      agreementCommand: command,
+                    );
                 // Missing capture must not mean "done" when a dependent delivery
                 // still carries an unresolved local obligation / durable corr.
                 if (pendingRemaps.isEmpty &&
@@ -605,6 +633,13 @@ class ZarCloudOfflineRepository
               entry.entityId,
               ZarAccountingLedgerStore.syncRejected,
             );
+            try {
+              onAccountingSnapshotApplied?.call();
+            } catch (error, stack) {
+              debugPrint(
+                'accounting rehydrate after rejection failed: $error\n$stack',
+              );
+            }
           } on ZarAccountingOutboxConflict catch (error) {
             await acctOutbox.markStatus(
               entry.id,
@@ -615,6 +650,13 @@ class ZarCloudOfflineRepository
               entry.entityId,
               ZarAccountingLedgerStore.syncConflict,
             );
+            try {
+              onAccountingSnapshotApplied?.call();
+            } catch (error, stack) {
+              debugPrint(
+                'accounting rehydrate after conflict failed: $error\n$stack',
+              );
+            }
           } catch (error) {
             if (_isTransport(error)) {
               _markOffline();
@@ -642,7 +684,9 @@ class ZarCloudOfflineRepository
             final inMap = payload['in'];
             final transferId = payload['transferId'];
             if (outMap is! Map || inMap is! Map || transferId is! String) {
-              throw const FormatException('Invalid cash transfer outbox payload.');
+              throw const FormatException(
+                'Invalid cash transfer outbox payload.',
+              );
             }
             await _remote.syncCashTransfer(
               transferId: transferId,
@@ -701,6 +745,218 @@ class ZarCloudOfflineRepository
     final accounting = _accounting;
     if (accounting == null || eventId.trim().isEmpty) return;
     accounting.markEventSyncStatus(eventId, status);
+  }
+
+  /// C3 lot-bound deliveries/returns have no PocketBase binding remap until C5.
+  bool _isC3BoundAccountingCommand({
+    required Map<String, Object?> command,
+    required String eventId,
+  }) {
+    final payload = command['payload'];
+    final map = payload is Map
+        ? Map<String, Object?>.from(payload)
+        : const <String, Object?>{};
+    final lot = (map['meltedLotId'] as String?)?.trim() ?? '';
+    if (lot.isNotEmpty) return true;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final bindings = accounting.loadMeltedLotBindings(_remote.workspaceId);
+    final id = eventId.trim();
+    if (bindings.any((b) => b.eventId == id)) return true;
+    final type = '${command['economicType'] ?? ''}';
+    if (type == 'saleReturn' || type == 'purchaseReturn') {
+      final original = (map['originalEventId'] as String?)?.trim() ?? '';
+      if (original.isNotEmpty && bindings.any((b) => b.eventId == original)) {
+        return true;
+      }
+    }
+    if (_settlementDependsOnHeldC3Delivery(
+      command: command,
+      settlementEventId: id,
+    )) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Recognized AP/AR that originated from a held C3 delivery must not POST alone.
+  bool _settlementDependsOnHeldC3Delivery({
+    required Map<String, Object?> command,
+    required String settlementEventId,
+  }) {
+    final type = '${command['economicType'] ?? ''}';
+    if (type != 'payablePayment' && type != 'collection') return false;
+    final accounting = _accounting;
+    if (accounting == null || settlementEventId.trim().isEmpty) return false;
+    final payload = command['payload'];
+    final map = payload is Map
+        ? Map<String, Object?>.from(payload)
+        : const <String, Object?>{};
+    final fulfillments = accounting.obligationIdsFulfilledBySettlementEvent(
+      settlementEventId,
+    );
+    final obligationIds = <String>{...fulfillments};
+    final explicit = (map['obligationId'] as String?)?.trim() ?? '';
+    if (explicit.isNotEmpty) obligationIds.add(explicit);
+    // Implicit selection is recorded only by fulfilment rows. Missing lineage
+    // cannot prove independence from a held C3 delivery.
+    if (obligationIds.isEmpty) return true;
+    if (explicit.isNotEmpty &&
+        fulfillments.isNotEmpty &&
+        !fulfillments.contains(explicit)) {
+      return true;
+    }
+    for (final obl in obligationIds) {
+      final opening = accounting.obligationOpeningEventId(obl);
+      if (opening == null || opening.isEmpty) return true;
+      if (_eventIdIsC3LotBound(opening)) return true;
+    }
+    return false;
+  }
+
+  /// C4 events and later affected-pool cost-dependent posts stay pre-transport.
+  bool _isC4HeldAccountingCommand({
+    required Map<String, Object?> command,
+    required String eventId,
+  }) {
+    final type = '${command['economicType'] ?? ''}';
+    if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final provenance = accounting.loadC4PolicyProvenance(_remote.workspaceId);
+    // Ambiguous/missing durable C4 state must not fall through to POST.
+    if (provenance.isEmpty) {
+      final orphanC4 = accounting.rawDatabase.select(
+        '''SELECT 1 AS hit FROM zar_acct_events
+           WHERE workspace_id = ?
+             AND economic_type IN (
+               'physicalTransformation',
+               'physicalTransformationReversal'
+             )
+           LIMIT 1''',
+        [_remote.workspaceId],
+      );
+      return orphanC4.isNotEmpty;
+    }
+    final id = eventId.trim();
+    if (id.isEmpty) return true;
+    if (provenance.any((p) => p.eventId == id)) return true;
+    final hasTransform = provenance.any(
+      (p) => p.kind == 'physicalTransformation',
+    );
+    if (!hasTransform) return true;
+    // posting_seq is not causal authority after backup/snapshot restore.
+    if (accounting.c4AffectedPoolEventMustHold(
+      workspaceId: _remote.workspaceId,
+      eventId: id,
+    )) {
+      return true;
+    }
+    if (type == 'payablePayment' || type == 'collection') {
+      final fulfillments = accounting.obligationIdsFulfilledBySettlementEvent(
+        id,
+      );
+      final payload = command['payload'];
+      final map = payload is Map
+          ? Map<String, Object?>.from(payload)
+          : const <String, Object?>{};
+      final explicit = (map['obligationId'] as String?)?.trim() ?? '';
+      final obligationIds = <String>{...fulfillments};
+      if (explicit.isNotEmpty) obligationIds.add(explicit);
+      if (obligationIds.isEmpty) return true;
+      for (final obl in obligationIds) {
+        final opening = accounting.obligationOpeningEventId(obl);
+        if (opening == null || opening.isEmpty) return true;
+        if (_isC4HeldAccountingCommand(
+          command: const {'economicType': 'delivery'},
+          eventId: opening,
+        )) {
+          return true;
+        }
+        final corr = accounting.obligationCorrelationKeys(obl);
+        if (corr == null) continue;
+        final trade = corr.linkedTradeId;
+        if (trade.isEmpty) continue;
+        final related = accounting.rawDatabase.select(
+          '''SELECT f.event_id AS event_id, o.payload_json AS payload_json
+             FROM zar_acct_obligation_fulfilments f
+             JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
+             WHERE o.workspace_id = ?''',
+          [_remote.workspaceId],
+        );
+        for (final row in related) {
+          try {
+            final payloadMap = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+            );
+            final linked =
+                '${payloadMap['linkedTradeId'] ?? payloadMap['sourceDealId'] ?? ''}'
+                    .trim();
+            if (linked != trade) continue;
+            final deliveryId = '${row['event_id'] ?? ''}'.trim();
+            if (deliveryId.isEmpty) continue;
+            if (_isC4HeldAccountingCommand(
+              command: const {'economicType': 'delivery'},
+              eventId: deliveryId,
+            )) {
+              return true;
+            }
+          } catch (_) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _eventIdIsC3LotBound(String eventId) {
+    final accounting = _accounting;
+    final id = eventId.trim();
+    if (accounting == null || id.isEmpty) return false;
+    final bindings = accounting.loadMeltedLotBindings(_remote.workspaceId);
+    if (bindings.any((b) => b.eventId == id)) return true;
+    final rows = accounting.rawDatabase.select(
+      '''SELECT economic_type, payload_json FROM zar_acct_events
+         WHERE event_id = ? LIMIT 1''',
+      [id],
+    );
+    if (rows.isEmpty) return false;
+    try {
+      final commandPayload = Map<String, Object?>.from(
+        jsonDecode(rows.first['payload_json'] as String) as Map,
+      );
+      if ('${commandPayload['meltedLotId'] ?? ''}'.trim().isNotEmpty) {
+        return true;
+      }
+      final economicType = '${rows.first['economic_type'] ?? ''}';
+      if (economicType == 'saleReturn' || economicType == 'purchaseReturn') {
+        final original = '${commandPayload['originalEventId'] ?? ''}'.trim();
+        if (original.isNotEmpty && bindings.any((b) => b.eventId == original)) {
+          return true;
+        }
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  bool _outboxRowIsC3Bound(ZarSyncOutboxEntryRow row) {
+    if (row.entityType != ZarAccountingOutbox.entityType) return false;
+    try {
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(row.payloadJson) as Map,
+      );
+      final command = Map<String, Object?>.from(envelope['command'] as Map);
+      return _isC3BoundAccountingCommand(
+            command: command,
+            eventId: row.entityId,
+          ) ||
+          _isC4HeldAccountingCommand(command: command, eventId: row.entityId);
+    } catch (_) {
+      return false;
+    }
   }
 
   bool _acceptAccountingPostResponse({
@@ -796,18 +1052,17 @@ class ZarCloudOfflineRepository
     String priorLocal = localObl;
     Map<String, Object?>? envelope;
     final rows = await (_local.database.select(
-          _local.database.zarSyncOutboxEntries,
-        )..where((r) => r.id.equals(outboxId)))
-        .get();
+      _local.database.zarSyncOutboxEntries,
+    )..where((r) => r.id.equals(outboxId))).get();
     if (rows.isNotEmpty) {
       envelope = Map<String, Object?>.from(
         jsonDecode(rows.single.payloadJson) as Map,
       );
     }
-    final priorEvidence =
-        envelope == null ? '' : _envelopeLocalObligationIdPrior(envelope);
-    final durable =
-        envelope == null ? null : _readRemapCorrelation(envelope);
+    final priorEvidence = envelope == null
+        ? ''
+        : _envelopeLocalObligationIdPrior(envelope);
+    final durable = envelope == null ? null : _readRemapCorrelation(envelope);
     final keys = accounting.obligationCorrelationKeys(localObl);
     if (keys != null) {
       linked = keys.linkedTradeId;
@@ -904,17 +1159,22 @@ class ZarCloudOfflineRepository
   /// Capture local obligation correlation for pending delivery outbox rows
   /// and persist it on the outbox envelope **before** snapshot supersedes
   /// locally minted obligation rows.
-  Future<List<({
-    String outboxId,
-    String localEventId,
-    String localObligationId,
-    String linkedTradeId,
-    String assetIdentityKey,
-    String direction,
-    String workspaceId,
-    String effectiveAt,
-    Map<String, Object?> payload,
-  })>> _capturePendingDeliveryObligationRemaps({
+  Future<
+    List<
+      ({
+        String outboxId,
+        String localEventId,
+        String localObligationId,
+        String linkedTradeId,
+        String assetIdentityKey,
+        String direction,
+        String workspaceId,
+        String effectiveAt,
+        Map<String, Object?> payload,
+      })
+    >
+  >
+  _capturePendingDeliveryObligationRemaps({
     required Map<String, Object?> agreementCommand,
   }) async {
     final accounting = _accounting;
@@ -922,19 +1182,23 @@ class ZarCloudOfflineRepository
     final agr = _agreementTradeAssetDirection(agreementCommand);
     if (agr == null) return const [];
     final pending = await _outbox.pending();
-    final out = <({
-      String outboxId,
-      String localEventId,
-      String localObligationId,
-      String linkedTradeId,
-      String assetIdentityKey,
-      String direction,
-      String workspaceId,
-      String effectiveAt,
-      Map<String, Object?> payload,
-    })>[];
+    final out =
+        <
+          ({
+            String outboxId,
+            String localEventId,
+            String localObligationId,
+            String linkedTradeId,
+            String assetIdentityKey,
+            String direction,
+            String workspaceId,
+            String effectiveAt,
+            Map<String, Object?> payload,
+          })
+        >[];
     for (final entry in pending) {
       if (entry.entityType != ZarAccountingOutbox.entityType) continue;
+      if (_outboxRowIsC3Bound(entry)) continue;
       final envelope = Map<String, Object?>.from(
         jsonDecode(entry.payloadJson) as Map,
       );
@@ -994,9 +1258,10 @@ class ZarCloudOfflineRepository
 
       // Persist correlation before snapshot so restart/hydration can rematch.
       // Never overwrite a recorded prior with the post-remap authoritative id.
-      final priorLocal = (durable?.localObligationId ??
-              (priorEvidence.isNotEmpty ? priorEvidence : localObl))
-          .trim();
+      final priorLocal =
+          (durable?.localObligationId ??
+                  (priorEvidence.isNotEmpty ? priorEvidence : localObl))
+              .trim();
       await _persistRemapCorrelation(
         outboxId: entry.id,
         envelope: envelope,
@@ -1022,17 +1287,20 @@ class ZarCloudOfflineRepository
   }
 
   Future<void> _applyPendingDeliveryObligationRemaps(
-    List<({
-      String outboxId,
-      String localEventId,
-      String localObligationId,
-      String linkedTradeId,
-      String assetIdentityKey,
-      String direction,
-      String workspaceId,
-      String effectiveAt,
-      Map<String, Object?> payload,
-    })> pendingRemaps,
+    List<
+      ({
+        String outboxId,
+        String localEventId,
+        String localObligationId,
+        String linkedTradeId,
+        String assetIdentityKey,
+        String direction,
+        String workspaceId,
+        String effectiveAt,
+        Map<String, Object?> payload,
+      })
+    >
+    pendingRemaps,
   ) async {
     final accounting = _accounting;
     if (accounting == null || pendingRemaps.isEmpty) return;
@@ -1114,7 +1382,9 @@ class ZarCloudOfflineRepository
     try {
       onAccountingSnapshotApplied?.call();
     } catch (error, stack) {
-      debugPrint('accounting rehydrate after delivery remap failed: $error\n$stack');
+      debugPrint(
+        'accounting rehydrate after delivery remap failed: $error\n$stack',
+      );
     }
   }
 
@@ -1171,15 +1441,13 @@ class ZarCloudOfflineRepository
     }
   }
 
-  ({
-    String tradeId,
-    String assetIdentityKey,
-    String direction,
-  })? _agreementTradeAssetDirection(Map<String, Object?> agreementCommand) {
+  ({String tradeId, String assetIdentityKey, String direction})?
+  _agreementTradeAssetDirection(Map<String, Object?> agreementCommand) {
     final agrPayload = Map<String, Object?>.from(
       (agreementCommand['payload'] as Map?) ?? const {},
     );
-    final trade = (agrPayload['tradeId'] as String?)?.trim() ??
+    final trade =
+        (agrPayload['tradeId'] as String?)?.trim() ??
         (agrPayload['dealId'] as String?)?.trim() ??
         '';
     final asset = (agrPayload['assetIdentityKey'] as String?)?.trim() ?? '';
@@ -1194,7 +1462,8 @@ class ZarCloudOfflineRepository
     String linkedTradeId,
     String assetIdentityKey,
     String direction,
-  })? _readRemapCorrelation(Map<String, Object?> envelope) {
+  })?
+  _readRemapCorrelation(Map<String, Object?> envelope) {
     final raw = envelope[_remapCorrelationKey];
     if (raw is! Map) return null;
     final local = '${raw['localObligationId'] ?? ''}'.trim();
@@ -1363,6 +1632,7 @@ class ZarCloudOfflineRepository
     final pending = await _outbox.pending();
     for (final row in pending) {
       if (row.entityType != ZarAccountingOutbox.entityType) continue;
+      if (_outboxRowIsC3Bound(row)) continue;
       try {
         final envelope = Map<String, Object?>.from(
           jsonDecode(row.payloadJson) as Map,
@@ -1496,17 +1766,20 @@ class ZarCloudOfflineRepository
   }
 
   Future<bool> _pendingDeliveryRemapsApplied(
-    List<({
-      String outboxId,
-      String localEventId,
-      String localObligationId,
-      String linkedTradeId,
-      String assetIdentityKey,
-      String direction,
-      String workspaceId,
-      String effectiveAt,
-      Map<String, Object?> payload,
-    })> pendingRemaps,
+    List<
+      ({
+        String outboxId,
+        String localEventId,
+        String localObligationId,
+        String linkedTradeId,
+        String assetIdentityKey,
+        String direction,
+        String workspaceId,
+        String effectiveAt,
+        Map<String, Object?> payload,
+      })
+    >
+    pendingRemaps,
   ) async {
     if (pendingRemaps.isEmpty) return true;
     final accounting = _accounting;
@@ -1598,8 +1871,7 @@ class ZarCloudOfflineRepository
         id: person.id,
         data: _codec.personRecord(person),
         localWrite: () => _local.savePerson(person, auditAction: auditAction),
-        remoteWrite: () =>
-            _remote.savePerson(person, auditAction: auditAction),
+        remoteWrite: () => _remote.savePerson(person, auditAction: auditAction),
       );
 
   @override
@@ -1719,13 +1991,8 @@ class ZarCloudOfflineRepository
             .toList(growable: false);
         final expectedBefore = [
           for (final row in prior)
-            {
-              'id': _remote.allocationRecordId(row),
-              'data': row.toMap(),
-            },
-        ]..sort(
-          (a, b) => (a['id']! as String).compareTo(b['id']! as String),
-        );
+            {'id': _remote.allocationRecordId(row), 'data': row.toMap()},
+        ]..sort((a, b) => (a['id']! as String).compareTo(b['id']! as String));
         await _enqueueAndLocal(
           collection: allocationCollection,
           id: settlementId,
@@ -1733,9 +2000,7 @@ class ZarCloudOfflineRepository
           baseRevision: 0,
           data: {
             'expectedBefore': expectedBefore,
-            'allocations': [
-              for (final row in allocations) row.toMap(),
-            ],
+            'allocations': [for (final row in allocations) row.toMap()],
           },
           localWrite: () =>
               _local.savePaymentAllocations(settlementId, allocations),
@@ -1759,11 +2024,7 @@ class ZarCloudOfflineRepository
     required DateTime from,
     required DateTime through,
     int limit = 250,
-  }) => _local.loadOpenSettlements(
-    from: from,
-    through: through,
-    limit: limit,
-  );
+  }) => _local.loadOpenSettlements(from: from, through: through, limit: limit);
 
   @override
   Future<List<ZarSettlement>> loadOverdueSettlements({
