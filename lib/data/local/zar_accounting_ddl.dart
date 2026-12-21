@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS zar_acct_events (
   actor_id TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   sync_status TEXT NOT NULL DEFAULT 'acknowledged',
+  posting_seq INTEGER,
   UNIQUE (workspace_id, idempotency_key)
 )''',
     '''
@@ -307,6 +308,11 @@ CREATE TABLE IF NOT EXISTS zar_acct_c4_policy_provenance (
   PRIMARY KEY (workspace_id, event_id)
 )''',
     'CREATE INDEX IF NOT EXISTS idx_acct_c4_prov_ws ON zar_acct_c4_policy_provenance (workspace_id)',
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_c4_lab_fixture_seal (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+)''',
     "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '9')",
     "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '9')",
   ];

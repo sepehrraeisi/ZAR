@@ -81,7 +81,8 @@ abstract final class ZarC4NoLossPolicy {
     final parsed = ZarExactDecimal.parse(trimmed);
     final canonical = parsed.toString();
     final reparsed = ZarExactDecimal.parse(canonical);
-    if (reparsed.unscaled != parsed.unscaled || reparsed.scale != parsed.scale) {
+    if (reparsed.unscaled != parsed.unscaled ||
+        reparsed.scale != parsed.scale) {
       throw const FormatException(
         'مقدار فیزیکی پس از رفت‌وبرگشت کانونی پایدار نیست.',
       );
@@ -125,6 +126,27 @@ abstract final class ZarC4NoLossPolicy {
     return left == right;
   }
 
+  /// True iff As * Fs / Fd has a reduced denominator of 2^a * 5^b only.
+  static bool destRatioIsFiniteDecimal({
+    required ZarExactDecimal sourceAlloy,
+    required int sourceFineness,
+    required int destFineness,
+  }) {
+    if (destFineness <= 0 || sourceFineness <= 0) return false;
+    final numerator = sourceAlloy.unscaled * BigInt.from(sourceFineness);
+    var denominator = BigInt.from(destFineness);
+    final gcd = numerator.gcd(denominator);
+    if (gcd == BigInt.zero) return false;
+    denominator = denominator ~/ gcd;
+    while (denominator.isEven) {
+      denominator = denominator ~/ BigInt.two;
+    }
+    while (denominator.remainder(BigInt.from(5)) == BigInt.zero) {
+      denominator = denominator ~/ BigInt.from(5);
+    }
+    return denominator == BigInt.one;
+  }
+
   /// True iff As * Fs / Fd is a finite native decimal in the accepted domain.
   ///
   /// Finiteness is decided by reduced denominator factors of 2 and 5 only —
@@ -134,18 +156,11 @@ abstract final class ZarC4NoLossPolicy {
     required int sourceFineness,
     required int destFineness,
   }) {
-    if (destFineness <= 0) return false;
-    final numerator = sourceAlloy.unscaled * BigInt.from(sourceFineness);
-    var denominator = BigInt.from(destFineness);
-    final gcd = numerator.gcd(denominator);
-    denominator = denominator ~/ gcd;
-    while (denominator.isEven) {
-      denominator = denominator ~/ BigInt.two;
-    }
-    while (denominator.remainder(BigInt.from(5)) == BigInt.zero) {
-      denominator = denominator ~/ BigInt.from(5);
-    }
-    if (denominator != BigInt.one) {
+    if (!destRatioIsFiniteDecimal(
+      sourceAlloy: sourceAlloy,
+      sourceFineness: sourceFineness,
+      destFineness: destFineness,
+    )) {
       return false;
     }
     try {
@@ -175,12 +190,20 @@ abstract final class ZarC4NoLossPolicy {
     if (destFineness <= 0) {
       throw const FormatException('عیار مقصد نامعتبر است.');
     }
+    // C4-R5 boundary: reject non-finite ratios before the multiply loop.
+    if (!destRatioIsFiniteDecimal(
+      sourceAlloy: sourceAlloy,
+      sourceFineness: sourceFineness,
+      destFineness: destFineness,
+    )) {
+      throw const FormatException(
+        'مقدار مقصد با بقای دقیق طلای خالص هم‌خوان نیست.',
+      );
+    }
     final numerator = sourceAlloy.unscaled * BigInt.from(sourceFineness);
     final denominator = BigInt.from(destFineness);
     var scale = sourceAlloy.scale;
     var num = numerator;
-    // Finite decimals terminate after multiplying by 10 enough times once the
-    // reduced denominator is 2^a * 5^b only (checked by [destAlloyIsRepresentable]).
     while (num.remainder(denominator) != BigInt.zero) {
       num *= BigInt.from(10);
       scale += 1;
@@ -205,6 +228,23 @@ abstract final class ZarC4NoLossPolicy {
     }
     return BigInt.from(10).pow(e);
   }
+}
+
+/// Process-only C4 atomic posting capability. Public booleans cannot forge it.
+abstract final class ZarC4AtomicPostingGate {
+  static final Expando<int> _depth = Expando<int>('c4AtomicPostingGate');
+
+  static void enter(ZarAccountingLedgerStore store) {
+    _depth[store] = (_depth[store] ?? 0) + 1;
+  }
+
+  static void leave(ZarAccountingLedgerStore store) {
+    final next = (_depth[store] ?? 1) - 1;
+    _depth[store] = next < 0 ? 0 : next;
+  }
+
+  static bool isActive(ZarAccountingLedgerStore store) =>
+      (_depth[store] ?? 0) > 0;
 }
 
 /// Durable lab-authorization row. Ordinary industry config cannot write this.
@@ -316,32 +356,30 @@ class ZarC4PolicyProvenanceRecord {
     'reversed_by_event_id': reversedByEventId,
   };
 
-  factory ZarC4PolicyProvenanceRecord.fromSqlRow(Map<String, Object?> row) =>
-      ZarC4PolicyProvenanceRecord(
-        workspaceId: (row['workspace_id'] as String?) ?? '',
-        eventId: (row['event_id'] as String?) ?? '',
-        policyId: (row['policy_id'] as String?) ?? '',
-        policyVersion: (row['policy_version'] as String?) ?? '',
-        kind: (row['kind'] as String?) ?? '',
-        sourceLotId: (row['source_lot_id'] as String?) ?? '',
-        destLotId: (row['dest_lot_id'] as String?) ?? '',
-        sourceAssetKey: (row['source_asset_key'] as String?) ?? '',
-        destAssetKey: (row['dest_asset_key'] as String?) ?? '',
-        sourceAlloyGrams: (row['source_alloy_grams'] as String?) ?? '',
-        destAlloyGrams: (row['dest_alloy_grams'] as String?) ?? '',
-        allocatedCarryingToman:
-            (row['allocated_carrying_toman'] as String?) ?? '',
-        sourceQtyAfter: (row['source_qty_after'] as String?) ?? '',
-        sourceCarryingAfter: (row['source_carrying_after'] as String?) ?? '',
-        destQtyAfter: (row['dest_qty_after'] as String?) ?? '',
-        destCarryingAfter: (row['dest_carrying_after'] as String?) ?? '',
-        actorId: (row['actor_id'] as String?) ?? '',
-        recordedAt: DateTime.parse(
-          (row['recorded_at'] as String?) ?? '',
-        ).toUtc(),
-        originalEventId: row['original_event_id'] as String?,
-        reversedByEventId: row['reversed_by_event_id'] as String?,
-      );
+  factory ZarC4PolicyProvenanceRecord.fromSqlRow(
+    Map<String, Object?> row,
+  ) => ZarC4PolicyProvenanceRecord(
+    workspaceId: (row['workspace_id'] as String?) ?? '',
+    eventId: (row['event_id'] as String?) ?? '',
+    policyId: (row['policy_id'] as String?) ?? '',
+    policyVersion: (row['policy_version'] as String?) ?? '',
+    kind: (row['kind'] as String?) ?? '',
+    sourceLotId: (row['source_lot_id'] as String?) ?? '',
+    destLotId: (row['dest_lot_id'] as String?) ?? '',
+    sourceAssetKey: (row['source_asset_key'] as String?) ?? '',
+    destAssetKey: (row['dest_asset_key'] as String?) ?? '',
+    sourceAlloyGrams: (row['source_alloy_grams'] as String?) ?? '',
+    destAlloyGrams: (row['dest_alloy_grams'] as String?) ?? '',
+    allocatedCarryingToman: (row['allocated_carrying_toman'] as String?) ?? '',
+    sourceQtyAfter: (row['source_qty_after'] as String?) ?? '',
+    sourceCarryingAfter: (row['source_carrying_after'] as String?) ?? '',
+    destQtyAfter: (row['dest_qty_after'] as String?) ?? '',
+    destCarryingAfter: (row['dest_carrying_after'] as String?) ?? '',
+    actorId: (row['actor_id'] as String?) ?? '',
+    recordedAt: DateTime.parse((row['recorded_at'] as String?) ?? '').toUtc(),
+    originalEventId: row['original_event_id'] as String?,
+    reversedByEventId: row['reversed_by_event_id'] as String?,
+  );
 
   ZarC4PolicyProvenanceRecord copyWith({String? reversedByEventId}) =>
       ZarC4PolicyProvenanceRecord(

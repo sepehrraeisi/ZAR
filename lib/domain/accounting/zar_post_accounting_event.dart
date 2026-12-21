@@ -59,7 +59,7 @@ class ZarPostAccountingEvent {
     store.assertFinancialPoster(command.actorId);
     if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
       ZarC4NoLossPolicy.assertLabAuthorized(store);
-      if (!store.c4AtomicPostingSession) {
+      if (!ZarC4AtomicPostingGate.isActive(store)) {
         throw const FormatException(
           'ارسال C4 فقط از مسیر اتمیک مخزن با پیوند محموله/سابقه مجاز است.',
         );
@@ -71,9 +71,7 @@ class ZarPostAccountingEvent {
     if (existingId != null) {
       final priorFp = store.idempotencyFingerprint[command.idempotencyKey];
       if (priorFp != fingerprint) {
-        throw const FormatException(
-          'کلید تکرار با محتوای متفاوت رد شد.',
-        );
+        throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
       }
       // Replay of a committed key returns the original receipt even if the
       // covering period was locked afterwards.
@@ -445,7 +443,9 @@ class ZarPostAccountingEvent {
         ? reason
         : _reasonFromMemo(memo);
     if (auditedReason == null) {
-      throw const FormatException('ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.');
+      throw const FormatException(
+        'ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.',
+      );
     }
     final source = store.events[original.eventId];
     if (source == null || source.workspaceId != store.workspaceId) {
@@ -498,7 +498,8 @@ class ZarPostAccountingEvent {
           (command.payload['documentNumber'] as String?) ??
           'REV-${original.documentNumber}',
       lines: lines,
-      memo: command.payload['memo'] as String? ??
+      memo:
+          command.payload['memo'] as String? ??
           'ابطال سند ${original.documentNumber}',
       reversesJournalId: reversesId,
     );
@@ -701,9 +702,9 @@ class ZarPostAccountingEvent {
         identity: asset,
         ownershipFilter: ZarOwnershipKind.owned,
       );
-      final headroom = ZarExactDecimal.parse(available).add(
-        ZarExactDecimal.parseSigned('-$qty'),
-      );
+      final headroom = ZarExactDecimal.parse(
+        available,
+      ).add(ZarExactDecimal.parseSigned('-$qty'));
       if (headroom.unscaled < BigInt.zero) {
         throw FormatException(
           'موجودی فیزیکی صندوق مبدأ کافی نیست (موجود: $available، درخواست: $qty).',
@@ -748,9 +749,9 @@ class ZarPostAccountingEvent {
       identity: ZarAssetIdentity.currency('TOMAN'),
       ownershipFilter: ZarOwnershipKind.owned,
     );
-    final cashHeadroom = ZarExactDecimal.parse(availableCash).add(
-      ZarExactDecimal.parseSigned('-$amount'),
-    );
+    final cashHeadroom = ZarExactDecimal.parse(
+      availableCash,
+    ).add(ZarExactDecimal.parseSigned('-$amount'));
     if (cashHeadroom.unscaled < BigInt.zero) {
       throw FormatException(
         'موجودی نقد صندوق مبدأ کافی نیست (موجود: $availableCash).',
@@ -864,7 +865,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'COL-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(ar.accountId, amount, personId: personId),
       ],
       memo: 'وصول طلب',
@@ -901,7 +907,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'DEP-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(deposits.accountId, amount, personId: personId),
       ],
       memo: 'ودیعه مشتری',
@@ -965,13 +976,16 @@ class ZarPostAccountingEvent {
           .toList();
       if (open.length == 1) target = open.first;
       if (open.length > 1) {
-        throw const FormatException('چند بدهی باز؛ obligationId صریح الزامی است.');
+        throw const FormatException(
+          'چند بدهی باز؛ obligationId صریح الزامی است.',
+        );
       }
     }
     if (target == null || !target.isOpen) {
       throw const FormatException('بدهی شناسایی‌شده برای پرداخت یافت نشد.');
     }
-    if (target.personId != personId || target.workspaceId != event.workspaceId) {
+    if (target.personId != personId ||
+        target.workspaceId != event.workspaceId) {
       throw const FormatException('تعهد پرداختنی با شخص/فضا هم‌خوان نیست.');
     }
     if (!target.isRecognizedPayable) {
@@ -995,7 +1009,12 @@ class ZarPostAccountingEvent {
       documentNumber: 'PAY-${event.eventId}',
       lines: [
         _debit(ap.accountId, amount, personId: personId),
-        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
       ],
       memo: 'پرداخت بدهی شناسایی‌شده',
     );
@@ -1033,7 +1052,12 @@ class ZarPostAccountingEvent {
       documentNumber: 'SPP-${event.eventId}',
       lines: [
         _debit(advances.accountId, amount, personId: personId),
-        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
       ],
       memo: 'پیش‌پرداخت تأمین‌کننده',
     );
@@ -1088,9 +1112,7 @@ class ZarPostAccountingEvent {
           );
         }
       } else {
-        final hasTrade = linked.any(
-          (o) => o.personId == personId && o.isOpen,
-        );
+        final hasTrade = linked.any((o) => o.personId == personId && o.isOpen);
         if (!hasTrade) {
           throw const FormatException(
             'پیش‌پرداخت باید به معامله و شخص معتبر همان فضای کاری متصل باشد.',
@@ -1159,7 +1181,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'CAD-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(advances.accountId, amount, personId: personId),
       ],
       memo: 'پیش‌دریافت مشتری (قبل از انتقال کنترل)',
@@ -1221,7 +1248,9 @@ class ZarPostAccountingEvent {
           .toList();
       if (open.length == 1) target = open.first;
       if (open.length > 1) {
-        throw const FormatException('چند ودیعه باز؛ obligationId صریح الزامی است.');
+        throw const FormatException(
+          'چند ودیعه باز؛ obligationId صریح الزامی است.',
+        );
       }
     }
     if (target == null ||
@@ -1246,7 +1275,12 @@ class ZarPostAccountingEvent {
           documentNumber: 'DRF-${event.eventId}',
           lines: [
             _debit(deposits.accountId, amount, personId: personId),
-            _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+            _credit(
+              cash.accountId,
+              amount,
+              cashboxId: cashboxId,
+              personId: personId,
+            ),
           ],
           memo: 'استرداد ودیعه مشتری',
         ),
@@ -1294,7 +1328,9 @@ class ZarPostAccountingEvent {
     final inv = store.requireRole(invRole);
     final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
     final method = asset.assetType == ZarAssetType.currency
-        ? store.policy.meltedGoldCostMethod // FX uses same MWA machinery
+        ? store
+              .policy
+              .meltedGoldCostMethod // FX uses same MWA machinery
         : store.policy.meltedGoldCostMethod;
     final layer = ZarMovingWeightedAverage.acquireOnto(
       existing: store.costLayerForAsset(asset.key),
@@ -1473,7 +1509,9 @@ class ZarPostAccountingEvent {
     ).quantity;
     final rem = ZarExactDecimal.parse(target.remainingQuantity);
     final take = ZarExactDecimal.parse(qty);
-    final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
+    final headroom = rem.add(
+      ZarExactDecimal.parseSigned('-${take.toString()}'),
+    );
     if (headroom.unscaled < BigInt.zero || take.unscaled <= BigInt.zero) {
       throw const FormatException('مقدار تحویل از مانده تعهد بیشتر است.');
     }
@@ -1494,9 +1532,7 @@ class ZarPostAccountingEvent {
         }
         final intended = target.intendedCashboxId?.trim();
         if (intended == null || intended.isEmpty) {
-          throw const FormatException(
-            'مکان مهرشده برای قطعه الزامی است.',
-          );
+          throw const FormatException('مکان مهرشده برای قطعه الزامی است.');
         }
         if (intended != cashboxId.trim()) {
           throw const FormatException(
@@ -1618,13 +1654,17 @@ class ZarPostAccountingEvent {
       ),
     ];
     var apRemaining = portion;
-    final advanceAcct = store.requireRole(ZarAccountSystemRole.supplierAdvances);
+    final advanceAcct = store.requireRole(
+      ZarAccountSystemRole.supplierAdvances,
+    );
     for (final adv in advances) {
       if (apRemaining <= BigInt.zero) break;
       final avail = BigInt.parse(adv.remainingQuantity);
       final apply = avail < apRemaining ? avail : apRemaining;
       lines.add(_debit(ap.accountId, apply, personId: assetObl.personId));
-      lines.add(_credit(advanceAcct.accountId, apply, personId: assetObl.personId));
+      lines.add(
+        _credit(advanceAcct.accountId, apply, personId: assetObl.personId),
+      );
       final nextAdv = avail - apply;
       obligationsUpdated.add(
         adv.copyWithRemaining(
@@ -1725,7 +1765,9 @@ class ZarPostAccountingEvent {
           'مبلغ تسویه از مانده قراردادی معامله بیشتر است (حداکثر $maxPayable).',
         );
       }
-      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      final cash = store.requireRole(
+        ZarAccountSystemRole.cashbox(settleCashbox),
+      );
       var payLeft = pay;
       for (final o in priorAp) {
         if (payLeft <= BigInt.zero) break;
@@ -1746,27 +1788,27 @@ class ZarPostAccountingEvent {
       final excess = payLeft - againstAp;
       if (againstAp > BigInt.zero) {
         lines.add(_debit(ap.accountId, againstAp, personId: assetObl.personId));
-        lines.add(
-          _credit(cash.accountId, againstAp, cashboxId: settleCashbox),
-        );
-        final lastAp =
-            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        lines.add(_credit(cash.accountId, againstAp, cashboxId: settleCashbox));
+        final lastAp = obligationsCreated.isEmpty
+            ? null
+            : obligationsCreated.last;
         if (lastAp != null &&
             lastAp.economicKind ==
                 ZarObligationEconomicKind.recognizedPayable) {
           final nextAp = BigInt.parse(lastAp.remainingQuantity) - againstAp;
-          obligationsCreated[obligationsCreated.length - 1] =
-              lastAp.copyWithRemaining(
-            nextAp.toString(),
-            closedAt: nextAp == BigInt.zero ? event.effectiveAt : null,
-          );
+          obligationsCreated[obligationsCreated.length - 1] = lastAp
+              .copyWithRemaining(
+                nextAp.toString(),
+                closedAt: nextAp == BigInt.zero ? event.effectiveAt : null,
+              );
         }
         apRemaining -= againstAp;
         payLeft -= againstAp;
       }
       if (excess > BigInt.zero) {
-        final advAcct =
-            store.requireRole(ZarAccountSystemRole.supplierAdvances);
+        final advAcct = store.requireRole(
+          ZarAccountSystemRole.supplierAdvances,
+        );
         lines.add(
           _debit(advAcct.accountId, excess, personId: assetObl.personId),
         );
@@ -1803,8 +1845,7 @@ class ZarPostAccountingEvent {
       );
     }
 
-    final existingLayer =
-        store.costLayerForAsset(assetObl.assetIdentity.key);
+    final existingLayer = store.costLayerForAsset(assetObl.assetIdentity.key);
     if (assetObl.assetIdentity.isManufacturedPiece && existingLayer != null) {
       throw const FormatException(
         'تحصیل تکراری قطعه یکتا رد شد؛ لایه بهای موجود است.',
@@ -1876,9 +1917,9 @@ class ZarPostAccountingEvent {
       identity: assetObl.assetIdentity,
       ownershipFilter: ZarOwnershipKind.owned,
     );
-    final saleHeadroom = ZarExactDecimal.parse(available).add(
-      ZarExactDecimal.parseSigned('-$qty'),
-    );
+    final saleHeadroom = ZarExactDecimal.parse(
+      available,
+    ).add(ZarExactDecimal.parseSigned('-$qty'));
     if (saleHeadroom.unscaled < BigInt.zero) {
       throw FormatException(
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
@@ -1936,7 +1977,9 @@ class ZarPostAccountingEvent {
     final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
     final totalMoney = BigInt.parse(
       assetObl.totalConsiderationToman ??
-          (throw const FormatException('مبلغ فروش برای شناسایی درآمد موجود نیست.')),
+          (throw const FormatException(
+            'مبلغ فروش برای شناسایی درآمد موجود نیست.',
+          )),
     );
     final already = BigInt.parse(assetObl.allocatedConsiderationToman ?? '0');
     final revenue = zarProportionalConsideration(
@@ -1959,7 +2002,9 @@ class ZarPostAccountingEvent {
     final cogsAcct = store.requireRole(ZarAccountSystemRole.cogs);
     final revenueAcct = _revenueAccountForAsset(assetObl.assetIdentity);
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
-    final advancesAcct = store.requireRole(ZarAccountSystemRole.customerAdvances);
+    final advancesAcct = store.requireRole(
+      ZarAccountSystemRole.customerAdvances,
+    );
 
     // Zero allocated COGS from rounding is valid — omit zero journal lines.
     final lines = <ZarJournalLine>[
@@ -1990,7 +2035,9 @@ class ZarPostAccountingEvent {
       if (arRemaining <= BigInt.zero) break;
       final avail = BigInt.parse(adv.remainingQuantity);
       final apply = avail < arRemaining ? avail : arRemaining;
-      lines.add(_debit(advancesAcct.accountId, apply, personId: assetObl.personId));
+      lines.add(
+        _debit(advancesAcct.accountId, apply, personId: assetObl.personId),
+      );
       lines.add(_credit(ar.accountId, apply, personId: assetObl.personId));
       final nextAdv = avail - apply;
       obligationsUpdated.add(
@@ -2079,23 +2126,28 @@ class ZarPostAccountingEvent {
           'مبلغ دریافت از مانده قراردادی معامله بیشتر است (حداکثر $maxCollectable).',
         );
       }
-      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      final cash = store.requireRole(
+        ZarAccountSystemRole.cashbox(settleCashbox),
+      );
       final againstAr = pay < arRemaining ? pay : arRemaining;
       final excess = pay - againstAr;
       if (againstAr > BigInt.zero) {
         lines.add(_debit(cash.accountId, againstAr, cashboxId: settleCashbox));
-        lines.add(_credit(ar.accountId, againstAr, personId: assetObl.personId));
-        final lastAr =
-            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        lines.add(
+          _credit(ar.accountId, againstAr, personId: assetObl.personId),
+        );
+        final lastAr = obligationsCreated.isEmpty
+            ? null
+            : obligationsCreated.last;
         if (lastAr != null &&
             lastAr.economicKind ==
                 ZarObligationEconomicKind.recognizedReceivable) {
           final nextAr = BigInt.parse(lastAr.remainingQuantity) - againstAr;
-          obligationsCreated[obligationsCreated.length - 1] =
-              lastAr.copyWithRemaining(
-            nextAr.toString(),
-            closedAt: nextAr == BigInt.zero ? event.effectiveAt : null,
-          );
+          obligationsCreated[obligationsCreated.length - 1] = lastAr
+              .copyWithRemaining(
+                nextAr.toString(),
+                closedAt: nextAr == BigInt.zero ? event.effectiveAt : null,
+              );
         }
         arRemaining -= againstAr;
       }
@@ -2192,17 +2244,19 @@ class ZarPostAccountingEvent {
         );
       }
     }
-    final quantityRaw = (command.payload['quantity'] as String?) ??
+    final quantityRaw =
+        (command.payload['quantity'] as String?) ??
         (command.payload['goldGrams'] as String?);
     if (quantityRaw == null) {
       throw const FormatException('مقدار دارایی معامله الزامی است.');
     }
-    final unit = (command.payload['unit'] as String?) ??
+    final unit =
+        (command.payload['unit'] as String?) ??
         (asset.assetType == ZarAssetType.currency
             ? asset.key.split(':').last
             : asset.assetType == ZarAssetType.coin
-                ? 'piece'
-                : 'gram');
+            ? 'piece'
+            : 'gram');
     final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: quantityRaw,
@@ -2211,29 +2265,29 @@ class ZarPostAccountingEvent {
     );
     final quantity = canonical.quantity;
     final toman = _requirePositiveToman(command.payload['amountToman']);
-    final explicitTradeId = (command.payload['tradeId'] as String?)?.trim() ??
+    final explicitTradeId =
+        (command.payload['tradeId'] as String?)?.trim() ??
         (command.payload['dealId'] as String?)?.trim();
     // Manufactured purchase/sale lines require an explicit stable tradeId.
-    final manufacturedLine = asset.isManufacturedGold &&
-        (side == 'buy' || side == 'sell');
+    final manufacturedLine =
+        asset.isManufacturedGold && (side == 'buy' || side == 'sell');
     final tradeId = manufacturedLine
         ? (explicitTradeId == null || explicitTradeId.isEmpty
-            ? (throw FormatException(
-                side == 'buy'
-                    ? 'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.'
-                    : 'شناسه پایدار خط فروش طلای ساخته‌شده الزامی است.',
-              ))
-            : explicitTradeId)
+              ? (throw FormatException(
+                  side == 'buy'
+                      ? 'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.'
+                      : 'شناسه پایدار خط فروش طلای ساخته‌شده الزامی است.',
+                ))
+              : explicitTradeId)
         : (explicitTradeId == null || explicitTradeId.isEmpty
-            ? zarNewId('trd')
-            : explicitTradeId);
+              ? zarNewId('trd')
+              : explicitTradeId);
 
     // B3-F1: reserve manufactured purchase trade identities in BOTH directions
     // at the canonical tradeAgreement boundary (open + closed/cancelled history).
     // Legacy-only reuse of a never-manufactured tradeId remains unchanged.
     final priorWithTradeId = store.obligations.values.where(
-      (o) =>
-          o.workspaceId == event.workspaceId && o.linkedTradeId == tradeId,
+      (o) => o.workspaceId == event.workspaceId && o.linkedTradeId == tradeId,
     );
     final priorManufacturedAsset = priorWithTradeId.any(
       (o) => o.assetIdentity.isManufacturedGold,
@@ -2332,7 +2386,8 @@ class ZarPostAccountingEvent {
   }
 
   /// Authoritative catalog + B2 snapshot binding + purchase-line identity guards.
-  ({String snapshotId, String intendedCashboxId}) _bindManufacturedPurchaseAgreement({
+  ({String snapshotId, String intendedCashboxId})
+  _bindManufacturedPurchaseAgreement({
     required ZarAccountingEvent event,
     required ZarPostAccountingCommand command,
     required ZarAssetIdentity asset,
@@ -2340,7 +2395,8 @@ class ZarPostAccountingEvent {
     required BigInt acquisitionConsiderationToman,
     required String tradeId,
   }) {
-    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)
+        ?.trim();
     if (snapshotId == null || snapshotId.isEmpty) {
       throw const FormatException(
         'اسنپ‌شات قیمت مهرشده برای توافق خرید طلای ساخته‌شده الزامی است.',
@@ -2361,10 +2417,12 @@ class ZarPostAccountingEvent {
       pricingSnapshotId: snapshotId,
       actorId: command.actorId,
       trustedPermissions: session,
-      callerCatalogPiece:
-          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
-      callerPricingSnapshot:
-          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
+      callerCatalogPiece: pieceMap is Map
+          ? Map<String, Object?>.from(pieceMap)
+          : null,
+      callerPricingSnapshot: snapMap is Map
+          ? Map<String, Object?>.from(snapMap)
+          : null,
     );
     final piece = resolved.catalogPiece;
     final snapshot = resolved.pricingSnapshot;
@@ -2405,22 +2463,22 @@ class ZarPostAccountingEvent {
     }
     if (netOwned.unscaled > BigInt.zero ||
         store.costLayerForAsset(asset.key) != null) {
-      throw const FormatException(
-        'تحصیل تکراری قطعه یکتای مالک‌شده رد شد.',
-      );
+      throw const FormatException('تحصیل تکراری قطعه یکتای مالک‌شده رد شد.');
     }
     return (snapshotId: snapshotId, intendedCashboxId: piece.cashboxId);
   }
 
   /// Authoritative catalog + B2 snapshot + owned SID inventory for sale.
-  ({String snapshotId, String intendedCashboxId}) _bindManufacturedSaleAgreement({
+  ({String snapshotId, String intendedCashboxId})
+  _bindManufacturedSaleAgreement({
     required ZarAccountingEvent event,
     required ZarPostAccountingCommand command,
     required ZarAssetIdentity asset,
     required String quantity,
     required BigInt saleConsiderationToman,
   }) {
-    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)
+        ?.trim();
     if (snapshotId == null || snapshotId.isEmpty) {
       throw const FormatException(
         'اسنپ‌شات قیمت مهرشده برای توافق فروش طلای ساخته‌شده الزامی است.',
@@ -2441,10 +2499,12 @@ class ZarPostAccountingEvent {
       pricingSnapshotId: snapshotId,
       actorId: command.actorId,
       trustedPermissions: session,
-      callerCatalogPiece:
-          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
-      callerPricingSnapshot:
-          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
+      callerCatalogPiece: pieceMap is Map
+          ? Map<String, Object?>.from(pieceMap)
+          : null,
+      callerPricingSnapshot: snapMap is Map
+          ? Map<String, Object?>.from(snapMap)
+          : null,
     );
     ZarManufacturedSaleBinding.validateSaleAgreement(
       workspaceId: event.workspaceId,
@@ -2553,7 +2613,9 @@ class ZarPostAccountingEvent {
           effectiveAt: event.effectiveAt,
         );
       } else {
-        final next = ZarExactDecimal.parse(existing.remainingQuantity).add(destQty);
+        final next = ZarExactDecimal.parse(
+          existing.remainingQuantity,
+        ).add(destQty);
         existing.remainingQuantity = next.toString();
         destLayer = existing;
       }
@@ -2634,7 +2696,8 @@ class ZarPostAccountingEvent {
       throw const FormatException('این تبدیل قبلاً برگشت خورده است.');
     }
     if (original.policyId != (command.payload['policyId'] as String?) ||
-        original.policyVersion != (command.payload['policyVersion'] as String?)) {
+        original.policyVersion !=
+            (command.payload['policyVersion'] as String?)) {
       throw const FormatException(
         'برگشت باید از سیاست ثبت‌شده روی رویداد اصلی استفاده کند.',
       );
@@ -2662,9 +2725,9 @@ class ZarPostAccountingEvent {
     }
     final destQty = ZarExactDecimal.parse(original.destAlloyGrams);
     final sourceQty = ZarExactDecimal.parse(original.sourceAlloyGrams);
-    final destNext = ZarExactDecimal.parse(destLayer.remainingQuantity).add(
-      ZarExactDecimal.parseSigned('-${destQty.toString()}'),
-    );
+    final destNext = ZarExactDecimal.parse(
+      destLayer.remainingQuantity,
+    ).add(ZarExactDecimal.parseSigned('-${destQty.toString()}'));
     if (destNext.unscaled < BigInt.zero) {
       throw const FormatException('مانده مقصد برای برگشت کافی نیست.');
     }
@@ -2729,14 +2792,12 @@ class ZarPostAccountingEvent {
       costLayersUpserted: [sourceLayer, destLayer],
     );
   }
-
 }
 
 ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   final type = (payload['assetType'] as String?)?.toLowerCase();
-  final manufacturedIntent = type == 'manufactured' ||
-      type == 'manufacturedgold' ||
-      type == 'mgold';
+  final manufacturedIntent =
+      type == 'manufactured' || type == 'manufacturedgold' || type == 'mgold';
   final key = payload['assetIdentityKey'] as String?;
   if (key != null && key.trim().isNotEmpty) {
     final parsed = ZarAssetIdentity.parse(key);
@@ -2787,7 +2848,6 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   }
   return ZarAssetIdentity.gold(fineness: fineness);
 }
-
 
 extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
   ZarPostingReceipt postCustomerOpeningReceivable({

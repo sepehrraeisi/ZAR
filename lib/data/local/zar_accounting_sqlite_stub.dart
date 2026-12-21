@@ -64,6 +64,14 @@ class ZarAccountingSqlite {
 
   int? eventRowId(String eventId) => _webUnavailable();
 
+  int? eventPostingSeq(String eventId) => _webUnavailable();
+
+  bool get hasC4LabFixtureSeal => false;
+
+  void beginC4AtomicPersist() => _webUnavailable();
+
+  void endC4AtomicPersist() {}
+
   void ensureSchema() => _webUnavailable();
 
   void close() {}
@@ -214,6 +222,11 @@ class ZarAccountingSqlite {
     ZarMeltedLotBindingRecord record, {
     required bool alreadyInTransaction,
     bool validateNow = true,
+  }) => _webUnavailable();
+
+  void insertC4LotBindingPair(
+    List<ZarMeltedLotBindingRecord> pair, {
+    required bool alreadyInTransaction,
   }) => _webUnavailable();
 
   ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) =>

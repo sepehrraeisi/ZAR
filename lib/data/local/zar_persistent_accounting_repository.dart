@@ -45,12 +45,12 @@ class ZarPersistentAccountingRepository {
         db.loadMeltedAssaysInternal(workspaceId: workspaceId, lotId: lotId),
     loadBindings: () => db.loadMeltedLotBindings(workspaceId),
     loadProvenance: () => db.loadC4PolicyProvenance(workspaceId),
-    hasLaterPoolCostEffect: ({
-      required String originalEventId,
-      required String sourceAssetKey,
-      required String destAssetKey,
-    }) =>
-        db.hasLaterC4PoolCostEffect(
+    hasLaterPoolCostEffect:
+        ({
+          required String originalEventId,
+          required String sourceAssetKey,
+          required String destAssetKey,
+        }) => db.hasLaterC4PoolCostEffect(
           workspaceId: workspaceId,
           originalEventId: originalEventId,
           sourceAssetKey: sourceAssetKey,
@@ -211,113 +211,120 @@ class ZarPersistentAccountingRepository {
           _c3Binder().validateBeforePost(command: command, store: store);
           _assertC4WriterBoundary(command: command, store: store);
         }
-        final c4Atomic =
-            ZarC4NoLossPolicy.isC4EconomicType(command.economicType);
+        final c4Atomic = ZarC4NoLossPolicy.isC4EconomicType(
+          command.economicType,
+        );
         if (c4Atomic) {
-          store.c4AtomicPostingSession = true;
+          ZarC4AtomicPostingGate.enter(store);
+          db.beginC4AtomicPersist();
         }
         final ZarPostingReceipt receipt;
         try {
-          receipt = engine.post(command);
-        } finally {
-          if (c4Atomic) {
-            store.c4AtomicPostingSession = false;
-          }
-        }
-        if (!receipt.replayed) {
-          // Demote to provisional only when a real sync outbox exists.
-          // Lab/memory DBs without local outbox keep engine acknowledged so
-          // confirmed reports remain usable; operational scope still covers
-          // explicit provisional marks in counterexample tests.
-          final pendingSync = enqueueOutbox && db.local != null;
-          db.commitReceipt(
-            receipt: receipt,
-            commandPayload: command.payload,
-            engineVersion: ZarAccountingFeatureFlags.engineVersion,
-            ensureAccounts: store.accounts.values,
-            syncStatus: pendingSync
-                ? ZarAccountingLedgerStore.syncProvisional
-                : ZarAccountingLedgerStore.syncAcknowledged,
-            alreadyInTransaction: true,
-          );
-          store.eventSyncStatus[receipt.event.eventId] = pendingSync
-              ? ZarAccountingLedgerStore.syncProvisional
-              : ZarAccountingLedgerStore.syncAcknowledged;
-          if (pendingSync) {
-            _enqueueOutboxRaw(eventId: receipt.event.eventId, command: command);
-          }
-          if (debugFailAt == 'after_accounting_before_lot') {
-            throw const FormatException(
-              'injected failure between accounting and lot writes',
-            );
-          }
-          final binding = _c3Binder().bindAfterPost(
-            command: command,
-            receipt: receipt,
-            store: store,
-          );
-          if (binding != null) {
-            db.insertMeltedLotBinding(binding, alreadyInTransaction: true);
-          }
-          if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
-            if (debugFailAt == 'after_accounting_before_c4_lot') {
-              throw const FormatException(
-                'injected failure between accounting and C4 lot writes',
-              );
+          try {
+            receipt = engine.post(command);
+          } finally {
+            if (c4Atomic) {
+              ZarC4AtomicPostingGate.leave(store);
             }
-            final child = _c4Binder().destLotToInsert(
-              command: command,
+          }
+          if (!receipt.replayed) {
+            // Demote to provisional only when a real sync outbox exists.
+            // Lab/memory DBs without local outbox keep engine acknowledged so
+            // confirmed reports remain usable; operational scope still covers
+            // explicit provisional marks in counterexample tests.
+            final pendingSync = enqueueOutbox && db.local != null;
+            db.commitReceipt(
               receipt: receipt,
-            );
-            if (child != null) {
-              db.insertC4ChildLot(child, alreadyInTransaction: true);
-            }
-            final c4Bindings = _c4Binder().bindAfterPost(
-              command: command,
-              receipt: receipt,
-              store: store,
-            );
-            for (final row in c4Bindings) {
-              db.insertMeltedLotBinding(
-                row,
-                alreadyInTransaction: true,
-                validateNow: false,
-              );
-            }
-            if (c4Bindings.isNotEmpty) {
-              db.validateDurableMeltedBindings(workspaceId);
-            }
-            final provenance = _c4Binder().provenanceAfterPost(
-              command: command,
-              receipt: receipt,
-              store: store,
-            );
-            db.insertC4PolicyProvenance(
-              provenance,
+              commandPayload: command.payload,
+              engineVersion: ZarAccountingFeatureFlags.engineVersion,
+              ensureAccounts: store.accounts.values,
+              syncStatus: pendingSync
+                  ? ZarAccountingLedgerStore.syncProvisional
+                  : ZarAccountingLedgerStore.syncAcknowledged,
               alreadyInTransaction: true,
             );
-            store.c4Provenance[provenance.eventId] = provenance;
-            if (command.economicType ==
-                ZarSettlementEconomicType.physicalTransformationReversal) {
-              final originalId =
-                  (command.payload['originalEventId'] as String).trim();
-              db.markC4ProvenanceReversed(
-                workspaceId: workspaceId,
-                originalEventId: originalId,
-                reversalEventId: receipt.event.eventId,
+            store.eventSyncStatus[receipt.event.eventId] = pendingSync
+                ? ZarAccountingLedgerStore.syncProvisional
+                : ZarAccountingLedgerStore.syncAcknowledged;
+            if (pendingSync) {
+              _enqueueOutboxRaw(
+                eventId: receipt.event.eventId,
+                command: command,
+              );
+            }
+            if (debugFailAt == 'after_accounting_before_lot') {
+              throw const FormatException(
+                'injected failure between accounting and lot writes',
+              );
+            }
+            final binding = _c3Binder().bindAfterPost(
+              command: command,
+              receipt: receipt,
+              store: store,
+            );
+            if (binding != null) {
+              db.insertMeltedLotBinding(binding, alreadyInTransaction: true);
+            }
+            if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
+              if (debugFailAt == 'after_accounting_before_c4_lot') {
+                throw const FormatException(
+                  'injected failure between accounting and C4 lot writes',
+                );
+              }
+              final child = _c4Binder().destLotToInsert(
+                command: command,
+                receipt: receipt,
+              );
+              if (child != null) {
+                db.insertC4ChildLot(child, alreadyInTransaction: true);
+              }
+              final c4Bindings = _c4Binder().bindAfterPost(
+                command: command,
+                receipt: receipt,
+                store: store,
+              );
+              if (c4Bindings.isNotEmpty) {
+                db.insertC4LotBindingPair(
+                  c4Bindings,
+                  alreadyInTransaction: true,
+                );
+              }
+              final provenance = _c4Binder().provenanceAfterPost(
+                command: command,
+                receipt: receipt,
+                store: store,
+              );
+              db.insertC4PolicyProvenance(
+                provenance,
                 alreadyInTransaction: true,
               );
-              final prior = store.c4Provenance[originalId];
-              if (prior != null) {
-                store.c4Provenance[originalId] = prior.copyWith(
-                  reversedByEventId: receipt.event.eventId,
+              store.c4Provenance[provenance.eventId] = provenance;
+              if (command.economicType ==
+                  ZarSettlementEconomicType.physicalTransformationReversal) {
+                final originalId =
+                    (command.payload['originalEventId'] as String).trim();
+                db.markC4ProvenanceReversed(
+                  workspaceId: workspaceId,
+                  originalEventId: originalId,
+                  reversalEventId: receipt.event.eventId,
+                  alreadyInTransaction: true,
                 );
+                final prior = store.c4Provenance[originalId];
+                if (prior != null) {
+                  store.c4Provenance[originalId] = prior.copyWith(
+                    reversedByEventId: receipt.event.eventId,
+                  );
+                }
               }
             }
           }
+          receipts.add(receipt);
+          return receipt;
+        } finally {
+          if (c4Atomic) {
+            db.endC4AtomicPersist();
+          }
         }
-        receipts.add(receipt);
-        return receipt;
       }
 
       body(postOne);
