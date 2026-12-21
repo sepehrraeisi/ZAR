@@ -1,5 +1,6 @@
 import '../zar_domain_models.dart';
 import 'zar_account.dart';
+import 'zar_c4_noloss_policy.dart';
 import 'zar_accounting_event.dart';
 import 'zar_accounting_policy.dart';
 import 'zar_accounting_types.dart';
@@ -54,23 +55,35 @@ class ZarAccountingLedgerStore {
   /// Session permissions for authoritative manufactured catalog/pricing reads.
   ZarUserPermissionSnapshot? manufacturedAuthSession;
 
+  /// Durable C4 lab authorization hydrated from SQLite. Default fail-closed.
+  bool c4LabAuthorized = false;
+  String? c4LabWorkspaceId;
+  String? c4PolicyId;
+  String? c4PolicyVersion;
+  final Map<String, ZarC4PolicyProvenanceRecord> c4Provenance = {};
+
   final Map<String, ZarAccount> accounts = {};
   final Map<String, ZarAccountingEvent> events = {};
   final Map<String, ZarJournalEntry> journals = {};
   final Map<String, ZarPhysicalAssetMovement> movements = {};
   final Map<String, ZarTradeObligation> obligations = {};
+
   /// Historical obligation reductions (memory + hydrate) for as-of reconstruction.
   final List<ZarObligationFulfilment> obligationFulfilments = [];
+
   /// MWA / identity cost layers keyed by layerId.
   final Map<String, ZarCostBasisLayer> costLayers = {};
   final List<ZarAuditEvent> audits = [];
   final Map<String, String> idempotencyToEventId = {};
   final Map<String, String> idempotencyFingerprint = {};
+
   /// Per-event sync status (`provisional` / `acknowledged` / `rejected` / `conflict`).
   final Map<String, String> eventSyncStatus = {};
   final Set<String> memberUserIds = {};
+
   /// Explicit financial posting authority — membership alone is insufficient.
   final Set<String> financialPosterIds = {};
+
   /// Receipt payloads keyed by idempotency key (cache only; SQLite is SoT).
   final Map<String, Map<String, Object?>> receiptByIdempotencyKey = {};
 
@@ -86,7 +99,9 @@ class ZarAccountingLedgerStore {
       if (normalized.isNotEmpty) trustedCurrencyCodes.add(normalized);
     }
   }
+
   ZarAccountingOpenPeriod? openPeriod;
+
   /// All known periods for overlap / coverage checks (SQLite hydrate).
   final List<ZarAccountingOpenPeriod> periods = [];
 
@@ -124,9 +139,8 @@ class ZarAccountingLedgerStore {
       eventSyncStatus.values.any((s) => s == syncProvisional);
 
   bool get hasUnconfirmedOrDegradedEvents => eventSyncStatus.values.any(
-        (s) =>
-            s == syncProvisional || s == syncRejected || s == syncConflict,
-      );
+    (s) => s == syncProvisional || s == syncRejected || s == syncConflict,
+  );
 
   /// Events present in the ledger without an explicit sync status.
   bool get hasMissingSyncStatusEvents =>
@@ -210,7 +224,9 @@ class ZarAccountingLedgerStore {
   void assertPeriodOpen(DateTime effectiveAt) {
     final catalog = periods.isNotEmpty
         ? periods
-        : (openPeriod == null ? const <ZarAccountingOpenPeriod>[] : [openPeriod!]);
+        : (openPeriod == null
+              ? const <ZarAccountingOpenPeriod>[]
+              : [openPeriod!]);
     if (catalog.isEmpty) {
       throw const FormatException('دوره مالی تعریف نشده است.');
     }
@@ -222,7 +238,8 @@ class ZarAccountingLedgerStore {
       }
       for (var j = i + 1; j < catalog.length; j++) {
         final b = catalog[j];
-        final overlap = a.startsAt.isBefore(b.endsAt) && b.startsAt.isBefore(a.endsAt) ||
+        final overlap =
+            a.startsAt.isBefore(b.endsAt) && b.startsAt.isBefore(a.endsAt) ||
             a.covers(b.startsAt) ||
             b.covers(a.startsAt);
         if (overlap && a.periodId != b.periodId) {
@@ -265,9 +282,7 @@ class ZarAccountingLedgerStore {
           j.documentNumber == documentNumber,
     );
     if (clash) {
-      throw FormatException(
-        'شماره سند تکراری در دوره: $documentNumber',
-      );
+      throw FormatException('شماره سند تکراری در دوره: $documentNumber');
     }
   }
 
@@ -304,14 +319,20 @@ class ZarAccountingLedgerStore {
     'journals': journals.map((k, v) => MapEntry(k, v.toMap())),
     'movements': movements.map((k, v) => MapEntry(k, v.toMap())),
     'obligations': obligations.map((k, v) => MapEntry(k, v.toMap())),
-    'obligationFulfilments':
-        obligationFulfilments.map((f) => f.toMap()).toList(growable: false),
+    'obligationFulfilments': obligationFulfilments
+        .map((f) => f.toMap())
+        .toList(growable: false),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
     'idempotencyFingerprint': Map<String, String>.from(idempotencyFingerprint),
     'eventSyncStatus': Map<String, String>.from(eventSyncStatus),
     'memberUserIds': memberUserIds.toList(growable: false),
+    'c4LabAuthorized': c4LabAuthorized,
+    'c4LabWorkspaceId': c4LabWorkspaceId,
+    'c4PolicyId': c4PolicyId,
+    'c4PolicyVersion': c4PolicyVersion,
+    'c4Provenance': c4Provenance.map((k, v) => MapEntry(k, v.toSqlRow())),
     'openPeriod': openPeriod == null
         ? null
         : {
@@ -415,9 +436,7 @@ class ZarAccountingLedgerStore {
       );
     idempotencyToEventId
       ..clear()
-      ..addAll(
-        Map<String, String>.from(snap['idempotencyToEventId']! as Map),
-      );
+      ..addAll(Map<String, String>.from(snap['idempotencyToEventId']! as Map));
     idempotencyFingerprint
       ..clear()
       ..addAll(
@@ -426,6 +445,22 @@ class ZarAccountingLedgerStore {
     memberUserIds
       ..clear()
       ..addAll((snap['memberUserIds']! as List).cast<String>());
+    c4LabAuthorized = snap['c4LabAuthorized'] == true;
+    c4LabWorkspaceId = snap['c4LabWorkspaceId'] as String?;
+    c4PolicyId = snap['c4PolicyId'] as String?;
+    c4PolicyVersion = snap['c4PolicyVersion'] as String?;
+    c4Provenance
+      ..clear()
+      ..addAll(
+        ((snap['c4Provenance'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarC4PolicyProvenanceRecord.fromSqlRow(
+              Map<String, Object?>.from(v as Map),
+            ),
+          ),
+        ),
+      );
     final p = snap['openPeriod'] as Map?;
     openPeriod = p == null
         ? null
