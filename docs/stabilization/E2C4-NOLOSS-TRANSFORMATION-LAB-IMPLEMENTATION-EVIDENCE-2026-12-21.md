@@ -5,12 +5,13 @@
 **Independent boundary review request:** Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) review [`6438089699`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6438089699) on residual baseline `01835dabc4a5d5e9e9d272d413d0937a0143b05f`.  
 **Prior residual review:** [`6433200502`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6433200502) on baseline `369718bcc2d6871a81505dc9bf7ff507c7b60eb7` (C4-R1…R5; baselines preserved).  
 **Authority-boundary correction baseline:** engineering `857f7817c7c7a52c129828495bbce967ee245233`; documentation `d71f7f9cf09744a3c80837dca356c62c999faf86`.  
+**Finance-reconciliation review:** [`6443130811`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6443130811) on engineering `08d67eec96c8ac3cb7dc45361c70f8ff720afa9d` / docs `c04371f86b5b2e0e524edd3ede7ef8d0f37c443f`. R1a and R5 remain accepted as resolved within that review boundary.  
 **Policy:** `C4-NOLOSS-DEV-GOV-v0.2` — isolated **DEV/LAB ONLY**.  
-**Engineering SHA:** `08d67eec96c8ac3cb7dc45361c70f8ff720afa9d`  
+**Engineering SHA:** `9805275d8f7110c17c52fdcc05ef514daddaa92c`  
 **Implementation branch:** `feature/e2c4-noloss-transformation-lab-impl`  
 **Draft implementation PR:** [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — stacked on `#211` tip; **NOT ACCEPTED**  
 **Draft design record (unchanged):** [#211](https://github.com/sepehrraeisi/ZAR/pull/211) @ `af92086ada809f2ab044fb82ea3f1a228dadc018`  
-**CI pin (do not merge):** Draft [#216](https://github.com/sepehrraeisi/ZAR/pull/216) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation`  
+**CI pin (do not merge):** Draft [#217](https://github.com/sepehrraeisi/ZAR/pull/217) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation`  
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, C5, or D6/D7/D8 loss/fee/byproduct activation.  
 **ECC:** FALLBACK.
 
@@ -37,10 +38,14 @@
 | Prior boundary-corrected engineering SHA | `857f7817c7c7a52c129828495bbce967ee245233` |
 | Prior documentation SHA | `d71f7f9cf09744a3c80837dca356c62c999faf86` |
 | Boundary residual review | `6438089699` on baseline `01835da…` |
-| **Authority-boundary engineering SHA** | **`08d67eec96c8ac3cb7dc45361c70f8ff720afa9d`** |
+| Authority-boundary engineering SHA | `08d67eec96c8ac3cb7dc45361c70f8ff720afa9d` |
+| Authority-boundary documentation SHA | `c04371f86b5b2e0e524edd3ede7ef8d0f37c443f` |
+| Finance-reconciliation review | `6443130811` on `08d67ee…` / `c04371f…` |
 | Implementation Draft PR | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — Draft/unmerged; **NOT ACCEPTED** |
+| Prior CI pin (historical; do not merge) | Draft [#216](https://github.com/sepehrraeisi/ZAR/pull/216) @ `08d67ee…` |
 | Prior CI pin (historical; do not merge) | Draft [#214](https://github.com/sepehrraeisi/ZAR/pull/214) @ `857f781…` |
-| **CI-only Draft pin (current)** | [#216](https://github.com/sepehrraeisi/ZAR/pull/216) — do not merge |
+| **C4-R2a finance engineering SHA** | **`9805275d8f7110c17c52fdcc05ef514daddaa92c`** |
+| **CI-only Draft pin (current)** | [#217](https://github.com/sepehrraeisi/ZAR/pull/217) — do not merge |
 | Design Draft PR | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) — unchanged |
 
 ---
@@ -60,38 +65,31 @@
 
 ---
 
-## 3. Residual corrections (review `6438089699` on `01835da…`) and authority-boundary correction
+## 3. Residual corrections, authority-boundary correction, and C4-R2a finance reconciliation
 
 | ID | Correction |
 | --- | --- |
-| **C4-R1a** | Trusted disposable fixture file seal; ordinary existing file rejected before mutation. Public `ZarC4AtomicPostingGate.enter()` / `beginC4AtomicPersist()` removed. C4 authority is a library-private minted token issued only inside `ZarPersistentAccountingRepository.runAtomic`. Direct engine post, `commitReceipt`, child-lot, binding-pair, provenance insert, and provenance reversal mark fail closed without that token. Restore/import never grants authority. |
-| **C4-R2a** | Exact `inventory_gold` journal roles/cardinality; reconcile `costBasis` carrying and post-pool quantities against provenance graph; bind command payload identities; public `insertMeltedLotBinding(validateNow:false)` rejected; internal C4 pair staging only; same-db peer freeze on reject. Re-verified on this SHA; no new concrete defect. |
+| **C4-R1a** | Trusted disposable fixture file seal; ordinary existing file rejected before mutation. Public `ZarC4AtomicPostingGate.enter()` / `beginC4AtomicPersist()` removed. C4 authority is a library-private minted token issued only inside `ZarPersistentAccountingRepository.runAtomic`. Direct engine post, `commitReceipt`, child-lot, binding-pair, provenance insert, and provenance reversal mark fail closed without that token. Restore/import never grants authority. Review `6443130811` accepted this as resolved within that boundary; not reopened. |
+| **C4-R2a** | Exact `inventory_gold` journal roles/cardinality remain. The `laterCost` skip is removed. Affected-pool carrying and saved C4 checkpoints are reconstructed from accounting history, including subsequent deliveries and returns. Corrupted or insufficient financial evidence is rejected. |
 | **C4-R3a / R4a** | Durable `posting_seq` semantic order survives restore/snapshot reorder; `hasLaterC4PoolCostEffect` and cloud hold use `posting_seq` not `rowid`; snapshot merge rejects affected-pool conflicts and server/local identity collisions; repeated drain after reopen. Re-verified on this SHA; no new concrete defect. |
-| **R5 guard** | `computeExactDestAlloy` rejects nonfinite reduced denominators before the multiply loop (e.g. 1@740→750); legitimate finite and floor-zero behavior unchanged. Re-verified on this SHA; no new concrete defect. |
+| **R5 guard** | `computeExactDestAlloy` rejects nonfinite reduced denominators before the multiply loop (e.g. 1@740→750); legitimate finite and floor-zero behavior unchanged. Review `6443130811` accepted this as resolved within that boundary; not reopened. |
 
-Prior round **C4-R1…R5** (`6433200502`) remains in force; B5/C1/C2/C3 baselines and accepted numerical oracles were not reopened.
+Prior round **C4-R1…R5** (`6433200502`) remains in force; B5/C1/C2/C3 baselines and accepted numerical oracles were not reopened. No general ledger rewrite or new accounting policy.
 
 ---
 
-## 4. Changed files and purpose (engineering `08d67ee…`)
+## 4. Changed files and purpose (engineering `9805275…`)
 
 | Path | Purpose |
 | --- | --- |
-| `lib/data/local/zar_c4_trusted_atomic_authority.dart` | Library-private C4 authority mint; public observation only |
-| `lib/data/local/zar_persistent_accounting_repository.dart` | Public import facade for the repository type |
-| `lib/data/local/zar_persistent_accounting_repository_impl.dart` | Trusted `runAtomic` mints C4 authority and passes it through post/persist/lot writes |
-| `lib/domain/accounting/zar_post_accounting_event.dart` | C4 engine post requires the minted authority token |
-| `lib/domain/accounting/zar_c4_noloss_policy.dart` | Public posting-gate activator removed |
-| `lib/domain/accounting/zar_accounting_ledger_store.dart` | Leftover public `c4AtomicPostingSession` boolean removed |
-| `lib/data/local/zar_accounting_sqlite_io.dart` | C4 receipt/lot/provenance writes require the minted authority; public persist-session APIs removed |
-| `lib/data/local/zar_accounting_sqlite_stub.dart` | Matching web stub surface |
-| `test/accounting/zar_e2c4_noloss_transformation_lab_test.dart` | Adversarial direct-call freeze witnesses plus preserved authorized transform/reversal/backup |
+| `lib/data/local/zar_accounting_sqlite_io.dart` | Replay affected-pool carrying from journals/WAC history; verify C4 checkpoints against reconstructed prior carrying and allocated amount; reject later-effect carrying corruption |
+| `test/accounting/zar_e2c4_noloss_transformation_lab_test.dart` | SQLite backup witness: W2 + dest sale or sale-and-return, then carrying +1 Toman; restore rejects with zero durable delta; valid later-effect roundtrip preserved |
 
-**Untouched:** `REQUIREMENTS.csv` InitialStatus; PocketBase C4 routes; workflows; production; Draft #211.
+**Untouched:** `REQUIREMENTS.csv` InitialStatus; PocketBase C4 routes; workflows; production; Draft #211; R1a authority mint; R5 finite-decimal guard.
 
 ---
 
-## 5. Mandatory numeric oracles and residual witnesses (executed on `08d67ee…`)
+## 5. Mandatory numeric oracles and residual witnesses (executed on `9805275…`)
 
 Common opening: owned `L740` **150** g `gold:740` / **1,500,000,000**; dest pool **26** g `gold:750` / **260,000,000** as legacy unattributed opening inventory.
 
@@ -100,7 +98,7 @@ Common opening: owned `L740` **150** g `gold:740` / **1,500,000,000**; dest pool
 | W1–W20 / GOV-R2 | Prior lab oracles (including W16 containment, W18/W19-P) | PASS |
 | C4-R1…R4 / R5 (prior round) | Residual witnesses from review `6433200502` | PASS |
 | **C4-R1a** | Ordinary-on-disk fixture reject; direct engine / forged-token / receipt / partial lot-provenance writes fail with freeze; authorized round trip | PASS |
-| **C4-R2a** | Wrong cash/expense journal role; carrying+1; `dest_qty_after`; payload `destLotId`; `validateNow:false`; same-db freeze | PASS |
+| **C4-R2a** | Wrong cash/expense journal role; carrying+1; `dest_qty_after`; payload `destLotId`; `validateNow:false`; same-db freeze; W2 + dest sale / sale-and-return carrying+1 restore reject with zero durable delta; valid later-effect roundtrip | PASS |
 | **C4-R3a / R4a** | Reordered restore holds reversal; reopen + repeated drain; snapshot affected-pool conflict reject | PASS |
 | **R5** | High-scale finite dest; `1@740→750` direct helper throws; floor-zero unchanged | PASS |
 
@@ -108,11 +106,11 @@ Common opening: owned `L740` **150** g `gold:740` / **1,500,000,000**; dest pool
 
 ---
 
-## 6. Local verification (engineering SHA `08d67ee…`)
+## 6. Local verification (engineering SHA `9805275…`)
 
 | Suite | Result |
 | --- | ---: |
-| Focused C4 | **25 PASS** |
+| Focused C4 | **26 PASS** |
 | C1 | **8 PASS** |
 | C2 | **12 PASS** |
 | C3 | **27 PASS** |
@@ -122,7 +120,7 @@ Common opening: owned `L740` **150** g `gold:740` / **1,500,000,000**; dest pool
 | B5 semantic negatives | PASS |
 | B5 Dart shared + PB parity | matched=**13** |
 | B5 sync lab (includes H2/compound recovery) | **PASS** |
-| Full Flutter `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` + `ZAR_B5_REQUIRE_SYNC=1` | **1029 PASS / 1 SKIP / 0 FAIL** |
+| Full Flutter `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` + `ZAR_B5_REQUIRE_SYNC=1` | **1030 PASS / 1 SKIP / 0 FAIL** |
 | Web release | **SUCCESS** (`build/web`) |
 
 **SKIP (not PASS):** `test/zar_backup_v11_live_drain_test.dart` — live lab drain requires `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Policy-blocked D6/D7/D8 paths are not counted as PASS.
@@ -135,15 +133,15 @@ Required checks: `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `
 
 Stacked Draft PR [#212](https://github.com/sepehrraeisi/ZAR/pull/212) base is `feature/e2c4-melting-transformation-loss-policy-design` and is **not** on the Phase A2 / Supply Chain `pull_request.branches` allowlist. Workflows were **not** modified. Draft #212 base was **not** changed. Draft #211 was **not** modified.
 
-Five required checks were obtained on exact engineering SHA `08d67eec96c8ac3cb7dc45361c70f8ff720afa9d` via Draft CI pin [#216](https://github.com/sepehrraeisi/ZAR/pull/216) against allowlisted base `feature/e2c2-exact-weight-quotation`. **Do not merge #216.** Prior pins [#214](https://github.com/sepehrraeisi/ZAR/pull/214) at `857f781…` and [#213](https://github.com/sepehrraeisi/ZAR/pull/213) at `01835da…` remain historical only.
+Five required checks were obtained on exact engineering SHA `9805275d8f7110c17c52fdcc05ef514daddaa92c` via Draft CI pin [#217](https://github.com/sepehrraeisi/ZAR/pull/217) against allowlisted base `feature/e2c2-exact-weight-quotation`. **Do not merge #217.** Prior pins [#216](https://github.com/sepehrraeisi/ZAR/pull/216) at `08d67ee…`, [#214](https://github.com/sepehrraeisi/ZAR/pull/214) at `857f781…` and [#213](https://github.com/sepehrraeisi/ZAR/pull/213) at `01835da…` remain historical only.
 
 | Check | Result | Run / job |
 | --- | --- | --- |
-| `flutter-checks` | **SUCCESS** — CI Flutter **1029 PASS / 1 SKIP** | [50828488152](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488152) / [156869303291](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488152/job/156869303291) |
-| `pocketbase-authorization` | **SUCCESS** | [50828488152](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488152) / [156869303847](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488152/job/156869303847) |
-| `secrets-scan` | **SUCCESS** | [50828488000](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488000) / [156869303027](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488000/job/156869303027) |
-| `dependency-sbom` | **SUCCESS** | [50828488000](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488000) / [156869302660](https://github.com/sepehrraeisi/ZAR/actions/runs/50828488000/job/156869302660) |
-| GitGuardian Security Checks | **SUCCESS** | Draft [#216](https://github.com/sepehrraeisi/ZAR/pull/216) @ `08d67ee…` |
+| `flutter-checks` | **SUCCESS** — CI Flutter **1030 PASS / 1 SKIP** | [50839944205](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944205) / [156909152839](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944205/job/156909152839) |
+| `pocketbase-authorization` | **SUCCESS** | [50839944205](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944205) / [156909153594](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944205/job/156909153594) |
+| `secrets-scan` | **SUCCESS** | [50839944217](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944217) / [156909153708](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944217/job/156909153708) |
+| `dependency-sbom` | **SUCCESS** | [50839944217](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944217) / [156909153005](https://github.com/sepehrraeisi/ZAR/actions/runs/50839944217/job/156909153005) |
+| GitGuardian Security Checks | **SUCCESS** | Draft [#217](https://github.com/sepehrraeisi/ZAR/pull/217) @ `9805275…` / [156909181555](https://github.com/sepehrraeisi/ZAR/runs/156909181555) |
 
 A later docs-only commit that records this CI observation is **not** a recursive CI pin and is **not** independently claimed as five-check green unless the engineering SHA matches.
 
@@ -171,8 +169,8 @@ D5/D9 remain unactivated for commercial use. D6/D7/D8 remain blocked. Independen
 
 **E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW**
 
-Engineering SHA **`08d67eec96c8ac3cb7dc45361c70f8ff720afa9d`**. Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) is the stacked implementation review record. Draft #211 remains the design/governance record and was not modified. No self-acceptance, merge, force-push, production, C5, commercial compliance claim, or fabricated specialist approval.
+Engineering SHA **`9805275d8f7110c17c52fdcc05ef514daddaa92c`**. Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) is the stacked implementation review record. Draft #211 remains the design/governance record and was not modified. No self-acceptance, merge, force-push, production, C5, commercial compliance claim, or fabricated specialist approval.
 
-**Remaining limitations:** isolated DEV/LAB only; D6/D7/D8 blocked; MLT-03/TX-15 product-incomplete; independently authenticated specialist approval not recorded; stacked Draft #212 does not trigger Phase A2 / Supply Chain; live backup drain SKIP is not PASS; process-local `rawDatabase` SQL on a disposable lab fixture remains outside the public C4 write APIs and is not a public authority activator.
+**Remaining limitations:** isolated DEV/LAB only; D6/D7/D8 blocked; MLT-03/TX-15 product-incomplete; independently authenticated specialist approval not recorded; stacked Draft #212 does not trigger Phase A2 / Supply Chain; live backup drain SKIP is not PASS; process-local `rawDatabase` SQL on a disposable lab fixture remains outside the public C4 write APIs and is not a public authority activator; remaining R3a/R4a were not independently recertified by review `6443130811`.
 
 **STOP: E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW.**
