@@ -52,6 +52,10 @@ enum ZarSettlementEconomicType {
   openingReceivable,
   /// Opening recognized payable. Not expense.
   openingPayable,
+  /// E2-C4 isolated DEV/LAB no-loss physical fineness transformation.
+  physicalTransformation,
+  /// E2-C4 isolated DEV/LAB reversal of an eligible no-loss transformation.
+  physicalTransformationReversal,
 }
 
 /// Economic origin of an obligation — drives offset accounts (never client bool).

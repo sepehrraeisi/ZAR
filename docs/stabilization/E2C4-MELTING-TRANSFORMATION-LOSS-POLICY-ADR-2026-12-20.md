@@ -1,7 +1,8 @@
 # E2-C4 — Melting, Fineness Transformation & Verified Loss
 
 **Document type:** Accounting **Policy ADR** + technical design contract.  
-**Package status:** **E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION**  
+**Package status:** **E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** (later independent review `6446699074`; this ADR remains the design record).  
+**Design-record note:** this ADR remains the accepted design contract. Isolated implementation acceptance is recorded separately and does not rewrite this ADR.  
 **Owner authorization (2026-12-20):** **POLICY DESIGN ONLY**. Implementation is **NOT AUTHORIZED**.  
 **Independent design acceptance review:** **`6429515607`** on exact reviewed design HEAD **`7dd34ffec12a55cc35df0e3166b552babdb9e700`**. Prior residual review `6429478791`. **C4-D-R1…R4 CLOSED at design-contract level only.**  
 **Owner candidate scope confirmation:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7884664291`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7884664291). Confirms ADR §10.1 **for accountant review only**. **Not** D5/D9 activation.  
@@ -544,6 +545,6 @@ Lab isolation for any later authorized path is fail-closed at the authoritative 
 - Integer Toman storage is preserved. Toman-to-Rial migration is permanently rejected.
 - C4-D-R1…R4 closed at design-contract level only.
 
-**STOP: E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
+**STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**
 
-Implementation remains unauthorized.
+This ADR remains the design record. Isolated DEV/LAB implementation is **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** on `feature/e2c4-noloss-transformation-lab-impl` @ accepted engineering `17109cfc26455b442d6649b754c5392a99a721d9` (review `6446699074`; reviewed docs `db5c0d2560d499ccf7ee64f7f4679e8e7781b10c`). Draft #211 remains unchanged. C5 implementation remains unauthorized.

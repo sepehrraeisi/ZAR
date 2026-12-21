@@ -1279,4 +1279,106 @@ class ZarFinancialCommands {
       ),
     );
   }
+
+  /// Isolated DEV/LAB no-loss fineness transformation. Writer boundary remains
+  /// authoritative; this command gate is not sufficient isolation.
+  ZarFinancialCommandResult<ZarPostingReceipt>
+  postNoLossFinenessTransformation({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String sourceLotId,
+    required String destLotId,
+    required String sourceAlloyGrams,
+    required String destAlloyGrams,
+    required String sourceFineness,
+    required String destFineness,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String policyId = ZarC4NoLossPolicy.policyId,
+    String policyVersion = ZarC4NoLossPolicy.policyVersion,
+    String? idempotencyKey,
+    Map<String, Object?> extraPayload = const {},
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'c4_lab_workspace_required',
+        denialFa: 'تبدیل عیار C4 فقط در فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postNoLossFinenessTransformation(
+        sourceLotId: sourceLotId,
+        destLotId: destLotId,
+        sourceAlloyGrams: sourceAlloyGrams,
+        destAlloyGrams: destAlloyGrams,
+        sourceFineness: sourceFineness,
+        destFineness: destFineness,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        policyId: policyId,
+        policyVersion: policyVersion,
+        idempotencyKey: idempotencyKey,
+        extraPayload: extraPayload,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt>
+  reverseNoLossFinenessTransformation({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String originalEventId,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String policyId = ZarC4NoLossPolicy.policyId,
+    String policyVersion = ZarC4NoLossPolicy.policyVersion,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'c4_lab_workspace_required',
+        denialFa: 'تبدیل عیار C4 فقط در فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.reverseNoLossFinenessTransformation(
+        originalEventId: originalEventId,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        policyId: policyId,
+        policyVersion: policyVersion,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
 }

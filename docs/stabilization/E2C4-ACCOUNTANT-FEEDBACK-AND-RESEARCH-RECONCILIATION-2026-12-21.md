@@ -1,7 +1,7 @@
 # E2-C4 — Partial accountant feedback and research reconciliation
 
 **Document type:** Docs-only **recording and reconciliation**.  
-**Package status:** **E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION**  
+**Package status:** **E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** (later independent review `6446699074`; this recording is not authenticated specialist approval).  
 **Later owner path confirmation:** comment [`7895609274`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895609274). This recording remains the verbatim partial-feedback source. It is **not** authenticated specialist approval. DEV policy amendment: `E2C4-RESEARCH-BASED-DEV-POLICY-GOVERNANCE-AMENDMENT-2026-12-21.md` (`C4-NOLOSS-DEV-GOV-v0.2` accepted DEV/LAB governance @ `e4a3ba9…` / review `6432882886`; reviewed `v0.1` @ `8f1eee1…` **NOT ACCEPTED** by review `6432855199`).  
 **Date:** 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
@@ -256,6 +256,6 @@ Do not reopen accepted C1 / C2 / C3 / B5. Do not treat this docs tip as the revi
 - Do not treat this recording as independently authenticated specialist approval or policy activation.
 - Later owner path confirmation `7895609274` authorized a separate DEV policy amendment. Review `6432855199` marked `v0.1` **NOT ACCEPTED**. Review `6432882886` accepted `v0.2` at DEV/LAB policy-governance scope only. This recording is not specialist approval.
 
-**STOP: E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
+**STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**
 
-Implementation remains unauthorized.
+This recording remains partial owner-transmitted feedback, not authenticated specialist approval. C5 implementation remains unauthorized.

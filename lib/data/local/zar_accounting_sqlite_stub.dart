@@ -33,8 +33,15 @@ class ZarAccountingSqlite {
   static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
       _webUnavailable();
 
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureMemory() async =>
+      _webUnavailable();
+
   static Future<ZarAccountingSqlite> openUnifiedFile(String path) async =>
       _webUnavailable();
+
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureFile(
+    String path,
+  ) async => _webUnavailable();
 
   static ZarAccountingSqlite memory() => _webUnavailable();
 
@@ -45,6 +52,26 @@ class ZarAccountingSqlite {
     ZarLocalDatabase? local,
     bool ownsDatabase = false,
   }) => _webUnavailable();
+
+  bool get disposableC4LabFixture => false;
+
+  bool hasLaterC4PoolCostEffect({
+    required String workspaceId,
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  }) => _webUnavailable();
+
+  bool c4AffectedPoolEventMustHold({
+    required String workspaceId,
+    required String eventId,
+  }) => _webUnavailable();
+
+  int? eventRowId(String eventId) => _webUnavailable();
+
+  int? eventPostingSeq(String eventId) => _webUnavailable();
+
+  bool get hasC4LabFixtureSeal => false;
 
   void ensureSchema() => _webUnavailable();
 
@@ -62,6 +89,7 @@ class ZarAccountingSqlite {
     ZarAccountingOpenPeriod? period,
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   void bootstrapAccounts(Iterable<ZarAccount> accounts) => _webUnavailable();
@@ -195,6 +223,46 @@ class ZarAccountingSqlite {
   void insertMeltedLotBinding(
     ZarMeltedLotBindingRecord record, {
     required bool alreadyInTransaction,
+    bool validateNow = true,
+  }) => _webUnavailable();
+
+  void insertC4LotBindingPair(
+    List<ZarMeltedLotBindingRecord> pair, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) => _webUnavailable();
+
+  ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) =>
+      _webUnavailable();
+
+  List<ZarC4PolicyProvenanceRecord> loadC4PolicyProvenance(
+    String workspaceId,
+  ) => _webUnavailable();
+
+  void authorizeC4LabWorkspace({
+    required String workspaceId,
+    required String policyId,
+    required String policyVersion,
+  }) => _webUnavailable();
+
+  void insertC4ChildLot(
+    ZarMeltedLotRecord record, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) => _webUnavailable();
+
+  void insertC4PolicyProvenance(
+    ZarC4PolicyProvenanceRecord record, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) => _webUnavailable();
+
+  void markC4ProvenanceReversed({
+    required String workspaceId,
+    required String originalEventId,
+    required String reversalEventId,
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({

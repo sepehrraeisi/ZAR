@@ -3,7 +3,8 @@
 **Document type:** Versioned **docs-only** policy-governance amendment.  
 **Policy ID / version:** `C4-NOLOSS-DEV-GOV-v0.2`  
 **Amendment status:** **ACCEPTED — DEV/LAB POLICY GOVERNANCE ONLY** (review `6432882886` on exact reviewed amendment HEAD `e4a3ba9a67517baaedab6fce6bf9daeb8d95772b`). **Not activated.**  
-**Package status:** **E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION**  
+**Package status:** **E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** (later independent review `6446699074`).  
+**Governance-record note:** this amendment remains the accepted DEV/LAB policy-governance contract. Isolated implementation acceptance does not commercially activate D5/D9.  
 **Date:** 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -434,6 +435,6 @@ Do not reopen accepted C1 / C2 / C3 / B5. Do not reopen C4-D-R1…R4. Do not tre
 - Actual CI on reviewed amendment HEAD `e4a3ba9`: GitGuardian **SUCCESS**; Phase A2 / Supply / secrets-scan / dependency-sbom **not triggered**. Workflows not modified. Not a five-check pass.
 - Do not recursively pin documentation CI.
 
-**STOP: E2-C4 — RESEARCH-BASED DEV POLICY GOVERNANCE ACCEPTED — DEV/LAB SCOPE ONLY — WAITING FOR SEPARATE OWNER IMPLEMENTATION AUTHORIZATION.**
+**STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**
 
-Implementation remains unauthorized.
+This amendment remains the accepted DEV/LAB policy-governance record. Isolated implementation is **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** @ accepted engineering `17109cfc26455b442d6649b754c5392a99a721d9` (review `6446699074`). Draft #211 remains unchanged. C5 implementation remains unauthorized. Commercial D5/D9 remain unactivated.
