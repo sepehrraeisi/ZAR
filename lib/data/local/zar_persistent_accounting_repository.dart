@@ -45,6 +45,17 @@ class ZarPersistentAccountingRepository {
         db.loadMeltedAssaysInternal(workspaceId: workspaceId, lotId: lotId),
     loadBindings: () => db.loadMeltedLotBindings(workspaceId),
     loadProvenance: () => db.loadC4PolicyProvenance(workspaceId),
+    hasLaterPoolCostEffect: ({
+      required String originalEventId,
+      required String sourceAssetKey,
+      required String destAssetKey,
+    }) =>
+        db.hasLaterC4PoolCostEffect(
+          workspaceId: workspaceId,
+          originalEventId: originalEventId,
+          sourceAssetKey: sourceAssetKey,
+          destAssetKey: destAssetKey,
+        ),
   );
 
   /// Isolated disposable lab authorization. Industry config cannot activate C4.
@@ -57,13 +68,27 @@ class ZarPersistentAccountingRepository {
       policyId: policyId,
       policyVersion: policyVersion,
     );
+    final auth = db.loadC4LabAuthorization(workspaceId);
     final store = _store;
-    if (store != null) {
-      store.c4LabAuthorized = true;
-      store.c4LabWorkspaceId = workspaceId;
-      store.c4PolicyId = policyId;
-      store.c4PolicyVersion = policyVersion;
+    if (store == null) return;
+    if (auth == null ||
+        !db.disposableC4LabFixture ||
+        !auth.disposable ||
+        auth.labWorkspaceId != workspaceId ||
+        auth.policyId != ZarC4NoLossPolicy.policyId ||
+        auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+      store.c4LabAuthorized = false;
+      store.c4LabWorkspaceId = null;
+      store.c4PolicyId = null;
+      store.c4PolicyVersion = null;
+      throw const FormatException(
+        'مجوز آزمایشگاهی C4 در مرز نویسنده موجود نیست.',
+      );
     }
+    store.c4LabAuthorized = true;
+    store.c4LabWorkspaceId = auth.labWorkspaceId;
+    store.c4PolicyId = auth.policyId;
+    store.c4PolicyVersion = auth.policyVersion;
   }
 
   String meltedLotRemainingGrams(String lotId) =>
@@ -184,7 +209,19 @@ class ZarPersistentAccountingRepository {
           _c3Binder().validateBeforePost(command: command, store: store);
           _assertC4WriterBoundary(command: command, store: store);
         }
-        final receipt = engine.post(command);
+        final c4Atomic =
+            ZarC4NoLossPolicy.isC4EconomicType(command.economicType);
+        if (c4Atomic) {
+          store.c4AtomicPostingSession = true;
+        }
+        final ZarPostingReceipt receipt;
+        try {
+          receipt = engine.post(command);
+        } finally {
+          if (c4Atomic) {
+            store.c4AtomicPostingSession = false;
+          }
+        }
         if (!receipt.replayed) {
           // Demote to provisional only when a real sync outbox exists.
           // Lab/memory DBs without local outbox keep engine acknowledged so
@@ -806,6 +843,25 @@ ON CONFLICT(id) DO UPDATE SET
     if (!ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
       return;
     }
+    if (!db.disposableC4LabFixture) {
+      throw const FormatException(
+        'تبدیل عیار C4 فقط روی مخزن آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    final auth = db.loadC4LabAuthorization(workspaceId);
+    if (auth == null ||
+        !auth.disposable ||
+        auth.labWorkspaceId != workspaceId ||
+        auth.policyId != ZarC4NoLossPolicy.policyId ||
+        auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+      throw const FormatException(
+        'مجوز آزمایشگاهی C4 در مرز نویسنده موجود نیست.',
+      );
+    }
+    store.c4LabAuthorized = true;
+    store.c4LabWorkspaceId = auth.labWorkspaceId;
+    store.c4PolicyId = auth.policyId;
+    store.c4PolicyVersion = auth.policyVersion;
     ZarC4NoLossPolicy.assertLabAuthorized(store);
     _c4Binder().validateBeforePost(command: command, store: store);
     try {

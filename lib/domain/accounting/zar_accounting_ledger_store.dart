@@ -62,6 +62,10 @@ class ZarAccountingLedgerStore {
   String? c4PolicyVersion;
   final Map<String, ZarC4PolicyProvenanceRecord> c4Provenance = {};
 
+  /// Process-only gate: C4 engine posting is allowed only while the repository
+  /// atomic path is inserting lots/provenance. Direct engine bypass fails closed.
+  bool c4AtomicPostingSession = false;
+
   final Map<String, ZarAccount> accounts = {};
   final Map<String, ZarAccountingEvent> events = {};
   final Map<String, ZarJournalEntry> journals = {};

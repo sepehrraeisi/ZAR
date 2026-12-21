@@ -116,6 +116,9 @@ abstract final class ZarC4NoLossPolicy {
   }
 
   /// True iff As * Fs / Fd is a finite native decimal in the accepted domain.
+  ///
+  /// Finiteness is decided by reduced denominator factors of 2 and 5 only —
+  /// no named physical scale cap (GOV-R3 / §4.5).
   static bool destAlloyIsRepresentable({
     required ZarExactDecimal sourceAlloy,
     required int sourceFineness,
@@ -123,18 +126,24 @@ abstract final class ZarC4NoLossPolicy {
   }) {
     if (destFineness <= 0) return false;
     final numerator = sourceAlloy.unscaled * BigInt.from(sourceFineness);
-    final denominator = BigInt.from(destFineness);
-    var scale = sourceAlloy.scale;
-    var num = numerator;
-    while (num.remainder(denominator) != BigInt.zero) {
-      num *= BigInt.from(10);
-      scale += 1;
-      if (scale > 48) {
-        return false;
-      }
+    var denominator = BigInt.from(destFineness);
+    final gcd = numerator.gcd(denominator);
+    denominator = denominator ~/ gcd;
+    while (denominator.isEven) {
+      denominator = denominator ~/ BigInt.two;
+    }
+    while (denominator.remainder(BigInt.from(5)) == BigInt.zero) {
+      denominator = denominator ~/ BigInt.from(5);
+    }
+    if (denominator != BigInt.one) {
+      return false;
     }
     try {
-      final dest = _decimalFromUnscaled(num ~/ denominator, scale);
+      final dest = computeExactDestAlloy(
+        sourceAlloy: sourceAlloy,
+        sourceFineness: sourceFineness,
+        destFineness: destFineness,
+      );
       parsePhysicalGrams(dest.toString());
       return exactNoLossMatch(
         sourceAlloy: sourceAlloy,
@@ -145,6 +154,28 @@ abstract final class ZarC4NoLossPolicy {
     } on FormatException {
       return false;
     }
+  }
+
+  /// Exact dest alloy Ad = As * Fs / Fd when representable; otherwise throws.
+  static ZarExactDecimal computeExactDestAlloy({
+    required ZarExactDecimal sourceAlloy,
+    required int sourceFineness,
+    required int destFineness,
+  }) {
+    if (destFineness <= 0) {
+      throw const FormatException('عیار مقصد نامعتبر است.');
+    }
+    final numerator = sourceAlloy.unscaled * BigInt.from(sourceFineness);
+    final denominator = BigInt.from(destFineness);
+    var scale = sourceAlloy.scale;
+    var num = numerator;
+    // Finite decimals terminate after multiplying by 10 enough times once the
+    // reduced denominator is 2^a * 5^b only (checked by [destAlloyIsRepresentable]).
+    while (num.remainder(denominator) != BigInt.zero) {
+      num *= BigInt.from(10);
+      scale += 1;
+    }
+    return _decimalFromUnscaled(num ~/ denominator, scale);
   }
 
   static ZarExactDecimal _decimalFromUnscaled(BigInt unscaled, int scale) {

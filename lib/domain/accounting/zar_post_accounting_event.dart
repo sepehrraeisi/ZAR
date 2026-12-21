@@ -59,6 +59,11 @@ class ZarPostAccountingEvent {
     store.assertFinancialPoster(command.actorId);
     if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
       ZarC4NoLossPolicy.assertLabAuthorized(store);
+      if (!store.c4AtomicPostingSession) {
+        throw const FormatException(
+          'ارسال C4 فقط از مسیر اتمیک مخزن با پیوند محموله/سابقه مجاز است.',
+        );
+      }
     }
 
     final fingerprint = command.fingerprint();
@@ -2522,36 +2527,66 @@ class ZarPostAccountingEvent {
       layer: sourceLayer,
       soldQuantity: sourceQty.toString(),
     );
-    if (allocated <= BigInt.zero) {
+    if (allocated < BigInt.zero) {
       throw const FormatException(
-        'تخصیص بهای تمام‌شده صفر برای تبدیل بدون زیان رد شد.',
+        'تخصیص بهای تمام‌شده منفی برای تبدیل بدون زیان رد شد.',
       );
     }
-    final destLayer = ZarMovingWeightedAverage.acquireOnto(
-      existing: store.costLayerForAsset(destAsset.key),
-      workspaceId: event.workspaceId,
-      asset: destAsset,
-      acquiredQuantity: destQty.toString(),
-      acquisitionCostToman: allocated,
-      acquisitionEventId: event.eventId,
-      effectiveAt: event.effectiveAt,
-      policy: store.policy,
-      method: store.policy.meltedGoldCostMethod,
-    );
+    // Floor-zero partial allocation is policy-conformant (§4.3): residual
+    // carrying stays on the source; dest acquires zero Toman. Zero journal
+    // lines are illegal, so emit movements/provenance with no journal.
+    // Do not widen acquireOnto's positive-cost rule — handle zero locally.
+    final ZarCostBasisLayer destLayer;
+    if (allocated == BigInt.zero) {
+      final existing = store.costLayerForAsset(destAsset.key);
+      if (existing == null) {
+        destLayer = ZarCostBasisLayer(
+          layerId: zarNewId('cbl'),
+          workspaceId: event.workspaceId,
+          assetIdentityKey: destAsset.key,
+          originalQuantity: destQty.toString(),
+          remainingQuantity: destQty.toString(),
+          carryingCostToman: BigInt.zero,
+          method: store.policy.meltedGoldCostMethod,
+          policyVersion: store.policy.version,
+          acquisitionEventId: event.eventId,
+          effectiveAt: event.effectiveAt,
+        );
+      } else {
+        final next = ZarExactDecimal.parse(existing.remainingQuantity).add(destQty);
+        existing.remainingQuantity = next.toString();
+        destLayer = existing;
+      }
+    } else {
+      destLayer = ZarMovingWeightedAverage.acquireOnto(
+        existing: store.costLayerForAsset(destAsset.key),
+        workspaceId: event.workspaceId,
+        asset: destAsset,
+        acquiredQuantity: destQty.toString(),
+        acquisitionCostToman: allocated,
+        acquisitionEventId: event.eventId,
+        effectiveAt: event.effectiveAt,
+        policy: store.policy,
+        method: store.policy.meltedGoldCostMethod,
+      );
+    }
     final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NL-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'تبدیل بدون زیان ${sourceAsset.key}→${destAsset.key} policy=${ZarC4NoLossPolicy.policyKey}',
+            ),
+          ];
     return _BuiltEffects(
-      journals: [
-        _journal(
-          event: event,
-          documentNumber: 'C4-NL-${event.eventId}',
-          lines: [
-            _debit(inv.accountId, allocated),
-            _credit(inv.accountId, allocated),
-          ],
-          memo:
-              'تبدیل بدون زیان ${sourceAsset.key}→${destAsset.key} policy=${ZarC4NoLossPolicy.policyKey}',
-        ),
-      ],
+      journals: journals,
       movements: [
         ZarPhysicalAssetMovement(
           movementId: zarNewId('pam'),
@@ -2605,7 +2640,7 @@ class ZarPostAccountingEvent {
       );
     }
     final allocated = BigInt.parse(original.allocatedCarryingToman);
-    if (allocated <= BigInt.zero) {
+    if (allocated < BigInt.zero) {
       throw const FormatException('بهای ثبت‌شده تبدیل برای برگشت نامعتبر است.');
     }
     final sourceLayer = _c4LayerIncludingZero(original.sourceAssetKey);
@@ -2651,19 +2686,22 @@ class ZarPostAccountingEvent {
       throw const FormatException('شناسه صندوق/مکان الزامی است.');
     }
     final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NLR-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'برگشت تبدیل بدون زیان ${original.sourceAssetKey}←${original.destAssetKey}',
+            ),
+          ];
     return _BuiltEffects(
-      journals: [
-        _journal(
-          event: event,
-          documentNumber: 'C4-NLR-${event.eventId}',
-          lines: [
-            _debit(inv.accountId, allocated),
-            _credit(inv.accountId, allocated),
-          ],
-          memo:
-              'برگشت تبدیل بدون زیان ${original.sourceAssetKey}←${original.destAssetKey}',
-        ),
-      ],
+      journals: journals,
       movements: [
         ZarPhysicalAssetMovement(
           movementId: zarNewId('pam'),

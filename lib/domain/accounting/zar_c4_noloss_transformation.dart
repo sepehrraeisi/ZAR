@@ -19,12 +19,22 @@ class ZarC4NoLossBinder {
     required this.loadAssays,
     required this.loadBindings,
     required this.loadProvenance,
+    this.hasLaterPoolCostEffect,
   });
 
   final ZarMeltedLotRecord? Function(String lotId) loadLot;
   final List<ZarMeltedAssayRecord> Function(String lotId) loadAssays;
   final List<ZarMeltedLotBindingRecord> Function() loadBindings;
   final List<ZarC4PolicyProvenanceRecord> Function() loadProvenance;
+
+  /// Durable insert-order probe: true when any later cost-consuming movement
+  /// touched [sourceAssetKey] or [destAssetKey] after [originalEventId].
+  final bool Function({
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  })?
+  hasLaterPoolCostEffect;
 
   String remainingForLot(String lotId, ZarAccountingLedgerStore store) =>
       ZarMeltedLotC3Math.remainingGrams(
@@ -338,6 +348,23 @@ class ZarC4NoLossBinder {
         'برگشت پس از مصرف محموله مقصد مجاز نیست.',
       );
     }
+    // C4-R4: lineage/order, not net balance. A later sale + compensating
+    // return that restores qty/carrying must still block reversal.
+    final probe = hasLaterPoolCostEffect;
+    if (probe == null) {
+      throw const FormatException(
+        'پروب ترتیب اثر هزینه‌ای C4 در مرز نویسنده موجود نیست.',
+      );
+    }
+    if (probe(
+      originalEventId: original.eventId,
+      sourceAssetKey: original.sourceAssetKey,
+      destAssetKey: original.destAssetKey,
+    )) {
+      throw const FormatException(
+        'برگشت پس از اثر هزینه‌ای بعدی روی استخر مبدأ یا مقصد مجاز نیست.',
+      );
+    }
     final sourceLayer = _layerIncludingZero(store, original.sourceAssetKey);
     final destLayer = _layerIncludingZero(store, original.destAssetKey);
     if ((sourceLayer?.remainingQuantity ?? '0') != original.sourceQtyAfter ||
@@ -351,6 +378,9 @@ class ZarC4NoLossBinder {
       );
     }
     final allocated = BigInt.parse(original.allocatedCarryingToman);
+    if (allocated < BigInt.zero) {
+      throw const FormatException('بهای ثبت‌شده تبدیل برای برگشت نامعتبر است.');
+    }
     final destCarry = destLayer?.carryingCostToman ?? BigInt.zero;
     if (destCarry < allocated) {
       throw const FormatException(
@@ -491,7 +521,8 @@ class ZarC4NoLossBinder {
 
   BigInt _journalAmount(ZarPostingReceipt receipt) {
     if (receipt.journals.isEmpty) {
-      throw const FormatException('سند تبدیل C4 موجود نیست.');
+      // Floor-zero allocation posts movements without a journal (§4.3 / C4-R5).
+      return BigInt.zero;
     }
     var debit = BigInt.zero;
     for (final line in receipt.journals.first.lines) {

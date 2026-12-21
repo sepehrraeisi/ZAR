@@ -824,32 +824,39 @@ class ZarCloudOfflineRepository
     final accounting = _accounting;
     if (accounting == null) return false;
     final provenance = accounting.loadC4PolicyProvenance(_remote.workspaceId);
-    if (provenance.isEmpty) return false;
+    // Ambiguous/missing durable C4 state must not fall through to POST.
+    if (provenance.isEmpty) {
+      final orphanC4 = accounting.rawDatabase.select(
+        '''SELECT 1 AS hit FROM zar_acct_events
+           WHERE workspace_id = ?
+             AND economic_type IN (
+               'physicalTransformation',
+               'physicalTransformationReversal'
+             )
+           LIMIT 1''',
+        [_remote.workspaceId],
+      );
+      return orphanC4.isNotEmpty;
+    }
     final id = eventId.trim();
+    if (id.isEmpty) return true;
     if (provenance.any((p) => p.eventId == id)) return true;
     final affected = <String>{
       for (final p in provenance) p.sourceAssetKey,
       for (final p in provenance) p.destAssetKey,
     };
-    DateTime? firstC4;
+    int? firstC4RowId;
     for (final p in provenance) {
       if (p.kind != 'physicalTransformation') continue;
-      if (firstC4 == null || p.recordedAt.isBefore(firstC4)) {
-        firstC4 = p.recordedAt;
+      final rid = accounting.eventRowId(p.eventId);
+      if (rid == null) return true;
+      if (firstC4RowId == null || rid < firstC4RowId) {
+        firstC4RowId = rid;
       }
     }
-    if (firstC4 == null) return false;
-    final eventRows = accounting.rawDatabase.select(
-      '''SELECT created_at FROM zar_acct_events WHERE event_id = ? LIMIT 1''',
-      [id],
-    );
-    if (eventRows.isEmpty) return false;
-    final created = DateTime.parse(
-      eventRows.first['created_at'] as String,
-    ).toUtc();
-    if (!created.isAfter(firstC4) && created != firstC4) {
-      // Earlier independent traffic may still POST.
-    }
+    if (firstC4RowId == null) return true;
+    final candidateRowId = accounting.eventRowId(id);
+    if (candidateRowId == null) return true;
     final moves = accounting.rawDatabase.select(
       '''SELECT asset_identity_key FROM zar_acct_movements
          WHERE event_id = ?''',
@@ -858,7 +865,8 @@ class ZarCloudOfflineRepository
     final touchesAffected = moves.any(
       (m) => affected.contains('${m['asset_identity_key'] ?? ''}'),
     );
-    if (touchesAffected && !created.isBefore(firstC4)) {
+    // Durable insert-order (rowid), not wall clock (C4-R3).
+    if (touchesAffected && candidateRowId >= firstC4RowId) {
       return true;
     }
     if (type == 'payablePayment' || type == 'collection') {

@@ -33,8 +33,15 @@ class ZarAccountingSqlite {
   static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
       _webUnavailable();
 
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureMemory() async =>
+      _webUnavailable();
+
   static Future<ZarAccountingSqlite> openUnifiedFile(String path) async =>
       _webUnavailable();
+
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureFile(
+    String path,
+  ) async => _webUnavailable();
 
   static ZarAccountingSqlite memory() => _webUnavailable();
 
@@ -45,6 +52,17 @@ class ZarAccountingSqlite {
     ZarLocalDatabase? local,
     bool ownsDatabase = false,
   }) => _webUnavailable();
+
+  bool get disposableC4LabFixture => false;
+
+  bool hasLaterC4PoolCostEffect({
+    required String workspaceId,
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  }) => _webUnavailable();
+
+  int? eventRowId(String eventId) => _webUnavailable();
 
   void ensureSchema() => _webUnavailable();
 

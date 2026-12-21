@@ -23,7 +23,12 @@ import 'zar_local_database.dart';
 /// Prefer [openUnifiedMemory] / [openUnifiedFile] so Drift ops tables and
 /// `zar_acct_*` share one connection and one transaction boundary.
 class ZarAccountingSqlite {
-  ZarAccountingSqlite._(this._db, {this.ownsDatabase = true, this.local});
+  ZarAccountingSqlite._(
+    this._db, {
+    this.ownsDatabase = true,
+    this.local,
+    this.disposableC4LabFixture = false,
+  });
 
   final Database _db;
 
@@ -31,6 +36,10 @@ class ZarAccountingSqlite {
   final ZarLocalDatabase? local;
 
   final bool ownsDatabase;
+
+  /// Process-bound trusted disposable C4 lab fixture context (GOV-R2 / C4-R1).
+  /// Not restorable from backup; ordinary/live opens remain false.
+  final bool disposableC4LabFixture;
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
 
@@ -74,6 +83,20 @@ class ZarAccountingSqlite {
     return ZarAccountingSqlite._(raw, ownsDatabase: true, local: local);
   }
 
+  /// Trusted disposable C4 lab fixture (in-memory). Not a live/customer store.
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureMemory() async {
+    final raw = sqlite3.openInMemory();
+    raw.execute('PRAGMA foreign_keys = ON');
+    final local = ZarLocalDatabase(NativeDatabase.opened(raw));
+    await local.ensureReady();
+    return ZarAccountingSqlite._(
+      raw,
+      ownsDatabase: true,
+      local: local,
+      disposableC4LabFixture: true,
+    );
+  }
+
   /// Shared on-disk Drift + accounting.
   static Future<ZarAccountingSqlite> openUnifiedFile(String path) async {
     final raw = sqlite3.open(path);
@@ -81,6 +104,23 @@ class ZarAccountingSqlite {
     final local = ZarLocalDatabase(NativeDatabase.opened(raw));
     await local.ensureReady();
     return ZarAccountingSqlite._(raw, ownsDatabase: true, local: local);
+  }
+
+  /// Trusted disposable C4 lab fixture (on-disk). Reopen of a lab file must use
+  /// this path; ordinary [openUnifiedFile] does not grant C4 authority.
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureFile(
+    String path,
+  ) async {
+    final raw = sqlite3.open(path);
+    raw.execute('PRAGMA foreign_keys = ON');
+    final local = ZarLocalDatabase(NativeDatabase.opened(raw));
+    await local.ensureReady();
+    return ZarAccountingSqlite._(
+      raw,
+      ownsDatabase: true,
+      local: local,
+      disposableC4LabFixture: true,
+    );
   }
 
   /// Lab/tests: accounting-only (still same DDL). Prefer unified openers.
@@ -765,6 +805,8 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       backup,
       workspaceId: targetWorkspaceId,
       schemaVersion: version,
+      requireTrustedLabFixture: true,
+      trustedLabFixture: disposableC4LabFixture,
     );
 
     _db.execute('BEGIN IMMEDIATE');
@@ -773,6 +815,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         backup,
         targetWorkspaceId: targetWorkspaceId,
         restoreUserPrefs: restoreUserPrefs,
+        restoreC4LabPermitAuthority: false,
       );
       validateDurableMeltedBindings(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
@@ -789,6 +832,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
     Map<String, Object?> backup, {
     required String targetWorkspaceId,
     bool restoreUserPrefs = false,
+    bool restoreC4LabPermitAuthority = false,
   }) {
     // Account ids are not workspace-prefixed (acct-1400, …). Stale rows from
     // another local workspace id (e.g. preview-business) can still FK-reference
@@ -1052,7 +1096,9 @@ WHERE account_id IN (
       'bound_at',
       'actor_id',
     ], 'meltedLotBindings');
-    if (backup.containsKey('c4LabPermit')) {
+    // C4-R1: imported permit rows never grant writer authority. Only an
+    // independently authorized trusted fixture session may write the permit.
+    if (restoreC4LabPermitAuthority && backup.containsKey('c4LabPermit')) {
       insertRows('zar_acct_c4_lab_authorization', [
         'workspace_id',
         'lab_workspace_id',
@@ -2577,8 +2623,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     store.c4PolicyId = null;
     store.c4PolicyVersion = null;
     store.c4Provenance.clear();
+    // C4-R1: restored/imported permit rows alone never grant authority.
+    // Activation requires a trusted disposable fixture open plus a durable
+    // independently authorized permit (reopen of the same fixture store).
     final auth = loadC4LabAuthorization(store.workspaceId);
-    if (auth != null &&
+    if (disposableC4LabFixture &&
+        auth != null &&
         auth.disposable &&
         ZarC4NoLossPolicy.isDisposableLabWorkspaceId(auth.labWorkspaceId) &&
         auth.labWorkspaceId == store.workspaceId &&
@@ -2619,11 +2669,17 @@ WHERE obligation_id = ? AND workspace_id = ?
   }
 
   /// Isolated lab fixture authorization. Not reachable from industry config.
+  /// Requires a process-bound disposable C4 fixture open (C4-R1).
   void authorizeC4LabWorkspace({
     required String workspaceId,
     required String policyId,
     required String policyVersion,
   }) {
+    if (!disposableC4LabFixture) {
+      throw const FormatException(
+        'مجوز C4 فقط روی مخزن آزمایشگاهی ایزوله قابل صدور است.',
+      );
+    }
     if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
       throw const FormatException(
         'مجوز C4 فقط برای فضای کاری آزمایشگاهی ایزوله مجاز است.',
@@ -2646,6 +2702,55 @@ WHERE obligation_id = ? AND workspace_id = ?
         DateTime.now().toUtc().toIso8601String(),
       ],
     );
+  }
+
+  /// Durable insert-order: later cost-consuming movements on either C4 pool.
+  bool hasLaterC4PoolCostEffect({
+    required String workspaceId,
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  }) {
+    final rows = _db.select(
+      '''SELECT 1 AS hit
+         FROM zar_acct_movements m
+         JOIN zar_acct_events e ON e.event_id = m.event_id
+         JOIN zar_acct_events o ON o.event_id = ?
+         WHERE m.workspace_id = ?
+           AND e.workspace_id = ?
+           AND o.workspace_id = ?
+           AND m.asset_identity_key IN (?, ?)
+           AND e.rowid > o.rowid
+           AND e.economic_type IN (
+             'delivery',
+             'saleReturn',
+             'purchaseReturn',
+             'physicalTransformation',
+             'physicalTransformationReversal'
+           )
+         LIMIT 1''',
+      [
+        originalEventId,
+        workspaceId,
+        workspaceId,
+        workspaceId,
+        sourceAssetKey,
+        destAssetKey,
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  int? eventRowId(String eventId) {
+    final rows = _db.select(
+      'SELECT rowid FROM zar_acct_events WHERE event_id = ? LIMIT 1',
+      [eventId],
+    );
+    if (rows.isEmpty) return null;
+    final v = rows.first['rowid'];
+    if (v is int) return v;
+    if (v is BigInt) return v.toInt();
+    return int.tryParse('$v');
   }
 
   void insertC4ChildLot(
@@ -2741,6 +2846,8 @@ WHERE obligation_id = ? AND workspace_id = ?
     Map<String, Object?> backup, {
     required String workspaceId,
     required Object? schemaVersion,
+    bool requireTrustedLabFixture = false,
+    bool trustedLabFixture = false,
   }) {
     final isSchema9 =
         schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
@@ -2757,6 +2864,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (block is! Map || block['rows'] is! List) return true;
       return (block['rows'] as List).isNotEmpty;
     }
+
     List<Map<String, Object?>> rowsOf(String key) {
       if (!backup.containsKey(key)) return const [];
       final block = backup[key];
@@ -2800,6 +2908,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     final lineageLots = lots.values
         .where((l) => (l.originalLotId ?? '').trim().isNotEmpty)
         .toList();
+    final authRows = rowsOf('c4LabPermit');
+    final provRows = rowsOf('c4PolicyProvenance');
+    final hasC4Payload = hasC4Event ||
+        lineageLots.isNotEmpty ||
+        authRows.isNotEmpty ||
+        provRows.isNotEmpty;
     if (!isSchema9 &&
         (hasC4Event ||
             lineageLots.isNotEmpty ||
@@ -2811,11 +2925,16 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     if (!isSchema9) return;
 
-    final authRows = rowsOf('c4LabPermit');
-    final provRows = rowsOf('c4PolicyProvenance');
-    if ((hasC4Event || lineageLots.isNotEmpty) && authRows.isEmpty) {
+    // C4-R1/R2: provenance-only and permit-only rows are also non-lab guards.
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) &&
+        hasC4Payload) {
       throw const FormatException(
-        'بازیابی رکورد C4 بدون مجوز آزمایشگاهی رد شد.',
+        'بازیابی رکورد آزمایشگاهی C4 به فضای غیرآزمایشگاهی رد شد.',
+      );
+    }
+    if (requireTrustedLabFixture && hasC4Payload && !trustedLabFixture) {
+      throw const FormatException(
+        'بازیابی رکورد C4 فقط روی مخزن آزمایشگاهی ایزوله مجاز است.',
       );
     }
     for (final row in authRows) {
@@ -2830,12 +2949,44 @@ WHERE obligation_id = ? AND workspace_id = ?
         );
       }
     }
-    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) &&
-        (hasC4Event || lineageLots.isNotEmpty || authRows.isNotEmpty)) {
-      throw const FormatException(
-        'بازیابی رکورد آزمایشگاهی C4 به فضای غیرآزمایشگاهی رد شد.',
-      );
+
+    final movementsByEvent = <String, List<Map<String, Object?>>>{};
+    final moveBlock = backup['movements'];
+    if (moveBlock is Map && moveBlock['rows'] is List) {
+      for (final raw in moveBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (movementsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
     }
+    final bindingsByEvent = <String, List<Map<String, Object?>>>{};
+    final bindBlock = backup['meltedLotBindings'];
+    if (bindBlock is Map && bindBlock['rows'] is List) {
+      for (final raw in bindBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (bindingsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+    final journalsByEvent = <String, List<Map<String, Object?>>>{};
+    final journalBlock = backup['journals'];
+    if (journalBlock is Map && journalBlock['rows'] is List) {
+      for (final raw in journalBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (journalsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+    final linesByJournal = <String, List<Map<String, Object?>>>{};
+    final lineBlock = backup['lines'];
+    if (lineBlock is Map && lineBlock['rows'] is List) {
+      for (final raw in lineBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final jid = (row['journal_id'] as String?) ?? '';
+        (linesByJournal[jid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+
     final provByEvent = <String, ZarC4PolicyProvenanceRecord>{};
     for (final row in provRows) {
       final rec = ZarC4PolicyProvenanceRecord.fromSqlRow(row);
@@ -2848,7 +2999,18 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       final ev = events[rec.eventId];
       if (ev == null) {
-        throw const FormatException('سابقه سیاست C4 به رویداد ناموجود اشاره دارد.');
+        throw const FormatException(
+          'سابقه سیاست C4 به رویداد ناموجود اشاره دارد.',
+        );
+      }
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (type != rec.kind || !ZarC4NoLossPolicy.isC4EconomicTypeName(type)) {
+        throw const FormatException(
+          'نوع رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (((ev['actor_id'] as String?) ?? '') != rec.actorId) {
+        throw const FormatException('بازیگر رویداد C4 با سابقه سیاست هم‌خوان نیست.');
       }
       provByEvent[rec.eventId] = rec;
     }
@@ -2856,8 +3018,133 @@ WHERE obligation_id = ? AND workspace_id = ?
       final type = (ev['economic_type'] as String?) ?? '';
       if (!ZarC4NoLossPolicy.isC4EconomicTypeName(type)) continue;
       final id = (ev['event_id'] as String?) ?? '';
-      if (!provByEvent.containsKey(id)) {
+      final prov = provByEvent[id];
+      if (prov == null) {
         throw const FormatException('رویداد C4 بدون سابقه سیاست رد شد.');
+      }
+      final moves = movementsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (moves.length != 2) {
+        throw const FormatException(
+          'رویداد C4 باید دقیقاً دو گردش فیزیکی داشته باشد.',
+        );
+      }
+      Map<String, Object?>? consume;
+      Map<String, Object?>? produce;
+      for (final m in moves) {
+        final delta = ZarExactDecimal.parseSigned(
+          (m['quantity_delta'] as String?) ?? '0',
+        );
+        if (delta.unscaled < BigInt.zero) consume = m;
+        if (delta.unscaled > BigInt.zero) produce = m;
+      }
+      if (consume == null || produce == null) {
+        throw const FormatException('جهت گردش رویداد C4 نامعتبر است.');
+      }
+      final isReversal = type == 'physicalTransformationReversal';
+      final expectedConsumeKey =
+          isReversal ? prov.destAssetKey : prov.sourceAssetKey;
+      final expectedProduceKey =
+          isReversal ? prov.sourceAssetKey : prov.destAssetKey;
+      final expectedConsumeQty =
+          isReversal ? prov.destAlloyGrams : prov.sourceAlloyGrams;
+      final expectedProduceQty =
+          isReversal ? prov.sourceAlloyGrams : prov.destAlloyGrams;
+      if ((consume['asset_identity_key'] as String?) != expectedConsumeKey ||
+          (produce['asset_identity_key'] as String?) != expectedProduceKey) {
+        throw const FormatException(
+          'کلید دارایی گردش C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (ZarExactDecimal.parseSigned(
+                (consume['quantity_delta'] as String?) ?? '0',
+              ).unsignedMagnitude().toString() !=
+              expectedConsumeQty ||
+          ZarExactDecimal.parseSigned(
+                (produce['quantity_delta'] as String?) ?? '0',
+              ).unsignedMagnitude().toString() !=
+              expectedProduceQty) {
+        throw const FormatException(
+          'مقدار گردش C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      final binds = bindingsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (binds.length != 2) {
+        throw const FormatException(
+          'رویداد C4 باید دقیقاً دو پیوند محموله داشته باشد.',
+        );
+      }
+      final consumeBind = binds.cast<Map<String, Object?>?>().firstWhere(
+        (b) => b?['movement_id'] == consume!['movement_id'],
+        orElse: () => null,
+      );
+      final produceBind = binds.cast<Map<String, Object?>?>().firstWhere(
+        (b) => b?['movement_id'] == produce!['movement_id'],
+        orElse: () => null,
+      );
+      if (consumeBind == null || produceBind == null) {
+        throw const FormatException('پیوند محموله C4 با گردش هم‌خوان نیست.');
+      }
+      final expectConsumeLot =
+          isReversal ? prov.destLotId : prov.sourceLotId;
+      final expectProduceLot =
+          isReversal ? prov.sourceLotId : prov.destLotId;
+      final expectConsumeKind = isReversal
+          ? ZarMeltedLotBindingKind.transformReverseConsume.name
+          : ZarMeltedLotBindingKind.transformConsume.name;
+      final expectProduceKind = isReversal
+          ? ZarMeltedLotBindingKind.transformReverseProduce.name
+          : ZarMeltedLotBindingKind.transformProduce.name;
+      if ((consumeBind['lot_id'] as String?) != expectConsumeLot ||
+          (produceBind['lot_id'] as String?) != expectProduceLot ||
+          (consumeBind['kind'] as String?) != expectConsumeKind ||
+          (produceBind['kind'] as String?) != expectProduceKind) {
+        throw const FormatException(
+          'هویت/نوع پیوند محموله C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      final allocated = BigInt.parse(prov.allocatedCarryingToman);
+      final journals = journalsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (allocated == BigInt.zero) {
+        if (journals.isNotEmpty) {
+          throw const FormatException(
+            'تبدیل با تخصیص صفر نباید سند حسابداری داشته باشد.',
+          );
+        }
+      } else {
+        if (journals.length != 1) {
+          throw const FormatException(
+            'رویداد C4 باید دقیقاً یک سند موجودی متوازن داشته باشد.',
+          );
+        }
+        final jid = (journals.first['journal_id'] as String?) ?? '';
+        final lines = linesByJournal[jid] ?? const <Map<String, Object?>>[];
+        var debit = BigInt.zero;
+        var credit = BigInt.zero;
+        for (final line in lines) {
+          debit += BigInt.parse('${line['debit_toman'] ?? 0}');
+          credit += BigInt.parse('${line['credit_toman'] ?? 0}');
+        }
+        if (debit != allocated || credit != allocated) {
+          throw const FormatException(
+            'مبلغ سند C4 با بهای انتقال‌یافته سابقه هم‌خوان نیست.',
+          );
+        }
+      }
+      if (isReversal) {
+        final originalId = (prov.originalEventId ?? '').trim();
+        final original = provByEvent[originalId];
+        if (originalId.isEmpty || original == null) {
+          throw const FormatException(
+            'برگشت C4 بدون پیوند reciprocal به رویداد اصلی رد شد.',
+          );
+        }
+        if (original.allocatedCarryingToman != prov.allocatedCarryingToman ||
+            original.sourceLotId != prov.sourceLotId ||
+            original.destLotId != prov.destLotId) {
+          throw const FormatException(
+            'برگشت C4 با رویداد اصلی از نظر بهای انتقال/محموله هم‌خوان نیست.',
+          );
+        }
       }
     }
     for (final lot in lineageLots) {
@@ -4116,6 +4403,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       backup: backup,
       keep: keep,
     );
+    final c4Keep = _exportLocalC4BlocksForSnapshot(workspaceId, keep);
+    _assertC4EffectsSurviveSnapshot(
+      workspaceId: workspaceId,
+      keep: keep,
+      c4Keep: c4Keep,
+    );
     final validationBackup = <String, Object?>{
       ...backup,
       'events': {
@@ -4130,21 +4423,72 @@ WHERE obligation_id = ? AND workspace_id = ?
           ...(((keep['movements'] as Map?)?['rows'] as List?) ?? const []),
         ],
       },
+      'journals': {
+        'rows': [
+          ...(((backup['journals'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['journals'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'lines': {
+        'rows': [
+          ...(((backup['lines'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['lines'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'meltedLotBindings': {
+        'rows': [
+          ...(((backup['meltedLotBindings'] as Map?)?['rows'] as List?) ??
+              const []),
+          ...(((keep['meltedLotBindings'] as Map?)?['rows'] as List?) ??
+              const []),
+        ],
+      },
+      'c4LabPermit': c4Keep['c4LabPermit'],
+      'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
+      'costBasis': {
+        'rows': [
+          ...(((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((c4Keep['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
     };
     _validateMeltedBackupBlocks(
       validationBackup,
       workspaceId: workspaceId,
       schemaVersion: backup['schemaVersion'] ?? schemaVersion,
     );
+    _validateC4BackupBlocks(
+      validationBackup,
+      workspaceId: workspaceId,
+      schemaVersion: backup['schemaVersion'] ?? schemaVersion,
+      requireTrustedLabFixture: true,
+      trustedLabFixture: disposableC4LabFixture ||
+          !(((c4Keep['c4PolicyProvenance'] as Map?)?['rows'] as List?)
+                  ?.isNotEmpty ??
+              false),
+    );
 
     // Single transaction boundary: restore + merge keep, or full rollback.
     _db.execute('BEGIN IMMEDIATE');
     try {
-      _restoreBackupInOpenTxn(backup, targetWorkspaceId: workspaceId);
+      _restoreBackupInOpenTxn(
+        backup,
+        targetWorkspaceId: workspaceId,
+        restoreC4LabPermitAuthority: false,
+      );
       // Drop keep fulfilments whose obligation was replaced by a different
       // server id (chained local delivery rejected / not remapped). Blind
       // merge caused FOREIGN KEY 787 after manufactured agreement+delivery.
       _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
+      _mergeInsertBackupRows({
+        'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
+        'costBasis': c4Keep['costBasis'],
+      });
+      // Preserve independently established local permit only on a trusted
+      // disposable fixture; never import authority from the server map.
+      if (disposableC4LabFixture) {
+        _mergeInsertBackupRows({'c4LabPermit': c4Keep['c4LabPermit']});
+      }
       validateDurableMeltedBindings(workspaceId);
       _db.execute('COMMIT');
     } catch (e) {
@@ -4154,6 +4498,90 @@ WHERE obligation_id = ? AND workspace_id = ?
         // ignore
       }
       rethrow;
+    }
+  }
+
+  Map<String, Object?> _exportLocalC4BlocksForSnapshot(
+    String workspaceId,
+    Map<String, Object?> keep,
+  ) {
+    final keepEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    final provRows = [
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
+        [workspaceId],
+      ))
+        {for (final k in r.keys) k: r[k]},
+    ];
+    for (final row in provRows) {
+      final eid = (row['event_id'] as String?) ?? '';
+      if (!keepEventIds.contains(eid)) {
+        throw const FormatException(
+          'اسنپ‌شات سرور نمی‌تواند سابقه C4 محلی را بدون keep حذف کند.',
+        );
+      }
+    }
+    final affectedKeys = <String>{
+      for (final row in provRows) '${row['source_asset_key'] ?? ''}',
+      for (final row in provRows) '${row['dest_asset_key'] ?? ''}',
+    }..removeWhere((k) => k.isEmpty);
+    final costRows = <Map<String, Object?>>[];
+    if (affectedKeys.isNotEmpty) {
+      final placeholders = List.filled(affectedKeys.length, '?').join(',');
+      for (final r in _db.select(
+        '''SELECT * FROM zar_acct_cost_basis
+           WHERE workspace_id = ?
+             AND asset_identity_key IN ($placeholders)''',
+        [workspaceId, ...affectedKeys],
+      )) {
+        costRows.add({for (final k in r.keys) k: r[k]});
+      }
+    }
+    final permitRows = [
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+        [workspaceId],
+      ))
+        {for (final k in r.keys) k: r[k]},
+    ];
+    return {
+      'c4LabPermit': {'rows': permitRows},
+      'c4PolicyProvenance': {'rows': provRows},
+      'costBasis': {'rows': costRows},
+    };
+  }
+
+  void _assertC4EffectsSurviveSnapshot({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+    required Map<String, Object?> c4Keep,
+  }) {
+    final localProv = loadC4PolicyProvenance(workspaceId);
+    if (localProv.isEmpty) return;
+    final keepEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    for (final p in localProv) {
+      if (!keepEventIds.contains(p.eventId)) {
+        throw const FormatException(
+          'اسنپ‌شات سرور اثر C4 محلی را بدون حفظ رویداد رد کرد.',
+        );
+      }
+    }
+    final keptProv =
+        (((c4Keep['c4PolicyProvenance'] as Map?)?['rows'] as List?) ??
+                const [])
+            .length;
+    if (keptProv != localProv.length) {
+      throw const FormatException(
+        'اسنپ‌شات سرور سابقه سیاست C4 محلی را ناقص حفظ کرد.',
+      );
     }
   }
 
@@ -5207,5 +5635,35 @@ WHERE obligation_id = ? AND workspace_id = ?
       'bound_at',
       'actor_id',
     ], 'meltedLotBindings');
+    insertRows('zar_acct_c4_lab_authorization', [
+      'workspace_id',
+      'lab_workspace_id',
+      'policy_id',
+      'policy_version',
+      'authorized_at',
+      'disposable',
+    ], 'c4LabPermit');
+    insertRows('zar_acct_c4_policy_provenance', [
+      'workspace_id',
+      'event_id',
+      'policy_id',
+      'policy_version',
+      'kind',
+      'source_lot_id',
+      'dest_lot_id',
+      'source_asset_key',
+      'dest_asset_key',
+      'source_alloy_grams',
+      'dest_alloy_grams',
+      'allocated_carrying_toman',
+      'source_qty_after',
+      'source_carrying_after',
+      'dest_qty_after',
+      'dest_carrying_after',
+      'actor_id',
+      'recorded_at',
+      'original_event_id',
+      'reversed_by_event_id',
+    ], 'c4PolicyProvenance');
   }
 }
