@@ -17,8 +17,8 @@
 | ACCEPTED_BOUNDED_DEV_PACKAGE | 44 |
 | BLOCKED_POLICY | 7 |
 | DESIGN_ONLY | 29 |
-| NOT_IMPLEMENTED | 18 |
-| PARTIAL_IMPLEMENTATION | 55 |
+| NOT_IMPLEMENTED | 17 |
+| PARTIAL_IMPLEMENTATION | 56 |
 
 - VerifiedPR empty/unverified rows: 107
 - VerifiedPR non-`#N` values (must be 0): 0
