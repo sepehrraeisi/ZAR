@@ -10,6 +10,7 @@ export 'zar_financial_commands.dart';
 export 'zar_financial_permission_gate.dart';
 export 'zar_financial_presentation_adapters.dart';
 export 'zar_financial_queries.dart';
+export 'zar_melted_five_path_queries.dart';
 export 'zar_financial_read_models.dart';
 export '../industry/zar_industry_configuration_commands.dart';
 export '../industry/zar_local_industry_trading_authority.dart';

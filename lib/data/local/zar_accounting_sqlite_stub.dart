@@ -326,6 +326,7 @@ class ZarAccountingSqlite {
     required String assetIdentityKey,
     required String direction,
     String? excludeObligationId,
+    String? economicKind,
   }) => _webUnavailable();
 
   ({
