@@ -25,6 +25,7 @@ class ZarMeltedLotRecord {
     DateTime? createdAt,
     this.originalLotId,
     this.assayMismatchNoted = false,
+    bool allowC4Lineage = false,
   }) : createdAt = (createdAt ?? DateTime.now()).toUtc() {
     ZarMeltedLotContract.validateLot(
       workspaceId: workspaceId,
@@ -36,8 +37,35 @@ class ZarMeltedLotRecord {
       cashboxId: cashboxId,
       actorId: actorId,
       originalLotId: originalLotId,
+      allowC4Lineage: allowC4Lineage,
     );
   }
+
+  /// C4 destination child lot. Observational C1 writes still reject lineage.
+  factory ZarMeltedLotRecord.c4Child({
+    required String workspaceId,
+    required String lotId,
+    required String economicAssetKey,
+    required String observationalAlloyGrams,
+    required String declaredFineness,
+    required ZarOwnershipKind ownership,
+    required String cashboxId,
+    required String actorId,
+    required String originalLotId,
+    DateTime? createdAt,
+  }) => ZarMeltedLotRecord(
+    workspaceId: workspaceId,
+    lotId: lotId,
+    economicAssetKey: economicAssetKey,
+    observationalAlloyGrams: observationalAlloyGrams,
+    declaredFineness: declaredFineness,
+    ownership: ownership,
+    cashboxId: cashboxId,
+    actorId: actorId,
+    createdAt: createdAt,
+    originalLotId: originalLotId,
+    allowC4Lineage: true,
+  );
 
   final String workspaceId;
   final String lotId;
@@ -85,6 +113,8 @@ class ZarMeltedLotRecord {
       createdAt: DateTime.parse((map['createdAt'] as String?) ?? ''),
       originalLotId: map['originalLotId'] as String?,
       assayMismatchNoted: map['assayMismatchNoted'] == true,
+      allowC4Lineage:
+          ((map['originalLotId'] as String?) ?? '').trim().isNotEmpty,
     );
   }
 
@@ -103,6 +133,7 @@ class ZarMeltedLotRecord {
         createdAt: createdAt,
         originalLotId: originalLotId,
         assayMismatchNoted: assayMismatchNoted ?? this.assayMismatchNoted,
+        allowC4Lineage: (originalLotId ?? '').trim().isNotEmpty,
       );
 }
 
@@ -234,6 +265,7 @@ abstract final class ZarMeltedLotContract {
     required String cashboxId,
     required String actorId,
     String? originalLotId,
+    bool allowC4Lineage = false,
   }) {
     if (workspaceId.trim().isEmpty) {
       throw const FormatException('شناسه فضای کاری الزامی است.');
@@ -265,11 +297,15 @@ abstract final class ZarMeltedLotContract {
     if (qty.unscaled <= BigInt.zero) {
       throw const FormatException('وزن مشاهده‌ای باید مثبت باشد.');
     }
-    // C1: parent/original lot lineage not authorized yet.
+    // C1 observational writes still reject lineage. C4 child lots are the
+    // only authorized parent reference, and only on the lab transform path.
     if (originalLotId != null && originalLotId.trim().isNotEmpty) {
-      throw const FormatException(
-        'ارجاع محمولهٔ والد در C1 مجاز نیست تا بستهٔ جداگانه تأیید شود.',
-      );
+      if (!allowC4Lineage) {
+        throw const FormatException(
+          'ارجاع محمولهٔ والد در C1 مجاز نیست تا بستهٔ جداگانه تأیید شود.',
+        );
+      }
+      ZarMeltedLotContract.validateLotId(originalLotId.trim());
     }
   }
 

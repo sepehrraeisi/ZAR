@@ -26,16 +26,22 @@ class ZarAccountingSqlite {
   static DateTime nextMonotonicAssayRecordedAt(
     List<ZarMeltedAssayRecord> history, {
     DateTime? nowUtc,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   final ZarAccountingSqliteRawStub rawDatabase = ZarAccountingSqliteRawStub();
 
   static Future<ZarAccountingSqlite> openUnifiedMemory() async =>
       _webUnavailable();
 
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureMemory() async =>
+      _webUnavailable();
+
   static Future<ZarAccountingSqlite> openUnifiedFile(String path) async =>
       _webUnavailable();
+
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureFile(
+    String path,
+  ) async => _webUnavailable();
 
   static ZarAccountingSqlite memory() => _webUnavailable();
 
@@ -45,8 +51,26 @@ class ZarAccountingSqlite {
     Object db, {
     ZarLocalDatabase? local,
     bool ownsDatabase = false,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
+
+  bool get disposableC4LabFixture => false;
+
+  bool hasLaterC4PoolCostEffect({
+    required String workspaceId,
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  }) => _webUnavailable();
+
+  int? eventRowId(String eventId) => _webUnavailable();
+
+  int? eventPostingSeq(String eventId) => _webUnavailable();
+
+  bool get hasC4LabFixtureSeal => false;
+
+  void beginC4AtomicPersist() => _webUnavailable();
+
+  void endC4AtomicPersist() {}
 
   void ensureSchema() => _webUnavailable();
 
@@ -64,16 +88,14 @@ class ZarAccountingSqlite {
     ZarAccountingOpenPeriod? period,
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void bootstrapAccounts(Iterable<ZarAccount> accounts) => _webUnavailable();
 
   void upsertPolicy(
     ZarAccountingPolicy policy, {
     required String workspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void upsertPeriod(ZarAccountingOpenPeriod period) => _webUnavailable();
 
@@ -82,15 +104,13 @@ class ZarAccountingSqlite {
     required String accountId,
     required ZarNormalBalance normal,
     DateTime? asOf,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   String cashboxQuantity({
     required String workspaceId,
     required String cashboxId,
     required String assetIdentityKey,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   BigInt personReceivableToman(String workspaceId, String personId) =>
       _webUnavailable();
@@ -102,24 +122,23 @@ class ZarAccountingSqlite {
   Map<String, Object?> exportBackup(
     String workspaceId, {
     bool includeUserPrefs = false,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void restoreBackup(
     Map<String, Object?> backup, {
     required String targetWorkspaceId,
     bool restoreUserPrefs = false,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   BigInt receivableAsOf({
     required String workspaceId,
     required String personId,
     required DateTime asOf,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void hydrateInto(ZarAccountingLedgerStore store) => _webUnavailable();
+
+  void validateDurableMeltedBindings(String workspaceId) => _webUnavailable();
 
   bool hasAccounts(String workspaceId) => false;
 
@@ -134,93 +153,138 @@ class ZarAccountingSqlite {
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ZarManufacturedPieceRecord? loadAuthorizedManufacturedCatalogRow({
     required String boundWorkspaceId,
     required String identityKey,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   Map<String, ZarManufacturedPieceRecord> loadAuthorizedManufacturedCatalog({
     required String boundWorkspaceId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ZarMeltedLotRecord insertAuthorizedMeltedLot({
     required ZarMeltedLotRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ZarMeltedLotRecord? loadAuthorizedMeltedLot({
     required String boundWorkspaceId,
     required String lotId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   Map<String, ZarMeltedLotRecord> loadAuthorizedMeltedLots({
     required String boundWorkspaceId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ZarMeltedAssayRecord appendAuthorizedMeltedAssay({
     required ZarMeltedAssayRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   List<ZarMeltedAssayRecord> loadAuthorizedMeltedAssayHistory({
     required String boundWorkspaceId,
     required String lotId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
+  }) => _webUnavailable();
+
+  ZarMeltedLotRecord? loadMeltedLotInternal({
+    required String workspaceId,
+    required String lotId,
+  }) => _webUnavailable();
+
+  Map<String, ZarMeltedLotRecord> loadMeltedLotsInternal(String workspaceId) =>
       _webUnavailable();
+
+  List<ZarMeltedAssayRecord> loadMeltedAssaysInternal({
+    required String workspaceId,
+    required String lotId,
+  }) => _webUnavailable();
+
+  List<ZarMeltedLotBindingRecord> loadMeltedLotBindings(String workspaceId) =>
+      _webUnavailable();
+
+  void insertMeltedLotBinding(
+    ZarMeltedLotBindingRecord record, {
+    required bool alreadyInTransaction,
+    bool validateNow = true,
+  }) => _webUnavailable();
+
+  void insertC4LotBindingPair(
+    List<ZarMeltedLotBindingRecord> pair, {
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
+
+  ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) =>
+      _webUnavailable();
+
+  List<ZarC4PolicyProvenanceRecord> loadC4PolicyProvenance(
+    String workspaceId,
+  ) => _webUnavailable();
+
+  void authorizeC4LabWorkspace({
+    required String workspaceId,
+    required String policyId,
+    required String policyVersion,
+  }) => _webUnavailable();
+
+  void insertC4ChildLot(
+    ZarMeltedLotRecord record, {
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
+
+  void insertC4PolicyProvenance(
+    ZarC4PolicyProvenanceRecord record, {
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
+
+  void markC4ProvenanceReversed({
+    required String workspaceId,
+    required String originalEventId,
+    required String reversalEventId,
+    required bool alreadyInTransaction,
+  }) => _webUnavailable();
 
   ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({
     required ZarManufacturedPricingSnapshot snapshot,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ZarManufacturedPricingSnapshot? loadAuthorizedManufacturedPricingSnapshot({
     required String boundWorkspaceId,
     required String snapshotId,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   String? latestAuthorizedManufacturedPricingSnapshotId({
     required String boundWorkspaceId,
     required String identityKey,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void rewriteProvisionalDeliveryObligation({
     required String eventId,
     required String serverObligationId,
     required String newFingerprint,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void remapPendingDeliveryAtomically({
     required String outboxId,
@@ -228,27 +292,27 @@ class ZarAccountingSqlite {
     required String localObligationId,
     required String serverObligationId,
     required String newFingerprint,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   bool recoverPendingDeliveryRemapIfNeeded({
     required String outboxId,
     required String eventId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
-  ({
-    String linkedTradeId,
-    String assetIdentityKey,
-    String direction,
-  })? obligationCorrelationKeys(String obligationId) =>
-      _webUnavailable();
+  String? obligationOpeningEventId(String obligationId) => _webUnavailable();
 
-  String? eventIdForIdempotencyKey(String idempotencyKey) =>
-      _webUnavailable();
+  Set<String> obligationIdsFulfilledBySettlementEvent(
+    String settlementEventId,
+  ) => _webUnavailable();
 
-  bool isIdempotencyAcknowledged(String idempotencyKey) =>
-      _webUnavailable();
+  bool obligationIsRecognizedMonetary(String obligationId) => _webUnavailable();
+
+  ({String linkedTradeId, String assetIdentityKey, String direction})?
+  obligationCorrelationKeys(String obligationId) => _webUnavailable();
+
+  String? eventIdForIdempotencyKey(String idempotencyKey) => _webUnavailable();
+
+  bool isIdempotencyAcknowledged(String idempotencyKey) => _webUnavailable();
 
   String? findObligationIdByCorrelation({
     required String workspaceId,
@@ -256,13 +320,13 @@ class ZarAccountingSqlite {
     required String assetIdentityKey,
     required String direction,
     String? excludeObligationId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   ({
     ZarManufacturedPieceRecord catalogPiece,
     ZarManufacturedPricingSnapshot pricingSnapshot,
-  }) resolveAuthoritativeManufacturedPurchaseBinding({
+  })
+  resolveAuthoritativeManufacturedPurchaseBinding({
     required String boundWorkspaceId,
     required String identityKey,
     required String pricingSnapshotId,
@@ -270,8 +334,7 @@ class ZarAccountingSqlite {
     required ZarUserPermissionSnapshot trustedPermissions,
     Map<String, Object?>? callerCatalogPiece,
     Map<String, Object?>? callerPricingSnapshot,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   void upsertMarketRateQuote(ZarMarketRateQuote quote) => _webUnavailable();
 
@@ -282,8 +345,7 @@ class ZarAccountingSqlite {
     String workspaceId,
     String userId,
     Map<String, Object?> payload,
-  ) =>
-      _webUnavailable();
+  ) => _webUnavailable();
 
   void rejectDirectJournalUpdate(String journalId) => _webUnavailable();
 
@@ -300,8 +362,7 @@ class ZarAccountingSqlite {
   Map<String, Object?>? loadReceiptByIdempotencyKey({
     required String workspaceId,
     required String idempotencyKey,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 
   Map<String, Object?>? loadUserPrefs(String workspaceId, String userId) =>
       _webUnavailable();
@@ -309,8 +370,7 @@ class ZarAccountingSqlite {
   void applyServerAccountingSnapshot(
     Map<String, Object?> server, {
     required String workspaceId,
-  }) =>
-      _webUnavailable();
+  }) => _webUnavailable();
 }
 
 /// Minimal stand-in for sqlite3 [Database] member access on web.
@@ -321,6 +381,5 @@ class ZarAccountingSqliteRawStub {
   List<Map<String, Object?>> select(
     String sql, [
     List<Object?> parameters = const [],
-  ]) =>
-      _webUnavailable();
+  ]) => _webUnavailable();
 }
