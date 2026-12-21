@@ -1,7 +1,7 @@
 # E2-C4 — No-loss transformation accountant policy decision package
 
 **Document type:** Bounded **policy decision record** for specialist accountant review.  
-**Package status:** **E2-C4 — NOT ACCEPTED — PENDING INDEPENDENT DEV/LAB RESIDUAL REVIEW**  
+**Package status:** **E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW**  
 **Date:** 2026-12-20 (package); partial feedback recorded 2026-12-21  
 **Primary Requirement IDs:** **MLT-03**, **TX-15** (remain **PLANNED / unimplemented**).  
 **Coordination only (do not close):** **MLT-02**, **MLT-04**, **ACC-14**, **ACC-15**, **ACC-16**, **ACC-17**, **ACC-20**, **ACC-21**.  
@@ -322,6 +322,6 @@ Partial owner-transmitted feedback (`7895483482`) is **not** entered as D5/D9 ap
 - Do not treat this package as independently authenticated specialist approval or policy activation.
 - Partial owner-transmitted feedback `7895483482` is recorded. Owner research-based DEV policy path `7895609274` is recorded. Reviewed amendment `v0.1` @ `8f1eee1…` is **NOT ACCEPTED** (`6432855199`). `C4-NOLOSS-DEV-GOV-v0.2` is independently accepted at DEV/LAB policy-governance scope (`6432882886` @ `e4a3ba9…`). Integer Toman storage is preserved. §5 remains pending as authenticated specialist approval. Commercial/production still requires that specialist gate. The lab-only exception (ADR §10.2) is not effective until separate owner implementation authorization and does not fill §5.
 
-**STOP: E2-C4 — NOT ACCEPTED — PENDING INDEPENDENT DEV/LAB RESIDUAL REVIEW.**
+**STOP: E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW.**
 
 Implementation remains unauthorized.
