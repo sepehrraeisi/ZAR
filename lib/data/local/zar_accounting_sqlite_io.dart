@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../domain/accounting/zar_account_role_map.dart';
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/accounting/zar_melted_lot_binding.dart';
 import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/industry/zar_industry_types.dart';
 import '../../domain/industry/zar_operational_capability_query.dart';
@@ -15,6 +17,7 @@ import '../../domain/industry/zar_workspace_capabilities.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
+import 'zar_c4_trusted_atomic_authority.dart';
 import 'zar_local_database.dart';
 
 /// Accounting persistence on the unified local SQLite connection (P2.2).
@@ -22,7 +25,12 @@ import 'zar_local_database.dart';
 /// Prefer [openUnifiedMemory] / [openUnifiedFile] so Drift ops tables and
 /// `zar_acct_*` share one connection and one transaction boundary.
 class ZarAccountingSqlite {
-  ZarAccountingSqlite._(this._db, {this.ownsDatabase = true, this.local});
+  ZarAccountingSqlite._(
+    this._db, {
+    this.ownsDatabase = true,
+    this.local,
+    this.disposableC4LabFixture = false,
+  });
 
   final Database _db;
 
@@ -30,6 +38,12 @@ class ZarAccountingSqlite {
   final ZarLocalDatabase? local;
 
   final bool ownsDatabase;
+
+  /// Process-bound trusted disposable C4 lab fixture context (GOV-R2 / C4-R1).
+  /// Not restorable from backup; ordinary/live opens remain false.
+  final bool disposableC4LabFixture;
+
+  static const _c4FixtureSealKey = 'disposable_c4_lab_fixture';
 
   static const schemaVersion = ZarAccountingDdl.schemaVersion;
 
@@ -73,6 +87,23 @@ class ZarAccountingSqlite {
     return ZarAccountingSqlite._(raw, ownsDatabase: true, local: local);
   }
 
+  /// Trusted disposable C4 lab fixture (in-memory). Not a live/customer store.
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureMemory() async {
+    final raw = sqlite3.openInMemory();
+    raw.execute('PRAGMA foreign_keys = ON');
+    final local = ZarLocalDatabase(NativeDatabase.opened(raw));
+    await local.ensureReady();
+    final store = ZarAccountingSqlite._(
+      raw,
+      ownsDatabase: true,
+      local: local,
+      disposableC4LabFixture: true,
+    );
+    store.ensureSchema();
+    store._stampC4LabFixtureSeal();
+    return store;
+  }
+
   /// Shared on-disk Drift + accounting.
   static Future<ZarAccountingSqlite> openUnifiedFile(String path) async {
     final raw = sqlite3.open(path);
@@ -80,6 +111,59 @@ class ZarAccountingSqlite {
     final local = ZarLocalDatabase(NativeDatabase.opened(raw));
     await local.ensureReady();
     return ZarAccountingSqlite._(raw, ownsDatabase: true, local: local);
+  }
+
+  /// Trusted disposable C4 lab fixture (on-disk). Creation stamps an
+  /// independent file seal. Reopen requires that seal and rejects ordinary
+  /// existing files before mutation. Ordinary [openUnifiedFile] never grants
+  /// C4 authority.
+  static Future<ZarAccountingSqlite> openDisposableC4LabFixtureFile(
+    String path,
+  ) async {
+    final file = File(path);
+    final existed = file.existsSync() && file.lengthSync() > 0;
+    if (existed) {
+      final probe = sqlite3.open(path);
+      try {
+        probe.execute('PRAGMA foreign_keys = ON');
+        if (!_rawHasC4LabFixtureSeal(probe)) {
+          throw const FormatException(
+            'باز کردن مخزن عادی به‌عنوان فیکسچر آزمایشگاهی C4 رد شد.',
+          );
+        }
+      } finally {
+        probe.close();
+      }
+    }
+    final raw = sqlite3.open(path);
+    raw.execute('PRAGMA foreign_keys = ON');
+    final local = ZarLocalDatabase(NativeDatabase.opened(raw));
+    await local.ensureReady();
+    final store = ZarAccountingSqlite._(
+      raw,
+      ownsDatabase: true,
+      local: local,
+      disposableC4LabFixture: true,
+    );
+    store.ensureSchema();
+    if (existed) {
+      store._assertC4LabFixtureSeal();
+    } else {
+      store._stampC4LabFixtureSeal();
+    }
+    return store;
+  }
+
+  static bool _rawHasC4LabFixtureSeal(Database raw) {
+    try {
+      final rows = raw.select(
+        'SELECT value FROM zar_acct_c4_lab_fixture_seal WHERE key = ?',
+        [_c4FixtureSealKey],
+      );
+      return rows.isNotEmpty && '${rows.first['value']}' == '1';
+    } on Object {
+      return false;
+    }
   }
 
   /// Lab/tests: accounting-only (still same DDL). Prefer unified openers.
@@ -104,11 +188,7 @@ class ZarAccountingSqlite {
     ZarLocalDatabase? local,
     bool ownsDatabase = false,
   }) {
-    return ZarAccountingSqlite._(
-      db,
-      ownsDatabase: ownsDatabase,
-      local: local,
-    );
+    return ZarAccountingSqlite._(db, ownsDatabase: ownsDatabase, local: local);
   }
 
   /// Idempotent DDL apply (safe after Drift migrations).
@@ -170,6 +250,70 @@ class ZarAccountingSqlite {
     for (final sql in ZarAccountingDdl.statements) {
       _db.execute(sql);
     }
+    _ensureEventsPostingSeqColumn();
+  }
+
+  void _ensureEventsPostingSeqColumn() {
+    final cols = _db.select('PRAGMA table_info(zar_acct_events)');
+    final hasSeq = cols.any((c) => '${c['name']}' == 'posting_seq');
+    if (!hasSeq) {
+      _db.execute('ALTER TABLE zar_acct_events ADD COLUMN posting_seq INTEGER');
+    }
+    _backfillMissingPostingSeq();
+  }
+
+  /// Legacy schema-9 rows keep original insert order as durable posting_seq.
+  void _backfillMissingPostingSeq() {
+    final workspaces = _db.select(
+      '''SELECT DISTINCT workspace_id FROM zar_acct_events
+         WHERE posting_seq IS NULL''',
+    );
+    for (final wsRow in workspaces) {
+      final ws = '${wsRow['workspace_id']}';
+      final maxRows = _db.select(
+        'SELECT COALESCE(MAX(posting_seq), 0) AS m FROM zar_acct_events WHERE workspace_id = ?',
+        [ws],
+      );
+      final maxRaw = maxRows.first['m'];
+      var next = (maxRaw is int ? maxRaw : int.tryParse('$maxRaw') ?? 0) + 1;
+      final missing = _db.select(
+        '''SELECT event_id FROM zar_acct_events
+           WHERE workspace_id = ? AND posting_seq IS NULL
+           ORDER BY rowid ASC''',
+        [ws],
+      );
+      for (final row in missing) {
+        _db.execute(
+          'UPDATE zar_acct_events SET posting_seq = ? WHERE event_id = ?',
+          [next, row['event_id']],
+        );
+        next += 1;
+      }
+    }
+  }
+
+  void _stampC4LabFixtureSeal() {
+    _db.execute(
+      '''INSERT OR REPLACE INTO zar_acct_c4_lab_fixture_seal(key, value)
+         VALUES (?, ?)''',
+      [_c4FixtureSealKey, '1'],
+    );
+  }
+
+  void _assertC4LabFixtureSeal() {
+    if (!_rawHasC4LabFixtureSeal(_db)) {
+      throw const FormatException('هویت فایل فیکسچر آزمایشگاهی C4 تأیید نشد.');
+    }
+  }
+
+  bool get hasC4LabFixtureSeal => _rawHasC4LabFixtureSeal(_db);
+
+  void _assertC4TrustedAtomicAuthority(Object? authority) {
+    if (!zarIsC4TrustedAtomicAuthority(authority)) {
+      throw const FormatException(
+        'نوشتن C4 فقط با مرجع اتمیک مخزن آزمایشگاهی مجاز است.',
+      );
+    }
   }
 
   /// Expose raw DB for nested multi-table transactions (ops + accounting).
@@ -184,10 +328,20 @@ class ZarAccountingSqlite {
     Iterable<ZarAccount> ensureAccounts = const [],
     ZarAccountingPolicy? policy,
     ZarAccountingOpenPeriod? period,
+
     /// Local-only posts must stay provisional until server ack.
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
+    Object? c4TrustedAtomicAuthority,
   }) {
+    if (ZarC4NoLossPolicy.isC4EconomicType(receipt.event.economicType) &&
+        (!disposableC4LabFixture ||
+            !zarIsC4TrustedAtomicAuthority(c4TrustedAtomicAuthority) ||
+            !hasC4LabFixtureSeal)) {
+      throw const FormatException(
+        'ثبت رسید C4 فقط در نشست اتمیک مخزن آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
     if (!alreadyInTransaction) {
       _db.execute('BEGIN IMMEDIATE');
     }
@@ -234,11 +388,13 @@ class ZarAccountingSqlite {
         return;
       }
 
+      final postingSeq = _nextPostingSeq(receipt.event.workspaceId);
       _db.execute(
         '''INSERT INTO zar_acct_events(
           event_id, workspace_id, idempotency_key, payload_fingerprint,
-          economic_type, effective_at, created_at, actor_id, payload_json, sync_status
-        ) VALUES (?,?,?,?,?,?,?,?,?,?)''',
+          economic_type, effective_at, created_at, actor_id, payload_json, sync_status,
+          posting_seq
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
         [
           receipt.event.eventId,
           receipt.event.workspaceId,
@@ -250,6 +406,7 @@ class ZarAccountingSqlite {
           receipt.event.actorId,
           jsonEncode(commandPayload),
           syncStatus,
+          postingSeq,
         ],
       );
 
@@ -642,9 +799,13 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         'SELECT * FROM zar_acct_policies WHERE workspace_id = ?',
       ),
       'periods': dump('SELECT * FROM zar_acct_periods WHERE workspace_id = ?'),
-      'accounts': dump('SELECT * FROM zar_acct_accounts WHERE workspace_id = ?'),
+      'accounts': dump(
+        'SELECT * FROM zar_acct_accounts WHERE workspace_id = ?',
+      ),
       'events': dump('SELECT * FROM zar_acct_events WHERE workspace_id = ?'),
-      'journals': dump('SELECT * FROM zar_acct_journals WHERE workspace_id = ?'),
+      'journals': dump(
+        'SELECT * FROM zar_acct_journals WHERE workspace_id = ?',
+      ),
       'lines': dump(
         'SELECT * FROM zar_acct_journal_lines WHERE workspace_id = ?',
       ),
@@ -657,7 +818,9 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'fulfilments': dump(
         'SELECT * FROM zar_acct_obligation_fulfilments WHERE workspace_id = ?',
       ),
-      'receipts': dump('SELECT * FROM zar_acct_receipts WHERE workspace_id = ?'),
+      'receipts': dump(
+        'SELECT * FROM zar_acct_receipts WHERE workspace_id = ?',
+      ),
       'audits': dump('SELECT * FROM zar_acct_audits WHERE workspace_id = ?'),
       'costBasis': dump(
         'SELECT * FROM zar_acct_cost_basis WHERE workspace_id = ?',
@@ -674,6 +837,17 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       ),
       'meltedAssays': dump(
         'SELECT * FROM zar_acct_melted_assays WHERE workspace_id = ?',
+      ),
+      // E2-C3 movement-bound remaining (derived from these rows; not a stock ledger).
+      'meltedLotBindings': dump(
+        'SELECT * FROM zar_acct_melted_lot_bindings WHERE workspace_id = ?',
+      ),
+      // Backup key must not contain "authorization"; V11 codec scrubs that substring.
+      'c4LabPermit': dump(
+        'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+      ),
+      'c4PolicyProvenance': dump(
+        'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
       ),
     };
     if (includeUserPrefs) {
@@ -720,12 +894,15 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
   }) {
     final version = backup['schemaVersion'];
     final fileWs = backup['workspaceId'] as String?;
-    final versionOk = version == schemaVersion ||
+    final versionOk =
+        version == schemaVersion ||
         version == 2 ||
         version == 3 ||
         version == 4 ||
         version == 5 ||
-        version == 6;
+        version == 6 ||
+        version == 7 ||
+        version == 8;
     if (!versionOk ||
         fileWs == null ||
         fileWs.isEmpty ||
@@ -743,6 +920,13 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       workspaceId: targetWorkspaceId,
       schemaVersion: version,
     );
+    _validateC4BackupBlocks(
+      backup,
+      workspaceId: targetWorkspaceId,
+      schemaVersion: version,
+      requireTrustedLabFixture: true,
+      trustedLabFixture: disposableC4LabFixture && hasC4LabFixtureSeal,
+    );
 
     _db.execute('BEGIN IMMEDIATE');
     try {
@@ -750,7 +934,9 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         backup,
         targetWorkspaceId: targetWorkspaceId,
         restoreUserPrefs: restoreUserPrefs,
+        restoreC4LabPermitAuthority: false,
       );
+      validateDurableMeltedBindings(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -765,6 +951,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
     Map<String, Object?> backup, {
     required String targetWorkspaceId,
     bool restoreUserPrefs = false,
+    bool restoreC4LabPermitAuthority = false,
   }) {
     // Account ids are not workspace-prefixed (acct-1400, …). Stale rows from
     // another local workspace id (e.g. preview-business) can still FK-reference
@@ -794,6 +981,9 @@ WHERE account_id IN (
       'zar_acct_policies',
       'zar_acct_industry_config',
       'zar_acct_market_rates',
+      'zar_acct_c4_policy_provenance',
+      'zar_acct_c4_lab_authorization',
+      'zar_acct_melted_lot_bindings',
       'zar_acct_melted_assays',
       'zar_acct_melted_lots',
       if (restoreUserPrefs) 'zar_acct_user_prefs',
@@ -842,18 +1032,10 @@ WHERE account_id IN (
       'posting_allowed',
       'active',
     ], 'accounts');
-    insertRows('zar_acct_events', [
-      'event_id',
-      'workspace_id',
-      'idempotency_key',
-      'payload_fingerprint',
-      'economic_type',
-      'effective_at',
-      'created_at',
-      'actor_id',
-      'payload_json',
-      'sync_status',
-    ], 'events');
+    _insertBackupEventRows(
+      ((backup['events'] as Map?)?['rows'] as List?) ?? const [],
+      requirePostingSeq: _backupHasC4Payload(backup),
+    );
     final journalCols = [
       'journal_id',
       'workspace_id',
@@ -1011,6 +1193,56 @@ WHERE account_id IN (
       'actor_id',
       'content_fingerprint',
     ], 'meltedAssays');
+    insertRows('zar_acct_melted_lot_bindings', [
+      'workspace_id',
+      'binding_id',
+      'lot_id',
+      'event_id',
+      'movement_id',
+      'economic_asset_key',
+      'cashbox_id',
+      'ownership',
+      'quantity_grams',
+      'kind',
+      'bound_at',
+      'actor_id',
+    ], 'meltedLotBindings');
+    // C4-R1: imported permit rows never grant writer authority. Only an
+    // independently authorized trusted fixture session may write the permit.
+    if (restoreC4LabPermitAuthority && backup.containsKey('c4LabPermit')) {
+      insertRows('zar_acct_c4_lab_authorization', [
+        'workspace_id',
+        'lab_workspace_id',
+        'policy_id',
+        'policy_version',
+        'authorized_at',
+        'disposable',
+      ], 'c4LabPermit');
+    }
+    if (backup.containsKey('c4PolicyProvenance')) {
+      insertRows('zar_acct_c4_policy_provenance', [
+        'workspace_id',
+        'event_id',
+        'policy_id',
+        'policy_version',
+        'kind',
+        'source_lot_id',
+        'dest_lot_id',
+        'source_asset_key',
+        'dest_asset_key',
+        'source_alloy_grams',
+        'dest_alloy_grams',
+        'allocated_carrying_toman',
+        'source_qty_after',
+        'source_carrying_after',
+        'dest_qty_after',
+        'dest_carrying_after',
+        'actor_id',
+        'recorded_at',
+        'original_event_id',
+        'reversed_by_event_id',
+      ], 'c4PolicyProvenance');
+    }
     if (restoreUserPrefs) {
       insertRows('zar_acct_user_prefs', [
         'workspace_id',
@@ -1032,10 +1264,9 @@ WHERE account_id IN (
         for (final raw in rows) {
           final row = Map<String, Object?>.from(raw as Map);
           final ph = List.filled(cols.length, '?').join(',');
-          _db.execute(
-            'INSERT INTO $table (${cols.join(',')}) VALUES ($ph)',
-            [for (final c in cols) row[c]],
-          );
+          _db.execute('INSERT INTO $table (${cols.join(',')}) VALUES ($ph)', [
+            for (final c in cols) row[c],
+          ]);
         }
       }
 
@@ -1237,7 +1468,9 @@ WHERE account_id IN (
           ZarExactDecimal.parseSigned('-${rem.toString()}'),
         );
         if (remainingHeadroom.unscaled < BigInt.zero) {
-          throw const FormatException('باقیمانده تعهد وزنی بیش از مقدار افتتاح است');
+          throw const FormatException(
+            'باقیمانده تعهد وزنی بیش از مقدار افتتاح است',
+          );
         }
       }
     }
@@ -1385,6 +1618,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
     }
     store.openPeriod ??= store.periods.isEmpty ? null : store.periods.last;
+    _hydrateC4LabAuthorization(store);
 
     final eventRows = _db.select(
       'SELECT * FROM zar_acct_events WHERE workspace_id = ?',
@@ -1421,31 +1655,33 @@ WHERE obligation_id = ? AND workspace_id = ?
     for (final r in lineRows) {
       final jid = r['journal_id'] as String;
       final qtyRaw = r['quantity_json'] as String?;
-      linesByJournal.putIfAbsent(jid, () => []).add(
-        ZarJournalLine(
-          lineId: r['line_id'] as String,
-          accountId: r['account_id'] as String,
-          debitToman: BigInt.parse(r['debit_toman'] as String),
-          creditToman: BigInt.parse(r['credit_toman'] as String),
-          personId: r['person_id'] as String?,
-          cashboxId: r['cashbox_id'] as String?,
-          branchId: r['branch_id'] as String?,
-          assetIdentityKey: r['asset_identity_key'] as String?,
-          quantity: qtyRaw == null
-              ? null
-              : ZarAssetQuantity.fromMap(
-                  Map<String, Object?>.from(jsonDecode(qtyRaw) as Map),
-                ),
-          originalCurrencyCode: r['original_currency_code'] as String?,
-          valuationRate: r['valuation_rate'] as String?,
-          valuationDate: r['valuation_date'] == null
-              ? null
-              : DateTime.parse(r['valuation_date'] as String).toUtc(),
-          valuationBasis: r['valuation_basis'] as String?,
-          sourceDocumentId: r['source_document_id'] as String?,
-          memo: r['memo'] as String?,
-        ),
-      );
+      linesByJournal
+          .putIfAbsent(jid, () => [])
+          .add(
+            ZarJournalLine(
+              lineId: r['line_id'] as String,
+              accountId: r['account_id'] as String,
+              debitToman: BigInt.parse(r['debit_toman'] as String),
+              creditToman: BigInt.parse(r['credit_toman'] as String),
+              personId: r['person_id'] as String?,
+              cashboxId: r['cashbox_id'] as String?,
+              branchId: r['branch_id'] as String?,
+              assetIdentityKey: r['asset_identity_key'] as String?,
+              quantity: qtyRaw == null
+                  ? null
+                  : ZarAssetQuantity.fromMap(
+                      Map<String, Object?>.from(jsonDecode(qtyRaw) as Map),
+                    ),
+              originalCurrencyCode: r['original_currency_code'] as String?,
+              valuationRate: r['valuation_rate'] as String?,
+              valuationDate: r['valuation_date'] == null
+                  ? null
+                  : DateTime.parse(r['valuation_date'] as String).toUtc(),
+              valuationBasis: r['valuation_basis'] as String?,
+              sourceDocumentId: r['source_document_id'] as String?,
+              memo: r['memo'] as String?,
+            ),
+          );
     }
 
     final journalRows = _db.select(
@@ -1517,7 +1753,9 @@ WHERE obligation_id = ? AND workspace_id = ?
         workspaceId: r['workspace_id'] as String,
         eventId: r['event_id'] as String,
         cashboxId: r['cashbox_id'] as String,
-        assetIdentity: ZarAssetIdentity.parse(r['asset_identity_key'] as String),
+        assetIdentity: ZarAssetIdentity.parse(
+          r['asset_identity_key'] as String,
+        ),
         quantityDelta: r['quantity_delta'] as String,
         ownership: ZarOwnershipKind.values.byName(r['ownership'] as String),
         effectiveAt: DateTime.parse(r['effective_at'] as String).toUtc(),
@@ -1583,6 +1821,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         for (final row in codes) '${row['code']}',
       ]);
     }
+    validateDurableMeltedBindings(ws);
   }
 
   /// Read a previously committed receipt payload directly from SQLite.
@@ -1737,7 +1976,9 @@ WHERE obligation_id = ? AND workspace_id = ?
         [workspaceId, identityKey],
       );
       if (verify.isEmpty) {
-        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+        throw const FormatException(
+          'پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.',
+        );
       }
       final roundTrip = ZarManufacturedPieceRecord.fromMap(
         Map<String, Object?>.from(
@@ -1746,7 +1987,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
       if (roundTrip.identity.key != identityKey ||
           roundTrip.workspaceId != workspaceId) {
-        throw const FormatException('پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.');
+        throw const FormatException(
+          'پایداری کاتالوگ طلای ساخته‌شده ناموفق بود.',
+        );
       }
       // Full catalog still hydrates after insert (atomic integrity).
       _hydrateManufacturedCatalogRecords(workspaceId);
@@ -1845,9 +2088,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
     }
     if (!record.identity.isManufacturedGold) {
-      throw const FormatException(
-        'رکورد قطعه فقط برای هویت mgold مجاز است.',
-      );
+      throw const FormatException('رکورد قطعه فقط برای هویت mgold مجاز است.');
     }
     if (record.workspaceId.trim() != boundWorkspaceId.trim()) {
       throw const FormatException('رکورد متعلق به فضای کاری دیگری است.');
@@ -1868,9 +2109,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       final key = r['identity_key'] as String;
       final id = ZarAssetIdentity.parse(key);
       if (!id.isManufacturedGold) {
-        throw const FormatException(
-          'کلید کاتالوگ باید هویت mgold باشد.',
-        );
+        throw const FormatException('کلید کاتالوگ باید هویت mgold باشد.');
       }
       final map = Map<String, Object?>.from(
         jsonDecode(r['payload_json'] as String) as Map,
@@ -1972,8 +2211,9 @@ WHERE obligation_id = ? AND workspace_id = ?
     required String workspaceId,
     required String economicAssetKey,
   }) {
-    final identity =
-        ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(economicAssetKey);
+    final identity = ZarMeltedCanonicalFineness.parseNewMeltedEconomicKey(
+      economicAssetKey,
+    );
     final raw = loadIndustryConfig(workspaceId);
     if (raw == null) {
       throw const FormatException(
@@ -2044,18 +2284,14 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (record.assayId != assayId ||
           record.workspaceId.trim() != workspaceId.trim() ||
           record.lotId != lotId) {
-        throw const FormatException(
-          'هیدریشن ری‌گیری آب‌شده ناسازگار است.',
-        );
+        throw const FormatException('هیدریشن ری‌گیری آب‌شده ناسازگار است.');
       }
       final colFp = (r['content_fingerprint'] as String?)?.trim() ?? '';
       final derived = ZarMeltedLotContract.fingerprintOf(record);
       if (colFp.isEmpty ||
           record.contentFingerprint != derived ||
           colFp != derived) {
-        throw const FormatException(
-          'اثرانگشت ری‌گیری ذخیره‌شده ناسازگار است.',
-        );
+        throw const FormatException('اثرانگشت ری‌گیری ذخیره‌شده ناسازگار است.');
       }
       out.add(record);
     }
@@ -2204,9 +2440,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       throw const FormatException('شناسهٔ عامل با مجوز هم‌خوان نیست.');
     }
     if (record.status == ZarMeltedAssayStatus.superseded) {
-      throw const FormatException(
-        'وضعیت superseded قابل درج مستقیم نیست.',
-      );
+      throw const FormatException('وضعیت superseded قابل درج مستقیم نیست.');
     }
 
     _db.execute('BEGIN IMMEDIATE');
@@ -2217,9 +2451,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         throw const FormatException('محموله یافت نشد.');
       }
       if (lot.declaredFineness != record.declaredFinenessContext) {
-        throw const FormatException(
-          'بافت عیار اعلامی با محموله هم‌خوان نیست.',
-        );
+        throw const FormatException('بافت عیار اعلامی با محموله هم‌خوان نیست.');
       }
 
       final existingAssay = _db.select(
@@ -2243,9 +2475,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         }
         // Exact logical replay only — same hash with changed payload is reject.
         if (!ZarMeltedLotContract.sameAssayLogicalIdentity(prior, record)) {
-          throw const FormatException(
-            'کلید ری‌گیری با محتوای متفاوت رد شد.',
-          );
+          throw const FormatException('کلید ری‌گیری با محتوای متفاوت رد شد.');
         }
         _db.execute('COMMIT');
         return prior;
@@ -2289,11 +2519,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         }
       } else if (record.status == ZarMeltedAssayStatus.confirmed ||
           record.status == ZarMeltedAssayStatus.rejected) {
-        if (current == null ||
-            current.status != ZarMeltedAssayStatus.pending) {
-          throw const FormatException(
-            'گذار ری‌گیری فقط از pending مجاز است.',
-          );
+        if (current == null || current.status != ZarMeltedAssayStatus.pending) {
+          throw const FormatException('گذار ری‌گیری فقط از pending مجاز است.');
         }
       } else if (record.status == ZarMeltedAssayStatus.pending) {
         if (current?.status == ZarMeltedAssayStatus.pending) {
@@ -2430,6 +2657,1491 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
   }
 
+  /// Internal C3 bind reads — financial posting already authorized the actor.
+  ZarMeltedLotRecord? loadMeltedLotInternal({
+    required String workspaceId,
+    required String lotId,
+  }) => _hydrateMeltedLots(workspaceId.trim())[lotId.trim()];
+
+  Map<String, ZarMeltedLotRecord> loadMeltedLotsInternal(String workspaceId) =>
+      _hydrateMeltedLots(workspaceId.trim());
+
+  List<ZarMeltedAssayRecord> loadMeltedAssaysInternal({
+    required String workspaceId,
+    required String lotId,
+  }) {
+    final lot = loadMeltedLotInternal(workspaceId: workspaceId, lotId: lotId);
+    if (lot == null) return const [];
+    return _hydrateMeltedAssaysForLot(
+      workspaceId: workspaceId.trim(),
+      lotId: lotId.trim(),
+      declaredFineness: lot.declaredFineness,
+    );
+  }
+
+  List<ZarMeltedLotBindingRecord> loadMeltedLotBindings(String workspaceId) {
+    final rows = _db.select(
+      '''SELECT * FROM zar_acct_melted_lot_bindings
+         WHERE workspace_id = ?
+         ORDER BY bound_at ASC, binding_id ASC''',
+      [workspaceId.trim()],
+    );
+    return [
+      for (final r in rows)
+        ZarMeltedLotBindingRecord.fromSqlRow({for (final k in r.keys) k: r[k]}),
+    ];
+  }
+
+  void insertMeltedLotBinding(
+    ZarMeltedLotBindingRecord record, {
+    required bool alreadyInTransaction,
+    bool validateNow = true,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'پیوند محمولهٔ C3 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    if (!validateNow) {
+      throw const FormatException(
+        'رد اعتبارسنجی پیوند محموله از API عمومی مجاز نیست.',
+      );
+    }
+    _insertMeltedLotBindingRow(record);
+    validateDurableMeltedBindings(record.workspaceId);
+  }
+
+  /// C4 pair staging is internal: both rows insert, then durable validation
+  /// runs before commit. Public callers cannot skip validation.
+  void insertC4LotBindingPair(
+    List<ZarMeltedLotBindingRecord> pair, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'پیوند محمولهٔ C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
+    if (pair.length != 2) {
+      throw const FormatException(
+        'درج جفت پیوند C4 فقط در نشست اتمیک مخزن مجاز است.',
+      );
+    }
+    for (final record in pair) {
+      _insertMeltedLotBindingRow(record);
+    }
+    validateDurableMeltedBindings(pair.first.workspaceId);
+  }
+
+  void _insertMeltedLotBindingRow(ZarMeltedLotBindingRecord record) {
+    _db.execute(
+      '''INSERT INTO zar_acct_melted_lot_bindings(
+        workspace_id, binding_id, lot_id, event_id, movement_id,
+        economic_asset_key, cashbox_id, ownership, quantity_grams, kind,
+        bound_at, actor_id
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
+      [
+        record.workspaceId,
+        record.bindingId,
+        record.lotId,
+        record.eventId,
+        record.movementId,
+        record.economicAssetKey,
+        record.cashboxId,
+        record.ownership.name,
+        record.quantityGrams,
+        record.kind.name,
+        record.boundAt.toUtc().toIso8601String(),
+        record.actorId,
+      ],
+    );
+  }
+
+  void _hydrateC4LabAuthorization(ZarAccountingLedgerStore store) {
+    store.c4LabAuthorized = false;
+    store.c4LabWorkspaceId = null;
+    store.c4PolicyId = null;
+    store.c4PolicyVersion = null;
+    store.c4Provenance.clear();
+    // C4-R1: restored/imported permit rows alone never grant authority.
+    // Activation requires a trusted disposable fixture open plus a durable
+    // independently authorized permit (reopen of the same fixture store).
+    final labPermit = loadC4LabAuthorization(store.workspaceId);
+    if (disposableC4LabFixture &&
+        hasC4LabFixtureSeal &&
+        labPermit != null &&
+        labPermit.disposable &&
+        ZarC4NoLossPolicy.isDisposableLabWorkspaceId(
+          labPermit.labWorkspaceId,
+        ) &&
+        labPermit.labWorkspaceId == store.workspaceId &&
+        ZarC4NoLossPolicy.isExactPolicy(
+          policyId: labPermit.policyId,
+          policyVersion: labPermit.policyVersion,
+        )) {
+      store.c4LabAuthorized = true;
+      store.c4LabWorkspaceId = labPermit.labWorkspaceId;
+      store.c4PolicyId = labPermit.policyId;
+      store.c4PolicyVersion = labPermit.policyVersion;
+    }
+    for (final row in loadC4PolicyProvenance(store.workspaceId)) {
+      store.c4Provenance[row.eventId] = row;
+    }
+  }
+
+  ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) {
+    final rows = _db.select(
+      'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    if (rows.isEmpty) return null;
+    return ZarC4LabAuthorizationRecord.fromSqlRow({
+      for (final k in rows.first.keys) k: rows.first[k],
+    });
+  }
+
+  List<ZarC4PolicyProvenanceRecord> loadC4PolicyProvenance(String workspaceId) {
+    final rows = _db.select(
+      'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    return [
+      for (final r in rows)
+        ZarC4PolicyProvenanceRecord.fromSqlRow({
+          for (final k in r.keys) k: r[k],
+        }),
+    ];
+  }
+
+  /// Isolated lab fixture authorization. Not reachable from industry config.
+  /// Requires a process-bound disposable C4 fixture open (C4-R1).
+  void authorizeC4LabWorkspace({
+    required String workspaceId,
+    required String policyId,
+    required String policyVersion,
+  }) {
+    if (!disposableC4LabFixture || !hasC4LabFixtureSeal) {
+      throw const FormatException(
+        'مجوز C4 فقط روی مخزن آزمایشگاهی ایزوله قابل صدور است.',
+      );
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      throw const FormatException(
+        'مجوز C4 فقط برای فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: policyId,
+      policyVersion: policyVersion,
+    );
+    _db.execute(
+      '''INSERT OR REPLACE INTO zar_acct_c4_lab_authorization(
+           workspace_id, lab_workspace_id, policy_id, policy_version,
+           authorized_at, disposable
+         ) VALUES (?,?,?,?,?,1)''',
+      [
+        workspaceId,
+        workspaceId,
+        policyId,
+        policyVersion,
+        DateTime.now().toUtc().toIso8601String(),
+      ],
+    );
+  }
+
+  /// Durable insert-order: later cost-consuming movements on either C4 pool.
+  bool hasLaterC4PoolCostEffect({
+    required String workspaceId,
+    required String originalEventId,
+    required String sourceAssetKey,
+    required String destAssetKey,
+  }) {
+    if (eventPostingSeq(originalEventId) == null) {
+      return true;
+    }
+    final rows = _db.select(
+      '''SELECT 1 AS hit
+         FROM zar_acct_movements m
+         JOIN zar_acct_events e ON e.event_id = m.event_id
+         JOIN zar_acct_events o ON o.event_id = ?
+         WHERE m.workspace_id = ?
+           AND e.workspace_id = ?
+           AND o.workspace_id = ?
+           AND m.asset_identity_key IN (?, ?)
+           AND e.posting_seq IS NOT NULL
+           AND o.posting_seq IS NOT NULL
+           AND e.posting_seq > o.posting_seq
+           AND e.economic_type IN (
+             'delivery',
+             'saleReturn',
+             'purchaseReturn',
+             'physicalTransformation',
+             'physicalTransformationReversal'
+           )
+         LIMIT 1''',
+      [
+        originalEventId,
+        workspaceId,
+        workspaceId,
+        workspaceId,
+        sourceAssetKey,
+        destAssetKey,
+      ],
+    );
+    return rows.isNotEmpty;
+  }
+
+  int? eventRowId(String eventId) {
+    final rows = _db.select(
+      'SELECT rowid FROM zar_acct_events WHERE event_id = ? LIMIT 1',
+      [eventId],
+    );
+    if (rows.isEmpty) return null;
+    final v = rows.first['rowid'];
+    if (v is int) return v;
+    if (v is BigInt) return v.toInt();
+    return int.tryParse('$v');
+  }
+
+  int? eventPostingSeq(String eventId) {
+    final rows = _db.select(
+      'SELECT posting_seq FROM zar_acct_events WHERE event_id = ? LIMIT 1',
+      [eventId],
+    );
+    if (rows.isEmpty) return null;
+    final v = rows.first['posting_seq'];
+    if (v == null) return null;
+    if (v is int) return v;
+    if (v is BigInt) return v.toInt();
+    return int.tryParse('$v');
+  }
+
+  int _nextPostingSeq(String workspaceId) {
+    final rows = _db.select(
+      'SELECT COALESCE(MAX(posting_seq), 0) AS m FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    final v = rows.first['m'];
+    final max = v is int ? v : int.tryParse('$v') ?? 0;
+    return max + 1;
+  }
+
+  bool _backupHasC4Payload(Map<String, Object?> backup) {
+    final events = ((backup['events'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in events) {
+      if (raw is! Map) continue;
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(
+        '${raw['economic_type'] ?? ''}',
+      )) {
+        return true;
+      }
+    }
+    for (final key in ['c4LabPermit', 'c4PolicyProvenance']) {
+      final rows = ((backup[key] as Map?)?['rows'] as List?) ?? const [];
+      if (rows.isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  void _insertBackupEventRows(List rows, {required bool requirePostingSeq}) {
+    var assigned = 0;
+    for (final raw in rows) {
+      final row = Map<String, Object?>.from(raw as Map);
+      final seq = _parsePostingSeq(row['posting_seq']);
+      if (requirePostingSeq && seq == null) {
+        throw const FormatException(
+          'ترتیب معنایی ثبت رویداد C4 در بک‌آپ موجود نیست.',
+        );
+      }
+      assigned += 1;
+      _db.execute(
+        '''INSERT INTO zar_acct_events(
+          event_id, workspace_id, idempotency_key, payload_fingerprint,
+          economic_type, effective_at, created_at, actor_id, payload_json,
+          sync_status, posting_seq
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+        [
+          row['event_id'],
+          row['workspace_id'],
+          row['idempotency_key'],
+          row['payload_fingerprint'],
+          row['economic_type'],
+          row['effective_at'],
+          row['created_at'],
+          row['actor_id'],
+          row['payload_json'],
+          row['sync_status'],
+          seq ?? assigned,
+        ],
+      );
+    }
+  }
+
+  void _mergeBackupEventRows(List rows) {
+    for (final raw in rows) {
+      final row = Map<String, Object?>.from(raw as Map);
+      final seq =
+          _parsePostingSeq(row['posting_seq']) ??
+          _nextPostingSeq('${row['workspace_id'] ?? ''}');
+      _db.execute(
+        '''INSERT OR REPLACE INTO zar_acct_events(
+          event_id, workspace_id, idempotency_key, payload_fingerprint,
+          economic_type, effective_at, created_at, actor_id, payload_json,
+          sync_status, posting_seq
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+        [
+          row['event_id'],
+          row['workspace_id'],
+          row['idempotency_key'],
+          row['payload_fingerprint'],
+          row['economic_type'],
+          row['effective_at'],
+          row['created_at'],
+          row['actor_id'],
+          row['payload_json'],
+          row['sync_status'],
+          seq,
+        ],
+      );
+    }
+  }
+
+  void _stampMissingPostingSeqForValidation(Map<String, Object?> backup) {
+    final block = backup['events'];
+    if (block is! Map || block['rows'] is! List) return;
+    final rows = [
+      for (final raw in block['rows'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    var maxSeq = 0;
+    for (final row in rows) {
+      final seq = _parsePostingSeq(row['posting_seq']);
+      if (seq != null && seq > maxSeq) maxSeq = seq;
+    }
+    for (final row in rows) {
+      if (_parsePostingSeq(row['posting_seq']) != null) continue;
+      maxSeq += 1;
+      row['posting_seq'] = maxSeq;
+    }
+    backup['events'] = {'rows': rows};
+  }
+
+  int? _parsePostingSeq(Object? raw) {
+    if (raw == null) return null;
+    if (raw is int) return raw;
+    if (raw is BigInt) return raw.toInt();
+    return int.tryParse('$raw');
+  }
+
+  void insertC4ChildLot(
+    ZarMeltedLotRecord record, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'ایجاد محموله مقصد C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
+    if ((record.originalLotId ?? '').trim().isEmpty) {
+      throw const FormatException('محموله مقصد C4 نیازمند lineage مبدأ است.');
+    }
+    _db.execute(
+      '''INSERT INTO zar_acct_melted_lots(
+           workspace_id, lot_id, payload_json, created_at, actor_id
+         ) VALUES (?,?,?,?,?)''',
+      [
+        record.workspaceId,
+        record.lotId,
+        jsonEncode(record.toMap()),
+        record.createdAt.toUtc().toIso8601String(),
+        record.actorId,
+      ],
+    );
+  }
+
+  void insertC4PolicyProvenance(
+    ZarC4PolicyProvenanceRecord record, {
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'سابقه سیاست C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
+    final row = record.toSqlRow();
+    _db.execute(
+      '''INSERT INTO zar_acct_c4_policy_provenance(
+           workspace_id, event_id, policy_id, policy_version, kind,
+           source_lot_id, dest_lot_id, source_asset_key, dest_asset_key,
+           source_alloy_grams, dest_alloy_grams, allocated_carrying_toman,
+           source_qty_after, source_carrying_after, dest_qty_after,
+           dest_carrying_after, actor_id, recorded_at, original_event_id,
+           reversed_by_event_id
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+      [
+        row['workspace_id'],
+        row['event_id'],
+        row['policy_id'],
+        row['policy_version'],
+        row['kind'],
+        row['source_lot_id'],
+        row['dest_lot_id'],
+        row['source_asset_key'],
+        row['dest_asset_key'],
+        row['source_alloy_grams'],
+        row['dest_alloy_grams'],
+        row['allocated_carrying_toman'],
+        row['source_qty_after'],
+        row['source_carrying_after'],
+        row['dest_qty_after'],
+        row['dest_carrying_after'],
+        row['actor_id'],
+        row['recorded_at'],
+        row['original_event_id'],
+        row['reversed_by_event_id'],
+      ],
+    );
+  }
+
+  void markC4ProvenanceReversed({
+    required String workspaceId,
+    required String originalEventId,
+    required String reversalEventId,
+    required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
+  }) {
+    if (!alreadyInTransaction || _db.autocommit) {
+      throw const FormatException(
+        'علامت برگشت C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
+      );
+    }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
+    _db.execute(
+      '''UPDATE zar_acct_c4_policy_provenance
+         SET reversed_by_event_id = ?
+         WHERE workspace_id = ? AND event_id = ?''',
+      [reversalEventId, workspaceId, originalEventId],
+    );
+  }
+
+  void _validateC4BackupBlocks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Object? schemaVersion,
+    bool requireTrustedLabFixture = false,
+    bool trustedLabFixture = false,
+  }) {
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+    final hasAuth = backup.containsKey('c4LabPermit');
+    final hasProv = backup.containsKey('c4PolicyProvenance');
+    if (isSchema9 && (!hasAuth || !hasProv)) {
+      throw const FormatException(
+        'بک‌آپ schema-9 بدون بلوک مجوز/سابقه C4 ناقص است.',
+      );
+    }
+    bool nonemptyBlock(String key) {
+      if (!backup.containsKey(key)) return false;
+      final block = backup[key];
+      if (block is! Map || block['rows'] is! List) return true;
+      return (block['rows'] as List).isNotEmpty;
+    }
+
+    List<Map<String, Object?>> rowsOf(String key) {
+      if (!backup.containsKey(key)) return const [];
+      final block = backup[key];
+      if (block is! Map || block['rows'] is! List) {
+        throw FormatException('بلوک $key باید map با rows باشد.');
+      }
+      return [
+        for (final raw in block['rows'] as List)
+          Map<String, Object?>.from(raw as Map),
+      ];
+    }
+
+    final events = <String, Map<String, Object?>>{};
+    final eventBlock = backup['events'];
+    if (eventBlock is Map && eventBlock['rows'] is List) {
+      for (final raw in eventBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        events[(row['event_id'] as String?) ?? ''] = row;
+      }
+    }
+    var hasC4Event = false;
+    for (final ev in events.values) {
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) {
+        hasC4Event = true;
+        break;
+      }
+    }
+    final lots = <String, ZarMeltedLotRecord>{};
+    final lotBlock = backup['meltedLots'];
+    if (lotBlock is Map && lotBlock['rows'] is List) {
+      for (final raw in lotBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final payload = Map<String, Object?>.from(
+          jsonDecode(row['payload_json'] as String) as Map,
+        );
+        final lot = ZarMeltedLotRecord.fromMap(payload);
+        lots[lot.lotId] = lot;
+      }
+    }
+    final lineageLots = lots.values
+        .where((l) => (l.originalLotId ?? '').trim().isNotEmpty)
+        .toList();
+    final authRows = rowsOf('c4LabPermit');
+    final provRows = rowsOf('c4PolicyProvenance');
+    final hasC4Payload =
+        hasC4Event ||
+        lineageLots.isNotEmpty ||
+        authRows.isNotEmpty ||
+        provRows.isNotEmpty;
+    if (!isSchema9 &&
+        (hasC4Event ||
+            lineageLots.isNotEmpty ||
+            nonemptyBlock('c4LabPermit') ||
+            nonemptyBlock('c4PolicyProvenance'))) {
+      throw const FormatException(
+        'بک‌آپ غیر schema-9 نمی‌تواند رکورد آزمایشگاهی C4 را حمل کند.',
+      );
+    }
+    if (!isSchema9) return;
+
+    // C4-R1/R2: provenance-only and permit-only rows are also non-lab guards.
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) &&
+        hasC4Payload) {
+      throw const FormatException(
+        'بازیابی رکورد آزمایشگاهی C4 به فضای غیرآزمایشگاهی رد شد.',
+      );
+    }
+    if (requireTrustedLabFixture && hasC4Payload && !trustedLabFixture) {
+      throw const FormatException(
+        'بازیابی رکورد C4 فقط روی مخزن آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    for (final row in authRows) {
+      final labPermit = ZarC4LabAuthorizationRecord.fromSqlRow(row);
+      if (labPermit.workspaceId != workspaceId ||
+          labPermit.labWorkspaceId != workspaceId ||
+          !ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) ||
+          !ZarC4NoLossPolicy.isExactPolicy(
+            policyId: labPermit.policyId,
+            policyVersion: labPermit.policyVersion,
+          )) {
+        throw const FormatException(
+          'مجوز آزمایشگاهی C4 در بک‌آپ با فضای مقصد هم‌خوان نیست.',
+        );
+      }
+    }
+
+    final movementsByEvent = <String, List<Map<String, Object?>>>{};
+    final moveBlock = backup['movements'];
+    if (moveBlock is Map && moveBlock['rows'] is List) {
+      for (final raw in moveBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (movementsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+    final bindingsByEvent = <String, List<Map<String, Object?>>>{};
+    final bindBlock = backup['meltedLotBindings'];
+    if (bindBlock is Map && bindBlock['rows'] is List) {
+      for (final raw in bindBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (bindingsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+    final journalsByEvent = <String, List<Map<String, Object?>>>{};
+    final journalBlock = backup['journals'];
+    if (journalBlock is Map && journalBlock['rows'] is List) {
+      for (final raw in journalBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final eid = (row['event_id'] as String?) ?? '';
+        (journalsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+    final linesByJournal = <String, List<Map<String, Object?>>>{};
+    final lineBlock = backup['lines'];
+    if (lineBlock is Map && lineBlock['rows'] is List) {
+      for (final raw in lineBlock['rows'] as List) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final jid = (row['journal_id'] as String?) ?? '';
+        (linesByJournal[jid] ??= <Map<String, Object?>>[]).add(row);
+      }
+    }
+
+    final provByEvent = <String, ZarC4PolicyProvenanceRecord>{};
+    for (final row in provRows) {
+      final rec = ZarC4PolicyProvenanceRecord.fromSqlRow(row);
+      if (rec.workspaceId != workspaceId) {
+        throw const FormatException('سابقه سیاست C4 متعلق به فضای دیگری است.');
+      }
+      if (rec.policyId != ZarC4NoLossPolicy.policyId ||
+          rec.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+        throw const FormatException('نسخه سیاست سابقه C4 نامعتبر است.');
+      }
+      final ev = events[rec.eventId];
+      if (ev == null) {
+        throw const FormatException(
+          'سابقه سیاست C4 به رویداد ناموجود اشاره دارد.',
+        );
+      }
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (type != rec.kind || !ZarC4NoLossPolicy.isC4EconomicTypeName(type)) {
+        throw const FormatException(
+          'نوع رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (((ev['actor_id'] as String?) ?? '') != rec.actorId) {
+        throw const FormatException(
+          'بازیگر رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (((ev['workspace_id'] as String?) ?? '') != workspaceId) {
+        throw const FormatException('رویداد C4 متعلق به فضای دیگری است.');
+      }
+      final evCreatedRaw = (ev['created_at'] as String?) ?? '';
+      if (evCreatedRaw.isEmpty ||
+          DateTime.parse(evCreatedRaw).toUtc() != rec.recordedAt.toUtc()) {
+        throw const FormatException(
+          'زمان رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (provByEvent.containsKey(rec.eventId)) {
+        throw const FormatException('سابقه سیاست C4 تکراری رد شد.');
+      }
+      provByEvent[rec.eventId] = rec;
+    }
+    for (final ev in events.values) {
+      final type = (ev['economic_type'] as String?) ?? '';
+      if (!ZarC4NoLossPolicy.isC4EconomicTypeName(type)) continue;
+      final id = (ev['event_id'] as String?) ?? '';
+      final prov = provByEvent[id];
+      if (prov == null) {
+        throw const FormatException('رویداد C4 بدون سابقه سیاست رد شد.');
+      }
+      final moves = movementsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (moves.length != 2) {
+        throw const FormatException(
+          'رویداد C4 باید دقیقاً دو گردش فیزیکی داشته باشد.',
+        );
+      }
+      Map<String, Object?>? consume;
+      Map<String, Object?>? produce;
+      for (final m in moves) {
+        final delta = ZarExactDecimal.parseSigned(
+          (m['quantity_delta'] as String?) ?? '0',
+        );
+        if (delta.unscaled < BigInt.zero) consume = m;
+        if (delta.unscaled > BigInt.zero) produce = m;
+      }
+      if (consume == null || produce == null) {
+        throw const FormatException('جهت گردش رویداد C4 نامعتبر است.');
+      }
+      final isReversal = type == 'physicalTransformationReversal';
+      final expectedConsumeKey = isReversal
+          ? prov.destAssetKey
+          : prov.sourceAssetKey;
+      final expectedProduceKey = isReversal
+          ? prov.sourceAssetKey
+          : prov.destAssetKey;
+      final expectedConsumeQty = isReversal
+          ? prov.destAlloyGrams
+          : prov.sourceAlloyGrams;
+      final expectedProduceQty = isReversal
+          ? prov.sourceAlloyGrams
+          : prov.destAlloyGrams;
+      if ((consume['asset_identity_key'] as String?) != expectedConsumeKey ||
+          (produce['asset_identity_key'] as String?) != expectedProduceKey) {
+        throw const FormatException(
+          'کلید دارایی گردش C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (ZarExactDecimal.parseSigned(
+                (consume['quantity_delta'] as String?) ?? '0',
+              ).unsignedMagnitude().toString() !=
+              expectedConsumeQty ||
+          ZarExactDecimal.parseSigned(
+                (produce['quantity_delta'] as String?) ?? '0',
+              ).unsignedMagnitude().toString() !=
+              expectedProduceQty) {
+        throw const FormatException(
+          'مقدار گردش C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      final binds = bindingsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (binds.length != 2) {
+        throw const FormatException(
+          'رویداد C4 باید دقیقاً دو پیوند محموله داشته باشد.',
+        );
+      }
+      final consumeBind = binds.cast<Map<String, Object?>?>().firstWhere(
+        (b) => b?['movement_id'] == consume!['movement_id'],
+        orElse: () => null,
+      );
+      final produceBind = binds.cast<Map<String, Object?>?>().firstWhere(
+        (b) => b?['movement_id'] == produce!['movement_id'],
+        orElse: () => null,
+      );
+      if (consumeBind == null || produceBind == null) {
+        throw const FormatException('پیوند محموله C4 با گردش هم‌خوان نیست.');
+      }
+      final expectConsumeLot = isReversal ? prov.destLotId : prov.sourceLotId;
+      final expectProduceLot = isReversal ? prov.sourceLotId : prov.destLotId;
+      final expectConsumeKind = isReversal
+          ? ZarMeltedLotBindingKind.transformReverseConsume.name
+          : ZarMeltedLotBindingKind.transformConsume.name;
+      final expectProduceKind = isReversal
+          ? ZarMeltedLotBindingKind.transformReverseProduce.name
+          : ZarMeltedLotBindingKind.transformProduce.name;
+      if ((consumeBind['lot_id'] as String?) != expectConsumeLot ||
+          (produceBind['lot_id'] as String?) != expectProduceLot ||
+          (consumeBind['kind'] as String?) != expectConsumeKind ||
+          (produceBind['kind'] as String?) != expectProduceKind) {
+        throw const FormatException(
+          'هویت/نوع پیوند محموله C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      final allocated = BigInt.parse(prov.allocatedCarryingToman);
+      final journals = journalsByEvent[id] ?? const <Map<String, Object?>>[];
+      if (allocated == BigInt.zero) {
+        if (journals.isNotEmpty) {
+          throw const FormatException(
+            'تبدیل با تخصیص صفر نباید سند حسابداری داشته باشد.',
+          );
+        }
+      } else {
+        if (journals.length != 1) {
+          throw const FormatException(
+            'رویداد C4 باید دقیقاً یک سند موجودی متوازن داشته باشد.',
+          );
+        }
+        final jid = (journals.first['journal_id'] as String?) ?? '';
+        final lines = linesByJournal[jid] ?? const <Map<String, Object?>>[];
+        _assertC4InventoryJournalLines(
+          backup: backup,
+          workspaceId: workspaceId,
+          lines: lines,
+          allocated: allocated,
+        );
+      }
+      _assertC4CommandPayloadMatchesProvenance(ev, prov);
+      if (isReversal) {
+        final originalId = (prov.originalEventId ?? '').trim();
+        final original = provByEvent[originalId];
+        if (originalId.isEmpty || original == null) {
+          throw const FormatException(
+            'برگشت C4 بدون پیوند reciprocal به رویداد اصلی رد شد.',
+          );
+        }
+        if (original.allocatedCarryingToman != prov.allocatedCarryingToman ||
+            original.sourceLotId != prov.sourceLotId ||
+            original.destLotId != prov.destLotId) {
+          throw const FormatException(
+            'برگشت C4 با رویداد اصلی از نظر بهای انتقال/محموله هم‌خوان نیست.',
+          );
+        }
+        if ((original.reversedByEventId ?? '').trim() != id) {
+          throw const FormatException(
+            'برگشت C4 بدون پیوند reciprocal معکوس به رویداد اصلی رد شد.',
+          );
+        }
+        if ((prov.originalEventId ?? '').trim() != original.eventId) {
+          throw const FormatException(
+            'پیوند رویداد اصلی برگشت C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+      } else if ((prov.originalEventId ?? '').trim().isNotEmpty) {
+        throw const FormatException(
+          'رویداد تبدیل C4 نباید پیوند رویداد اصلی داشته باشد.',
+        );
+      }
+    }
+    for (final rec in provByEvent.values) {
+      if (rec.kind != 'physicalTransformation') continue;
+      final reversedBy = (rec.reversedByEventId ?? '').trim();
+      if (reversedBy.isEmpty) {
+        final dangling = provByEvent.values.any(
+          (p) =>
+              p.kind == 'physicalTransformationReversal' &&
+              (p.originalEventId ?? '').trim() == rec.eventId,
+        );
+        if (dangling) {
+          throw const FormatException(
+            'برگشت C4 بدون علامت reciprocal روی رویداد اصلی رد شد.',
+          );
+        }
+        continue;
+      }
+      final reversal = provByEvent[reversedBy];
+      if (reversal == null ||
+          reversal.kind != 'physicalTransformationReversal' ||
+          (reversal.originalEventId ?? '').trim() != rec.eventId) {
+        throw const FormatException(
+          'پیوند reciprocal برگشت C4 ناقص یا ناسازگار است.',
+        );
+      }
+    }
+    for (final lot in lineageLots) {
+      final parent = lots[lot.originalLotId!];
+      if (parent == null) {
+        throw const FormatException('محموله والد C4 در بک‌آپ موجود نیست.');
+      }
+      final matched = provByEvent.values.any(
+        (p) => p.destLotId == lot.lotId && p.sourceLotId == lot.originalLotId,
+      );
+      if (!matched) {
+        throw const FormatException(
+          'ارجاع والد محموله بدون سابقه تبدیل C4 رد شد.',
+        );
+      }
+    }
+    if (hasC4Payload) {
+      _assertC4PostingOrderAndFinance(
+        backup: backup,
+        workspaceId: workspaceId,
+        events: events,
+        provByEvent: provByEvent,
+        movementsByEvent: movementsByEvent,
+      );
+    }
+  }
+
+  void _assertC4InventoryJournalLines({
+    required Map<String, Object?> backup,
+    required String workspaceId,
+    required List<Map<String, Object?>> lines,
+    required BigInt allocated,
+  }) {
+    final accounts =
+        ((backup['accounts'] as Map?)?['rows'] as List?) ?? const [];
+    String? inventoryId;
+    for (final raw in accounts) {
+      final a = Map<String, Object?>.from(raw as Map);
+      if (a['workspace_id'] == workspaceId &&
+          '${a['system_role'] ?? ''}' == 'inventory_gold') {
+        inventoryId = a['account_id'] as String?;
+        break;
+      }
+    }
+    inventoryId ??= 'acct-1400';
+    if (lines.length != 2) {
+      throw const FormatException(
+        'سند C4 باید دقیقاً دو سطر موجودی طلا داشته باشد.',
+      );
+    }
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    var debitLines = 0;
+    var creditLines = 0;
+    for (final line in lines) {
+      if ('${line['account_id'] ?? ''}' != inventoryId) {
+        throw const FormatException('نقش حساب سند C4 باید موجودی طلا باشد.');
+      }
+      final d = BigInt.parse('${line['debit_toman'] ?? 0}');
+      final c = BigInt.parse('${line['credit_toman'] ?? 0}');
+      if (d > BigInt.zero && c == BigInt.zero) debitLines += 1;
+      if (c > BigInt.zero && d == BigInt.zero) creditLines += 1;
+      debit += d;
+      credit += c;
+    }
+    if (debitLines != 1 ||
+        creditLines != 1 ||
+        debit != allocated ||
+        credit != allocated) {
+      throw const FormatException(
+        'مبلغ سند C4 با بهای انتقال‌یافته سابقه هم‌خوان نیست.',
+      );
+    }
+  }
+
+  void _assertC4CommandPayloadMatchesProvenance(
+    Map<String, Object?> eventRow,
+    ZarC4PolicyProvenanceRecord prov,
+  ) {
+    Map<String, Object?> payload;
+    try {
+      payload = Map<String, Object?>.from(
+        jsonDecode('${eventRow['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      throw const FormatException('بار فرمان رویداد C4 نامعتبر است.');
+    }
+    if (prov.kind == 'physicalTransformation') {
+      if ('${payload['sourceLotId'] ?? ''}'.trim() != prov.sourceLotId ||
+          '${payload['destLotId'] ?? ''}'.trim() != prov.destLotId ||
+          ZarC4NoLossPolicy.parsePhysicalGrams(
+                '${payload['sourceAlloyGrams'] ?? ''}',
+              ).toString() !=
+              prov.sourceAlloyGrams ||
+          ZarC4NoLossPolicy.parsePhysicalGrams(
+                '${payload['destAlloyGrams'] ?? ''}',
+              ).toString() !=
+              prov.destAlloyGrams ||
+          ZarC4NoLossPolicy.canonicalGoldKey(
+                ZarC4NoLossPolicy.parseFineness(
+                  '${payload['sourceFineness'] ?? ''}',
+                ),
+              ) !=
+              prov.sourceAssetKey ||
+          ZarC4NoLossPolicy.canonicalGoldKey(
+                ZarC4NoLossPolicy.parseFineness(
+                  '${payload['destFineness'] ?? ''}',
+                ),
+              ) !=
+              prov.destAssetKey) {
+        throw const FormatException(
+          'هویت فرمان C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      final sourceQty = ZarC4NoLossPolicy.parsePhysicalGrams(
+        prov.sourceAlloyGrams,
+      );
+      final destQty = ZarC4NoLossPolicy.parsePhysicalGrams(prov.destAlloyGrams);
+      if (!ZarC4NoLossPolicy.exactNoLossMatch(
+        sourceAlloy: sourceQty,
+        sourceFineness: ZarC4NoLossPolicy.parseFineness(
+          '${payload['sourceFineness'] ?? ''}',
+        ),
+        destAlloy: destQty,
+        destFineness: ZarC4NoLossPolicy.parseFineness(
+          '${payload['destFineness'] ?? ''}',
+        ),
+      )) {
+        throw const FormatException(
+          'بقای طلای خالص رویداد C4 در بک‌آپ برقرار نیست.',
+        );
+      }
+    } else if ('${payload['originalEventId'] ?? ''}'.trim() !=
+        (prov.originalEventId ?? '').trim()) {
+      throw const FormatException(
+        'پیوند فرمان برگشت C4 با سابقه سیاست هم‌خوان نیست.',
+      );
+    }
+    if (!ZarC4NoLossPolicy.isExactPolicy(
+      policyId: payload['policyId'] as String?,
+      policyVersion: payload['policyVersion'] as String?,
+    )) {
+      throw const FormatException(
+        'سیاست فرمان C4 با قرارداد پذیرفته‌شده هم‌خوان نیست.',
+      );
+    }
+  }
+
+  void _assertC4PostingOrderAndFinance({
+    required Map<String, Object?> backup,
+    required String workspaceId,
+    required Map<String, Map<String, Object?>> events,
+    required Map<String, ZarC4PolicyProvenanceRecord> provByEvent,
+    required Map<String, List<Map<String, Object?>>> movementsByEvent,
+  }) {
+    final seqByEvent = <String, int>{};
+    final seenSeq = <int>{};
+    for (final ev in events.values) {
+      final id = '${ev['event_id'] ?? ''}';
+      final seq = _parsePostingSeq(ev['posting_seq']);
+      if (seq == null || seq <= 0 || !seenSeq.add(seq)) {
+        throw const FormatException(
+          'ترتیب معنایی ثبت رویداد C4 در بک‌آپ نامعتبر است.',
+        );
+      }
+      seqByEvent[id] = seq;
+    }
+    for (final rec in provByEvent.values) {
+      final seq = seqByEvent[rec.eventId];
+      if (seq == null) {
+        throw const FormatException(
+          'ترتیب معنایی رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (rec.kind == 'physicalTransformationReversal') {
+        final originalSeq = seqByEvent[(rec.originalEventId ?? '').trim()];
+        if (originalSeq == null || originalSeq >= seq) {
+          throw const FormatException(
+            'ترتیب برگشت C4 نسبت به رویداد اصلی نامعتبر است.',
+          );
+        }
+      }
+    }
+
+    final ordered = events.values.toList()
+      ..sort(
+        (a, b) => seqByEvent['${a['event_id']}']!.compareTo(
+          seqByEvent['${b['event_id']}']!,
+        ),
+      );
+    final qty = <String, ZarExactDecimal>{};
+    final carrying = <String, BigInt>{};
+    ZarExactDecimal qtyOf(String key) => qty[key] ?? ZarExactDecimal.parse('0');
+    BigInt carryingOf(String key) => carrying[key] ?? BigInt.zero;
+
+    final journalsByEvent = <String, List<Map<String, Object?>>>{};
+    for (final raw
+        in ((backup['journals'] as Map?)?['rows'] as List?) ?? const []) {
+      final row = Map<String, Object?>.from(raw as Map);
+      if (row['workspace_id'] != workspaceId) continue;
+      final eid = '${row['event_id'] ?? ''}';
+      (journalsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+    }
+    final linesByJournal = <String, List<Map<String, Object?>>>{};
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      final row = Map<String, Object?>.from(raw as Map);
+      if (row['workspace_id'] != workspaceId) continue;
+      final jid = '${row['journal_id'] ?? ''}';
+      (linesByJournal[jid] ??= <Map<String, Object?>>[]).add(row);
+    }
+    final inventoryGoldId = _c4BackupAccountId(
+      backup: backup,
+      workspaceId: workspaceId,
+      systemRole: 'inventory_gold',
+      fallback: 'acct-1400',
+    );
+    final cogsId = _c4BackupAccountId(
+      backup: backup,
+      workspaceId: workspaceId,
+      systemRole: 'cogs',
+      fallback: 'acct-5000',
+    );
+    final affected = <String>{
+      for (final p in provByEvent.values) p.sourceAssetKey,
+      for (final p in provByEvent.values) p.destAssetKey,
+    };
+
+    for (final ev in ordered) {
+      final id = '${ev['event_id'] ?? ''}';
+      final qtyBefore = <String, ZarExactDecimal>{
+        for (final key in affected) key: qtyOf(key),
+      };
+      final ownedDeltas = <String, ZarExactDecimal>{};
+      for (final m in movementsByEvent[id] ?? const <Map<String, Object?>>[]) {
+        if ('${m['ownership'] ?? 'owned'}' != 'owned') continue;
+        final key = '${m['asset_identity_key'] ?? ''}';
+        if (key.isEmpty) continue;
+        final delta = ZarExactDecimal.parseSigned(
+          '${m['quantity_delta'] ?? '0'}',
+        );
+        qty[key] = qtyOf(key).add(delta);
+        if (affected.contains(key) && delta.unscaled != BigInt.zero) {
+          ownedDeltas[key] = (ownedDeltas[key] ?? ZarExactDecimal.parse('0'))
+              .add(delta);
+        }
+      }
+      final prov = provByEvent[id];
+      if (prov != null) {
+        if (qtyOf(prov.sourceAssetKey).toString() != prov.sourceQtyAfter ||
+            qtyOf(prov.destAssetKey).toString() != prov.destQtyAfter) {
+          throw const FormatException(
+            'مانده مقدار استخر C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+        _applyC4CarryingFromHistory(
+          prov: prov,
+          provByEvent: provByEvent,
+          sourceQtyBefore: qtyBefore[prov.sourceAssetKey]!,
+          destQtyBefore: qtyBefore[prov.destAssetKey]!,
+          carrying: carrying,
+        );
+        if (carryingOf(prov.sourceAssetKey).toString() !=
+                prov.sourceCarryingAfter ||
+            carryingOf(prov.destAssetKey).toString() !=
+                prov.destCarryingAfter) {
+          throw const FormatException(
+            'بهای انتقال‌یافته استخر C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+        continue;
+      }
+      if (ownedDeltas.isEmpty) continue;
+      if (ownedDeltas.length != 1) {
+        throw const FormatException(
+          'اثر هزینه‌ای چنداستخری پس از C4 بدون شواهد کافی رد شد.',
+        );
+      }
+      final key = ownedDeltas.keys.single;
+      _applyLaterC4PoolCarryingFromHistory(
+        event: ev,
+        key: key,
+        qtyBefore: qtyBefore[key]!,
+        qtyAfter: qtyOf(key),
+        delta: ownedDeltas[key]!,
+        carrying: carrying,
+        journals: journalsByEvent[id] ?? const <Map<String, Object?>>[],
+        linesByJournal: linesByJournal,
+        inventoryGoldId: inventoryGoldId,
+        cogsId: cogsId,
+        journalsByEvent: journalsByEvent,
+      );
+    }
+
+    final costRows =
+        ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const [];
+    final costByKey = <String, Map<String, Object?>>{};
+    for (final raw in costRows) {
+      final row = Map<String, Object?>.from(raw as Map);
+      if (row['workspace_id'] != workspaceId) continue;
+      costByKey['${row['asset_identity_key'] ?? ''}'] = row;
+    }
+    for (final key in affected) {
+      final reconstructedQty = qtyOf(key).toString();
+      final reconstructedCarry = carryingOf(key);
+      final cost = costByKey[key];
+      if (cost == null) {
+        if (reconstructedQty != '0' || reconstructedCarry != BigInt.zero) {
+          throw const FormatException(
+            'بهای تمام‌شده استخر C4 در بک‌آپ موجود نیست.',
+          );
+        }
+        continue;
+      }
+      if ('${cost['quantity'] ?? ''}' != reconstructedQty) {
+        throw const FormatException(
+          'مقدار بهای تمام‌شده استخر C4 با گردش‌ها هم‌خوان نیست.',
+        );
+      }
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${cost['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException('بار بهای تمام‌شده C4 نامعتبر است.');
+      }
+      final storedCarry = '${payload['carryingCostToman'] ?? ''}';
+      if (storedCarry.isEmpty) {
+        throw const FormatException(
+          'بهای انتقال‌یافته استخر C4 در بک‌آپ ناقص است.',
+        );
+      }
+      if (storedCarry != reconstructedCarry.toString()) {
+        throw const FormatException(
+          'بهای انتقال‌یافته استخر C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+    }
+  }
+
+  String _c4BackupAccountId({
+    required Map<String, Object?> backup,
+    required String workspaceId,
+    required String systemRole,
+    required String fallback,
+  }) {
+    final accounts =
+        ((backup['accounts'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in accounts) {
+      final a = Map<String, Object?>.from(raw as Map);
+      if (a['workspace_id'] == workspaceId &&
+          '${a['system_role'] ?? ''}' == systemRole) {
+        final id = '${a['account_id'] ?? ''}'.trim();
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return fallback;
+  }
+
+  BigInt _c4ParseToman(Object? raw) {
+    try {
+      return BigInt.parse('${raw ?? 0}');
+    } on Object {
+      throw const FormatException('مبلغ حسابداری C4 در بک‌آپ نامعتبر است.');
+    }
+  }
+
+  ({BigInt invDebit, BigInt invCredit, BigInt cogsDebit, BigInt cogsCredit})
+  _c4EventInventoryTotals({
+    required List<Map<String, Object?>> journals,
+    required Map<String, List<Map<String, Object?>>> linesByJournal,
+    required String inventoryGoldId,
+    required String cogsId,
+  }) {
+    var invDebit = BigInt.zero;
+    var invCredit = BigInt.zero;
+    var cogsDebit = BigInt.zero;
+    var cogsCredit = BigInt.zero;
+    for (final journal in journals) {
+      final jid = '${journal['journal_id'] ?? ''}';
+      for (final line
+          in linesByJournal[jid] ?? const <Map<String, Object?>>[]) {
+        final accountId = '${line['account_id'] ?? ''}';
+        final debit = _c4ParseToman(line['debit_toman']);
+        final credit = _c4ParseToman(line['credit_toman']);
+        if (accountId == inventoryGoldId) {
+          invDebit += debit;
+          invCredit += credit;
+        } else if (accountId == cogsId) {
+          cogsDebit += debit;
+          cogsCredit += credit;
+        }
+      }
+    }
+    return (
+      invDebit: invDebit,
+      invCredit: invCredit,
+      cogsDebit: cogsDebit,
+      cogsCredit: cogsCredit,
+    );
+  }
+
+  BigInt _c4AllocateWacCogs({
+    required BigInt carrying,
+    required String remainingQuantity,
+    required String soldQuantity,
+  }) {
+    final layer = ZarCostBasisLayer(
+      layerId: 'c4-recon',
+      workspaceId: 'c4-recon',
+      assetIdentityKey: 'c4-recon',
+      originalQuantity: remainingQuantity,
+      remainingQuantity: remainingQuantity,
+      carryingCostToman: carrying,
+      method: 'moving_weighted_average',
+      policyVersion: 'c4-recon',
+      acquisitionEventId: 'c4-recon',
+      effectiveAt: DateTime.utc(2026, 12, 21),
+    );
+    return ZarMovingWeightedAverage.allocateCogs(
+      layer: layer,
+      soldQuantity: soldQuantity,
+    );
+  }
+
+  Map<String, Object?> _c4EventPayload(Map<String, Object?> event) {
+    try {
+      return Map<String, Object?>.from(
+        jsonDecode('${event['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      throw const FormatException('بار رویداد حسابداری C4 نامعتبر است.');
+    }
+  }
+
+  void _applyC4CarryingFromHistory({
+    required ZarC4PolicyProvenanceRecord prov,
+    required Map<String, ZarC4PolicyProvenanceRecord> provByEvent,
+    required ZarExactDecimal sourceQtyBefore,
+    required ZarExactDecimal destQtyBefore,
+    required Map<String, BigInt> carrying,
+  }) {
+    final allocated = BigInt.tryParse(prov.allocatedCarryingToman);
+    if (allocated == null || allocated < BigInt.zero) {
+      throw const FormatException(
+        'بهای انتقال‌یافته سابقه C4 برای تطبیق مالی نامعتبر است.',
+      );
+    }
+    if (prov.kind == 'physicalTransformation') {
+      final reconstructed = _c4AllocateWacCogs(
+        carrying: carrying[prov.sourceAssetKey] ?? BigInt.zero,
+        remainingQuantity: sourceQtyBefore.toString(),
+        soldQuantity: prov.sourceAlloyGrams,
+      );
+      if (reconstructed != allocated) {
+        throw const FormatException(
+          'تخصیص بهای C4 با بهای مبدأ بازسازی‌شده هم‌خوان نیست.',
+        );
+      }
+      final sourceCarry = carrying[prov.sourceAssetKey] ?? BigInt.zero;
+      if (sourceCarry < allocated) {
+        throw const FormatException('بهای مبدأ برای تبدیل C4 کافی نیست.');
+      }
+      carrying[prov.sourceAssetKey] = sourceCarry - allocated;
+      carrying[prov.destAssetKey] =
+          (carrying[prov.destAssetKey] ?? BigInt.zero) + allocated;
+      if (_c4QtyAfterZeroWithCarry(
+            qty: prov.sourceQtyAfter,
+            carrying: carrying[prov.sourceAssetKey]!,
+          ) ||
+          _c4QtyAfterZeroWithCarry(
+            qty: prov.destQtyAfter,
+            carrying: carrying[prov.destAssetKey]!,
+          )) {
+        throw const FormatException(
+          'استخر C4 نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    if (prov.kind != 'physicalTransformationReversal') {
+      throw const FormatException('نوع سابقه سیاست C4 نامعتبر است.');
+    }
+    final original = provByEvent[(prov.originalEventId ?? '').trim()];
+    if (original == null) {
+      throw const FormatException(
+        'برگشت C4 بدون سابقه اصلی برای تطبیق مالی رد شد.',
+      );
+    }
+    if (original.allocatedCarryingToman != prov.allocatedCarryingToman) {
+      throw const FormatException('بهای برگشت C4 با رویداد اصلی هم‌خوان نیست.');
+    }
+    if ((carrying[prov.sourceAssetKey] ?? BigInt.zero).toString() !=
+            original.sourceCarryingAfter ||
+        (carrying[prov.destAssetKey] ?? BigInt.zero).toString() !=
+            original.destCarryingAfter ||
+        sourceQtyBefore.toString() != original.sourceQtyAfter ||
+        destQtyBefore.toString() != original.destQtyAfter) {
+      throw const FormatException(
+        'برگشت C4 با مانده بازسازی‌شده مبدأ/مقصد هم‌خوان نیست.',
+      );
+    }
+    final destCarry = carrying[prov.destAssetKey] ?? BigInt.zero;
+    if (destCarry < allocated) {
+      throw const FormatException('بهای مقصد برای برگشت دقیق کافی نیست.');
+    }
+    carrying[prov.destAssetKey] = destCarry - allocated;
+    carrying[prov.sourceAssetKey] =
+        (carrying[prov.sourceAssetKey] ?? BigInt.zero) + allocated;
+  }
+
+  bool _c4QtyAfterZeroWithCarry({
+    required String qty,
+    required BigInt carrying,
+  }) {
+    try {
+      return ZarExactDecimal.parse(qty).unscaled == BigInt.zero &&
+          carrying != BigInt.zero;
+    } on Object {
+      return true;
+    }
+  }
+
+  void _applyLaterC4PoolCarryingFromHistory({
+    required Map<String, Object?> event,
+    required String key,
+    required ZarExactDecimal qtyBefore,
+    required ZarExactDecimal qtyAfter,
+    required ZarExactDecimal delta,
+    required Map<String, BigInt> carrying,
+    required List<Map<String, Object?>> journals,
+    required Map<String, List<Map<String, Object?>>> linesByJournal,
+    required String inventoryGoldId,
+    required String cogsId,
+    required Map<String, List<Map<String, Object?>>> journalsByEvent,
+  }) {
+    final type = '${event['economic_type'] ?? ''}';
+    final totals = _c4EventInventoryTotals(
+      journals: journals,
+      linesByJournal: linesByJournal,
+      inventoryGoldId: inventoryGoldId,
+      cogsId: cogsId,
+    );
+    final current = carrying[key] ?? BigInt.zero;
+    if (type == 'openingInventory' ||
+        (type == 'delivery' && delta.unscaled > BigInt.zero)) {
+      if (totals.invDebit <= BigInt.zero || totals.invCredit != BigInt.zero) {
+        throw const FormatException(
+          'شواهد بهای تحصیل استخر C4 برای تطبیق مالی کافی نیست.',
+        );
+      }
+      carrying[key] = current + totals.invDebit;
+      return;
+    }
+    if (type == 'delivery' && delta.unscaled < BigInt.zero) {
+      final soldQty = delta.unsignedMagnitude().toString();
+      final expected = _c4AllocateWacCogs(
+        carrying: current,
+        remainingQuantity: qtyBefore.toString(),
+        soldQuantity: soldQty,
+      );
+      final validZero = journals.any(
+        (j) => '${j['memo'] ?? ''}'.contains('cogs:validZero'),
+      );
+      if (expected == BigInt.zero) {
+        if (!validZero &&
+            (totals.invCredit != BigInt.zero ||
+                totals.cogsDebit != BigInt.zero)) {
+          throw const FormatException(
+            'بهای صفر فروش استخر C4 با سند حسابداری هم‌خوان نیست.',
+          );
+        }
+      } else if (totals.invCredit != expected || totals.cogsDebit != expected) {
+        throw const FormatException(
+          'بهای تمام‌شده فروش استخر C4 با تاریخچه حسابداری هم‌خوان نیست.',
+        );
+      }
+      if (current < expected) {
+        throw const FormatException('بهای استخر C4 برای فروش کافی نیست.');
+      }
+      carrying[key] = current - expected;
+      if (qtyAfter.unscaled == BigInt.zero && carrying[key] != BigInt.zero) {
+        throw const FormatException(
+          'فروش نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    if (type == 'saleReturn') {
+      if (delta.unscaled <= BigInt.zero) {
+        throw const FormatException('جهت برگشت فروش استخر C4 نامعتبر است.');
+      }
+      if (totals.invDebit <= BigInt.zero ||
+          totals.invDebit != totals.cogsCredit) {
+        throw const FormatException(
+          'شواهد بهای برگشت فروش استخر C4 کافی نیست.',
+        );
+      }
+      final originalId = '${_c4EventPayload(event)['originalEventId'] ?? ''}'
+          .trim();
+      if (originalId.isEmpty) {
+        throw const FormatException(
+          'برگشت فروش استخر C4 بدون رویداد اصلی رد شد.',
+        );
+      }
+      final originalTotals = _c4EventInventoryTotals(
+        journals: journalsByEvent[originalId] ?? const <Map<String, Object?>>[],
+        linesByJournal: linesByJournal,
+        inventoryGoldId: inventoryGoldId,
+        cogsId: cogsId,
+      );
+      if (originalTotals.cogsDebit <= BigInt.zero &&
+          originalTotals.invCredit <= BigInt.zero) {
+        throw const FormatException(
+          'بهای فروش اصلی برای برگشت استخر C4 موجود نیست.',
+        );
+      }
+      final originalCogs = originalTotals.cogsDebit > BigInt.zero
+          ? originalTotals.cogsDebit
+          : originalTotals.invCredit;
+      if (totals.invDebit > originalCogs) {
+        throw const FormatException(
+          'بهای برگشت فروش از بهای فروش اصلی بیشتر است.',
+        );
+      }
+      carrying[key] = current + totals.invDebit;
+      return;
+    }
+    if (type == 'purchaseReturn') {
+      if (delta.unscaled >= BigInt.zero) {
+        throw const FormatException('جهت برگشت خرید استخر C4 نامعتبر است.');
+      }
+      if (totals.invCredit <= BigInt.zero) {
+        throw const FormatException(
+          'شواهد بهای برگشت خرید استخر C4 کافی نیست.',
+        );
+      }
+      if (current < totals.invCredit) {
+        throw const FormatException('بهای استخر C4 برای برگشت خرید کافی نیست.');
+      }
+      carrying[key] = current - totals.invCredit;
+      if (qtyAfter.unscaled == BigInt.zero && carrying[key] != BigInt.zero) {
+        throw const FormatException(
+          'برگشت خرید نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    throw const FormatException(
+      'اثر هزینه‌ای بعدی روی استخر C4 بدون شواهد کافی رد شد.',
+    );
+  }
+
   /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
   void _validateMeltedBackupBlocks(
     Map<String, Object?> backup, {
@@ -2438,15 +4150,19 @@ WHERE obligation_id = ? AND workspace_id = ?
   }) {
     final hasLotsKey = backup.containsKey('meltedLots');
     final hasAssaysKey = backup.containsKey('meltedAssays');
-    final isCurrent = schemaVersion == ZarAccountingDdl.schemaVersion ||
-        schemaVersion == 7;
-    // Legacy v5/v6: melted keys optional; if absent, skip (compatibility).
+    final isSchema7 = schemaVersion == 7;
+    final isSchema8 = schemaVersion == 8;
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+    final isCurrent = isSchema7 || isSchema8 || isSchema9;
+    // Legacy v5/v6: melted keys optional; C3-intent stripping is never skipped.
     if (!hasLotsKey && !hasAssaysKey) {
       if (isCurrent) {
         throw const FormatException(
-          'بک‌آپ schema-7 بدون بلوک meltedLots/meltedAssays ناقص است.',
+          'بک‌آپ schema-7/8/9 بدون بلوک meltedLots/meltedAssays ناقص است.',
         );
       }
+      _rejectStrippedC3BindingEvidence(backup, workspaceId: workspaceId);
       return;
     }
     if (hasLotsKey != hasAssaysKey) {
@@ -2484,7 +4200,9 @@ WHERE obligation_id = ? AND workspace_id = ?
 
     for (final raw in lotRows) {
       if (raw is! Map) {
-        throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
+        throw const FormatException(
+          'ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.',
+        );
       }
       final row = Map<String, Object?>.from(raw);
       final rowWsRaw = row['workspace_id'];
@@ -2495,7 +4213,9 @@ WHERE obligation_id = ? AND workspace_id = ?
           lotIdRaw is! String ||
           rowActorRaw is! String ||
           rowCreatedRaw is! String) {
-        throw const FormatException('ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.');
+        throw const FormatException(
+          'ردیف محمولهٔ آب‌شده در بک‌آپ نامعتبر است.',
+        );
       }
       // Exact typed identity — no trim/normalize that would accept padded keys.
       exactSqlId(rowWsRaw, ws);
@@ -2505,9 +4225,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
         throw const FormatException('payload محموله در بک‌آپ نامعتبر است.');
       }
-      final map = Map<String, Object?>.from(
-        jsonDecode(payloadRaw) as Map,
-      );
+      final map = Map<String, Object?>.from(jsonDecode(payloadRaw) as Map);
       final lot = ZarMeltedLotRecord.fromMap(map);
       if (lot.lotId != lotId || lot.workspaceId != rowWsRaw) {
         throw const FormatException(
@@ -2521,9 +4239,10 @@ WHERE obligation_id = ? AND workspace_id = ?
         );
       }
       if (lot.originalLotId != null && lot.originalLotId!.trim().isNotEmpty) {
-        throw const FormatException(
-          'بک‌آپ شامل ارجاع والد غیرمجاز C1 است.',
-        );
+        if (schemaVersion != 9 &&
+            schemaVersion != ZarAccountingDdl.schemaVersion) {
+          throw const FormatException('بک‌آپ شامل ارجاع والد غیرمجاز C1 است.');
+        }
       }
       if (lotsById.containsKey(lotId)) {
         throw const FormatException('شناسه محموله در بک‌آپ تکراری است.');
@@ -2562,17 +4281,13 @@ WHERE obligation_id = ? AND workspace_id = ?
         throw const FormatException('ردیف ری‌گیری بک‌آپ نامعتبر است.');
       }
       if (!lotsById.containsKey(lotId)) {
-        throw const FormatException(
-          'ری‌گیری یتیم بدون محموله در بک‌آپ رد شد.',
-        );
+        throw const FormatException('ری‌گیری یتیم بدون محموله در بک‌آپ رد شد.');
       }
       final payloadRaw = row['payload_json'];
       if (payloadRaw is! String || payloadRaw.trim().isEmpty) {
         throw const FormatException('payload ری‌گیری در بک‌آپ نامعتبر است.');
       }
-      final map = Map<String, Object?>.from(
-        jsonDecode(payloadRaw) as Map,
-      );
+      final map = Map<String, Object?>.from(jsonDecode(payloadRaw) as Map);
       final assay = ZarMeltedAssayRecord.fromMap(map);
       if (assay.assayId != assayId ||
           assay.lotId != lotId ||
@@ -2591,9 +4306,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (colFpRaw.isEmpty ||
           assay.contentFingerprint != derived ||
           colFpRaw != derived) {
-        throw const FormatException(
-          'اثرانگشت ری‌گیری در بک‌آپ ناسازگار است.',
-        );
+        throw const FormatException('اثرانگشت ری‌گیری در بک‌آپ ناسازگار است.');
       }
       assaysByLot.putIfAbsent(lotId, () => []).add(assay);
     }
@@ -2619,6 +4332,180 @@ WHERE obligation_id = ? AND workspace_id = ?
         );
       }
     }
+
+    _validateMeltedBindingBackupBlock(
+      backup,
+      workspaceId: workspaceId,
+      schemaVersion: schemaVersion,
+      lotsById: lotsById,
+    );
+    _rejectStrippedC3BindingEvidence(backup, workspaceId: workspaceId);
+  }
+
+  void _validateMeltedBindingBackupBlock(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Object? schemaVersion,
+    required Map<String, ZarMeltedLotRecord> lotsById,
+  }) {
+    final isSchema8 = schemaVersion == 8;
+    final isSchema9 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+    final hasKey = backup.containsKey('meltedLotBindings');
+    if (!hasKey) {
+      if (isSchema8 || isSchema9) {
+        throw const FormatException(
+          'بک‌آپ schema-8/9 بدون بلوک meltedLotBindings ناقص است.',
+        );
+      }
+      return;
+    }
+    final block = backup['meltedLotBindings'];
+    if (block is! Map) {
+      throw const FormatException(
+        'بلوک meltedLotBindings باید map با rows باشد.',
+      );
+    }
+    final rows = block['rows'];
+    if (rows is! List) {
+      throw const FormatException(
+        'بلوک meltedLotBindings.rows باید list باشد.',
+      );
+    }
+    final ws = workspaceId.trim();
+    final parsed = <ZarMeltedLotBindingRecord>[];
+    final seen = <String>{};
+    for (final raw in rows) {
+      if (raw is! Map) {
+        throw const FormatException('ردیف پیوند محموله در بک‌آپ نامعتبر است.');
+      }
+      final row = Map<String, Object?>.from(raw);
+      final rec = ZarMeltedLotBindingRecord.fromSqlRow(row);
+      if (rec.workspaceId != ws) {
+        throw const FormatException(
+          'پیوند محموله متعلق به فضای کاری دیگری است.',
+        );
+      }
+      if (!lotsById.containsKey(rec.lotId)) {
+        throw const FormatException(
+          'پیوند محموله به محمولهٔ ناموجود اشاره دارد.',
+        );
+      }
+      final lot = lotsById[rec.lotId]!;
+      if (lot.economicAssetKey != rec.economicAssetKey ||
+          lot.cashboxId != rec.cashboxId ||
+          lot.ownership != rec.ownership) {
+        throw const FormatException(
+          'پیوند محموله با مشخصات محموله ناسازگار است.',
+        );
+      }
+      if (!seen.add(rec.bindingId)) {
+        throw const FormatException('شناسه پیوند محموله تکراری است.');
+      }
+      parsed.add(rec);
+    }
+    final byLot = <String, List<ZarMeltedLotBindingRecord>>{};
+    for (final b in parsed) {
+      byLot.putIfAbsent(b.lotId, () => []).add(b);
+    }
+    for (final list in byLot.values) {
+      ZarMeltedLotC3Math.remainingGrams(list);
+    }
+    _validateMeltedBindingAccountingLinks(
+      backup,
+      workspaceId: ws,
+      bindings: parsed,
+      lotsById: lotsById,
+    );
+  }
+
+  void _rejectStrippedC3BindingEvidence(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final block = backup['meltedLotBindings'];
+    final rows = (block is Map ? (block['rows'] as List?) : null) ?? const [];
+    if (rows.isNotEmpty) return;
+    final events = (backup['events'] as Map?)?['rows'] as List? ?? const [];
+    for (final raw in events) {
+      if (raw is! Map) continue;
+      final ws = (raw['workspace_id'] as String?)?.trim();
+      if (ws != workspaceId.trim()) continue;
+      final payloadJson = raw['payload_json'] as String?;
+      if (payloadJson == null || payloadJson.isEmpty) continue;
+      final payload = Map<String, Object?>.from(jsonDecode(payloadJson) as Map);
+      final lot = (payload['meltedLotId'] as String?)?.trim();
+      if (lot != null && lot.isNotEmpty) {
+        throw const FormatException(
+          'حذف پیوندهای C3 هنگام وجود meltedLotId در رویدادها رد شد.',
+        );
+      }
+    }
+  }
+
+  void _validateMeltedBindingAccountingLinks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required List<ZarMeltedLotBindingRecord> bindings,
+    required Map<String, ZarMeltedLotRecord> lotsById,
+  }) {
+    final events = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final id = raw['event_id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      events[id] = Map<String, Object?>.from(raw);
+    }
+    final movements = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final id = raw['movement_id'] as String?;
+      if (id == null || id.isEmpty) continue;
+      movements[id] = Map<String, Object?>.from(raw);
+    }
+    ZarMeltedLotC3Math.validateDurableBindingGraph(
+      workspaceId: workspaceId,
+      bindings: bindings,
+      eventsById: events,
+      movementsById: movements,
+      lotsById: lotsById,
+    );
+  }
+
+  void validateDurableMeltedBindings(String workspaceId) {
+    final ws = workspaceId.trim();
+    final lots = _hydrateMeltedLots(ws);
+    final bindings = loadMeltedLotBindings(ws);
+    final events = <String, Map<String, Object?>>{
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_events WHERE workspace_id = ?',
+        [ws],
+      ))
+        r['event_id'] as String: {for (final k in r.keys) k: r[k]},
+    };
+    final movements = <String, Map<String, Object?>>{
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_movements WHERE workspace_id = ?',
+        [ws],
+      ))
+        r['movement_id'] as String: {for (final k in r.keys) k: r[k]},
+    };
+    ZarMeltedLotC3Math.validateDurableBindingGraph(
+      workspaceId: ws,
+      bindings: bindings,
+      eventsById: events,
+      movementsById: movements,
+      lotsById: lots,
+    );
+    final backup = {
+      'events': {'rows': events.values.toList()},
+      'meltedLotBindings': {
+        'rows': [for (final b in bindings) b.toSqlRow()],
+      },
+    };
+    _rejectStrippedC3BindingEvidence(backup, workspaceId: ws);
   }
 
   static const _pricingSnapshotSelectCols =
@@ -2683,10 +4570,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
     if (existing.isNotEmpty) {
       final prior = _validatePricingSnapshotRow(existing.first);
-      final priorJson =
-          ZarCanonicalAccountingCommand.canonicalJson(prior.toMap());
-      final verifiedJson =
-          ZarCanonicalAccountingCommand.canonicalJson(verified.toMap());
+      final priorJson = ZarCanonicalAccountingCommand.canonicalJson(
+        prior.toMap(),
+      );
+      final verifiedJson = ZarCanonicalAccountingCommand.canonicalJson(
+        verified.toMap(),
+      );
       if (prior.contentFingerprint == verified.contentFingerprint &&
           priorJson == verifiedJson) {
         return prior;
@@ -2814,7 +4703,8 @@ WHERE obligation_id = ? AND workspace_id = ?
   ({
     ZarManufacturedPieceRecord catalogPiece,
     ZarManufacturedPricingSnapshot pricingSnapshot,
-  }) resolveAuthoritativeManufacturedPurchaseBinding({
+  })
+  resolveAuthoritativeManufacturedPurchaseBinding({
     required String boundWorkspaceId,
     required String identityKey,
     required String pricingSnapshotId,
@@ -2882,10 +4772,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       final caller = ZarManufacturedPieceRecord.fromMap(
         Map<String, Object?>.from(callerCatalogPiece),
       );
-      final durableJson =
-          ZarCanonicalAccountingCommand.canonicalJson(piece.toMap());
-      final callerJson =
-          ZarCanonicalAccountingCommand.canonicalJson(caller.toMap());
+      final durableJson = ZarCanonicalAccountingCommand.canonicalJson(
+        piece.toMap(),
+      );
+      final callerJson = ZarCanonicalAccountingCommand.canonicalJson(
+        caller.toMap(),
+      );
       if (durableJson != callerJson) {
         throw const FormatException(
           'payload کاتالوگ با رکورد پایدار هم‌خوان نیست.',
@@ -3071,7 +4963,11 @@ WHERE obligation_id = ? AND workspace_id = ?
     final local = localObligationId.trim();
     final sid = serverObligationId.trim();
     final fp = newFingerprint.trim();
-    if (oid.isEmpty || eid.isEmpty || local.isEmpty || sid.isEmpty || fp.isEmpty) {
+    if (oid.isEmpty ||
+        eid.isEmpty ||
+        local.isEmpty ||
+        sid.isEmpty ||
+        fp.isEmpty) {
       throw const FormatException('remap اتمی: شناسه خالی است.');
     }
     if (local == sid) return;
@@ -3087,7 +4983,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       final out = outRows.first;
       if (out['entity_type'] != 'accounting_event') {
-        throw FormatException('نوع outbox برای remap نامعتبر: ${out['entity_type']}');
+        throw FormatException(
+          'نوع outbox برای remap نامعتبر: ${out['entity_type']}',
+        );
       }
       if ((out['status'] as String?) != 'pending') {
         throw FormatException(
@@ -3269,12 +5167,57 @@ WHERE obligation_id = ? AND workspace_id = ?
     return true;
   }
 
+  /// Opening accounting event that created this obligation row.
+  String? obligationOpeningEventId(String obligationId) {
+    final oid = obligationId.trim();
+    if (oid.isEmpty) return null;
+    final rows = _db.select(
+      'SELECT event_id FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [oid],
+    );
+    if (rows.isEmpty) return null;
+    final eventId = (rows.first['event_id'] as String?)?.trim() ?? '';
+    return eventId.isEmpty ? null : eventId;
+  }
+
+  /// Obligation ids fulfilled (reduced) by a settlement posting event.
+  Set<String> obligationIdsFulfilledBySettlementEvent(
+    String settlementEventId,
+  ) {
+    final eid = settlementEventId.trim();
+    if (eid.isEmpty) return const {};
+    final rows = _db.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE event_id = ?''',
+      [eid],
+    );
+    return {
+      for (final r in rows)
+        if ('${r['obligation_id'] ?? ''}'.trim().isNotEmpty)
+          '${r['obligation_id']}'.trim(),
+    };
+  }
+
+  /// True when obligation is recognized AP/AR (not executory trade leg).
+  bool obligationIsRecognizedMonetary(String obligationId) {
+    final oid = obligationId.trim();
+    if (oid.isEmpty) return false;
+    final rows = _db.select(
+      'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [oid],
+    );
+    if (rows.isEmpty) return false;
+    final map = Map<String, Object?>.from(
+      jsonDecode(rows.first['payload_json'] as String) as Map,
+    );
+    final kind = '${map['economicKind'] ?? ''}';
+    return kind == ZarObligationEconomicKind.recognizedPayable.name ||
+        kind == ZarObligationEconomicKind.recognizedReceivable.name;
+  }
+
   /// Reads durable obligation correlation keys for a local obligation id.
-  ({
-    String linkedTradeId,
-    String assetIdentityKey,
-    String direction,
-  })? obligationCorrelationKeys(String obligationId) {
+  ({String linkedTradeId, String assetIdentityKey, String direction})?
+  obligationCorrelationKeys(String obligationId) {
     final oid = obligationId.trim();
     if (oid.isEmpty) return null;
     final rows = _db.select(
@@ -3286,7 +5229,8 @@ WHERE obligation_id = ? AND workspace_id = ?
     final map = Map<String, Object?>.from(
       jsonDecode(rows.first['payload_json'] as String) as Map,
     );
-    final linked = (map['linkedTradeId'] as String?)?.trim() ??
+    final linked =
+        (map['linkedTradeId'] as String?)?.trim() ??
         (map['sourceDealId'] as String?)?.trim() ??
         '';
     final asset = (map['assetIdentity'] as String?)?.trim() ?? '';
@@ -3326,7 +5270,8 @@ WHERE obligation_id = ? AND workspace_id = ?
       final rem = (r['remaining_quantity'] as String?) ?? '0';
       if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
       final openRaw = r['is_open'];
-      final isOpen = openRaw == 1 ||
+      final isOpen =
+          openRaw == 1 ||
           openRaw == true ||
           openRaw == '1' ||
           openRaw == 'true';
@@ -3334,14 +5279,17 @@ WHERE obligation_id = ? AND workspace_id = ?
       final map = Map<String, Object?>.from(
         jsonDecode(r['payload_json'] as String) as Map,
       );
-      final linked = (map['linkedTradeId'] as String?)?.trim() ??
+      final linked =
+          (map['linkedTradeId'] as String?)?.trim() ??
           (map['sourceDealId'] as String?)?.trim() ??
           '';
-      final asset = (map['assetIdentity'] as String?)?.trim() ??
+      final asset =
+          (map['assetIdentity'] as String?)?.trim() ??
           (map['assetIdentityKey'] as String?)?.trim() ??
           (r['asset_identity_key'] as String?)?.trim() ??
           '';
-      final dir = (map['direction'] as String?)?.trim() ??
+      final dir =
+          (map['direction'] as String?)?.trim() ??
           (r['direction'] as String?)?.trim() ??
           '';
       if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
@@ -3404,7 +5352,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       throw const FormatException('اسنپ‌شات حسابداری متعلق به این فضا نیست.');
     }
     if (server['complete'] == false || server['truncated'] == true) {
-      throw const FormatException('اسنپ‌شات حسابداری ناقص/truncated است؛ رد شد.');
+      throw const FormatException(
+        'اسنپ‌شات حسابداری ناقص/truncated است؛ رد شد.',
+      );
     }
     final serverEvents = (server['events'] as List?) ?? const [];
     final serverKeys = <String>{};
@@ -3427,20 +5377,106 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    _assertC3BindingsSurviveSnapshot(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
+    );
+    final c4Keep = _exportLocalC4BlocksForSnapshot(workspaceId, keep);
+    _assertC4EffectsSurviveSnapshot(
+      workspaceId: workspaceId,
+      keep: keep,
+      c4Keep: c4Keep,
+    );
+    final validationBackup = <String, Object?>{
+      ...backup,
+      'events': {
+        'rows': [
+          ...(((backup['events'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['events'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'movements': {
+        'rows': [
+          ...(((backup['movements'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['movements'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'journals': {
+        'rows': [
+          ...(((backup['journals'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['journals'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'lines': {
+        'rows': [
+          ...(((backup['lines'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((keep['lines'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+      'meltedLotBindings': {
+        'rows': [
+          ...(((backup['meltedLotBindings'] as Map?)?['rows'] as List?) ??
+              const []),
+          ...(((keep['meltedLotBindings'] as Map?)?['rows'] as List?) ??
+              const []),
+        ],
+      },
+      'c4LabPermit': c4Keep['c4LabPermit'],
+      'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
+      'costBasis': {
+        'rows': [
+          ...(((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+          ...(((c4Keep['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+        ],
+      },
+    };
+    _stampMissingPostingSeqForValidation(validationBackup);
     _validateMeltedBackupBlocks(
-      backup,
+      validationBackup,
       workspaceId: workspaceId,
       schemaVersion: backup['schemaVersion'] ?? schemaVersion,
+    );
+    _assertC4SnapshotMergeSafe(
+      workspaceId: workspaceId,
+      serverBackup: backup,
+      keep: keep,
+      c4Keep: c4Keep,
+    );
+    _validateC4BackupBlocks(
+      validationBackup,
+      workspaceId: workspaceId,
+      schemaVersion: backup['schemaVersion'] ?? schemaVersion,
+      requireTrustedLabFixture: true,
+      trustedLabFixture:
+          (disposableC4LabFixture && hasC4LabFixtureSeal) ||
+          !(((c4Keep['c4PolicyProvenance'] as Map?)?['rows'] as List?)
+                  ?.isNotEmpty ??
+              false),
     );
 
     // Single transaction boundary: restore + merge keep, or full rollback.
     _db.execute('BEGIN IMMEDIATE');
     try {
-      _restoreBackupInOpenTxn(backup, targetWorkspaceId: workspaceId);
+      _restoreBackupInOpenTxn(
+        backup,
+        targetWorkspaceId: workspaceId,
+        restoreC4LabPermitAuthority: false,
+      );
       // Drop keep fulfilments whose obligation was replaced by a different
       // server id (chained local delivery rejected / not remapped). Blind
       // merge caused FOREIGN KEY 787 after manufactured agreement+delivery.
       _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
+      _mergeInsertBackupRows({
+        'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
+        'costBasis': c4Keep['costBasis'],
+      });
+      // Preserve independently established local permit only on a trusted
+      // disposable fixture; never import authority from the server map.
+      if (disposableC4LabFixture) {
+        _mergeInsertBackupRows({'c4LabPermit': c4Keep['c4LabPermit']});
+      }
+      validateDurableMeltedBindings(workspaceId);
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -3452,18 +5488,171 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
   }
 
+  Map<String, Object?> _exportLocalC4BlocksForSnapshot(
+    String workspaceId,
+    Map<String, Object?> keep,
+  ) {
+    final keepEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    final provRows = [
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
+        [workspaceId],
+      ))
+        {for (final k in r.keys) k: r[k]},
+    ];
+    for (final row in provRows) {
+      final eid = (row['event_id'] as String?) ?? '';
+      if (!keepEventIds.contains(eid)) {
+        throw const FormatException(
+          'اسنپ‌شات سرور نمی‌تواند سابقه C4 محلی را بدون keep حذف کند.',
+        );
+      }
+    }
+    final affectedKeys = <String>{
+      for (final row in provRows) '${row['source_asset_key'] ?? ''}',
+      for (final row in provRows) '${row['dest_asset_key'] ?? ''}',
+    }..removeWhere((k) => k.isEmpty);
+    final costRows = <Map<String, Object?>>[];
+    if (affectedKeys.isNotEmpty) {
+      final placeholders = List.filled(affectedKeys.length, '?').join(',');
+      for (final r in _db.select(
+        '''SELECT * FROM zar_acct_cost_basis
+           WHERE workspace_id = ?
+             AND asset_identity_key IN ($placeholders)''',
+        [workspaceId, ...affectedKeys],
+      )) {
+        costRows.add({for (final k in r.keys) k: r[k]});
+      }
+    }
+    final permitRows = [
+      for (final r in _db.select(
+        'SELECT * FROM zar_acct_c4_lab_authorization WHERE workspace_id = ?',
+        [workspaceId],
+      ))
+        {for (final k in r.keys) k: r[k]},
+    ];
+    return {
+      'c4LabPermit': {'rows': permitRows},
+      'c4PolicyProvenance': {'rows': provRows},
+      'costBasis': {'rows': costRows},
+    };
+  }
+
+  void _assertC4SnapshotMergeSafe({
+    required String workspaceId,
+    required Map<String, Object?> serverBackup,
+    required Map<String, Object?> keep,
+    required Map<String, Object?> c4Keep,
+  }) {
+    final provRows =
+        ((c4Keep['c4PolicyProvenance'] as Map?)?['rows'] as List?) ?? const [];
+    if (provRows.isEmpty) return;
+    final affected = <String>{};
+    for (final raw in provRows) {
+      if (raw is! Map) continue;
+      affected.add('${raw['source_asset_key'] ?? ''}');
+      affected.add('${raw['dest_asset_key'] ?? ''}');
+    }
+    affected.removeWhere((k) => k.isEmpty);
+
+    Set<String> ids(Map<String, Object?> block, String key, String field) => {
+      for (final raw in ((block[key] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw[field] is String) raw[field] as String,
+    };
+    final keepEventIds = ids(keep, 'events', 'event_id');
+    final keepMovementIds = ids(keep, 'movements', 'movement_id');
+    final keepCostIds = ids(c4Keep, 'costBasis', 'basis_id');
+
+    final serverEvents =
+        ((serverBackup['events'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in serverEvents) {
+      if (raw is! Map) continue;
+      final eid = '${raw['event_id'] ?? ''}';
+      if (keepEventIds.contains(eid)) {
+        throw const FormatException(
+          'برخورد هویت رویداد سرور با اثر محلی C4 رد شد.',
+        );
+      }
+    }
+    final serverMoves =
+        ((serverBackup['movements'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in serverMoves) {
+      if (raw is! Map) continue;
+      final mid = '${raw['movement_id'] ?? ''}';
+      if (keepMovementIds.contains(mid)) {
+        throw const FormatException(
+          'برخورد هویت گردش سرور با اثر محلی C4 رد شد.',
+        );
+      }
+      if (affected.contains('${raw['asset_identity_key'] ?? ''}')) {
+        throw const FormatException(
+          'اسنپ‌شات سرور اثر استخر متأثر C4 را بدون تطبیق رد کرد.',
+        );
+      }
+    }
+    final serverCost =
+        ((serverBackup['costBasis'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in serverCost) {
+      if (raw is! Map) continue;
+      if (!affected.contains('${raw['asset_identity_key'] ?? ''}')) continue;
+      final basisId = '${raw['basis_id'] ?? ''}';
+      if (keepCostIds.contains(basisId) ||
+          affected.contains('${raw['asset_identity_key'] ?? ''}')) {
+        throw const FormatException(
+          'اسنپ‌شات سرور بهای استخر متأثر C4 را با وضعیت محلی ناسازگار یافت.',
+        );
+      }
+    }
+  }
+
+  void _assertC4EffectsSurviveSnapshot({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+    required Map<String, Object?> c4Keep,
+  }) {
+    final localProv = loadC4PolicyProvenance(workspaceId);
+    if (localProv.isEmpty) return;
+    final keepEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    for (final p in localProv) {
+      if (!keepEventIds.contains(p.eventId)) {
+        throw const FormatException(
+          'اسنپ‌شات سرور اثر C4 محلی را بدون حفظ رویداد رد کرد.',
+        );
+      }
+    }
+    final keptProv =
+        (((c4Keep['c4PolicyProvenance'] as Map?)?['rows'] as List?) ?? const [])
+            .length;
+    if (keptProv != localProv.length) {
+      throw const FormatException(
+        'اسنپ‌شات سرور سابقه سیاست C4 محلی را ناقص حفظ کرد.',
+      );
+    }
+  }
+
   /// Keep-local rejected/pending fulfilments must not FK-break restore when
   /// their opening obligation id was superseded by the server mint.
   Map<String, Object?> _filterKeepFulfilmentsToExistingObligations(
     Map<String, Object?> keep,
   ) {
     final keepOblIds = <String>{
-      for (final raw in ((keep['obligations'] as Map?)?['rows'] as List?) ?? const [])
+      for (final raw
+          in ((keep['obligations'] as Map?)?['rows'] as List?) ?? const [])
         if (raw is Map && raw['obligation_id'] is String)
           raw['obligation_id'] as String,
     };
     final dbOblIds = <String>{
-      for (final r in _db.select('SELECT obligation_id FROM zar_acct_obligations'))
+      for (final r in _db.select(
+        'SELECT obligation_id FROM zar_acct_obligations',
+      ))
         r['obligation_id'] as String,
     };
     final allowed = keepOblIds.union(dbOblIds);
@@ -3471,8 +5660,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     final fulRows = (fulBlock?['rows'] as List?) ?? const [];
     final filtered = <Map<String, Object?>>[
       for (final raw in fulRows)
-        if (raw is Map &&
-            allowed.contains(raw['obligation_id'] as String?))
+        if (raw is Map && allowed.contains(raw['obligation_id'] as String?))
           Map<String, Object?>.from(raw),
     ];
     return {
@@ -3615,7 +5803,9 @@ WHERE obligation_id = ? AND workspace_id = ?
         'effective_at': effectiveAt,
         'created_at': data['createdAt'] ?? effectiveAt,
         'actor_id': actorId,
-        'payload_json': jsonEncode(data['payload'] ?? const <String, Object?>{}),
+        'payload_json': jsonEncode(
+          data['payload'] ?? const <String, Object?>{},
+        ),
         'sync_status': ZarAccountingLedgerStore.syncAcknowledged,
       });
     }
@@ -3701,7 +5891,9 @@ WHERE obligation_id = ? AND workspace_id = ?
           policyVersion.isEmpty ||
           actorId is! String ||
           actorId.isEmpty) {
-        throw const FormatException('سند حسابداری سرور ناقص است؛ snapshot رد شد.');
+        throw const FormatException(
+          'سند حسابداری سرور ناقص است؛ snapshot رد شد.',
+        );
       }
       journals.add({
         'journal_id': jid,
@@ -3733,7 +5925,8 @@ WHERE obligation_id = ? AND workspace_id = ?
           throw FormatException('سطر سند $jid مبلغ بدهکار/بستانکار ندارد.');
         }
         final accountId = ZarAccountRoleMap.requireAccountId(
-          accountId: line['accountId'] as String? ?? line['account_id'] as String?,
+          accountId:
+              line['accountId'] as String? ?? line['account_id'] as String?,
           accountRole:
               line['accountRole'] as String? ?? line['account_role'] as String?,
         );
@@ -3804,7 +5997,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         'code': code,
         'name': name,
         'account_type': accountType,
-        'parent_account_id': data['parentAccountId'] ?? data['parent_account_id'],
+        'parent_account_id':
+            data['parentAccountId'] ?? data['parent_account_id'],
         'normal_balance': normalBalance,
         'control_account':
             (data['controlAccount'] == true || data['control_account'] == 1)
@@ -3862,7 +6056,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         if (raw is Map && raw['account_id'] is String)
           raw['account_id'] as String,
     };
-    final needsSeed = existingIds.isEmpty ||
+    final needsSeed =
+        existingIds.isEmpty ||
         cashboxIds.any((id) => !existingIds.contains('acct-cashbox-$id'));
     if (needsSeed) {
       final seeded = <String, Map<String, Object?>>{};
@@ -3888,6 +6083,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         }
         throw StateError('no free account code for hydration');
       }
+
       for (final a in zarBootstrapDefaultChartOfAccounts(
         workspaceId: workspaceId,
         cashboxIds: cashboxIds,
@@ -4102,7 +6298,10 @@ WHERE obligation_id = ? AND workspace_id = ?
         'receipt.payloadFingerprint',
       );
       final postedAt = requireNonEmpty(
-        data['postedAt'] ?? data['createdAt'] ?? row['created'] ?? row['updated'],
+        data['postedAt'] ??
+            data['createdAt'] ??
+            row['created'] ??
+            row['updated'],
         'receipt.postedAt',
       );
       return {
@@ -4183,7 +6382,8 @@ WHERE obligation_id = ? AND workspace_id = ?
       };
     });
 
-    final industryBlock = fallbackIndustry ?? {'rows': <Map<String, Object?>>[]};
+    final industryBlock =
+        fallbackIndustry ?? {'rows': <Map<String, Object?>>[]};
 
     // Audits must FK to events that survive this restore. Server event ids are
     // often PocketBase ids while local provisional audits still point at
@@ -4225,8 +6425,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       };
     });
     final serverAuditRows = (serverAudits['rows'] as List?) ?? const [];
-    final fallbackAuditRows =
-        ((fallbackAudits?['rows'] as List?) ?? const []);
+    final fallbackAuditRows = ((fallbackAudits?['rows'] as List?) ?? const []);
     final auditSource = serverAuditRows.isNotEmpty
         ? serverAuditRows
         : fallbackAuditRows;
@@ -4283,7 +6482,53 @@ WHERE obligation_id = ? AND workspace_id = ?
             {for (final k in r.keys) k: r[k]},
         ],
       },
+      'meltedLotBindings': {
+        'rows': [
+          for (final r in _db.select(
+            'SELECT * FROM zar_acct_melted_lot_bindings WHERE workspace_id = ?',
+            [workspaceId],
+          ))
+            {for (final k in r.keys) k: r[k]},
+        ],
+      },
     };
+  }
+
+  /// C3-R4: keep local bindings only when event/movement identities survive
+  /// exactly. Remap/orphan is blocked; bindings are never discarded or remapped.
+  void _assertC3BindingsSurviveSnapshot({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final localBindings = loadMeltedLotBindings(workspaceId);
+    if (localBindings.isEmpty) return;
+    final eventIds = <String>{
+      for (final raw
+          in ((backup['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['event_id'] is String) raw['event_id'] as String,
+    };
+    final movementIds = <String>{
+      for (final raw
+          in ((backup['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['movement_id'] is String)
+          raw['movement_id'] as String,
+      for (final raw
+          in ((keep['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && raw['movement_id'] is String)
+          raw['movement_id'] as String,
+    };
+    for (final b in localBindings) {
+      if (!eventIds.contains(b.eventId) ||
+          !movementIds.contains(b.movementId)) {
+        throw const FormatException(
+          'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ هویت رویداد/گردش حفظ نشد.',
+        );
+      }
+    }
   }
 
   void _mergeInsertBackupRows(Map<String, Object?> backup) {
@@ -4301,18 +6546,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
     }
 
-    insertRows('zar_acct_events', [
-      'event_id',
-      'workspace_id',
-      'idempotency_key',
-      'payload_fingerprint',
-      'economic_type',
-      'effective_at',
-      'created_at',
-      'actor_id',
-      'payload_json',
-      'sync_status',
-    ], 'events');
+    _mergeBackupEventRows(
+      ((backup['events'] as Map?)?['rows'] as List?) ?? const [],
+    );
     insertRows('zar_acct_journals', [
       'journal_id',
       'workspace_id',
@@ -4429,5 +6665,49 @@ WHERE obligation_id = ? AND workspace_id = ?
       'actor_id',
       'content_fingerprint',
     ], 'meltedAssays');
+    insertRows('zar_acct_melted_lot_bindings', [
+      'workspace_id',
+      'binding_id',
+      'lot_id',
+      'event_id',
+      'movement_id',
+      'economic_asset_key',
+      'cashbox_id',
+      'ownership',
+      'quantity_grams',
+      'kind',
+      'bound_at',
+      'actor_id',
+    ], 'meltedLotBindings');
+    insertRows('zar_acct_c4_lab_authorization', [
+      'workspace_id',
+      'lab_workspace_id',
+      'policy_id',
+      'policy_version',
+      'authorized_at',
+      'disposable',
+    ], 'c4LabPermit');
+    insertRows('zar_acct_c4_policy_provenance', [
+      'workspace_id',
+      'event_id',
+      'policy_id',
+      'policy_version',
+      'kind',
+      'source_lot_id',
+      'dest_lot_id',
+      'source_asset_key',
+      'dest_asset_key',
+      'source_alloy_grams',
+      'dest_alloy_grams',
+      'allocated_carrying_toman',
+      'source_qty_after',
+      'source_carrying_after',
+      'dest_qty_after',
+      'dest_carrying_after',
+      'actor_id',
+      'recorded_at',
+      'original_event_id',
+      'reversed_by_event_id',
+    ], 'c4PolicyProvenance');
   }
 }
