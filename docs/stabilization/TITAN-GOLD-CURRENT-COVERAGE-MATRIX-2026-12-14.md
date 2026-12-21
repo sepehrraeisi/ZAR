@@ -38,3 +38,4 @@
 
 CSV: [`TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv`](./TITAN-GOLD-CURRENT-COVERAGE-MATRIX-2026-12-14.csv).
 
+Owner-facing dated roadmap and interpretation of coverage counts: [TITAN-GOLD-OWNER-ROADMAP.md](../product/TITAN-GOLD-OWNER-ROADMAP.md). Counts above are not product completion percentages; no bucket, ID, or acceptance status is changed by this pointer.
