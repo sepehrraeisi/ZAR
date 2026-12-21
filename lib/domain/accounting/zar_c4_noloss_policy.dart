@@ -38,7 +38,10 @@ abstract final class ZarC4NoLossPolicy {
         'مجوز آزمایشگاهی C4 در مرز نویسنده موجود نیست.',
       );
     }
-    if (store.c4PolicyId != policyId || store.c4PolicyVersion != policyVersion) {
+    if (!isExactPolicy(
+      policyId: store.c4PolicyId,
+      policyVersion: store.c4PolicyVersion,
+    )) {
       throw const FormatException(
         'نسخه یا شناسه سیاست C4 با قرارداد پذیرفته‌شده هم‌خوان نیست.',
       );
@@ -50,12 +53,19 @@ abstract final class ZarC4NoLossPolicy {
     }
   }
 
+  static bool isExactPolicy({
+    required String? policyId,
+    required String? policyVersion,
+  }) {
+    return (policyId ?? '').trim() == ZarC4NoLossPolicy.policyId &&
+        (policyVersion ?? '').trim() == ZarC4NoLossPolicy.policyVersion;
+  }
+
   static void assertExactPolicy({
     required String? policyId,
     required String? policyVersion,
   }) {
-    if ((policyId ?? '').trim() != ZarC4NoLossPolicy.policyId ||
-        (policyVersion ?? '').trim() != ZarC4NoLossPolicy.policyVersion) {
+    if (!isExactPolicy(policyId: policyId, policyVersion: policyVersion)) {
       throw const FormatException(
         'نسخه یا شناسه سیاست C4 با قرارداد پذیرفته‌شده هم‌خوان نیست.',
       );

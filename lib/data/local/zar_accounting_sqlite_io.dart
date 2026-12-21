@@ -2626,18 +2626,20 @@ WHERE obligation_id = ? AND workspace_id = ?
     // C4-R1: restored/imported permit rows alone never grant authority.
     // Activation requires a trusted disposable fixture open plus a durable
     // independently authorized permit (reopen of the same fixture store).
-    final auth = loadC4LabAuthorization(store.workspaceId);
+    final labPermit = loadC4LabAuthorization(store.workspaceId);
     if (disposableC4LabFixture &&
-        auth != null &&
-        auth.disposable &&
-        ZarC4NoLossPolicy.isDisposableLabWorkspaceId(auth.labWorkspaceId) &&
-        auth.labWorkspaceId == store.workspaceId &&
-        auth.policyId == ZarC4NoLossPolicy.policyId &&
-        auth.policyVersion == ZarC4NoLossPolicy.policyVersion) {
+        labPermit != null &&
+        labPermit.disposable &&
+        ZarC4NoLossPolicy.isDisposableLabWorkspaceId(labPermit.labWorkspaceId) &&
+        labPermit.labWorkspaceId == store.workspaceId &&
+        ZarC4NoLossPolicy.isExactPolicy(
+          policyId: labPermit.policyId,
+          policyVersion: labPermit.policyVersion,
+        )) {
       store.c4LabAuthorized = true;
-      store.c4LabWorkspaceId = auth.labWorkspaceId;
-      store.c4PolicyId = auth.policyId;
-      store.c4PolicyVersion = auth.policyVersion;
+      store.c4LabWorkspaceId = labPermit.labWorkspaceId;
+      store.c4PolicyId = labPermit.policyId;
+      store.c4PolicyVersion = labPermit.policyVersion;
     }
     for (final row in loadC4PolicyProvenance(store.workspaceId)) {
       store.c4Provenance[row.eventId] = row;
@@ -2938,12 +2940,14 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
     }
     for (final row in authRows) {
-      final auth = ZarC4LabAuthorizationRecord.fromSqlRow(row);
-      if (auth.workspaceId != workspaceId ||
-          auth.labWorkspaceId != workspaceId ||
+      final labPermit = ZarC4LabAuthorizationRecord.fromSqlRow(row);
+      if (labPermit.workspaceId != workspaceId ||
+          labPermit.labWorkspaceId != workspaceId ||
           !ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId) ||
-          auth.policyId != ZarC4NoLossPolicy.policyId ||
-          auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+          !ZarC4NoLossPolicy.isExactPolicy(
+            policyId: labPermit.policyId,
+            policyVersion: labPermit.policyVersion,
+          )) {
         throw const FormatException(
           'مجوز آزمایشگاهی C4 در بک‌آپ با فضای مقصد هم‌خوان نیست.',
         );

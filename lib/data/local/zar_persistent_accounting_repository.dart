@@ -68,15 +68,17 @@ class ZarPersistentAccountingRepository {
       policyId: policyId,
       policyVersion: policyVersion,
     );
-    final auth = db.loadC4LabAuthorization(workspaceId);
+    final labPermit = db.loadC4LabAuthorization(workspaceId);
     final store = _store;
     if (store == null) return;
-    if (auth == null ||
+    if (labPermit == null ||
         !db.disposableC4LabFixture ||
-        !auth.disposable ||
-        auth.labWorkspaceId != workspaceId ||
-        auth.policyId != ZarC4NoLossPolicy.policyId ||
-        auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+        !labPermit.disposable ||
+        labPermit.labWorkspaceId != workspaceId ||
+        !ZarC4NoLossPolicy.isExactPolicy(
+          policyId: labPermit.policyId,
+          policyVersion: labPermit.policyVersion,
+        )) {
       store.c4LabAuthorized = false;
       store.c4LabWorkspaceId = null;
       store.c4PolicyId = null;
@@ -86,9 +88,9 @@ class ZarPersistentAccountingRepository {
       );
     }
     store.c4LabAuthorized = true;
-    store.c4LabWorkspaceId = auth.labWorkspaceId;
-    store.c4PolicyId = auth.policyId;
-    store.c4PolicyVersion = auth.policyVersion;
+    store.c4LabWorkspaceId = labPermit.labWorkspaceId;
+    store.c4PolicyId = labPermit.policyId;
+    store.c4PolicyVersion = labPermit.policyVersion;
   }
 
   String meltedLotRemainingGrams(String lotId) =>
@@ -848,20 +850,22 @@ ON CONFLICT(id) DO UPDATE SET
         'تبدیل عیار C4 فقط روی مخزن آزمایشگاهی ایزوله مجاز است.',
       );
     }
-    final auth = db.loadC4LabAuthorization(workspaceId);
-    if (auth == null ||
-        !auth.disposable ||
-        auth.labWorkspaceId != workspaceId ||
-        auth.policyId != ZarC4NoLossPolicy.policyId ||
-        auth.policyVersion != ZarC4NoLossPolicy.policyVersion) {
+    final labPermit = db.loadC4LabAuthorization(workspaceId);
+    if (labPermit == null ||
+        !labPermit.disposable ||
+        labPermit.labWorkspaceId != workspaceId ||
+        !ZarC4NoLossPolicy.isExactPolicy(
+          policyId: labPermit.policyId,
+          policyVersion: labPermit.policyVersion,
+        )) {
       throw const FormatException(
         'مجوز آزمایشگاهی C4 در مرز نویسنده موجود نیست.',
       );
     }
     store.c4LabAuthorized = true;
-    store.c4LabWorkspaceId = auth.labWorkspaceId;
-    store.c4PolicyId = auth.policyId;
-    store.c4PolicyVersion = auth.policyVersion;
+    store.c4LabWorkspaceId = labPermit.labWorkspaceId;
+    store.c4PolicyId = labPermit.policyId;
+    store.c4PolicyVersion = labPermit.policyVersion;
     ZarC4NoLossPolicy.assertLabAuthorized(store);
     _c4Binder().validateBeforePost(command: command, store: store);
     try {
