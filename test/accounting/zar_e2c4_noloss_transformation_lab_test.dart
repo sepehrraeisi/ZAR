@@ -2208,6 +2208,126 @@ void main() {
   );
 
   test(
+    'C4-R2a later dest sale/return carrying corruption is rejected',
+    () async {
+      // Independent oracles, not copied from restore output:
+      // W2 dest after transform = 100 g / 1_010_000_000
+      // dest sale 1 g COGS = floor(1_010_000_000 * 1 / 100) = 10_100_000
+      // after sale = 99 g / 999_900_000
+      // after sale + full original-cost return = 100 g / 1_010_000_000
+      const destAfterSale = 999900000;
+      const destAfterSaleReturn = 1010000000;
+
+      Future<void> runWitness({
+        required bool saleAndReturn,
+        required int expectedDestCarrying,
+        required String expectedDestQty,
+      }) async {
+        final dir = await Directory.systemTemp.createTemp('e2c4-r2a-later-');
+        addTearDown(() async {
+          try {
+            await dir.delete(recursive: true);
+          } catch (_) {}
+        });
+        final path = '${dir.path}/acct.db';
+        final lab = await boot(ws: labWs, authorizeLab: true, path: path);
+        await seedW2Opening(lab, labWs);
+        final posted = transform(lab, ws: labWs, key: 'r2a-later');
+        expect(posted.allowed, isTrue, reason: posted.denialFa);
+        final sell = lab.cmds.postSaleAgreement(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          personId: 'cust-r2a-later',
+          asset: ZarAssetIdentity.gold(fineness: '750'),
+          quantity: '1',
+          amountToman: BigInt.from(20000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 7)),
+          tradeId: 'r2a-later-s',
+          idempotencyKey: 'r2a-later-sa',
+        );
+        expect(sell.allowed, isTrue, reason: sell.denialFa);
+        final dlv = lab.cmds.postDelivery(
+          permissions: owner(labWs),
+          workspaceId: labWs,
+          obligationId: goldReceiveObl(sell.value!, 'gold:750'),
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 8)),
+          idempotencyKey: 'r2a-later-sd',
+          meltedLotId: 'L750C',
+        );
+        expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+        if (saleAndReturn) {
+          final ret = lab.cmds.postSaleReturn(
+            permissions: owner(labWs),
+            workspaceId: labWs,
+            originalEventId: dlv.value!.event.eventId,
+            personId: 'cust-r2a-later',
+            quantity: '1',
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 9)),
+            reason: 'برگشت فروش مقصد',
+            idempotencyKey: 'r2a-later-sr',
+          );
+          expect(ret.allowed, isTrue, reason: ret.denialFa);
+        }
+        expect(poolQty(lab.repo, 'gold:750'), expectedDestQty);
+        expect(
+          carrying(lab.repo, 'gold:750'),
+          BigInt.from(expectedDestCarrying),
+        );
+        final originalBackup = cloneBackup(lab.db.exportBackup(labWs));
+        final before = freeze(labWs, lab.db, lab.repo);
+
+        final roundTrip = await boot(ws: labWs);
+        roundTrip.db.restoreBackup(originalBackup, targetWorkspaceId: labWs);
+        roundTrip.repo.rehydrateFromSqlite();
+        expect(roundTrip.db.loadC4PolicyProvenance(labWs), hasLength(1));
+        expect(poolQty(roundTrip.repo, 'gold:750'), expectedDestQty);
+        expect(
+          carrying(roundTrip.repo, 'gold:750'),
+          BigInt.from(expectedDestCarrying),
+        );
+        roundTrip.db.close();
+
+        final corrupted = cloneBackup(originalBackup);
+        final rows = backupRows(corrupted, 'costBasis');
+        final dest = rows.firstWhere(
+          (r) => r['asset_identity_key'] == 'gold:750',
+        );
+        final payload = Map<String, Object?>.from(
+          jsonDecode('${dest['payload_json']}') as Map,
+        );
+        payload['carryingCostToman'] =
+            (BigInt.parse('${payload['carryingCostToman']}') + BigInt.one)
+                .toString();
+        dest['payload_json'] = jsonEncode(payload);
+        corrupted['costBasis'] = {'rows': rows};
+        expect(
+          () => lab.db.restoreBackup(corrupted, targetWorkspaceId: labWs),
+          throwsFormatException,
+        );
+        expectFrozen(freeze(labWs, lab.db, lab.repo), before);
+        lab.db.close();
+      }
+
+      await runWitness(
+        saleAndReturn: false,
+        expectedDestCarrying: destAfterSale,
+        expectedDestQty: '99',
+      );
+      await runWitness(
+        saleAndReturn: true,
+        expectedDestCarrying: destAfterSaleReturn,
+        expectedDestQty: '100',
+      );
+    },
+  );
+
+  test(
     'C4-R3a/R4a reordered restore keeps causal hold across reopen',
     () async {
       final dir = await Directory.systemTemp.createTemp('e2c4-r3a-');

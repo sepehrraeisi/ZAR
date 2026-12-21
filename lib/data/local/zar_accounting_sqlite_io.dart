@@ -3679,10 +3679,49 @@ WHERE obligation_id = ? AND workspace_id = ?
         ),
       );
     final qty = <String, ZarExactDecimal>{};
+    final carrying = <String, BigInt>{};
     ZarExactDecimal qtyOf(String key) => qty[key] ?? ZarExactDecimal.parse('0');
+    BigInt carryingOf(String key) => carrying[key] ?? BigInt.zero;
+
+    final journalsByEvent = <String, List<Map<String, Object?>>>{};
+    for (final raw
+        in ((backup['journals'] as Map?)?['rows'] as List?) ?? const []) {
+      final row = Map<String, Object?>.from(raw as Map);
+      if (row['workspace_id'] != workspaceId) continue;
+      final eid = '${row['event_id'] ?? ''}';
+      (journalsByEvent[eid] ??= <Map<String, Object?>>[]).add(row);
+    }
+    final linesByJournal = <String, List<Map<String, Object?>>>{};
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      final row = Map<String, Object?>.from(raw as Map);
+      if (row['workspace_id'] != workspaceId) continue;
+      final jid = '${row['journal_id'] ?? ''}';
+      (linesByJournal[jid] ??= <Map<String, Object?>>[]).add(row);
+    }
+    final inventoryGoldId = _c4BackupAccountId(
+      backup: backup,
+      workspaceId: workspaceId,
+      systemRole: 'inventory_gold',
+      fallback: 'acct-1400',
+    );
+    final cogsId = _c4BackupAccountId(
+      backup: backup,
+      workspaceId: workspaceId,
+      systemRole: 'cogs',
+      fallback: 'acct-5000',
+    );
+    final affected = <String>{
+      for (final p in provByEvent.values) p.sourceAssetKey,
+      for (final p in provByEvent.values) p.destAssetKey,
+    };
 
     for (final ev in ordered) {
       final id = '${ev['event_id'] ?? ''}';
+      final qtyBefore = <String, ZarExactDecimal>{
+        for (final key in affected) key: qtyOf(key),
+      };
+      final ownedDeltas = <String, ZarExactDecimal>{};
       for (final m in movementsByEvent[id] ?? const <Map<String, Object?>>[]) {
         if ('${m['ownership'] ?? 'owned'}' != 'owned') continue;
         final key = '${m['asset_identity_key'] ?? ''}';
@@ -3691,15 +3730,56 @@ WHERE obligation_id = ? AND workspace_id = ?
           '${m['quantity_delta'] ?? '0'}',
         );
         qty[key] = qtyOf(key).add(delta);
+        if (affected.contains(key) && delta.unscaled != BigInt.zero) {
+          ownedDeltas[key] = (ownedDeltas[key] ?? ZarExactDecimal.parse('0'))
+              .add(delta);
+        }
       }
       final prov = provByEvent[id];
-      if (prov == null) continue;
-      if (qtyOf(prov.sourceAssetKey).toString() != prov.sourceQtyAfter ||
-          qtyOf(prov.destAssetKey).toString() != prov.destQtyAfter) {
+      if (prov != null) {
+        if (qtyOf(prov.sourceAssetKey).toString() != prov.sourceQtyAfter ||
+            qtyOf(prov.destAssetKey).toString() != prov.destQtyAfter) {
+          throw const FormatException(
+            'مانده مقدار استخر C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+        _applyC4CarryingFromHistory(
+          prov: prov,
+          provByEvent: provByEvent,
+          sourceQtyBefore: qtyBefore[prov.sourceAssetKey]!,
+          destQtyBefore: qtyBefore[prov.destAssetKey]!,
+          carrying: carrying,
+        );
+        if (carryingOf(prov.sourceAssetKey).toString() !=
+                prov.sourceCarryingAfter ||
+            carryingOf(prov.destAssetKey).toString() !=
+                prov.destCarryingAfter) {
+          throw const FormatException(
+            'بهای انتقال‌یافته استخر C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+        continue;
+      }
+      if (ownedDeltas.isEmpty) continue;
+      if (ownedDeltas.length != 1) {
         throw const FormatException(
-          'مانده مقدار استخر C4 با سابقه سیاست هم‌خوان نیست.',
+          'اثر هزینه‌ای چنداستخری پس از C4 بدون شواهد کافی رد شد.',
         );
       }
+      final key = ownedDeltas.keys.single;
+      _applyLaterC4PoolCarryingFromHistory(
+        event: ev,
+        key: key,
+        qtyBefore: qtyBefore[key]!,
+        qtyAfter: qtyOf(key),
+        delta: ownedDeltas[key]!,
+        carrying: carrying,
+        journals: journalsByEvent[id] ?? const <Map<String, Object?>>[],
+        linesByJournal: linesByJournal,
+        inventoryGoldId: inventoryGoldId,
+        cogsId: cogsId,
+        journalsByEvent: journalsByEvent,
+      );
     }
 
     final costRows =
@@ -3710,22 +3790,19 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (row['workspace_id'] != workspaceId) continue;
       costByKey['${row['asset_identity_key'] ?? ''}'] = row;
     }
-    final affected = <String>{
-      for (final p in provByEvent.values) p.sourceAssetKey,
-      for (final p in provByEvent.values) p.destAssetKey,
-    };
     for (final key in affected) {
-      final reconstructed = qtyOf(key).toString();
+      final reconstructedQty = qtyOf(key).toString();
+      final reconstructedCarry = carryingOf(key);
       final cost = costByKey[key];
       if (cost == null) {
-        if (reconstructed != '0') {
+        if (reconstructedQty != '0' || reconstructedCarry != BigInt.zero) {
           throw const FormatException(
             'بهای تمام‌شده استخر C4 در بک‌آپ موجود نیست.',
           );
         }
         continue;
       }
-      if ('${cost['quantity'] ?? ''}' != reconstructed) {
+      if ('${cost['quantity'] ?? ''}' != reconstructedQty) {
         throw const FormatException(
           'مقدار بهای تمام‌شده استخر C4 با گردش‌ها هم‌خوان نیست.',
         );
@@ -3738,43 +3815,331 @@ WHERE obligation_id = ? AND workspace_id = ?
       } on Object {
         throw const FormatException('بار بهای تمام‌شده C4 نامعتبر است.');
       }
-      final carrying = '${payload['carryingCostToman'] ?? ''}';
-      ZarC4PolicyProvenanceRecord? latest;
-      var latestSeq = -1;
-      for (final p in provByEvent.values) {
-        if (p.sourceAssetKey != key && p.destAssetKey != key) continue;
-        final seq = seqByEvent[p.eventId] ?? -1;
-        if (seq > latestSeq) {
-          latestSeq = seq;
-          latest = p;
-        }
-      }
-      if (latest == null) continue;
-      final laterCost = events.values.any((ev) {
-        final seq = seqByEvent['${ev['event_id']}'] ?? 0;
-        if (seq <= latestSeq) return false;
-        final type = '${ev['economic_type'] ?? ''}';
-        if (type != 'delivery' &&
-            type != 'saleReturn' &&
-            type != 'purchaseReturn' &&
-            type != 'physicalTransformation' &&
-            type != 'physicalTransformationReversal') {
-          return false;
-        }
-        return (movementsByEvent['${ev['event_id']}'] ?? const []).any(
-          (m) => '${m['asset_identity_key'] ?? ''}' == key,
+      final storedCarry = '${payload['carryingCostToman'] ?? ''}';
+      if (storedCarry.isEmpty) {
+        throw const FormatException(
+          'بهای انتقال‌یافته استخر C4 در بک‌آپ ناقص است.',
         );
-      });
-      if (laterCost) continue;
-      final expected = latest.sourceAssetKey == key
-          ? latest.sourceCarryingAfter
-          : latest.destCarryingAfter;
-      if (carrying != expected) {
+      }
+      if (storedCarry != reconstructedCarry.toString()) {
         throw const FormatException(
           'بهای انتقال‌یافته استخر C4 با سابقه سیاست هم‌خوان نیست.',
         );
       }
     }
+  }
+
+  String _c4BackupAccountId({
+    required Map<String, Object?> backup,
+    required String workspaceId,
+    required String systemRole,
+    required String fallback,
+  }) {
+    final accounts =
+        ((backup['accounts'] as Map?)?['rows'] as List?) ?? const [];
+    for (final raw in accounts) {
+      final a = Map<String, Object?>.from(raw as Map);
+      if (a['workspace_id'] == workspaceId &&
+          '${a['system_role'] ?? ''}' == systemRole) {
+        final id = '${a['account_id'] ?? ''}'.trim();
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return fallback;
+  }
+
+  BigInt _c4ParseToman(Object? raw) {
+    try {
+      return BigInt.parse('${raw ?? 0}');
+    } on Object {
+      throw const FormatException('مبلغ حسابداری C4 در بک‌آپ نامعتبر است.');
+    }
+  }
+
+  ({BigInt invDebit, BigInt invCredit, BigInt cogsDebit, BigInt cogsCredit})
+  _c4EventInventoryTotals({
+    required List<Map<String, Object?>> journals,
+    required Map<String, List<Map<String, Object?>>> linesByJournal,
+    required String inventoryGoldId,
+    required String cogsId,
+  }) {
+    var invDebit = BigInt.zero;
+    var invCredit = BigInt.zero;
+    var cogsDebit = BigInt.zero;
+    var cogsCredit = BigInt.zero;
+    for (final journal in journals) {
+      final jid = '${journal['journal_id'] ?? ''}';
+      for (final line
+          in linesByJournal[jid] ?? const <Map<String, Object?>>[]) {
+        final accountId = '${line['account_id'] ?? ''}';
+        final debit = _c4ParseToman(line['debit_toman']);
+        final credit = _c4ParseToman(line['credit_toman']);
+        if (accountId == inventoryGoldId) {
+          invDebit += debit;
+          invCredit += credit;
+        } else if (accountId == cogsId) {
+          cogsDebit += debit;
+          cogsCredit += credit;
+        }
+      }
+    }
+    return (
+      invDebit: invDebit,
+      invCredit: invCredit,
+      cogsDebit: cogsDebit,
+      cogsCredit: cogsCredit,
+    );
+  }
+
+  BigInt _c4AllocateWacCogs({
+    required BigInt carrying,
+    required String remainingQuantity,
+    required String soldQuantity,
+  }) {
+    final layer = ZarCostBasisLayer(
+      layerId: 'c4-recon',
+      workspaceId: 'c4-recon',
+      assetIdentityKey: 'c4-recon',
+      originalQuantity: remainingQuantity,
+      remainingQuantity: remainingQuantity,
+      carryingCostToman: carrying,
+      method: 'moving_weighted_average',
+      policyVersion: 'c4-recon',
+      acquisitionEventId: 'c4-recon',
+      effectiveAt: DateTime.utc(2026, 12, 21),
+    );
+    return ZarMovingWeightedAverage.allocateCogs(
+      layer: layer,
+      soldQuantity: soldQuantity,
+    );
+  }
+
+  Map<String, Object?> _c4EventPayload(Map<String, Object?> event) {
+    try {
+      return Map<String, Object?>.from(
+        jsonDecode('${event['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      throw const FormatException('بار رویداد حسابداری C4 نامعتبر است.');
+    }
+  }
+
+  void _applyC4CarryingFromHistory({
+    required ZarC4PolicyProvenanceRecord prov,
+    required Map<String, ZarC4PolicyProvenanceRecord> provByEvent,
+    required ZarExactDecimal sourceQtyBefore,
+    required ZarExactDecimal destQtyBefore,
+    required Map<String, BigInt> carrying,
+  }) {
+    final allocated = BigInt.tryParse(prov.allocatedCarryingToman);
+    if (allocated == null || allocated < BigInt.zero) {
+      throw const FormatException(
+        'بهای انتقال‌یافته سابقه C4 برای تطبیق مالی نامعتبر است.',
+      );
+    }
+    if (prov.kind == 'physicalTransformation') {
+      final reconstructed = _c4AllocateWacCogs(
+        carrying: carrying[prov.sourceAssetKey] ?? BigInt.zero,
+        remainingQuantity: sourceQtyBefore.toString(),
+        soldQuantity: prov.sourceAlloyGrams,
+      );
+      if (reconstructed != allocated) {
+        throw const FormatException(
+          'تخصیص بهای C4 با بهای مبدأ بازسازی‌شده هم‌خوان نیست.',
+        );
+      }
+      final sourceCarry = carrying[prov.sourceAssetKey] ?? BigInt.zero;
+      if (sourceCarry < allocated) {
+        throw const FormatException('بهای مبدأ برای تبدیل C4 کافی نیست.');
+      }
+      carrying[prov.sourceAssetKey] = sourceCarry - allocated;
+      carrying[prov.destAssetKey] =
+          (carrying[prov.destAssetKey] ?? BigInt.zero) + allocated;
+      if (_c4QtyAfterZeroWithCarry(
+            qty: prov.sourceQtyAfter,
+            carrying: carrying[prov.sourceAssetKey]!,
+          ) ||
+          _c4QtyAfterZeroWithCarry(
+            qty: prov.destQtyAfter,
+            carrying: carrying[prov.destAssetKey]!,
+          )) {
+        throw const FormatException(
+          'استخر C4 نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    if (prov.kind != 'physicalTransformationReversal') {
+      throw const FormatException('نوع سابقه سیاست C4 نامعتبر است.');
+    }
+    final original = provByEvent[(prov.originalEventId ?? '').trim()];
+    if (original == null) {
+      throw const FormatException(
+        'برگشت C4 بدون سابقه اصلی برای تطبیق مالی رد شد.',
+      );
+    }
+    if (original.allocatedCarryingToman != prov.allocatedCarryingToman) {
+      throw const FormatException('بهای برگشت C4 با رویداد اصلی هم‌خوان نیست.');
+    }
+    if ((carrying[prov.sourceAssetKey] ?? BigInt.zero).toString() !=
+            original.sourceCarryingAfter ||
+        (carrying[prov.destAssetKey] ?? BigInt.zero).toString() !=
+            original.destCarryingAfter ||
+        sourceQtyBefore.toString() != original.sourceQtyAfter ||
+        destQtyBefore.toString() != original.destQtyAfter) {
+      throw const FormatException(
+        'برگشت C4 با مانده بازسازی‌شده مبدأ/مقصد هم‌خوان نیست.',
+      );
+    }
+    final destCarry = carrying[prov.destAssetKey] ?? BigInt.zero;
+    if (destCarry < allocated) {
+      throw const FormatException('بهای مقصد برای برگشت دقیق کافی نیست.');
+    }
+    carrying[prov.destAssetKey] = destCarry - allocated;
+    carrying[prov.sourceAssetKey] =
+        (carrying[prov.sourceAssetKey] ?? BigInt.zero) + allocated;
+  }
+
+  bool _c4QtyAfterZeroWithCarry({
+    required String qty,
+    required BigInt carrying,
+  }) {
+    try {
+      return ZarExactDecimal.parse(qty).unscaled == BigInt.zero &&
+          carrying != BigInt.zero;
+    } on Object {
+      return true;
+    }
+  }
+
+  void _applyLaterC4PoolCarryingFromHistory({
+    required Map<String, Object?> event,
+    required String key,
+    required ZarExactDecimal qtyBefore,
+    required ZarExactDecimal qtyAfter,
+    required ZarExactDecimal delta,
+    required Map<String, BigInt> carrying,
+    required List<Map<String, Object?>> journals,
+    required Map<String, List<Map<String, Object?>>> linesByJournal,
+    required String inventoryGoldId,
+    required String cogsId,
+    required Map<String, List<Map<String, Object?>>> journalsByEvent,
+  }) {
+    final type = '${event['economic_type'] ?? ''}';
+    final totals = _c4EventInventoryTotals(
+      journals: journals,
+      linesByJournal: linesByJournal,
+      inventoryGoldId: inventoryGoldId,
+      cogsId: cogsId,
+    );
+    final current = carrying[key] ?? BigInt.zero;
+    if (type == 'openingInventory' ||
+        (type == 'delivery' && delta.unscaled > BigInt.zero)) {
+      if (totals.invDebit <= BigInt.zero || totals.invCredit != BigInt.zero) {
+        throw const FormatException(
+          'شواهد بهای تحصیل استخر C4 برای تطبیق مالی کافی نیست.',
+        );
+      }
+      carrying[key] = current + totals.invDebit;
+      return;
+    }
+    if (type == 'delivery' && delta.unscaled < BigInt.zero) {
+      final soldQty = delta.unsignedMagnitude().toString();
+      final expected = _c4AllocateWacCogs(
+        carrying: current,
+        remainingQuantity: qtyBefore.toString(),
+        soldQuantity: soldQty,
+      );
+      final validZero = journals.any(
+        (j) => '${j['memo'] ?? ''}'.contains('cogs:validZero'),
+      );
+      if (expected == BigInt.zero) {
+        if (!validZero &&
+            (totals.invCredit != BigInt.zero ||
+                totals.cogsDebit != BigInt.zero)) {
+          throw const FormatException(
+            'بهای صفر فروش استخر C4 با سند حسابداری هم‌خوان نیست.',
+          );
+        }
+      } else if (totals.invCredit != expected || totals.cogsDebit != expected) {
+        throw const FormatException(
+          'بهای تمام‌شده فروش استخر C4 با تاریخچه حسابداری هم‌خوان نیست.',
+        );
+      }
+      if (current < expected) {
+        throw const FormatException('بهای استخر C4 برای فروش کافی نیست.');
+      }
+      carrying[key] = current - expected;
+      if (qtyAfter.unscaled == BigInt.zero && carrying[key] != BigInt.zero) {
+        throw const FormatException(
+          'فروش نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    if (type == 'saleReturn') {
+      if (delta.unscaled <= BigInt.zero) {
+        throw const FormatException('جهت برگشت فروش استخر C4 نامعتبر است.');
+      }
+      if (totals.invDebit <= BigInt.zero ||
+          totals.invDebit != totals.cogsCredit) {
+        throw const FormatException(
+          'شواهد بهای برگشت فروش استخر C4 کافی نیست.',
+        );
+      }
+      final originalId = '${_c4EventPayload(event)['originalEventId'] ?? ''}'
+          .trim();
+      if (originalId.isEmpty) {
+        throw const FormatException(
+          'برگشت فروش استخر C4 بدون رویداد اصلی رد شد.',
+        );
+      }
+      final originalTotals = _c4EventInventoryTotals(
+        journals: journalsByEvent[originalId] ?? const <Map<String, Object?>>[],
+        linesByJournal: linesByJournal,
+        inventoryGoldId: inventoryGoldId,
+        cogsId: cogsId,
+      );
+      if (originalTotals.cogsDebit <= BigInt.zero &&
+          originalTotals.invCredit <= BigInt.zero) {
+        throw const FormatException(
+          'بهای فروش اصلی برای برگشت استخر C4 موجود نیست.',
+        );
+      }
+      final originalCogs = originalTotals.cogsDebit > BigInt.zero
+          ? originalTotals.cogsDebit
+          : originalTotals.invCredit;
+      if (totals.invDebit > originalCogs) {
+        throw const FormatException(
+          'بهای برگشت فروش از بهای فروش اصلی بیشتر است.',
+        );
+      }
+      carrying[key] = current + totals.invDebit;
+      return;
+    }
+    if (type == 'purchaseReturn') {
+      if (delta.unscaled >= BigInt.zero) {
+        throw const FormatException('جهت برگشت خرید استخر C4 نامعتبر است.');
+      }
+      if (totals.invCredit <= BigInt.zero) {
+        throw const FormatException(
+          'شواهد بهای برگشت خرید استخر C4 کافی نیست.',
+        );
+      }
+      if (current < totals.invCredit) {
+        throw const FormatException('بهای استخر C4 برای برگشت خرید کافی نیست.');
+      }
+      carrying[key] = current - totals.invCredit;
+      if (qtyAfter.unscaled == BigInt.zero && carrying[key] != BigInt.zero) {
+        throw const FormatException(
+          'برگشت خرید نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+        );
+      }
+      return;
+    }
+    throw const FormatException(
+      'اثر هزینه‌ای بعدی روی استخر C4 بدون شواهد کافی رد شد.',
+    );
   }
 
   /// Schema-7 melted blocks: real map+list rows required; legacy v5/v6 omit OK.
