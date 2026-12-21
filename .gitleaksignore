@@ -1,3 +1,8 @@
 # Synthetic Dart test idempotencyKey false positive (generic-api-key).
 # Not a credential — no rotation required.
 883e568952255d2235415f5f23ca76778de783e8:test/accounting/zar_accounting_p4_multicashbox_test.dart:generic-api-key:91
+
+# C4 lab permit identity comparison false positive (generic-api-key).
+# Matches local variable named `auth` + `.policyId ==` against public policy
+# constant `C4-NOLOSS-DEV-GOV` — not a credential; no rotation required.
+369718bcc2d6871a81505dc9bf7ff507c7b60eb7:lib/data/local/zar_accounting_sqlite_io.dart:generic-api-key:2585

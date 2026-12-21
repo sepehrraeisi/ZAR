@@ -7,6 +7,7 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
+import 'zar_c4_noloss_policy.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
 import 'zar_correction_posting.dart';
@@ -56,6 +57,14 @@ class ZarPostAccountingEvent {
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
     store.assertWorkspace(command.workspaceId);
     store.assertFinancialPoster(command.actorId);
+    if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
+      ZarC4NoLossPolicy.assertLabAuthorized(store);
+      if (!store.c4AtomicPostingSession) {
+        throw const FormatException(
+          'ارسال C4 فقط از مسیر اتمیک مخزن با پیوند محموله/سابقه مجاز است.',
+        );
+      }
+    }
 
     final fingerprint = command.fingerprint();
     final existingId = store.idempotencyToEventId[command.idempotencyKey];
@@ -353,6 +362,10 @@ class ZarPostAccountingEvent {
             payload: command.payload,
           ),
         );
+      case ZarSettlementEconomicType.physicalTransformation:
+        return _physicalTransformation(event, command);
+      case ZarSettlementEconomicType.physicalTransformationReversal:
+        return _physicalTransformationReversal(event, command);
       default:
         throw FormatException(
           'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',
@@ -2445,6 +2458,275 @@ class ZarPostAccountingEvent {
     return (
       snapshotId: snapshotId,
       intendedCashboxId: resolved.catalogPiece.cashboxId,
+    );
+  }
+
+  ZarCostBasisLayer? _c4LayerIncludingZero(String key) {
+    for (final layer in store.costLayers.values) {
+      if (layer.assetIdentityKey == key) return layer;
+    }
+    return null;
+  }
+
+  _BuiltEffects _physicalTransformation(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    ZarC4NoLossPolicy.assertLabAuthorized(store);
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: command.payload['policyId'] as String?,
+      policyVersion: command.payload['policyVersion'] as String?,
+    );
+    final sourceF = ZarC4NoLossPolicy.parseFineness(
+      (command.payload['sourceFineness'] as String?) ?? '',
+    );
+    final destF = ZarC4NoLossPolicy.parseFineness(
+      (command.payload['destFineness'] as String?) ?? '',
+    );
+    final sourceQty = ZarC4NoLossPolicy.parsePhysicalGrams(
+      (command.payload['sourceAlloyGrams'] as String?) ?? '',
+    );
+    final destQty = ZarC4NoLossPolicy.parsePhysicalGrams(
+      (command.payload['destAlloyGrams'] as String?) ?? '',
+    );
+    if (sourceF == destF) {
+      throw const FormatException('بازذوب هم‌کلید در این برش مجاز نیست.');
+    }
+    if (!ZarC4NoLossPolicy.destAlloyIsRepresentable(
+          sourceAlloy: sourceQty,
+          sourceFineness: sourceF,
+          destFineness: destF,
+        ) ||
+        !ZarC4NoLossPolicy.exactNoLossMatch(
+          sourceAlloy: sourceQty,
+          sourceFineness: sourceF,
+          destAlloy: destQty,
+          destFineness: destF,
+        )) {
+      throw const FormatException(
+        'مقدار مقصد با بقای دقیق طلای خالص هم‌خوان نیست.',
+      );
+    }
+    final sourceAsset = ZarAssetIdentity.parse(
+      ZarC4NoLossPolicy.canonicalGoldKey(sourceF),
+    );
+    final destAsset = ZarAssetIdentity.parse(
+      ZarC4NoLossPolicy.canonicalGoldKey(destF),
+    );
+    final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
+    if (cashboxId.isEmpty) {
+      throw const FormatException('شناسه صندوق/مکان الزامی است.');
+    }
+    final sourceLayer = store.costLayerForAsset(sourceAsset.key);
+    if (sourceLayer == null || sourceLayer.carryingCostToman <= BigInt.zero) {
+      throw const FormatException(
+        'تبدیل بدون بهای تمام‌شده معتبر مبدأ مسدود شد.',
+      );
+    }
+    final allocated = ZarMovingWeightedAverage.allocateCogs(
+      layer: sourceLayer,
+      soldQuantity: sourceQty.toString(),
+    );
+    if (allocated < BigInt.zero) {
+      throw const FormatException(
+        'تخصیص بهای تمام‌شده منفی برای تبدیل بدون زیان رد شد.',
+      );
+    }
+    // Floor-zero partial allocation is policy-conformant (§4.3): residual
+    // carrying stays on the source; dest acquires zero Toman. Zero journal
+    // lines are illegal, so emit movements/provenance with no journal.
+    // Do not widen acquireOnto's positive-cost rule — handle zero locally.
+    final ZarCostBasisLayer destLayer;
+    if (allocated == BigInt.zero) {
+      final existing = store.costLayerForAsset(destAsset.key);
+      if (existing == null) {
+        destLayer = ZarCostBasisLayer(
+          layerId: zarNewId('cbl'),
+          workspaceId: event.workspaceId,
+          assetIdentityKey: destAsset.key,
+          originalQuantity: destQty.toString(),
+          remainingQuantity: destQty.toString(),
+          carryingCostToman: BigInt.zero,
+          method: store.policy.meltedGoldCostMethod,
+          policyVersion: store.policy.version,
+          acquisitionEventId: event.eventId,
+          effectiveAt: event.effectiveAt,
+        );
+      } else {
+        final next = ZarExactDecimal.parse(existing.remainingQuantity).add(destQty);
+        existing.remainingQuantity = next.toString();
+        destLayer = existing;
+      }
+    } else {
+      destLayer = ZarMovingWeightedAverage.acquireOnto(
+        existing: store.costLayerForAsset(destAsset.key),
+        workspaceId: event.workspaceId,
+        asset: destAsset,
+        acquiredQuantity: destQty.toString(),
+        acquisitionCostToman: allocated,
+        acquisitionEventId: event.eventId,
+        effectiveAt: event.effectiveAt,
+        policy: store.policy,
+        method: store.policy.meltedGoldCostMethod,
+      );
+    }
+    final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NL-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'تبدیل بدون زیان ${sourceAsset.key}→${destAsset.key} policy=${ZarC4NoLossPolicy.policyKey}',
+            ),
+          ];
+    return _BuiltEffects(
+      journals: journals,
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: sourceAsset,
+          quantityDelta: '-${sourceQty.toString()}',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: destAsset,
+          quantityDelta: destQty.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+      costLayersUpserted: [sourceLayer, destLayer],
+    );
+  }
+
+  _BuiltEffects _physicalTransformationReversal(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    ZarC4NoLossPolicy.assertLabAuthorized(store);
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: command.payload['policyId'] as String?,
+      policyVersion: command.payload['policyVersion'] as String?,
+    );
+    final originalId =
+        (command.payload['originalEventId'] as String?)?.trim() ?? '';
+    final original = store.c4Provenance[originalId];
+    if (original == null) {
+      throw const FormatException('سابقه سیاست C4 برای برگشت یافت نشد.');
+    }
+    if ((original.reversedByEventId ?? '').trim().isNotEmpty) {
+      throw const FormatException('این تبدیل قبلاً برگشت خورده است.');
+    }
+    if (original.policyId != (command.payload['policyId'] as String?) ||
+        original.policyVersion != (command.payload['policyVersion'] as String?)) {
+      throw const FormatException(
+        'برگشت باید از سیاست ثبت‌شده روی رویداد اصلی استفاده کند.',
+      );
+    }
+    final allocated = BigInt.parse(original.allocatedCarryingToman);
+    if (allocated < BigInt.zero) {
+      throw const FormatException('بهای ثبت‌شده تبدیل برای برگشت نامعتبر است.');
+    }
+    final sourceLayer = _c4LayerIncludingZero(original.sourceAssetKey);
+    final destLayer = _c4LayerIncludingZero(original.destAssetKey);
+    if (sourceLayer == null || destLayer == null) {
+      throw const FormatException('لایه بهای تبدیل برای برگشت موجود نیست.');
+    }
+    if (destLayer.remainingQuantity != original.destQtyAfter ||
+        destLayer.carryingCostToman.toString() != original.destCarryingAfter ||
+        sourceLayer.remainingQuantity != original.sourceQtyAfter ||
+        sourceLayer.carryingCostToman.toString() !=
+            original.sourceCarryingAfter) {
+      throw const FormatException(
+        'برگشت پس از اثر هزینه‌ای بعدی روی استخر مبدأ یا مقصد مجاز نیست.',
+      );
+    }
+    if (destLayer.carryingCostToman < allocated) {
+      throw const FormatException('بهای مقصد برای برگشت دقیق کافی نیست.');
+    }
+    final destQty = ZarExactDecimal.parse(original.destAlloyGrams);
+    final sourceQty = ZarExactDecimal.parse(original.sourceAlloyGrams);
+    final destNext = ZarExactDecimal.parse(destLayer.remainingQuantity).add(
+      ZarExactDecimal.parseSigned('-${destQty.toString()}'),
+    );
+    if (destNext.unscaled < BigInt.zero) {
+      throw const FormatException('مانده مقصد برای برگشت کافی نیست.');
+    }
+    destLayer.remainingQuantity = destNext.toString();
+    destLayer.carryingCostToman -= allocated;
+    if (destNext.unscaled == BigInt.zero &&
+        destLayer.carryingCostToman != BigInt.zero) {
+      throw const FormatException(
+        'برگشت نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+      );
+    }
+    final sourceNext = ZarExactDecimal.parse(
+      sourceLayer.remainingQuantity,
+    ).add(sourceQty);
+    sourceLayer.remainingQuantity = sourceNext.toString();
+    sourceLayer.carryingCostToman += allocated;
+    final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
+    if (cashboxId.isEmpty) {
+      throw const FormatException('شناسه صندوق/مکان الزامی است.');
+    }
+    final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NLR-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'برگشت تبدیل بدون زیان ${original.sourceAssetKey}←${original.destAssetKey}',
+            ),
+          ];
+    return _BuiltEffects(
+      journals: journals,
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.parse(original.destAssetKey),
+          quantityDelta: '-${destQty.toString()}',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.parse(original.sourceAssetKey),
+          quantityDelta: sourceQty.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+      costLayersUpserted: [sourceLayer, destLayer],
     );
   }
 
