@@ -1,6 +1,7 @@
 # E2-C4 — Local No-Loss Transformation Implementation (DEV/LAB)
 
-**Package status:** **E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW**  
+**Package status:** **E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**  
+**Independent acceptance review:** [`6446699074`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6446699074) on engineering `17109cfc26455b442d6649b754c5392a99a721d9` / reviewed docs `db5c0d2560d499ccf7ee64f7f4679e8e7781b10c`. R1a, R2a, R3a, R4a and R5 resolved within the accepted bounded scope.  
 **Owner implementation authorization:** Draft [#211](https://github.com/sepehrraeisi/ZAR/pull/211) comment [`7895916871`](https://github.com/sepehrraeisi/ZAR/pull/211#issuecomment-7895916871) («بله، اجازه می‌دم»).  
 **Independent boundary review request:** Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) review [`6438089699`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6438089699) on residual baseline `01835dabc4a5d5e9e9d272d413d0937a0143b05f`.  
 **Prior residual review:** [`6433200502`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6433200502) on baseline `369718bcc2d6871a81505dc9bf7ff507c7b60eb7` (C4-R1…R5; baselines preserved).  
@@ -10,7 +11,7 @@
 **Policy:** `C4-NOLOSS-DEV-GOV-v0.2` — isolated **DEV/LAB ONLY**.  
 **Engineering SHA:** `17109cfc26455b442d6649b754c5392a99a721d9`  
 **Implementation branch:** `feature/e2c4-noloss-transformation-lab-impl`  
-**Draft implementation PR:** [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — stacked on `#211` tip; **NOT ACCEPTED**  
+**Draft implementation PR:** [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — stacked on `#211` tip; **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; Draft/unmerged  
 **Draft design record (unchanged):** [#211](https://github.com/sepehrraeisi/ZAR/pull/211) @ `af92086ada809f2ab044fb82ea3f1a228dadc018`  
 **CI pin (do not merge):** Draft [#218](https://github.com/sepehrraeisi/ZAR/pull/218) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation`  
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, C5, or D6/D7/D8 loss/fee/byproduct activation.  
@@ -45,7 +46,9 @@
 | C4-R2a finance engineering SHA | `9805275d8f7110c17c52fdcc05ef514daddaa92c` |
 | C4-R2a documentation SHA | `e7c0b73bbbedba0ad5958f9d0656434e82543e87` |
 | Causal-order review | `6443960981` on `9805275…` / `e7c0b73…` |
-| Implementation Draft PR | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — Draft/unmerged; **NOT ACCEPTED** |
+| Implementation Draft PR | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) — Draft/unmerged; **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY** |
+| Independent acceptance review | `6446699074` on engineering `17109cf…` / docs `db5c0d2…` |
+| Reviewed documentation SHA | `db5c0d2560d499ccf7ee64f7f4679e8e7781b10c` — docs-only vs engineering |
 | Prior CI pin (historical; do not merge) | Draft [#217](https://github.com/sepehrraeisi/ZAR/pull/217) @ `9805275…` |
 | Prior CI pin (historical; do not merge) | Draft [#216](https://github.com/sepehrraeisi/ZAR/pull/216) @ `08d67ee…` |
 | Prior CI pin (historical; do not merge) | Draft [#214](https://github.com/sepehrraeisi/ZAR/pull/214) @ `857f781…` |
@@ -160,7 +163,7 @@ No recursive CI pinning.
 
 | ID | InitialStatus | This package | Product |
 | --- | --- | --- | --- |
-| MLT-03 | PLANNED | DEV/LAB no-loss physical transform boundary-corrected; not accepted | **Incomplete** |
+| MLT-03 | PLANNED | DEV/LAB no-loss physical transform accepted bounded; product incomplete | **Incomplete** |
 | TX-15 | PLANNED | DEV/LAB transform poster + exact carrying; shortage/loss still blocked | **Incomplete** |
 | MLT-01/02/04 | PARTIAL | Preserved | Incomplete |
 | ACC-14/15/16/17 | various | Preserved | Incomplete |
@@ -174,10 +177,11 @@ D5/D9 remain unactivated for commercial use. D6/D7/D8 remain blocked. Independen
 
 ## 9. Disposition
 
-**E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW**
+**E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**
 
-Engineering SHA **`17109cfc26455b442d6649b754c5392a99a721d9`**. Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) is the stacked implementation review record. Draft #211 remains the design/governance record and was not modified. No self-acceptance, merge, force-push, production, C5, commercial compliance claim, or fabricated specialist approval.
+Independent acceptance review **`6446699074`**. Accepted engineering SHA **`17109cfc26455b442d6649b754c5392a99a721d9`**. Reviewed documentation SHA **`db5c0d2560d499ccf7ee64f7f4679e8e7781b10c`**. Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) remains Draft/unmerged. Draft #211 remains the design/governance record and was not modified. R1a, R2a, R3a, R4a and R5 are resolved within the accepted bounded scope. No merge, force-push, production, C5 implementation, commercial compliance claim, or fabricated specialist approval.
 
-**Remaining limitations:** isolated DEV/LAB only; D6/D7/D8 blocked; MLT-03/TX-15 product-incomplete; independently authenticated specialist approval not recorded; stacked Draft #212 does not trigger Phase A2 / Supply Chain; live backup drain SKIP is not PASS; process-local `rawDatabase` SQL on a disposable lab fixture remains outside the public C4 write APIs and is not a public authority activator; causal-order proof is a bounded lab reconstruction and fails closed when history exceeds the reconstruction bound.
+**Remaining limitations:** isolated DEV/LAB only; conservative causal-order restrictions and the 16-candidate proof boundary; potential conservative false-positive holds and computational limitations of prefix search; live backup drain SKIP is not PASS; independently authenticated specialist approval not recorded; D6/D7/D8 blocked; D5/D9 not commercially activated; integer Toman unchanged; MLT-03/TX-15 product-incomplete; stacked Draft #212 does not trigger Phase A2 / Supply Chain; process-local `rawDatabase` SQL on a disposable lab fixture remains outside the public C4 write APIs and is not a public authority activator; production-grade causal authority and certification of arbitrary corrupted histories are not claimed. Reviewer independently verified five check-runs and the mutated `posting_seq` witness; reported 27 focused / 1031 PASS / 1 SKIP / regression / web evidence was not independently rerun by the reviewer.
 
-**STOP: E2-C4 — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV/LAB BOUNDARY REVIEW.**
+**STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**  
+**C5 remains unauthorized.** **E2-C5 — SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
