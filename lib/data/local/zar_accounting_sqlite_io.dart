@@ -3016,6 +3016,19 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (((ev['actor_id'] as String?) ?? '') != rec.actorId) {
         throw const FormatException('بازیگر رویداد C4 با سابقه سیاست هم‌خوان نیست.');
       }
+      if (((ev['workspace_id'] as String?) ?? '') != workspaceId) {
+        throw const FormatException('رویداد C4 متعلق به فضای دیگری است.');
+      }
+      final evCreatedRaw = (ev['created_at'] as String?) ?? '';
+      if (evCreatedRaw.isEmpty ||
+          DateTime.parse(evCreatedRaw).toUtc() != rec.recordedAt.toUtc()) {
+        throw const FormatException(
+          'زمان رویداد C4 با سابقه سیاست هم‌خوان نیست.',
+        );
+      }
+      if (provByEvent.containsKey(rec.eventId)) {
+        throw const FormatException('سابقه سیاست C4 تکراری رد شد.');
+      }
       provByEvent[rec.eventId] = rec;
     }
     for (final ev in events.values) {
@@ -3149,6 +3162,45 @@ WHERE obligation_id = ? AND workspace_id = ?
             'برگشت C4 با رویداد اصلی از نظر بهای انتقال/محموله هم‌خوان نیست.',
           );
         }
+        if ((original.reversedByEventId ?? '').trim() != id) {
+          throw const FormatException(
+            'برگشت C4 بدون پیوند reciprocal معکوس به رویداد اصلی رد شد.',
+          );
+        }
+        if ((prov.originalEventId ?? '').trim() != original.eventId) {
+          throw const FormatException(
+            'پیوند رویداد اصلی برگشت C4 با سابقه سیاست هم‌خوان نیست.',
+          );
+        }
+      } else if ((prov.originalEventId ?? '').trim().isNotEmpty) {
+        throw const FormatException(
+          'رویداد تبدیل C4 نباید پیوند رویداد اصلی داشته باشد.',
+        );
+      }
+    }
+    for (final rec in provByEvent.values) {
+      if (rec.kind != 'physicalTransformation') continue;
+      final reversedBy = (rec.reversedByEventId ?? '').trim();
+      if (reversedBy.isEmpty) {
+        final dangling = provByEvent.values.any(
+          (p) =>
+              p.kind == 'physicalTransformationReversal' &&
+              (p.originalEventId ?? '').trim() == rec.eventId,
+        );
+        if (dangling) {
+          throw const FormatException(
+            'برگشت C4 بدون علامت reciprocal روی رویداد اصلی رد شد.',
+          );
+        }
+        continue;
+      }
+      final reversal = provByEvent[reversedBy];
+      if (reversal == null ||
+          reversal.kind != 'physicalTransformationReversal' ||
+          (reversal.originalEventId ?? '').trim() != rec.eventId) {
+        throw const FormatException(
+          'پیوند reciprocal برگشت C4 ناقص یا ناسازگار است.',
+        );
       }
     }
     for (final lot in lineageLots) {

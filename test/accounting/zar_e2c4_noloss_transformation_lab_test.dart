@@ -1348,29 +1348,132 @@ void main() {
     untrusted.close();
   });
 
-  test('C4-R2 corrupted allocated carrying restore rejects with freeze', () async {
-    final lab = await boot(ws: labWs, authorizeLab: true);
-    await seedW2Opening(lab, labWs);
-    expect(transform(lab, ws: labWs, key: 'r2-src').allowed, isTrue);
-    final backup = Map<String, Object?>.from(lab.db.exportBackup(labWs));
-    final before = freeze(labWs, lab.db, lab.repo);
-    final prov = Map<String, Object?>.from(backup['c4PolicyProvenance'] as Map);
-    final rows = [
-      for (final raw in (prov['rows'] as List))
+  Map<String, Object?> cloneBackup(Map<String, Object?> backup) =>
+      Map<String, Object?>.from(jsonDecode(jsonEncode(backup)) as Map);
+
+  List<Map<String, Object?>> backupRows(Map<String, Object?> backup, String key) {
+    final block = Map<String, Object?>.from(backup[key] as Map);
+    return [
+      for (final raw in (block['rows'] as List))
         Map<String, Object?>.from(raw as Map),
     ];
-    rows.first['allocated_carrying_toman'] = '1';
-    backup['c4PolicyProvenance'] = {'rows': rows};
-    final target = await boot(ws: labWs, authorizeLab: true);
-    final beforeTarget = freeze(labWs, target.db, target.repo);
-    expect(
-      () => target.db.restoreBackup(backup, targetWorkspaceId: labWs),
-      throwsFormatException,
+  }
+
+  test('C4-R2 equal-cardinality restore corruptions reject with freeze', () async {
+    final lab = await boot(ws: labWs, authorizeLab: true);
+    await seedW2Opening(lab, labWs);
+    final posted = transform(lab, ws: labWs, key: 'r2-src');
+    expect(posted.allowed, isTrue, reason: posted.denialFa);
+    final reversed = lab.cmds.reverseNoLossFinenessTransformation(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      originalEventId: posted.value!.event.eventId,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 6)),
+      reason: 'برگشت برای شاهد گراف',
+      idempotencyKey: 'r2-rev',
     );
-    expectFrozen(freeze(labWs, target.db, target.repo), beforeTarget);
+    expect(reversed.allowed, isTrue, reason: reversed.denialFa);
+    final originalBackup = cloneBackup(lab.db.exportBackup(labWs));
+    final before = freeze(labWs, lab.db, lab.repo);
+
+    Future<void> expectReject(void Function(Map<String, Object?> backup) mutate) async {
+      final corrupted = cloneBackup(originalBackup);
+      mutate(corrupted);
+      final target = await boot(ws: labWs, authorizeLab: true);
+      final beforeTarget = freeze(labWs, target.db, target.repo);
+      final peer = await boot(ws: commercialWs);
+      await seedW2Opening(peer, commercialWs);
+      final beforePeer = freeze(commercialWs, peer.db, peer.repo);
+      expect(
+        () => target.db.restoreBackup(corrupted, targetWorkspaceId: labWs),
+        throwsFormatException,
+      );
+      expectFrozen(freeze(labWs, target.db, target.repo), beforeTarget);
+      expectFrozen(freeze(commercialWs, peer.db, peer.repo), beforePeer);
+      target.db.close();
+      peer.db.close();
+    }
+
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      rows.firstWhere((r) => r['kind'] == 'physicalTransformation')
+          ['allocated_carrying_toman'] = '1';
+      backup['c4PolicyProvenance'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      rows.first['event_id'] = 'forged-c4-event';
+      backup['c4PolicyProvenance'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      rows.firstWhere((r) => r['kind'] == 'physicalTransformation')['kind'] =
+          'physicalTransformationReversal';
+      backup['c4PolicyProvenance'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'movements');
+      final c4 = rows.where((r) => r['event_id'] == posted.value!.event.eventId);
+      final consume = c4.firstWhere(
+        (r) => '${r['quantity_delta']}'.startsWith('-'),
+      );
+      consume['asset_identity_key'] = 'gold:750';
+      backup['movements'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'meltedLotBindings');
+      final bind = rows.firstWhere(
+        (r) =>
+            r['event_id'] == posted.value!.event.eventId &&
+            r['kind'] == 'transformConsume',
+      );
+      bind['kind'] = 'transformProduce';
+      backup['meltedLotBindings'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      rows.firstWhere((r) => r['kind'] == 'physicalTransformation')
+          ['reversed_by_event_id'] = 'missing-reversal';
+      backup['c4PolicyProvenance'] = {'rows': rows};
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      final extra = Map<String, Object?>.from(rows.first);
+      extra['event_id'] = lab.repo.memoryStore.events.values
+          .firstWhere(
+            (e) => e.economicType == ZarSettlementEconomicType.contribution,
+          )
+          .eventId;
+      extra['kind'] = 'ownerContribution';
+      backup['c4PolicyProvenance'] = {
+        'rows': [...rows, extra],
+      };
+    });
+    await expectReject((backup) {
+      final rows = backupRows(backup, 'c4PolicyProvenance');
+      backup['c4PolicyProvenance'] = {
+        'rows': [...rows, Map<String, Object?>.from(rows.first)],
+      };
+    });
+
+    final roundTrip = await boot(ws: labWs);
+    roundTrip.db.restoreBackup(originalBackup, targetWorkspaceId: labWs);
+    roundTrip.repo.rehydrateFromSqlite();
+    expect(roundTrip.db.loadC4PolicyProvenance(labWs), hasLength(2));
+    expect(roundTrip.repo.meltedLotRemainingGrams('L740'), '150');
+    expect(roundTrip.repo.memoryStore.c4LabAuthorized, isFalse);
+    roundTrip.repo.authorizeC4Lab();
+    expect(roundTrip.repo.memoryStore.c4LabAuthorized, isTrue);
+    expect(poolQty(roundTrip.repo, 'gold:740'), '150');
+    expect(carrying(roundTrip.repo, 'gold:740'), BigInt.from(1500000000));
+    expect(poolQty(roundTrip.repo, 'gold:750'), '26');
+    expect(carrying(roundTrip.repo, 'gold:750'), BigInt.from(260000000));
+
     expectFrozen(freeze(labWs, lab.db, lab.repo), before);
     lab.db.close();
-    target.db.close();
+    roundTrip.db.close();
   });
 
   test('C4-R5 high-scale finite dest and zero-floor carrying transfer', () async {
@@ -1448,5 +1551,306 @@ void main() {
     final prov = h.db.loadC4PolicyProvenance(labWs).single;
     expect(prov.allocatedCarryingToman, '0');
     h.db.close();
+  });
+
+  test('C4-R4 source later consumption plus compensating return still blocks reversal', () async {
+    final h = await boot(ws: labWs, authorizeLab: true);
+    await seedW2Opening(h, labWs);
+    final posted = transform(h, ws: labWs, key: 'r4-src');
+    expect(posted.allowed, isTrue, reason: posted.denialFa);
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      personId: 'cust-r4s',
+      asset: ZarAssetIdentity.gold(fineness: '740'),
+      quantity: '1',
+      amountToman: BigInt.from(12000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 7)),
+      tradeId: 'r4s',
+      idempotencyKey: 'r4s-a',
+    );
+    expect(sell.allowed, isTrue, reason: sell.denialFa);
+    final dlv = h.cmds.postDelivery(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      obligationId: goldReceiveObl(sell.value!, 'gold:740'),
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 8)),
+      idempotencyKey: 'r4s-d',
+      meltedLotId: 'L740',
+    );
+    expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+    final cogs = dlv.value!.journals
+        .expand((j) => j.lines)
+        .where((l) => l.debitToman == BigInt.from(10000000))
+        .fold<BigInt>(BigInt.zero, (s, l) => s + l.debitToman);
+    expect(cogs, BigInt.from(10000000));
+    final ret = h.cmds.postSaleReturn(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      originalEventId: dlv.value!.event.eventId,
+      personId: 'cust-r4s',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 9)),
+      reason: 'برگشت جبرانی فروش مبدأ',
+      idempotencyKey: 'r4s-r',
+    );
+    expect(ret.allowed, isTrue, reason: ret.denialFa);
+    expect(poolQty(h.repo, 'gold:740'), '75');
+    expect(carrying(h.repo, 'gold:740'), BigInt.from(750000000));
+    final before = freeze(labWs, h.db, h.repo);
+    final unsafe = h.cmds.reverseNoLossFinenessTransformation(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      originalEventId: posted.value!.event.eventId,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 10)),
+      reason: 'برگشت پس از مصرف مبدأ',
+      idempotencyKey: 'r4s-rev',
+    );
+    expect(unsafe.allowed, isFalse);
+    expectFrozen(freeze(labWs, h.db, h.repo), before);
+    expect(carrying(h.repo, 'gold:740'), BigInt.from(750000000));
+    h.db.close();
+  });
+
+  test('C4-R3 backwards-clock hold, snapshot keep/reject, reopen, peer isolation', () async {
+    final dir = await Directory.systemTemp.createTemp('e2c4-r3-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final path = '${dir.path}/acct.db';
+    final h = await boot(ws: labWs, authorizeLab: true, path: path);
+    await seedW2Opening(h, labWs);
+    final posted = transform(h, ws: labWs, key: 'r3');
+    expect(posted.allowed, isTrue, reason: posted.denialFa);
+    final sell = h.cmds.postSaleAgreement(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      personId: 'cust-r3',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '1',
+      amountToman: BigInt.from(20000000),
+      actorId: actor,
+      effectiveAt: day.subtract(const Duration(hours: 2)),
+      tradeId: 'r3u',
+      idempotencyKey: 'r3u-a',
+    );
+    expect(sell.allowed, isTrue, reason: sell.denialFa);
+    final unbound = h.cmds.postDelivery(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      obligationId: goldReceiveObl(sell.value!, 'gold:750'),
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.subtract(const Duration(hours: 1)),
+      idempotencyKey: 'r3u-d',
+    );
+    expect(unbound.allowed, isTrue, reason: unbound.denialFa);
+    h.writer.postContribution(
+      cashboxId: cash,
+      amountToman: BigInt.from(7000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 12)),
+      idempotencyKey: 'r3-cash',
+    );
+    final reversed = h.cmds.reverseNoLossFinenessTransformation(
+      permissions: owner(labWs),
+      workspaceId: labWs,
+      originalEventId: posted.value!.event.eventId,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 13)),
+      reason: 'برگشت باید نگه داشته شود',
+      idempotencyKey: 'r3-rev',
+    );
+    expect(reversed.allowed, isFalse);
+
+    final posts = <Map<String, Object?>>[];
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    var snapshotMode = 'empty';
+    server.listen((req) async {
+      final raw = await utf8.decoder.bind(req).join();
+      if (req.method == 'GET' && req.uri.path.contains('/accounting/snapshot')) {
+        req.response.headers.contentType = ContentType.json;
+        if (snapshotMode == 'stripped') {
+          req.response.write(
+            jsonEncode({
+              'workspaceId': labWs,
+              'complete': true,
+              'events': [
+                {
+                  'eventId': posted.value!.event.eventId,
+                  'idempotencyKey': 'r3',
+                  'economicType': 'physicalTransformation',
+                },
+              ],
+              'movements': const [],
+              'journals': const [],
+              'obligations': const [],
+              'fulfilments': const [],
+              'receipts': const [],
+              'costBasis': const [],
+              'accounts': const [],
+              'periods': const [],
+              'policies': const [],
+              'audits': const [],
+            }),
+          );
+        } else {
+          req.response.write(
+            jsonEncode({
+              'workspaceId': labWs,
+              'complete': true,
+              'events': const [],
+              'movements': const [],
+              'journals': const [],
+              'obligations': const [],
+              'fulfilments': const [],
+              'receipts': const [],
+              'costBasis': const [],
+              'accounts': const [],
+              'periods': const [],
+              'policies': const [],
+              'audits': const [],
+            }),
+          );
+        }
+        await req.response.close();
+        return;
+      }
+      if (req.method == 'POST' && req.uri.path.contains('/accounting/post')) {
+        final body = Map<String, Object?>.from(jsonDecode(raw) as Map);
+        posts.add(body);
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode({
+            'eventId': body['localEventId'],
+            'payloadFingerprint': h.db.eventPayloadFingerprint(
+              '${body['localEventId'] ?? ''}',
+            ),
+            'idempotencyKey': body['idempotencyKey'],
+            'workspaceId': labWs,
+          }),
+        );
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 200;
+      req.response.headers.contentType = ContentType.json;
+      req.response.write('{}');
+      await req.response.close();
+    });
+    final cloud = ZarCloudOfflineRepository(
+      remote: ZarPocketBaseRepository(
+        client: ZarPocketBaseClient(
+          baseUrl: 'http://${server.address.host}:${server.port}',
+          requireHttps: false,
+        ),
+        workspaceId: labWs,
+        businessId: labWs,
+      ),
+      local: ZarLocalRepository(h.db.local!),
+      outbox: ZarSyncOutbox(h.db.local!),
+      accounting: h.db,
+      onAccountingSnapshotApplied: h.repo.rehydrateFromSqlite,
+    );
+    await cloud.drainOutbox();
+    await cloud.drainOutbox();
+    expect(
+      posts.any((p) => p['economicType'] == 'physicalTransformation'),
+      isFalse,
+    );
+    expect(
+      posts.any((p) => '${p['localEventId']}' == unbound.value!.event.eventId),
+      isFalse,
+    );
+    expect(posts.any((p) => p['idempotencyKey'] == 'r3-cash'), isTrue);
+
+    final keepBefore = freeze(labWs, h.db, h.repo);
+    h.db.applyServerAccountingSnapshot(
+      {
+        'workspaceId': labWs,
+        'complete': true,
+        'events': const [],
+        'movements': const [],
+        'journals': const [],
+        'obligations': const [],
+        'fulfilments': const [],
+        'receipts': const [],
+        'costBasis': const [],
+        'accounts': const [],
+        'periods': const [],
+        'policies': const [],
+        'audits': const [],
+      },
+      workspaceId: labWs,
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(h.db.loadC4PolicyProvenance(labWs), isNotEmpty);
+    expect(h.repo.memoryStore.c4LabAuthorized, isTrue);
+    expect(carrying(h.repo, 'gold:750'), BigInt.from(999900000));
+    expect(h.repo.meltedLotRemainingGrams('L750C'), '74');
+    expect(keepBefore['provenance'], freeze(labWs, h.db, h.repo)['provenance']);
+
+    final rejectBefore = freeze(labWs, h.db, h.repo);
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        {
+          'workspaceId': labWs,
+          'complete': true,
+          'events': [
+            {
+              'eventId': posted.value!.event.eventId,
+              'idempotencyKey': 'r3',
+              'economicType': 'physicalTransformation',
+            },
+          ],
+          'movements': const [],
+          'journals': const [],
+          'obligations': const [],
+          'fulfilments': const [],
+          'receipts': const [],
+          'costBasis': const [],
+          'accounts': const [],
+          'periods': const [],
+          'policies': const [],
+          'audits': const [],
+        },
+        workspaceId: labWs,
+      ),
+      throwsFormatException,
+    );
+    expectFrozen(freeze(labWs, h.db, h.repo), rejectBefore);
+
+    final peer = await boot(ws: commercialWs);
+    await seedW2Opening(peer, commercialWs);
+    final beforePeer = freeze(commercialWs, peer.db, peer.repo);
+    h.db.close();
+    final reopened = await ZarAccountingSqlite.openDisposableC4LabFixtureFile(
+      path,
+    );
+    final repo = ZarPersistentAccountingRepository(
+      db: reopened,
+      workspaceId: labWs,
+      enqueueOutbox: true,
+    );
+    repo.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+    expect(repo.memoryStore.c4LabAuthorized, isTrue);
+    expect(reopened.loadC4PolicyProvenance(labWs), isNotEmpty);
+    expect(carrying(repo, 'gold:750'), BigInt.from(999900000));
+    expectFrozen(freeze(commercialWs, peer.db, peer.repo), beforePeer);
+    reopened.close();
+    peer.db.close();
   });
 }
