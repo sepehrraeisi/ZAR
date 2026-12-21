@@ -23,7 +23,7 @@
 | Accepted C4 engineering | `17109cfc26455b442d6649b754c5392a99a721d9` — review `6446699074` |
 | Scope acceptance / implementation authorization | review `6446932308` |
 | Engineering SHA | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA | docs-only commit on `feature/e2c5-fivepath-integration` after engineering `90c1232…`; not claimed as five-check green |
+| Documentation SHA | `17c2b7d2b293e43ed03f83b0d760bc54ccd75242` — docs-only vs engineering `90c1232…`; not claimed as five-check green |
 | Implementation branch | `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl`; **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |

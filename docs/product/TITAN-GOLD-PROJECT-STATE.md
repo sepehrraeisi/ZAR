@@ -153,6 +153,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C5 scope preparation | `docs/stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md` — accepted boundary; implementation later authorized by review `6446932308` |
 | E2-C5 implementation branch | `feature/e2c5-fivepath-integration` — stacked on C4 closure `050035d…` — **NOT ACCEPTED** |
 | **E2-C5 engineering SHA** | **`90c1232656ddb68cbdc3ffaf594be93852eced7f`** — five required checks SUCCESS via Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222); Flutter **1050 PASS / 1 SKIP** |
+| E2-C5 documentation SHA | `17c2b7d2b293e43ed03f83b0d760bc54ccd75242` — docs-only vs engineering; pending independent review; not claimed as five-check green |
 | E2-C5 Draft PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — Draft/unmerged; **NOT ACCEPTED** |
 | E2-C5 CI pin (do not merge) | Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222) @ `90c1232…`; base `feature/e2c2-exact-weight-quotation` |
 | E2-C5 implementation evidence | `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md` — pending independent review |
