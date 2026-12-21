@@ -24,6 +24,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
     this.shopName,
     this.files = const PlatformBackupFileService(),
     this.marketQuotes = const [],
+    this.meltedReportsFa,
   });
 
   final ZarAccountingLedgerStore store;
@@ -32,6 +33,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
   final String? shopName;
   final BackupFileService files;
   final List<ZarMarketRateQuote> marketQuotes;
+  final String? meltedReportsFa;
 
   @override
   State<FinancialReportsHubScreen> createState() =>
@@ -126,9 +128,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
   void _openProDenied() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-          'دسترسی به گزارش‌های حرفه‌ای برای این کاربر فعال نیست.',
-        ),
+        content: Text('دسترسی به گزارش‌های حرفه‌ای برای این کاربر فعال نیست.'),
       ),
     );
   }
@@ -202,16 +202,17 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
-            Text(
-              'خلاصه ساده',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text('خلاصه ساده', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Text(
               definitive ? 'قطعی' : 'ناقص',
               key: const ValueKey('report-definitive'),
             ),
-            _card(context, 'الان چقدر پول دارم؟', _money(cashOnHand, definitive: definitive)),
+            _card(
+              context,
+              'الان چقدر پول دارم؟',
+              _money(cashOnHand, definitive: definitive),
+            ),
             _card(
               context,
               'چقدر طلب دارم؟',
@@ -238,6 +239,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
               _money(pl.operatingExpenses, definitive: definitive),
             ),
             ..._manufacturedSummaryCards(context),
+            ..._meltedSummaryCards(context),
             if (!definitive)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -351,8 +353,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                       ],
                       footer: cf.completeness == ZarReportCompleteness.complete
                           ? null
-                          : cf.note ??
-                              'جریان نقد این نما قطعی نیست.',
+                          : cf.note ?? 'جریان نقد این نما قطعی نیست.',
                     );
                   },
                 ),
@@ -381,7 +382,10 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                         ('حقوق دفتری', m.bookEquityToman),
                         if (m.bookValueSubtotalToman != null)
                           ('زیرجمع دفتری', m.bookValueSubtotalToman!),
-                        ('ارزش بازار موجودی (نقل‌قول‌شده)', m.inventoryMarketToman),
+                        (
+                          'ارزش بازار موجودی (نقل‌قول‌شده)',
+                          m.inventoryMarketToman,
+                        ),
                         if (m.status == ZarMarketValuationStatus.complete) ...[
                           ('شکاف ارزیابی', m.unrealizedGapToman),
                           ('خالص ارزش روز', m.marketNetWorthToman),
@@ -391,7 +395,8 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
                         context,
                         title: 'ارزش روز سرمایه',
                         lines: lines,
-                        footer: m.note ??
+                        footer:
+                            m.note ??
                             (m.status == ZarMarketValuationStatus.complete
                                 ? null
                                 : 'ارزش‌گذاری بازار ناقص/ناموجود — جمع کامل ارائه نمی‌شود.'),
@@ -406,12 +411,87 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
     );
   }
 
+  List<Widget> _meltedSummaryCards(BuildContext context) {
+    final engine = ZarReportingEngine(widget.store);
+    final valuation = engine.inventoryValuation();
+    final meltedRows = [
+      for (final row in valuation.rows)
+        if (row.asset.isMeltedGold) row,
+    ];
+    final overlay = (widget.meltedReportsFa ?? '').trim();
+    if (meltedRows.isEmpty && overlay.isEmpty) return const [];
+    final cards = <Widget>[
+      const SizedBox(height: 8),
+      Text(
+        'طلای آب‌شده (دفتر یکتا)',
+        key: const ValueKey('melted-report-section'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+    ];
+    if (overlay.isNotEmpty && overlay != 'ناموجود') {
+      cards.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(overlay, key: const ValueKey('melted-report-canonical')),
+        ),
+      );
+    }
+    for (final row in meltedRows) {
+      final fineness = row.asset.key.startsWith('gold:')
+          ? row.asset.key.substring(5)
+          : row.asset.key;
+      final finenessInt = int.tryParse(fineness);
+      String eq = 'ناموجود';
+      String pure = 'ناموجود';
+      if (finenessInt != null) {
+        pure = ZarMeltedQuotationMath.pureGoldGrams(
+          actualAlloyGrams: row.ownedQuantity,
+          fineness: finenessInt,
+        );
+        eq = ZarMeltedQuotationMath.equivalentGramsDisplay(
+          actualAlloyGrams: row.ownedQuantity,
+          fineness: finenessInt,
+          referenceFineness: 750,
+        );
+      }
+      cards.add(
+        _card(
+          context,
+          'موجودی طلا عیار $fineness',
+          '${row.ownedQuantity} گرم · معادل ۷۵۰ $eq · خالص $pure',
+        ),
+      );
+      cards.add(
+        _card(
+          context,
+          'بهای دفتری عیار $fineness',
+          row.carryingAvailable
+              ? _money(row.carryingCostToman, definitive: true)
+              : 'ناموجود',
+        ),
+      );
+    }
+    if (_mayViewSensitive) {
+      final pl = engine.profitAndLoss();
+      cards.add(
+        _card(
+          context,
+          'سود تحقق‌یافته',
+          _money(
+            pl.grossProfit,
+            definitive: pl.completeness == ZarReportCompleteness.complete,
+          ),
+        ),
+      );
+    }
+    return cards;
+  }
+
   List<Widget> _manufacturedSummaryCards(BuildContext context) {
     if (!_mayViewSensitive) return const [];
     final reports = ZarAccountingReports(widget.store);
     final dash = reports.manufacturedDashboard();
-    final incomplete =
-        dash.completeness != ZarReportCompleteness.complete;
+    final incomplete = dash.completeness != ZarReportCompleteness.complete;
     final carry = dash.carryingAvailable
         ? _money(dash.ownedCarryingCostToman, definitive: !incomplete)
         : 'ناموجود';
@@ -422,11 +502,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         key: const ValueKey('manufactured-report-section'),
         style: Theme.of(context).textTheme.titleSmall,
       ),
-      _card(
-        context,
-        'بهای دفتری مصنوعات ملکی',
-        carry,
-      ),
+      _card(context, 'بهای دفتری مصنوعات ملکی', carry),
       _card(
         context,
         'درآمد شناسایی‌شده مصنوعات',
