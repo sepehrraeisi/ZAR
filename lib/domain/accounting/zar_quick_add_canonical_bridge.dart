@@ -45,6 +45,8 @@ class ZarQuickAddCanonicalBridge {
     BigInt? settledToman,
     /// Authoritative B2 snapshot for manufactured unique-piece Quick Add.
     String? pricingSnapshotId,
+    /// Authoritative C3 lot for melted gold delivery.
+    String? meltedLotId,
     /// Runs inside the same SQLite transaction as accounting+outbox.
     void Function()? opsWriter,
     String? debugFailAt,
@@ -285,6 +287,7 @@ class ZarQuickAddCanonicalBridge {
       deliveredQuantity: deliveredQuantity,
       settledToman: settled,
       pricingSnapshotId: pricingSnapshotId,
+      meltedLotId: meltedLotId,
     );
 
     final receipts = writer.runAtomic(
