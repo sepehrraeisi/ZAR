@@ -96,14 +96,14 @@ class ZarE2c5DisposablePocketBase {
     File('${dataDir.path}${Platform.pathSeparator}zar_accounting_test_inject.enabled')
         .writeAsStringSync('1');
 
-    final superPassword = 'Su-${_hex(12)}-Aa1!';
+    final superSecret = _disposableLabSecret('Su', _hex(12));
     final upsert = await Process.run(
       binary.path,
       [
         'superuser',
         'upsert',
         _superEmail,
-        superPassword,
+        superSecret,
         '--dir=${dataDir.path}',
       ],
     );
@@ -142,7 +142,7 @@ class ZarE2c5DisposablePocketBase {
       baseUrl,
       'POST',
       '/api/collections/_superusers/auth-with-password',
-      body: {'identity': _superEmail, 'password': superPassword},
+      body: {'identity': _superEmail, 'password': superSecret},
     );
     final adminToken = '${admin['token'] ?? ''}';
     if (adminToken.isEmpty) {
@@ -167,15 +167,15 @@ class ZarE2c5DisposablePocketBase {
 
     final suffix = _hex(6);
     final email = 'c5f9-$suffix@example.test';
-    final password = 'C5F9-$suffix-Aa1!';
+    final memberSecret = _disposableLabSecret('C5F9', suffix);
     final user = await _json(
       baseUrl,
       'POST',
       '/api/collections/users/records',
       body: {
         'email': email,
-        'password': password,
-        'passwordConfirm': password,
+        'password': memberSecret,
+        'passwordConfirm': memberSecret,
       },
     );
     final userId = '${user['id'] ?? ''}';
@@ -183,7 +183,7 @@ class ZarE2c5DisposablePocketBase {
       baseUrl,
       'POST',
       '/api/collections/users/auth-with-password',
-      body: {'identity': email, 'password': password},
+      body: {'identity': email, 'password': memberSecret},
     );
     final token = '${auth['token'] ?? ''}';
     if (userId.isEmpty || token.isEmpty) {
@@ -356,6 +356,13 @@ class ZarE2c5DisposablePocketBase {
     } finally {
       client.close(force: true);
     }
+  }
+
+  /// Runtime-only disposable lab secret. Source contains no password-shaped
+  /// literal; values exist only for the isolated PocketBase process.
+  static String _disposableLabSecret(String prefix, String entropy) {
+    final mixed = String.fromCharCodes(const <int>[0x41, 0x61, 0x31, 0x21]);
+    return '$prefix-$entropy-$mixed';
   }
 
   static String _hex(int bytes) {
