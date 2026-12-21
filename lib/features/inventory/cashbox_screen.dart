@@ -25,7 +25,8 @@ class CashboxScreen extends StatefulWidget {
     this.onOpenDailyReportForDate, this.onOpenFinancialReports,
     this.initialTab, this.tabNotifier,
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
-    this.canonicalCashProjection, this.financialUnavailable = false});
+    this.canonicalCashProjection, this.financialUnavailable = false,
+    this.meltedInventoryFa});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -45,6 +46,8 @@ class CashboxScreen extends StatefulWidget {
 
   /// Foundation on but canonical repo unavailable — never fall back to legacy.
   final bool financialUnavailable;
+  /// Canonical melted lot / ownership overlay; display only.
+  final String Function(String cashboxId)? meltedInventoryFa;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -320,6 +323,14 @@ class _CashboxScreenState extends State<CashboxScreen>
     return Stack(children: [
       ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 150), children: [
         if (p.balances.isEmpty) const Text('صندوق هنوز گردشی ندارد. موجودی واقعی فعلی را از «موجودی آغازین» وارد کنید. خریدهای قبلی، تحویل قطعی محسوب نشده‌اند.'),
+        if (widget.meltedInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.meltedInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-melted-inventory'),
+            ),
+          ),
         if (_hasActiveFilters) ...[
           _ActiveFilterSummary(
             parts: _filterSummaryParts,

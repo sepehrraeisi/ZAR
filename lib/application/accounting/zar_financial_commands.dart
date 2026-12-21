@@ -792,6 +792,7 @@ class ZarFinancialCommands {
     String deliveredQuantity = '',
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
     void Function()? opsWriter,
   }) {
     final gate = _gateWrite(
@@ -862,6 +863,7 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
       );
       if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
@@ -888,6 +890,7 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
       ),
     );
@@ -931,6 +934,7 @@ class ZarFinancialCommands {
     required String deliveredQuantity,
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
   }) {
     // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
     // require the broad manufacturedFinancialPostingEnabled flag. SKU and
@@ -989,6 +993,7 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
       );
     } on FormatException catch (e) {
       return (
