@@ -68,10 +68,6 @@ class ZarAccountingSqlite {
 
   bool get hasC4LabFixtureSeal => false;
 
-  void beginC4AtomicPersist() => _webUnavailable();
-
-  void endC4AtomicPersist() {}
-
   void ensureSchema() => _webUnavailable();
 
   void close() {}
@@ -88,6 +84,7 @@ class ZarAccountingSqlite {
     ZarAccountingOpenPeriod? period,
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   void bootstrapAccounts(Iterable<ZarAccount> accounts) => _webUnavailable();
@@ -227,6 +224,7 @@ class ZarAccountingSqlite {
   void insertC4LotBindingPair(
     List<ZarMeltedLotBindingRecord> pair, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   ZarC4LabAuthorizationRecord? loadC4LabAuthorization(String workspaceId) =>
@@ -245,11 +243,13 @@ class ZarAccountingSqlite {
   void insertC4ChildLot(
     ZarMeltedLotRecord record, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   void insertC4PolicyProvenance(
     ZarC4PolicyProvenanceRecord record, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   void markC4ProvenanceReversed({
@@ -257,6 +257,7 @@ class ZarAccountingSqlite {
     required String originalEventId,
     required String reversalEventId,
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) => _webUnavailable();
 
   ZarManufacturedPricingSnapshot insertAuthorizedManufacturedPricingSnapshot({

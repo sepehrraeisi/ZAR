@@ -7,6 +7,7 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
+import '../../data/local/zar_c4_trusted_atomic_authority.dart';
 import 'zar_c4_noloss_policy.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
@@ -53,13 +54,16 @@ class ZarPostAccountingEvent {
 
   final ZarAccountingLedgerStore store;
 
-  ZarPostingReceipt post(ZarPostAccountingCommand command) {
+  ZarPostingReceipt post(
+    ZarPostAccountingCommand command, {
+    Object? c4TrustedAtomicAuthority,
+  }) {
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
     store.assertWorkspace(command.workspaceId);
     store.assertFinancialPoster(command.actorId);
     if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
       ZarC4NoLossPolicy.assertLabAuthorized(store);
-      if (!ZarC4AtomicPostingGate.isActive(store)) {
+      if (!zarIsC4TrustedAtomicAuthority(c4TrustedAtomicAuthority)) {
         throw const FormatException(
           'ارسال C4 فقط از مسیر اتمیک مخزن با پیوند محموله/سابقه مجاز است.',
         );

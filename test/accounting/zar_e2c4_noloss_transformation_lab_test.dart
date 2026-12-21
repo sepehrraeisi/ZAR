@@ -1285,10 +1285,6 @@ void main() {
       forgedRepo.rehydrateFromSqlite();
       expect(forgedRepo.memoryStore.c4LabAuthorized, isFalse);
       final beforeForge = freeze(labWs, forged, forgedRepo);
-      expect(
-        () => forgedRepo.memoryStore.c4AtomicPostingSession = true,
-        returnsNormally,
-      );
       forgedRepo.memoryStore.c4LabAuthorized = true;
       forgedRepo.memoryStore.c4LabWorkspaceId = labWs;
       forgedRepo.memoryStore.c4PolicyId = ZarC4NoLossPolicy.policyId;
@@ -1317,7 +1313,6 @@ void main() {
         ),
         throwsFormatException,
       );
-      forgedRepo.memoryStore.c4AtomicPostingSession = false;
       expectFrozen(freeze(labWs, forged, forgedRepo), beforeForge);
 
       final lab = await boot(ws: labWs, authorizeLab: true);
@@ -1918,80 +1913,139 @@ void main() {
       final h = await boot(ws: labWs, authorizeLab: true);
       await seedW2Opening(h, labWs);
       final before = freeze(labWs, h.db, h.repo);
-      h.repo.memoryStore.c4AtomicPostingSession = true;
       h.repo.memoryStore.c4LabAuthorized = true;
       h.repo.memoryStore.c4LabWorkspaceId = labWs;
       h.repo.memoryStore.c4PolicyId = ZarC4NoLossPolicy.policyId;
       h.repo.memoryStore.c4PolicyVersion = ZarC4NoLossPolicy.policyVersion;
       final engine = ZarPostAccountingEvent(h.repo.memoryStore);
-      expect(
-        () => engine.post(
+      final forgedAuthority = Object();
+      ZarPostAccountingCommand c4Cmd(String key, String dest, String reason) =>
           ZarPostAccountingCommand(
             workspaceId: labWs,
-            idempotencyKey: 'r1a-direct',
+            idempotencyKey: key,
             actorId: actor,
             economicType: ZarSettlementEconomicType.physicalTransformation,
             effectiveAt: day.add(const Duration(minutes: 5)),
             payload: {
               'sourceLotId': 'L740',
-              'destLotId': 'R1AD',
+              'destLotId': dest,
               'sourceAlloyGrams': '75',
               'destAlloyGrams': '74',
               'sourceFineness': '740',
               'destFineness': '750',
               'cashboxId': cash,
-              'reason': 'direct-bypass',
+              'reason': reason,
               'policyId': ZarC4NoLossPolicy.policyId,
               'policyVersion': ZarC4NoLossPolicy.policyVersion,
             },
-          ),
+          );
+      expect(
+        () => engine.post(c4Cmd('r1a-direct', 'R1AD', 'direct-bypass')),
+        throwsFormatException,
+      );
+      expect(
+        () => engine.post(
+          c4Cmd('r1a-forged-auth', 'R1AF', 'forged-authority'),
+          c4TrustedAtomicAuthority: forgedAuthority,
         ),
         throwsFormatException,
       );
       expectFrozen(freeze(labWs, h.db, h.repo), before);
 
-      ZarC4AtomicPostingGate.enter(h.repo.memoryStore);
-      final forgedReceipt = engine.post(
-        ZarPostAccountingCommand(
-          workspaceId: labWs,
-          idempotencyKey: 'r1a-gate-only',
-          actorId: actor,
-          economicType: ZarSettlementEconomicType.physicalTransformation,
-          effectiveAt: day.add(const Duration(minutes: 5)),
-          payload: {
-            'sourceLotId': 'L740',
-            'destLotId': 'R1AG',
-            'sourceAlloyGrams': '75',
-            'destAlloyGrams': '74',
-            'sourceFineness': '740',
-            'destFineness': '750',
-            'cashboxId': cash,
-            'reason': 'gate-only-bypass',
-            'policyId': ZarC4NoLossPolicy.policyId,
-            'policyVersion': ZarC4NoLossPolicy.policyVersion,
-          },
-        ),
-      );
-      ZarC4AtomicPostingGate.leave(h.repo.memoryStore);
       expect(
         () => h.db.commitReceipt(
-          receipt: forgedReceipt,
-          commandPayload: {
-            'sourceLotId': 'L740',
-            'destLotId': 'R1AG',
-            'sourceAlloyGrams': '75',
-            'destAlloyGrams': '74',
-            'sourceFineness': '740',
-            'destFineness': '750',
-            'cashboxId': cash,
-            'reason': 'gate-only-bypass',
-            'policyId': ZarC4NoLossPolicy.policyId,
-            'policyVersion': ZarC4NoLossPolicy.policyVersion,
-          },
+          receipt: ZarPostingReceipt(
+            event: ZarAccountingEvent(
+              eventId: 'forged-c4',
+              workspaceId: labWs,
+              idempotencyKey: 'r1a-gate-only',
+              economicType: ZarSettlementEconomicType.physicalTransformation,
+              payloadFingerprint: 'forged',
+              effectiveAt: day,
+              createdAt: day,
+              actorId: actor,
+            ),
+            journals: const [],
+            movements: const [],
+            obligationsCreated: const [],
+            obligationsUpdated: const [],
+            replayed: false,
+            postedAt: day,
+          ),
+          commandPayload: c4Cmd(
+            'r1a-gate-only',
+            'R1AG',
+            'gate-only-bypass',
+          ).payload,
           engineVersion: ZarAccountingFeatureFlags.engineVersion,
+          c4TrustedAtomicAuthority: forgedAuthority,
         ),
         throwsFormatException,
       );
+      h.db.rawDatabase.execute('BEGIN IMMEDIATE');
+      expect(
+        () => h.db.insertC4ChildLot(
+          ZarMeltedLotRecord(
+            workspaceId: labWs,
+            lotId: 'R1A-CHILD',
+            economicAssetKey: 'gold:750',
+            observationalAlloyGrams: '74',
+            declaredFineness: '750',
+            ownership: ZarOwnershipKind.owned,
+            cashboxId: cash,
+            actorId: actor,
+            originalLotId: 'L740',
+            allowC4Lineage: true,
+          ),
+          alreadyInTransaction: true,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => h.db.insertC4LotBindingPair(
+          const [],
+          alreadyInTransaction: true,
+          c4TrustedAtomicAuthority: forgedAuthority,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => h.db.insertC4PolicyProvenance(
+          ZarC4PolicyProvenanceRecord(
+            workspaceId: labWs,
+            eventId: 'forged-c4',
+            policyId: ZarC4NoLossPolicy.policyId,
+            policyVersion: ZarC4NoLossPolicy.policyVersion,
+            kind: 'physicalTransformation',
+            sourceLotId: 'L740',
+            destLotId: 'R1A-CHILD',
+            sourceAssetKey: 'gold:740',
+            destAssetKey: 'gold:750',
+            sourceAlloyGrams: '75',
+            destAlloyGrams: '74',
+            allocatedCarryingToman: '1',
+            sourceQtyAfter: '0',
+            sourceCarryingAfter: '0',
+            destQtyAfter: '74',
+            destCarryingAfter: '1',
+            actorId: actor,
+            recordedAt: day,
+          ),
+          alreadyInTransaction: true,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => h.db.markC4ProvenanceReversed(
+          workspaceId: labWs,
+          originalEventId: 'forged-c4',
+          reversalEventId: 'forged-rev',
+          alreadyInTransaction: true,
+          c4TrustedAtomicAuthority: forgedAuthority,
+        ),
+        throwsFormatException,
+      );
+      h.db.rawDatabase.execute('ROLLBACK');
       h.repo.rehydrateFromSqlite();
       expectFrozen(freeze(labWs, h.db, h.repo), before);
 

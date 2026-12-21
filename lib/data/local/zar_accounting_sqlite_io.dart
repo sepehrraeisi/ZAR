@@ -17,6 +17,7 @@ import '../../domain/industry/zar_workspace_capabilities.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
+import 'zar_c4_trusted_atomic_authority.dart';
 import 'zar_local_database.dart';
 
 /// Accounting persistence on the unified local SQLite connection (P2.2).
@@ -41,9 +42,6 @@ class ZarAccountingSqlite {
   /// Process-bound trusted disposable C4 lab fixture context (GOV-R2 / C4-R1).
   /// Not restorable from backup; ordinary/live opens remain false.
   final bool disposableC4LabFixture;
-
-  /// Persist-side C4 atomic session. Direct [commitReceipt] cannot forge this.
-  bool _c4AtomicPersistActive = false;
 
   static const _c4FixtureSealKey = 'disposable_c4_lab_fixture';
 
@@ -310,12 +308,12 @@ class ZarAccountingSqlite {
 
   bool get hasC4LabFixtureSeal => _rawHasC4LabFixtureSeal(_db);
 
-  void beginC4AtomicPersist() {
-    _c4AtomicPersistActive = true;
-  }
-
-  void endC4AtomicPersist() {
-    _c4AtomicPersistActive = false;
+  void _assertC4TrustedAtomicAuthority(Object? authority) {
+    if (!zarIsC4TrustedAtomicAuthority(authority)) {
+      throw const FormatException(
+        'نوشتن C4 فقط با مرجع اتمیک مخزن آزمایشگاهی مجاز است.',
+      );
+    }
   }
 
   /// Expose raw DB for nested multi-table transactions (ops + accounting).
@@ -334,10 +332,11 @@ class ZarAccountingSqlite {
     /// Local-only posts must stay provisional until server ack.
     String syncStatus = 'provisional',
     bool alreadyInTransaction = false,
+    Object? c4TrustedAtomicAuthority,
   }) {
     if (ZarC4NoLossPolicy.isC4EconomicType(receipt.event.economicType) &&
         (!disposableC4LabFixture ||
-            !_c4AtomicPersistActive ||
+            !zarIsC4TrustedAtomicAuthority(c4TrustedAtomicAuthority) ||
             !hasC4LabFixtureSeal)) {
       throw const FormatException(
         'ثبت رسید C4 فقط در نشست اتمیک مخزن آزمایشگاهی ایزوله مجاز است.',
@@ -2717,13 +2716,15 @@ WHERE obligation_id = ? AND workspace_id = ?
   void insertC4LotBindingPair(
     List<ZarMeltedLotBindingRecord> pair, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) {
     if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
         'پیوند محمولهٔ C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
     }
-    if (!_c4AtomicPersistActive || pair.length != 2) {
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
+    if (pair.length != 2) {
       throw const FormatException(
         'درج جفت پیوند C4 فقط در نشست اتمیک مخزن مجاز است.',
       );
@@ -3037,12 +3038,14 @@ WHERE obligation_id = ? AND workspace_id = ?
   void insertC4ChildLot(
     ZarMeltedLotRecord record, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) {
     if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
         'ایجاد محموله مقصد C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
     }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
     if ((record.originalLotId ?? '').trim().isEmpty) {
       throw const FormatException('محموله مقصد C4 نیازمند lineage مبدأ است.');
     }
@@ -3063,12 +3066,14 @@ WHERE obligation_id = ? AND workspace_id = ?
   void insertC4PolicyProvenance(
     ZarC4PolicyProvenanceRecord record, {
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) {
     if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
         'سابقه سیاست C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
     }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
     final row = record.toSqlRow();
     _db.execute(
       '''INSERT INTO zar_acct_c4_policy_provenance(
@@ -3109,12 +3114,14 @@ WHERE obligation_id = ? AND workspace_id = ?
     required String originalEventId,
     required String reversalEventId,
     required bool alreadyInTransaction,
+    Object? c4TrustedAtomicAuthority,
   }) {
     if (!alreadyInTransaction || _db.autocommit) {
       throw const FormatException(
         'علامت برگشت C4 فقط در تراکنش اتمیک حسابداری مجاز است.',
       );
     }
+    _assertC4TrustedAtomicAuthority(c4TrustedAtomicAuthority);
     _db.execute(
       '''UPDATE zar_acct_c4_policy_provenance
          SET reversed_by_event_id = ?

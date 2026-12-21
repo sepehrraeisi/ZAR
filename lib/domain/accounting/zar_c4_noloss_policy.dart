@@ -230,23 +230,6 @@ abstract final class ZarC4NoLossPolicy {
   }
 }
 
-/// Process-only C4 atomic posting capability. Public booleans cannot forge it.
-abstract final class ZarC4AtomicPostingGate {
-  static final Expando<int> _depth = Expando<int>('c4AtomicPostingGate');
-
-  static void enter(ZarAccountingLedgerStore store) {
-    _depth[store] = (_depth[store] ?? 0) + 1;
-  }
-
-  static void leave(ZarAccountingLedgerStore store) {
-    final next = (_depth[store] ?? 1) - 1;
-    _depth[store] = next < 0 ? 0 : next;
-  }
-
-  static bool isActive(ZarAccountingLedgerStore store) =>
-      (_depth[store] ?? 0) > 0;
-}
-
 /// Durable lab-authorization row. Ordinary industry config cannot write this.
 class ZarC4LabAuthorizationRecord {
   ZarC4LabAuthorizationRecord({
