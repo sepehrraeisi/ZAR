@@ -16,11 +16,12 @@
 | Artifact | SHA / ref |
 | --- | --- |
 | Accepted C4 closure / C5 base | `050035d27d48dd4ddf20bb62b2963de953277085` |
-| **Engineering SHA (five-check green)** | **`1a4fce7635f95a29c445859c1e95b7437606ccf0`** |
+| **Engineering SHA (five-check green)** | **`90d969819c337b46c73c089e4b69aecdf557d84b`** |
+| Prior engineering SHA (residual R3b false-hold review `6462673512`) | `1a4fce7635f95a29c445859c1e95b7437606ccf0` |
 | Prior engineering SHA (narrow R3 review `6460977102`) | `4aa050276f5be9288ec3c27dea3f3fe79fe12a05` |
 | Prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
 | Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA (SoT + evidence) | `0e24a27d0437cb485e0774f1ad6019910b25b5ae` — docs-only; not a recursive CI pin |
+| Documentation SHA (SoT + evidence) | pending pointer of this docs commit — docs-only; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
 | CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
@@ -52,7 +53,7 @@ Checkout engineering SHA:
 
 ```bash
 git fetch origin feature/e2c5-fivepath-integration
-git checkout 1a4fce7635f95a29c445859c1e95b7437606ccf0
+git checkout 90d969819c337b46c73c089e4b69aecdf557d84b
 ```
 
 ### 3.1 Focused C5 + F9 (Dart)
@@ -85,7 +86,7 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Expected on engineering SHA: **1069 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**. Record any earlier failed local Flutter run separately with its SHA; do not count SKIP as PASS.
+Expected on engineering SHA: **1071 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**. Record any earlier failed local Flutter run separately with its SHA; do not count SKIP as PASS.
 
 ### 3.4 Server suites (optional desktop lab)
 
@@ -117,6 +118,8 @@ If `pocketbase_manufactured_b5_sync_lab.py` fails on Windows with `sqlite3mc.dll
 | Residual remap identity | same | Altered `effectiveAt` with original fingerprint rejected and frozen; mutated non-reference payload during obligation-ID remap rejected; C4 held descendants unchanged |
 | R3a unknown obligation reference | same | Reminted bound-delivery snapshot; change **only** delivery payload `obligationId` to a nonexistent id; recompute fingerprint; keep valid movement/obligation/fulfilment rows; reject and full durable freeze. Legitimate remint and F9 still succeed |
 | R3b C4 cash descendant hold | same | W2 → held sale delivery → associated Toman collection; unrelated successful remap leaves held collection/delivery unchanged; attempted held-settlement echo does not rewrite identities, payloads, fingerprints, fulfilments, bindings, outbox or balances |
+| R3b clean non-C4 settlement remap | same | Normal purchase, delivery and payablePayment; normal sale, delivery and collection; settlements remain eligible; canonical server remap; acknowledged status; fulfilment identities; exact AP, AR and cash; empty pending outbox on HTTP recover; reopen and repeated snapshot remain consistent; transport and SQLite classifications agree |
+| R3b independent C4-lab settlement | same | Valid isolated C4 lab: independent unaffected linked-trade settlement remains eligible and remaps; W2 → held delivery → held collection remains frozen; attempted server echo cannot rewrite held descendants; transport and SQLite classifications agree |
 | Residual actual consumers | same | Real Quick Add `onSave` submission; Home / cashbox / reports consumers |
 
 Reviewer should spot-check **source assertions**, not only evidence tables.
@@ -143,8 +146,8 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
-Engineering SHA reviewed: 1a4fce7635f95a29c445859c1e95b7437606ccf0
-Documentation SHA reviewed: 0e24a27d0437cb485e0774f1ad6019910b25b5ae
+Engineering SHA reviewed: 90d969819c337b46c73c089e4b69aecdf557d84b
+Documentation SHA reviewed: pending pointer of this docs commit
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
