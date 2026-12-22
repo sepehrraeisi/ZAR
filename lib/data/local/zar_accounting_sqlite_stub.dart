@@ -62,6 +62,9 @@ class ZarAccountingSqlite {
     required String destAssetKey,
   }) => _webUnavailable();
 
+  bool eventIsC4Held({required String workspaceId, required String eventId}) =>
+      _webUnavailable();
+
   bool c4AffectedPoolEventMustHold({
     required String workspaceId,
     required String eventId,

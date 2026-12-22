@@ -458,9 +458,9 @@ class ZarCloudOfflineRepository
                   eventId: fresh.entityId,
                 ) &&
                 _settlementDependsOnHeldC3Delivery(
-              command: command,
-              settlementEventId: fresh.entityId,
-            ) &&
+                  command: command,
+                  settlementEventId: fresh.entityId,
+                ) &&
                 await _c3OpeningDeliveryStillPending(
                   command: command,
                   settlementEventId: fresh.entityId,
@@ -473,7 +473,8 @@ class ZarCloudOfflineRepository
               continue;
             }
             final pendingType = '${command['economicType'] ?? ''}';
-            if (pendingType == 'payablePayment' || pendingType == 'collection') {
+            if (pendingType == 'payablePayment' ||
+                pendingType == 'collection') {
               final remappedSettlement =
                   await _remapSettlementIfAuthoritativeObligationReady(
                     outboxId: entry.id,
@@ -874,92 +875,18 @@ class ZarCloudOfflineRepository
     if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
     final accounting = _accounting;
     if (accounting == null) return false;
-    final provenance = accounting.loadC4PolicyProvenance(_remote.workspaceId);
-    // Ambiguous/missing durable C4 state must not fall through to POST.
-    if (provenance.isEmpty) {
-      final orphanC4 = accounting.rawDatabase.select(
-        '''SELECT 1 AS hit FROM zar_acct_events
-           WHERE workspace_id = ?
-             AND economic_type IN (
-               'physicalTransformation',
-               'physicalTransformationReversal'
-             )
-           LIMIT 1''',
-        [_remote.workspaceId],
-      );
-      return orphanC4.isNotEmpty;
-    }
-    final id = eventId.trim();
-    if (id.isEmpty) return true;
-    if (provenance.any((p) => p.eventId == id)) return true;
-    final hasTransform = provenance.any(
-      (p) => p.kind == 'physicalTransformation',
-    );
-    if (!hasTransform) return true;
-    // posting_seq is not causal authority after backup/snapshot restore.
-    if (accounting.c4AffectedPoolEventMustHold(
+    return accounting.eventIsC4Held(
       workspaceId: _remote.workspaceId,
-      eventId: id,
-    )) {
-      return true;
-    }
-    if (type == 'payablePayment' || type == 'collection') {
-      final fulfillments = accounting.obligationIdsFulfilledBySettlementEvent(
-        id,
-      );
-      final payload = command['payload'];
-      final map = payload is Map
-          ? Map<String, Object?>.from(payload)
-          : const <String, Object?>{};
-      final explicit = (map['obligationId'] as String?)?.trim() ?? '';
-      final obligationIds = <String>{...fulfillments};
-      if (explicit.isNotEmpty) obligationIds.add(explicit);
-      if (obligationIds.isEmpty) return true;
-      for (final obl in obligationIds) {
-        final opening = accounting.obligationOpeningEventId(obl);
-        if (opening == null || opening.isEmpty) return true;
-        if (_isC4HeldAccountingCommand(
-          command: const {'economicType': 'delivery'},
-          eventId: opening,
-        )) {
-          return true;
-        }
-        final corr = accounting.obligationCorrelationKeys(obl);
-        if (corr == null) continue;
-        final trade = corr.linkedTradeId;
-        if (trade.isEmpty) continue;
-        final related = accounting.rawDatabase.select(
-          '''SELECT f.event_id AS event_id, o.payload_json AS payload_json
-             FROM zar_acct_obligation_fulfilments f
-             JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
-             WHERE o.workspace_id = ?''',
-          [_remote.workspaceId],
-        );
-        for (final row in related) {
-          try {
-            final payloadMap = Map<String, Object?>.from(
-              jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
-            );
-            final linked =
-                '${payloadMap['linkedTradeId'] ?? payloadMap['sourceDealId'] ?? ''}'
-                    .trim();
-            if (linked != trade) continue;
-            final deliveryId = '${row['event_id'] ?? ''}'.trim();
-            if (deliveryId.isEmpty) continue;
-            if (_isC4HeldAccountingCommand(
-              command: const {'economicType': 'delivery'},
-              eventId: deliveryId,
-            )) {
-              return true;
-            }
-          } catch (_) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
+      eventId: eventId,
+    );
   }
+
+  /// Lab witness: transport classification uses the shared durable hold.
+  @visibleForTesting
+  bool debugIsC4HeldAccountingCommand({
+    required Map<String, Object?> command,
+    required String eventId,
+  }) => _isC4HeldAccountingCommand(command: command, eventId: eventId);
 
   bool _eventIdIsC3LotBound(String eventId) {
     final accounting = _accounting;
@@ -1286,20 +1213,17 @@ class ZarCloudOfflineRepository
         await _capturePendingSettlementCorrelations();
         await _pullAuthoritativeAccountingForRemap();
       } catch (error, stack) {
-        debugPrint(
-          'settlement remap snapshot failed: $error\n$stack',
-        );
+        debugPrint('settlement remap snapshot failed: $error\n$stack');
         return false;
       }
       serverObl = await resolveServer();
     }
-    final localPresentAfter = localObl.isNotEmpty &&
-        accounting.rawDatabase
-            .select(
-              'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
-              [localObl],
-            )
-            .isNotEmpty;
+    final localPresentAfter =
+        localObl.isNotEmpty &&
+        accounting.rawDatabase.select(
+          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+          [localObl],
+        ).isNotEmpty;
     String? target = serverObl;
     if (target == null || target.trim().isEmpty || target == localObl) {
       // Same-id is not confirmation: correlation and payload must still match.
@@ -1677,12 +1601,10 @@ class ZarCloudOfflineRepository
         excludeObligationId: item.localObligationId,
       );
       if (serverObl == null || serverObl.trim().isEmpty) {
-        final localStill = accounting.rawDatabase
-            .select(
-              'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
-              [item.localObligationId],
-            )
-            .isNotEmpty;
+        final localStill = accounting.rawDatabase.select(
+          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+          [item.localObligationId],
+        ).isNotEmpty;
         if (localStill) {
           // Same-id lab snapshot keeps the locally minted obligation authoritative.
           await _clearRemapCorrelation(item.outboxId);
@@ -2160,12 +2082,10 @@ class ZarCloudOfflineRepository
       }
       if (obl.isEmpty) return false;
       if (obl == item.localObligationId) {
-        final localStill = accounting.rawDatabase
-            .select(
-              'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
-              [item.localObligationId],
-            )
-            .isNotEmpty;
+        final localStill = accounting.rawDatabase.select(
+          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+          [item.localObligationId],
+        ).isNotEmpty;
         if (localStill) continue;
         return false;
       }

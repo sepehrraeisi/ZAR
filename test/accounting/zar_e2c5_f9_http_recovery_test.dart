@@ -426,9 +426,7 @@ void main() {
       isTrue,
     );
     expect(
-      serverGoldMoves.any(
-        (q) => ZarObligationScope.quantitiesEqual(q, '100'),
-      ),
+      serverGoldMoves.any((q) => ZarObligationScope.quantitiesEqual(q, '100')),
       isTrue,
     );
     final localGoldMoves = [
@@ -586,7 +584,12 @@ void main() {
         expect(localEvents['$label-sa']!['sync_status'], 'acknowledged');
         expect(localEvents['$label-bd']!['sync_status'], 'provisional');
         expect(localEvents['$label-bp']!['sync_status'], 'provisional');
-        for (final key in ['$label-ba', '$label-bd', '$label-bp', '$label-sa']) {
+        for (final key in [
+          '$label-ba',
+          '$label-bd',
+          '$label-bp',
+          '$label-sa',
+        ]) {
           expect(
             '${localEvents[key]!['payload_fingerprint'] ?? ''}'.length,
             greaterThan(16),
@@ -669,18 +672,9 @@ void main() {
       h.repo.rehydrateFromSqlite();
       final midEvents = await serverEvents(h.remote);
       expect(midEvents.length, setupEvents + 2);
-      expect(
-        midEvents.any((e) => e['idempotencyKey'] == 'ack-ba'),
-        isTrue,
-      );
-      expect(
-        midEvents.any((e) => e['idempotencyKey'] == 'ack-sa'),
-        isTrue,
-      );
-      expect(
-        midEvents.any((e) => e['idempotencyKey'] == 'ack-bd'),
-        isFalse,
-      );
+      expect(midEvents.any((e) => e['idempotencyKey'] == 'ack-ba'), isTrue);
+      expect(midEvents.any((e) => e['idempotencyKey'] == 'ack-sa'), isTrue);
+      expect(midEvents.any((e) => e['idempotencyKey'] == 'ack-bd'), isFalse);
       expect(await pendingCount(h.db), greaterThanOrEqualTo(3));
       final ackBuy = h.db.rawDatabase.select(
         'SELECT sync_status, payload_fingerprint FROM zar_acct_events WHERE idempotency_key = ?',
@@ -900,6 +894,34 @@ void main() {
         idempotencyKey: 'c3http-col',
       );
       expect(collect.allowed, isTrue, reason: collect.denialFa);
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: pay.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'payablePayment'},
+          eventId: pay.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: collect.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'collection'},
+          eventId: collect.value!.event.eventId,
+        ),
+        isFalse,
+      );
       final ret = h.cmds.postSaleReturn(
         permissions: owner(),
         workspaceId: pb!.workspaceId,
@@ -929,13 +951,18 @@ void main() {
       final signedMoves = <String>[];
       for (final raw in (httpSnap['movements'] as List? ?? const [])) {
         final row = Map<String, Object?>.from(raw as Map);
-        final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
+        final data = Map<String, Object?>.from(
+          (row['data'] as Map?) ?? const {},
+        );
         if (!'${data['assetIdentityKey'] ?? ''}'.startsWith('gold:')) continue;
         final qty = '${data['quantityDelta'] ?? ''}';
         signedMoves.add(qty);
         httpGold = httpGold.add(ZarExactDecimal.parseSigned(qty));
       }
-      expect(ZarObligationScope.quantitiesEqual(httpGold.toString(), '100'), isTrue);
+      expect(
+        ZarObligationScope.quantitiesEqual(httpGold.toString(), '100'),
+        isTrue,
+      );
       expect(
         signedMoves.any((q) => ZarObligationScope.quantitiesEqual(q, '-10')),
         isTrue,
@@ -959,6 +986,248 @@ void main() {
       expect((await serverEvents(h.remote)).length, after);
       expect(repo2.meltedLotRemainingGrams('lotC3Http'), '100');
       expect(db2.loadMeltedLotBindings(pb!.workspaceId), isNotEmpty);
+      db2.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'C5 real HTTP clean linked-trade settlements drain remap and recover',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('c3clean');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await seedAndDrainOpening(
+        writer: h.writer,
+        cloud: cloud,
+        repo: h.repo,
+        remote: h.remote,
+        key: 'c3clean-open',
+      );
+      h.lots.createLot(
+        record: ZarMeltedLotRecord(
+          workspaceId: pb!.workspaceId,
+          lotId: 'lotC3Clean',
+          economicAssetKey: 'gold:750',
+          observationalAlloyGrams: '8',
+          declaredFineness: '750',
+          ownership: ZarOwnershipKind.owned,
+          cashboxId: cash,
+          actorId: pb!.userId,
+          createdAt: day,
+        ),
+        actorId: pb!.userId,
+        trustedPermissions: owner(),
+      );
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '8',
+        amountToman: BigInt.from(80000000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'c3clean-b',
+        idempotencyKey: 'c3clean-ba',
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      final recv = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: goldObl(buy.value!),
+        quantity: '8',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'c3clean-bd',
+        meltedLotId: 'lotC3Clean',
+      );
+      expect(recv.allowed, isTrue, reason: recv.denialFa);
+      final pay = h.cmds.postPayment(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        cashboxId: cash,
+        amountToman: BigInt.from(80000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'c3clean-bp',
+      );
+      expect(pay.allowed, isTrue, reason: pay.denialFa);
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '5',
+        amountToman: BigInt.from(50000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        tradeId: 'c3clean-s',
+        idempotencyKey: 'c3clean-sa',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      final sdlv = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: goldObl(sell.value!),
+        quantity: '5',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        idempotencyKey: 'c3clean-sd',
+        meltedLotId: 'lotC3Clean',
+      );
+      expect(sdlv.allowed, isTrue, reason: sdlv.denialFa);
+      final collect = h.cmds.postCollection(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        cashboxId: cash,
+        amountToman: BigInt.from(50000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        idempotencyKey: 'c3clean-sc',
+      );
+      expect(collect.allowed, isTrue, reason: collect.denialFa);
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: pay.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'payablePayment'},
+          eventId: pay.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: collect.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'collection'},
+          eventId: collect.value!.event.eventId,
+        ),
+        isFalse,
+      );
+      await cloud.drainOutbox();
+      await cloud.loadCompleteSnapshot();
+      h.repo.rehydrateFromSqlite();
+      expect(await pendingCount(h.db), 0);
+      Map httpEvent(String key) => h.db.rawDatabase.select(
+        'SELECT event_id, sync_status FROM zar_acct_events WHERE idempotency_key = ?',
+        [key],
+      ).single;
+      final payRow = httpEvent('c3clean-bp');
+      final collectRow = httpEvent('c3clean-sc');
+      expect(payRow['sync_status'], ZarAccountingLedgerStore.syncAcknowledged);
+      expect(
+        collectRow['sync_status'],
+        ZarAccountingLedgerStore.syncAcknowledged,
+      );
+      expect('${payRow['event_id']}', isNot(pay.value!.event.eventId));
+      expect('${collectRow['event_id']}', isNot(collect.value!.event.eventId));
+      final serverKeys = {
+        for (final e in await serverEvents(h.remote))
+          '${e['idempotencyKey'] ?? ''}',
+      };
+      expect(serverKeys.contains('c3clean-bp'), isTrue);
+      expect(serverKeys.contains('c3clean-sc'), isTrue);
+      final fulfilments = h.db.rawDatabase.select(
+        'SELECT event_id FROM zar_acct_obligation_fulfilments',
+      );
+      expect(
+        fulfilments.any((f) => f['event_id'] == payRow['event_id']),
+        isTrue,
+      );
+      expect(
+        fulfilments.any((f) => f['event_id'] == collectRow['event_id']),
+        isTrue,
+      );
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: '${payRow['event_id']}',
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'payablePayment'},
+          eventId: '${payRow['event_id']}',
+        ),
+        isFalse,
+      );
+      expect(
+        h.db.eventIsC4Held(
+          workspaceId: pb!.workspaceId,
+          eventId: '${collectRow['event_id']}',
+        ),
+        isFalse,
+      );
+      expect(
+        cloud.debugIsC4HeldAccountingCommand(
+          command: const {'economicType': 'collection'},
+          eventId: '${collectRow['event_id']}',
+        ),
+        isFalse,
+      );
+      expect(
+        h.repo.memoryStore.obligations.values
+            .where(
+              (o) =>
+                  o.personId == 'sup-f9' &&
+                  o.assetIdentity.key == 'currency:TOMAN' &&
+                  o.isOpen,
+            )
+            .fold<String>('0', (_, o) => o.remainingQuantity),
+        '0',
+      );
+      expect(
+        h.repo.memoryStore.obligations.values
+            .where(
+              (o) =>
+                  o.personId == 'cust-f9' &&
+                  o.assetIdentity.key == 'currency:TOMAN' &&
+                  o.isOpen,
+            )
+            .fold<String>('0', (_, o) => o.remainingQuantity),
+        '0',
+      );
+      expect(cashQty(h.repo), '970000000');
+      expect(h.repo.meltedLotRemainingGrams('lotC3Clean'), '3');
+      h.db.close();
+      final db2 = await ZarAccountingSqlite.openUnifiedFile(h.path);
+      final repo2 = ZarPersistentAccountingRepository(
+        db: db2,
+        workspaceId: pb!.workspaceId,
+        enqueueOutbox: true,
+      );
+      repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+      repo2.rehydrateFromSqlite();
+      final cloud2 = cloudFor(db: db2, repo: repo2, remote: h.remote);
+      await cloud2.loadCompleteSnapshot();
+      repo2.rehydrateFromSqlite();
+      expect(await pendingCount(db2), 0);
+      expect(cashQty(repo2), '970000000');
+      expect(repo2.meltedLotRemainingGrams('lotC3Clean'), '3');
+      expect(
+        db2.rawDatabase.select(
+          'SELECT sync_status FROM zar_acct_events WHERE idempotency_key = ?',
+          ['c3clean-bp'],
+        ).single['sync_status'],
+        ZarAccountingLedgerStore.syncAcknowledged,
+      );
       db2.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
