@@ -13,6 +13,8 @@ export 'zar_financial_queries.dart';
 export 'zar_melted_five_path_queries.dart';
 export 'zar_fx_five_path_queries.dart';
 export 'zar_fx_quick_add_consideration.dart';
+export 'zar_fx_quick_add_submission.dart';
+export 'zar_fx_production_consumers.dart';
 export 'zar_melted_quick_add_submission.dart';
 export 'zar_financial_read_models.dart';
 export '../industry/zar_industry_configuration_commands.dart';

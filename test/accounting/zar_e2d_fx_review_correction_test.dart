@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_app/app_core.dart';
 import 'package:flutter_app/application/accounting/zar_financial_commands.dart';
 import 'package:flutter_app/application/accounting/zar_fx_five_path_queries.dart';
+import 'package:flutter_app/application/accounting/zar_fx_production_consumers.dart';
 import 'package:flutter_app/application/accounting/zar_fx_quick_add_consideration.dart';
+import 'package:flutter_app/application/accounting/zar_fx_quick_add_submission.dart';
 import 'package:flutter_app/application/industry/zar_local_industry_trading_authority.dart';
 import 'package:flutter_app/application/zar_legacy_presentation_bridge.dart';
 import 'package:flutter_app/application/zar_phase_a2_store.dart';
@@ -900,12 +902,8 @@ void main() {
     Future<void> submitDraft(QuickAddDraft draft) async {
       savedDraft = draft;
       try {
-        final total = ZarFxQuickAddConsideration.resolveAgreedToman(
-          amount: draft.amount,
-          tomanRate: draft.tomanRate ?? '',
-          totalToman: draft.totalToman,
-        );
-        final posted = h.cmds.postQuickAdd(
+        final posted = const ZarFxQuickAddSubmission().submit(
+          cmds: h.cmds,
           permissions: owner(),
           workspaceId: ws,
           opsDocumentId: draft.operationIdentity!,
@@ -914,8 +912,8 @@ void main() {
           personId: draft.personId,
           amount: draft.amount,
           currencyCode: draft.currencyCode ?? 'USD',
-          goldFineness: null,
-          totalToman: total,
+          tomanRate: draft.tomanRate ?? '',
+          agreedTotalToman: draft.totalToman,
           cashboxId: cash,
           actorId: actor,
           effectiveAt: day,
@@ -1098,15 +1096,33 @@ void main() {
         direction: 'sell',
       ),
     ];
-    final scoped = snap(
-      h.repo,
+    final home = ZarFxProductionConsumers.home(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
       cashboxId: cash,
-      personId: 'p1',
+      quotes: quotes,
+      usdOnlyWorkspace: true,
+    );
+    final cashboxView = ZarFxProductionConsumers.cashbox(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      cashboxId: cash,
+    );
+    final reports = ZarFxProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
       quotes: quotes,
     );
-    expect(scoped.dashboardFa, contains('USD'));
-    expect(scoped.reportsFa, contains('منبع board'));
-    expect(scoped.reportsFa, contains(day.toIso8601String()));
+    expect(home.dashboardFa, contains('USD'));
+    expect(home.dashboardFa, contains('منبع board'));
+    expect(home.dashboardFa, contains(day.toIso8601String()));
+    expect(reports.reportsFa, contains('دامنه قطعی'));
     final openPerson = h.cmds.postPurchaseAgreement(
       permissions: owner(),
       workspaceId: ws,
@@ -1120,14 +1136,19 @@ void main() {
       idempotencyKey: 'r3-person-open',
     );
     expect(openPerson.allowed, isTrue, reason: openPerson.denialFa);
-    final personScoped = snap(
-      h.repo,
-      cashboxId: cash,
+    final personScoped = ZarFxProductionConsumers.person(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
       personId: 'p1',
-      quotes: quotes,
     );
     expect(personScoped.personFa, isNot(equals('ناموجود')));
     expect(personScoped.personFa, contains('currency:USD'));
+    expect(home.scope, ZarAccountingEffectScope.operational);
+    expect(cashboxView.scope, ZarAccountingEffectScope.operational);
+    expect(personScoped.scope, ZarAccountingEffectScope.operational);
+    expect(reports.scope, ZarAccountingEffectScope.confirmed);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -1138,7 +1159,7 @@ void main() {
                 activities: {ZarBusinessActivity.currencyFx},
                 permissions: owner(),
               ),
-              values: ZarHomeWidgetValues(fxInventoryFa: scoped.dashboardFa),
+              values: ZarHomeWidgetValues(fxInventoryFa: home.dashboardFa),
               permissions: owner(),
               activities: {ZarBusinessActivity.currencyFx},
               formatToman: (v) => v.toString(),
@@ -1165,7 +1186,7 @@ void main() {
           businessId: ws,
           onOpenRecord: (_) {},
           onChanged: () {},
-          fxInventoryFa: (_) => scoped.inventoryFa,
+          fxInventoryFa: (_) => cashboxView.inventoryFa,
         ),
       ),
     );
@@ -1195,7 +1216,7 @@ void main() {
           store: h.repo.memoryStore,
           uiMode: ZarAccountingUiMode.simple,
           permissions: owner(),
-          fxReportsFa: scoped.reportsFa,
+          fxReportsFa: reports.reportsFa,
         ),
       ),
     );
@@ -1206,6 +1227,7 @@ void main() {
       300,
     );
     expect(find.textContaining('فروش خالص ارز'), findsOneWidget);
+    final simpleReports = reports.reportsFa;
 
     ZarAccountingFeatureFlags.professionalUiSurfacesEnabled = true;
     await tester.pumpWidget(
@@ -1215,10 +1237,12 @@ void main() {
           store: h.repo.memoryStore,
           uiMode: ZarAccountingUiMode.professional,
           permissions: owner(),
-          fxReportsFa: scoped.reportsFa,
+          fxReportsFa: reports.reportsFa,
         ),
       ),
     );
+    expect(reports.reportsFa, simpleReports);
+    expect(reports.managerialMarginToman, home.managerialMarginToman);
     await tester.pumpAndSettle();
     expect(find.text('حالت نمایش: حرفه‌ای'), findsOneWidget);
     await tester.scrollUntilVisible(

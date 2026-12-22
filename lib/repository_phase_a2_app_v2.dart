@@ -1348,29 +1348,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             acceptedQuotation = meltedPlan.acceptedQuotation;
           }
         }
-        final posted = cmds.postQuickAdd(
-          permissions: _resolveFinancialPermissions(),
-          workspaceId: widget.businessId,
-          opsDocumentId: record.id,
-          operation: draft.operation,
-          assetLabel: assetLabelForPost,
-          personId: draft.personId,
-          amount: qtyCanonical,
-          currencyCode: currencyCode,
-          goldFineness: goldFinenessForPost,
-          totalToman: total,
-          cashboxId: draft.cashboxId,
-          actorId: _actorId,
-          effectiveAt: effectiveAt,
-          deliveredQuantity: deliveredCanonical,
-          settledToman: settled,
-          pricingSnapshotId: pricingSnapshotId,
-          meltedLotId: meltedLotId,
-          acceptedQuotation: acceptedQuotation,
-          beforePost: (meltedPlan != null && meltedPlan.isMelted)
-              ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
-              : null,
-          opsWriter: () {
+        void writeQuickAddOps() {
             // Same SQLite txn as accounting+outbox (unified local DB).
             if (isSettlement) {
               final scheduled = DateTime(
@@ -1477,8 +1455,52 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               updatedAtMicros: nowMicros,
               cashboxId: draft.cashboxId,
             );
-          },
-        );
+        }
+        final posted = (draft.asset == 'ارز' &&
+                (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarFxQuickAddSubmission().submit(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: assetLabelForPost,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                currencyCode: fxCurrencyCode,
+                tomanRate: tomanRate ?? '',
+                agreedTotalToman: draft.totalToman,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : cmds.postQuickAdd(
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: assetLabelForPost,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                currencyCode: currencyCode,
+                goldFineness: goldFinenessForPost,
+                totalToman: total,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                pricingSnapshotId: pricingSnapshotId,
+                meltedLotId: meltedLotId,
+                acceptedQuotation: acceptedQuotation,
+                beforePost: (meltedPlan != null && meltedPlan.isMelted)
+                    ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
+                    : null,
+                opsWriter: writeQuickAddOps,
+              );
         if (!posted.allowed || posted.value == null) {
           throw FormatException(
             posted.denialFa ?? 'ثبت Quick Add مجاز نیست.',
@@ -2317,15 +2339,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         },
         onArchivePerson: (_) => _archivePerson(currentPerson),
         fxPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
-            ? const ZarFxFivePathQueries()
-                .project(
-                  accountingRepo: _accountingRepo!,
-                  permissions: _resolveFinancialPermissions(),
-                  workspaceId: widget.businessId,
-                  actorId: _actorId,
-                  personId: currentPerson.id,
-                )
-                .personFa
+            ? ZarFxProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
             : null,
       );
     },
@@ -2754,16 +2774,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 scope: ZarAccountingEffectScope.confirmed,
               )
               .reportsFa,
-          fxReportsFa: const ZarFxFivePathQueries()
-              .project(
-                accountingRepo: accounting,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                quotes: quotes,
-                scope: ZarAccountingEffectScope.confirmed,
-              )
-              .reportsFa,
+          fxReportsFa: ZarFxProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
         ),
       ),
     );
@@ -2922,20 +2939,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         final usdOnly = _usdOnlyFxWorkspace(activities);
         final mixed = activities.length > 1 &&
             activities.contains(ZarBusinessActivity.currencyFx);
-        fxFa = const ZarFxFivePathQueries()
-            .project(
-              accountingRepo: _accountingRepo!,
-              permissions: permissions,
-              workspaceId: widget.businessId,
-              actorId: _actorId,
-              cashboxId: _homeActiveCashboxId,
-              quotes: _accountingRepo!.db.listMarketRateQuotes(
-                widget.businessId,
-              ),
-              usdOnlyWorkspace: usdOnly,
-              mixedIndustryWorkspace: mixed,
-            )
-            .dashboardFa;
+        fxFa = ZarFxProductionConsumers.home(
+          accountingRepo: _accountingRepo!,
+          permissions: permissions,
+          workspaceId: widget.businessId,
+          actorId: _actorId,
+          cashboxId: _homeActiveCashboxId,
+          quotes: _accountingRepo!.db.listMarketRateQuotes(
+            widget.businessId,
+          ),
+          usdOnlyWorkspace: usdOnly,
+          mixedIndustryWorkspace: mixed,
+        ).dashboardFa;
       } else {
         fxFa = q
                 .projectCanonicalFxInventorySummary(
@@ -3266,15 +3281,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             : null,
         fxInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
-                return const ZarFxFivePathQueries()
-                    .project(
-                      accountingRepo: _accountingRepo!,
-                      permissions: _resolveFinancialPermissions(),
-                      workspaceId: widget.businessId,
-                      actorId: _actorId,
-                      cashboxId: cashboxId,
-                    )
-                    .inventoryFa;
+                return ZarFxProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
               }
             : null,
         onChanged: () {

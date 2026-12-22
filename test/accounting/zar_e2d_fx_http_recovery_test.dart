@@ -1014,4 +1014,486 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  void expectClosedAgreement(
+    ZarPersistentAccountingRepository repo,
+    String tradeId,
+  ) {
+    final rows = repo.memoryStore.obligations.values
+        .where((o) => o.linkedTradeId == tradeId)
+        .toList();
+    expect(rows, isNotEmpty);
+    expect(rows.every((o) => o.remainingQuantity == '0'), isTrue);
+    expect(rows.every((o) => !o.isOpen), isTrue);
+    expect(
+      repo.memoryStore.obligations.values.any(
+        (o) => o.linkedTradeId == tradeId && o.isOpen,
+      ),
+      isFalse,
+    );
+  }
+
+  test(
+    'R4-A cancelled USD agreement stays closed after snapshot and SQLite reopen',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r4a-cancel');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '1000',
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'r4a-fx-cancel',
+        idempotencyKey: 'r4a-fx-cancel',
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      h.writer.postAgreementCancellation(
+        tradeId: 'r4a-fx-cancel',
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        reason: 'ابطال توافق اجرایی ارز',
+        idempotencyKey: 'r4a-fx-cancel-x',
+      );
+      expectClosedAgreement(h.repo, 'r4a-fx-cancel');
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-fx-cancel');
+      final snap = await h.remote.fetchAccountingSnapshot();
+      h.db.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-fx-cancel');
+      final eventsAfter = (await serverEvents(h.remote)).length;
+      final cancelCount = h.db.rawDatabase
+          .select(
+            "SELECT COUNT(*) AS n FROM zar_acct_events WHERE economic_type = 'agreementCancellation'",
+          )
+          .single['n'];
+      expect(cancelCount, 1);
+      expect(await pendingCount(h.db), 0);
+      final snap2 = await h.remote.fetchAccountingSnapshot();
+      h.db.applyServerAccountingSnapshot(
+        snap2,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-fx-cancel');
+      expect((await serverEvents(h.remote)).length, eventsAfter);
+      expect(await pendingCount(h.db), 0);
+      final path = h.path;
+      h.db.close();
+      final db2 = await ZarAccountingSqlite.openUnifiedFile(path);
+      final repo2 = ZarPersistentAccountingRepository(
+        db: db2,
+        workspaceId: pb!.workspaceId,
+        enqueueOutbox: true,
+      );
+      repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+      repo2.rehydrateFromSqlite();
+      expectClosedAgreement(repo2, 'r4a-fx-cancel');
+      expect(
+        db2.rawDatabase
+            .select(
+              "SELECT COUNT(*) AS n FROM zar_acct_events WHERE economic_type = 'agreementCancellation'",
+            )
+            .single['n'],
+        1,
+      );
+      expect(await ZarSyncOutbox(db2.local!).pendingCount(), 0);
+      db2.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4-A pending cancellation survives snapshot before drain',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r4a-pend-cancel');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '1000',
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'r4a-fx-pend',
+        idempotencyKey: 'r4a-fx-pend',
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      h.writer.postAgreementCancellation(
+        tradeId: 'r4a-fx-pend',
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        reason: 'ابطال معلق توافق ارز',
+        idempotencyKey: 'r4a-fx-pend-x',
+      );
+      expect(await pendingCount(h.db), greaterThan(0));
+      final snap = await h.remote.fetchAccountingSnapshot();
+      h.db.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-fx-pend');
+      expect(await pendingCount(h.db), greaterThan(0));
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-fx-pend');
+      expect(await pendingCount(h.db), 0);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4-A cancelled non-FX agreement stays closed after snapshot',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r4a-gold-cancel');
+      h.db.saveIndustryConfig(
+        pb!.workspaceId,
+        ZarWorkspaceCapabilities(
+          enabledActivities: {
+            ZarBusinessActivity.currencyFx,
+            ZarBusinessActivity.meltedGold,
+          },
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [
+              ZarAssetIdentity.currency('USD'),
+              ZarAssetIdentity.gold(fineness: '750'),
+            ],
+            defaultTradingAssetKey: 'gold:750',
+            displayOrderKeys: const ['gold:750', 'currency:USD'],
+          ),
+        ).toMap(),
+      );
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '10',
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'r4a-gold-cancel',
+        idempotencyKey: 'r4a-gold-cancel',
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      h.writer.postAgreementCancellation(
+        tradeId: 'r4a-gold-cancel',
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        reason: 'ابطال توافق اجرایی طلا',
+        idempotencyKey: 'r4a-gold-cancel-x',
+      );
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final snap = await h.remote.fetchAccountingSnapshot();
+      h.db.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      expectClosedAgreement(h.repo, 'r4a-gold-cancel');
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4-B competing same-pool receipt with different unit cost proves or rejects WAC',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+      Future<void> seedPool(dynamic client, String prefix) async {
+        client.writer.postContribution(
+          cashboxId: cash,
+          amountToman: BigInt.from(100000000),
+          actorId: pb!.userId,
+          effectiveAt: day.subtract(const Duration(minutes: 1)),
+          idempotencyKey: '$prefix-cash',
+        );
+        final buy = client.cmds.postPurchaseAgreement(
+          permissions: owner(),
+          workspaceId: pb!.workspaceId,
+          personId: 'sup-f9',
+          asset: ZarAssetIdentity.currency('USD'),
+          quantity: '100',
+          amountToman: BigInt.from(1000),
+          actorId: pb!.userId,
+          effectiveAt: day,
+          tradeId: '$prefix-buy',
+          idempotencyKey: '$prefix-buy',
+        );
+        expect(buy.allowed, isTrue, reason: buy.denialFa);
+        client.cmds.postDelivery(
+          permissions: owner(),
+          workspaceId: pb!.workspaceId,
+          obligationId: fxObl(buy.value!, ZarObligationDirection.receive),
+          quantity: '100',
+          cashboxId: cash,
+          actorId: pb!.userId,
+          effectiveAt: day,
+          idempotencyKey: '$prefix-bd',
+        );
+      }
+
+      // Case A: sale ordered before competing receipt — allocation 100 is canonical.
+      final a = await boot('r4b-after');
+      final cloudA = cloudFor(db: a.db, repo: a.repo, remote: a.remote);
+      await seedPool(a, 'r4ba');
+      await cloudA.drainOutbox();
+      a.repo.rehydrateFromSqlite();
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        BigInt.from(1000),
+      );
+      final sell = a.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '10',
+        amountToman: BigInt.from(2000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'r4ba-sell',
+        idempotencyKey: 'r4ba-sell',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      a.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: fxObl(sell.value!, ZarObligationDirection.deliver),
+        quantity: '10',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        settleAmountToman: BigInt.from(2000),
+        idempotencyKey: 'r4ba-sd',
+      );
+      expect(await pendingCount(a.db), greaterThan(0));
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        BigInt.from(900),
+      );
+
+      final b = await openLocal('r4b-after-b');
+      final cloudB = cloudFor(db: b.db, repo: b.repo, remote: b.remote);
+      final serverSnap = await b.remote.fetchAccountingSnapshot();
+      b.db.applyServerAccountingSnapshot(
+        serverSnap,
+        workspaceId: pb!.workspaceId,
+      );
+      b.repo.rehydrateFromSqlite();
+      final buy2 = b.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '100',
+        amountToman: BigInt.from(3000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        tradeId: 'r4ba-buy2',
+        idempotencyKey: 'r4ba-buy2',
+      );
+      expect(buy2.allowed, isTrue, reason: buy2.denialFa);
+      b.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: fxObl(buy2.value!, ZarObligationDirection.receive),
+        quantity: '100',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        idempotencyKey: 'r4ba-bd2',
+      );
+      await cloudB.drainOutbox();
+      b.repo.rehydrateFromSqlite();
+
+      final competing = await a.remote.fetchAccountingSnapshot();
+      a.db.applyServerAccountingSnapshot(
+        competing,
+        workspaceId: pb!.workspaceId,
+      );
+      a.repo.rehydrateFromSqlite();
+      expect(
+        a.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        '190',
+      );
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        BigInt.from(3900),
+      );
+      expect(await pendingCount(a.db), greaterThan(0));
+      a.db.close();
+      b.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'R4-B receipt ordered before pending sale rejects incompatible WAC merge',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final a = await boot('r4b-before');
+      final cloudA = cloudFor(db: a.db, repo: a.repo, remote: a.remote);
+      a.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'r4bb-cash',
+      );
+      final buy = a.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '100',
+        amountToman: BigInt.from(1000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'r4bb-buy',
+        idempotencyKey: 'r4bb-buy',
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      a.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: fxObl(buy.value!, ZarObligationDirection.receive),
+        quantity: '100',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        settleAmountToman: BigInt.from(1000),
+        idempotencyKey: 'r4bb-bd',
+      );
+      await cloudA.drainOutbox();
+      a.repo.rehydrateFromSqlite();
+
+      final b = await openLocal('r4b-before-b');
+      final cloudB = cloudFor(db: b.db, repo: b.repo, remote: b.remote);
+      b.db.applyServerAccountingSnapshot(
+        await b.remote.fetchAccountingSnapshot(),
+        workspaceId: pb!.workspaceId,
+      );
+      b.repo.rehydrateFromSqlite();
+      final buy2 = b.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '100',
+        amountToman: BigInt.from(3000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 30)),
+        tradeId: 'r4bb-buy2',
+        idempotencyKey: 'r4bb-buy2',
+      );
+      expect(buy2.allowed, isTrue, reason: buy2.denialFa);
+      b.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: fxObl(buy2.value!, ZarObligationDirection.receive),
+        quantity: '100',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 30)),
+        settleAmountToman: BigInt.from(3000),
+        idempotencyKey: 'r4bb-bd2',
+      );
+      await cloudB.drainOutbox();
+      b.repo.rehydrateFromSqlite();
+
+      final sell = a.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: ZarAssetIdentity.currency('USD'),
+        quantity: '10',
+        amountToman: BigInt.from(2000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'r4bb-sell',
+        idempotencyKey: 'r4bb-sell',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      a.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: fxObl(sell.value!, ZarObligationDirection.deliver),
+        quantity: '10',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        settleAmountToman: BigInt.from(2000),
+        idempotencyKey: 'r4bb-sd',
+      );
+      final beforeQty = a.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('USD'),
+      );
+      final beforeCarry =
+          a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman;
+      final beforePending = await pendingCount(a.db);
+      expect(beforeQty, '90');
+      expect(beforeCarry, BigInt.from(900));
+
+      Object? failure;
+      try {
+        a.db.applyServerAccountingSnapshot(
+          await a.remote.fetchAccountingSnapshot(),
+          workspaceId: pb!.workspaceId,
+        );
+      } catch (e) {
+        failure = e;
+      }
+      expect(failure, isNotNull);
+      a.repo.rehydrateFromSqlite();
+      expect(
+        a.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        beforeQty,
+      );
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        beforeCarry,
+      );
+      expect(await pendingCount(a.db), beforePending);
+      a.db.close();
+      b.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
 }
