@@ -19,7 +19,7 @@
 | **Engineering SHA (five-check green)** | **`4aa050276f5be9288ec3c27dea3f3fe79fe12a05`** |
 | Prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
 | Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA (SoT + evidence) | recorded after the residual-correction docs commit — docs-only; not a recursive CI pin |
+| Documentation SHA (SoT + evidence) | `e787cbcd7afde5daf9257a6cf043b56656f54e73` — docs-only; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
 | CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
@@ -141,7 +141,7 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
 Engineering SHA reviewed: 4aa050276f5be9288ec3c27dea3f3fe79fe12a05
-Documentation SHA reviewed: <docs SHA after residual-correction docs commit>
+Documentation SHA reviewed: e787cbcd7afde5daf9257a6cf043b56656f54e73
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
