@@ -173,13 +173,15 @@ class ZarPersistentAccountingRepository {
   /// the operational presentation document so ops+accounting+outbox share one
   /// commit boundary. If [opsWriter] throws, accounting effects roll back too.
   ///
-  /// [debugFailAt] lab-only: `before_ops` | `after_ops` | `before_commit`.
+  /// [debugFailAt] lab-only: `before_ops` | `after_ops` | `before_commit` |
+  /// `after_lot_before_accounting` | `after_accounting_before_lot`.
   List<ZarPostingReceipt> runAtomic(
     void Function(
       ZarPostingReceipt Function(ZarPostAccountingCommand command) postOne,
     )
     body, {
     void Function()? opsWriter,
+    void Function()? beforePost,
     String? debugFailAt,
   }) {
     final engine = _engine;
@@ -191,6 +193,12 @@ class ZarPersistentAccountingRepository {
     final snapshot = store.exportSnapshot();
     db.rawDatabase.execute('BEGIN IMMEDIATE');
     try {
+      beforePost?.call();
+      if (debugFailAt == 'after_lot_before_accounting') {
+        throw const FormatException(
+          'injected failure after lot create before accounting',
+        );
+      }
       final receipts = <ZarPostingReceipt>[];
       ZarPostingReceipt postOne(ZarPostAccountingCommand command) {
         final existing = store.idempotencyToEventId.containsKey(

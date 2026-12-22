@@ -2319,11 +2319,15 @@ WHERE obligation_id = ? AND workspace_id = ?
   }
 
   /// Authorized create of an observational melted lot (no financial effects).
+  ///
+  /// When [alreadyInTransaction] is true the caller owns BEGIN/COMMIT so a
+  /// later rejected compound can roll the lot back with accounting/ops/outbox.
   ZarMeltedLotRecord insertAuthorizedMeltedLot({
     required ZarMeltedLotRecord record,
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
+    bool alreadyInTransaction = false,
   }) {
     _requireMeltedLotOwnerWrite(
       boundWorkspaceId: boundWorkspaceId,
@@ -2361,7 +2365,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       workspaceId: ws,
       economicAssetKey: record.economicAssetKey,
     );
-    _db.execute('BEGIN IMMEDIATE');
+    if (!alreadyInTransaction) {
+      _db.execute('BEGIN IMMEDIATE');
+    }
     try {
       final existing = _hydrateMeltedLots(ws);
       if (existing.containsKey(record.lotId)) {
@@ -2393,13 +2399,17 @@ WHERE obligation_id = ? AND workspace_id = ?
           jsonDecode(verify.first['payload_json'] as String) as Map,
         ),
       );
-      _db.execute('COMMIT');
+      if (!alreadyInTransaction) {
+        _db.execute('COMMIT');
+      }
       return roundTrip;
     } catch (e) {
-      try {
-        _db.execute('ROLLBACK');
-      } on Object {
-        // ignore
+      if (!alreadyInTransaction) {
+        try {
+          _db.execute('ROLLBACK');
+        } on Object {
+          // ignore
+        }
       }
       rethrow;
     }
@@ -2921,6 +2931,143 @@ WHERE obligation_id = ? AND workspace_id = ?
 
   /// Containment hold: affected-pool transport stays held unless history
   /// independently proves the event preceded every relevant C4 transform.
+  /// Shared durable C4 hold used by SQLite remap and cloud transport.
+  ///
+  /// Clean workspaces with no C4 provenance and no orphan C4 events keep
+  /// ordinary settlements eligible. Missing or ambiguous C4 authority fails
+  /// closed. Settlement expansion inspects opening events and related
+  /// deliveries without treating the settlement itself, or a repeated valid
+  /// dependency, as a C4 cycle.
+  bool eventIsC4Held({required String workspaceId, required String eventId}) {
+    final id = eventId.trim();
+    if (id.isEmpty) return true;
+    try {
+      final rows = _db.select(
+        '''SELECT economic_type, payload_json FROM zar_acct_events
+           WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+        [workspaceId, id],
+      );
+      if (rows.isEmpty) return false;
+      final type = '${rows.first['economic_type'] ?? ''}';
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
+      final provenance = loadC4PolicyProvenance(workspaceId);
+      if (provenance.isEmpty) {
+        final orphanC4 = _db.select(
+          '''SELECT 1 AS hit FROM zar_acct_events
+             WHERE workspace_id = ?
+               AND economic_type IN (
+                 'physicalTransformation',
+                 'physicalTransformationReversal'
+               )
+             LIMIT 1''',
+          [workspaceId],
+        );
+        return orphanC4.isNotEmpty;
+      }
+      if (provenance.any((p) => p.eventId == id)) return true;
+      final hasTransform = provenance.any(
+        (p) => p.kind == 'physicalTransformation',
+      );
+      if (!hasTransform) return true;
+      if (c4AffectedPoolEventMustHold(workspaceId: workspaceId, eventId: id)) {
+        return true;
+      }
+      if (type != 'payablePayment' && type != 'collection') return false;
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${rows.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        return true;
+      }
+      final fulfillments = obligationIdsFulfilledBySettlementEvent(id);
+      final explicit = '${payload['obligationId'] ?? ''}'.trim();
+      final obligationIds = <String>{...fulfillments};
+      if (explicit.isNotEmpty) obligationIds.add(explicit);
+      if (obligationIds.isEmpty) return true;
+      for (final obl in obligationIds) {
+        final opening = obligationOpeningEventId(obl);
+        if (opening == null || opening.isEmpty) return true;
+        if (_eventIsDirectC4Held(workspaceId: workspaceId, eventId: opening)) {
+          return true;
+        }
+        final corr = obligationCorrelationKeys(obl);
+        if (corr == null) continue;
+        final trade = corr.linkedTradeId;
+        if (trade.isEmpty) continue;
+        final related = _db.select(
+          '''SELECT f.event_id AS event_id, o.payload_json AS payload_json
+             FROM zar_acct_obligation_fulfilments f
+             JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
+             WHERE o.workspace_id = ?''',
+          [workspaceId],
+        );
+        for (final row in related) {
+          try {
+            final payloadMap = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+            );
+            final linked =
+                '${payloadMap['linkedTradeId'] ?? payloadMap['sourceDealId'] ?? ''}'
+                    .trim();
+            if (linked != trade) continue;
+            final relatedId = '${row['event_id'] ?? ''}'.trim();
+            if (relatedId.isEmpty || relatedId == id) continue;
+            if (_eventIsDirectC4Held(
+              workspaceId: workspaceId,
+              eventId: relatedId,
+            )) {
+              return true;
+            }
+          } catch (_) {
+            return true;
+          }
+        }
+      }
+      return false;
+    } on Object {
+      return true;
+    }
+  }
+
+  /// Direct C4 / affected-pool hold without settlement descendant expansion.
+  bool _eventIsDirectC4Held({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final id = eventId.trim();
+    if (id.isEmpty) return true;
+    final rows = _db.select(
+      '''SELECT economic_type FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [workspaceId, id],
+    );
+    if (rows.isEmpty) return false;
+    final type = '${rows.first['economic_type'] ?? ''}';
+    if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
+    final provenance = loadC4PolicyProvenance(workspaceId);
+    if (provenance.isEmpty) {
+      final orphanC4 = _db.select(
+        '''SELECT 1 AS hit FROM zar_acct_events
+           WHERE workspace_id = ?
+             AND economic_type IN (
+               'physicalTransformation',
+               'physicalTransformationReversal'
+             )
+           LIMIT 1''',
+        [workspaceId],
+      );
+      return orphanC4.isNotEmpty;
+    }
+    if (provenance.any((p) => p.eventId == id)) return true;
+    final hasTransform = provenance.any(
+      (p) => p.kind == 'physicalTransformation',
+    );
+    if (!hasTransform) return true;
+    return c4AffectedPoolEventMustHold(workspaceId: workspaceId, eventId: id);
+  }
+
   bool c4AffectedPoolEventMustHold({
     required String workspaceId,
     required String eventId,
@@ -5268,7 +5415,6 @@ WHERE obligation_id = ? AND workspace_id = ?
         fp.isEmpty) {
       throw const FormatException('remap اتمی: شناسه خالی است.');
     }
-    if (local == sid) return;
     _db.execute('BEGIN IMMEDIATE');
     try {
       final outRows = _db.select(
@@ -5294,14 +5440,21 @@ WHERE obligation_id = ? AND workspace_id = ?
         jsonDecode(out['payload_json'] as String) as Map,
       );
       final command = Map<String, Object?>.from(envelope['command'] as Map);
-      if (command['economicType'] != 'delivery') {
+      final economicType = '${command['economicType'] ?? ''}';
+      if (economicType != 'delivery' &&
+          economicType != 'payablePayment' &&
+          economicType != 'collection') {
         throw FormatException(
-          'فقط فرمان delivery قابل remap است: ${command['economicType']}',
+          'فقط فرمان delivery/payablePayment/collection قابل remap است: $economicType',
         );
       }
       final payload = Map<String, Object?>.from(command['payload'] as Map);
       final prior = (payload['obligationId'] as String?)?.trim() ?? '';
-      if (prior != local && prior != sid) {
+      if (local == sid && prior == sid) {
+        _db.execute('COMMIT');
+        return;
+      }
+      if (prior.isNotEmpty && prior != local && prior != sid) {
         throw FormatException(
           'obligationId outbox با شناسه محلی مورد انتظار هم‌خوان نیست: $prior',
         );
@@ -5329,9 +5482,12 @@ WHERE obligation_id = ? AND workspace_id = ?
         throw FormatException('رویداد provisional برای remap یافت نشد: $eid');
       }
       final ev = evRows.first;
-      if (ev['economic_type'] != 'delivery') {
+      final eventType = '${ev['economic_type'] ?? ''}';
+      if (eventType != 'delivery' &&
+          eventType != 'payablePayment' &&
+          eventType != 'collection') {
         throw FormatException(
-          'فقط رویداد delivery قابل remap است: ${ev['economic_type']}',
+          'فقط رویداد delivery/payablePayment/collection قابل remap است: $eventType',
         );
       }
       final status = (ev['sync_status'] as String?) ?? '';
@@ -5552,6 +5708,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     required String assetIdentityKey,
     required String direction,
     String? excludeObligationId,
+    String? economicKind,
   }) {
     final rows = _db.select(
       '''SELECT obligation_id, payload_json, remaining_quantity, is_open,
@@ -5590,6 +5747,9 @@ WHERE obligation_id = ? AND workspace_id = ?
           (map['direction'] as String?)?.trim() ??
           (r['direction'] as String?)?.trim() ??
           '';
+      final kind = '${map['economicKind'] ?? ''}'.trim();
+      final wantKind = (economicKind ?? '').trim();
+      if (wantKind.isNotEmpty && kind != wantKind) continue;
       if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
         final oid = (r['obligation_id'] as String?)?.trim() ?? '';
         if (oid.isNotEmpty && oid != exclude) matches.add(oid);
@@ -5675,6 +5835,11 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    final c3EventMap = _remapC3BindingsIntoSnapshotBackup(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
+    );
     _assertC3BindingsSurviveSnapshot(
       workspaceId: workspaceId,
       backup: backup,
@@ -5685,6 +5850,17 @@ WHERE obligation_id = ? AND workspace_id = ?
       workspaceId: workspaceId,
       keep: keep,
       c4Keep: c4Keep,
+    );
+    _assertC4SnapshotMergeSafe(
+      workspaceId: workspaceId,
+      serverBackup: backup,
+      keep: keep,
+      c4Keep: c4Keep,
+    );
+    _stripHeldEventsFromServerBackup(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
     );
     final validationBackup = <String, Object?>{
       ...backup,
@@ -5735,12 +5911,6 @@ WHERE obligation_id = ? AND workspace_id = ?
       workspaceId: workspaceId,
       schemaVersion: backup['schemaVersion'] ?? schemaVersion,
     );
-    _assertC4SnapshotMergeSafe(
-      workspaceId: workspaceId,
-      serverBackup: backup,
-      keep: keep,
-      c4Keep: c4Keep,
-    );
     _validateC4BackupBlocks(
       validationBackup,
       workspaceId: workspaceId,
@@ -5775,6 +5945,10 @@ WHERE obligation_id = ? AND workspace_id = ?
         _mergeInsertBackupRows({'c4LabPermit': c4Keep['c4LabPermit']});
       }
       validateDurableMeltedBindings(workspaceId);
+      _remapPendingOutboxOriginalEventIds(
+        workspaceId: workspaceId,
+        eventMap: c3EventMap,
+      );
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -5967,6 +6141,99 @@ WHERE obligation_id = ? AND workspace_id = ?
     };
   }
 
+  void _stripHeldEventsFromServerBackup({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final heldKeys = <String>{};
+    final heldIds = <String>{};
+    for (final raw
+        in ((keep['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      final key = '${raw['idempotency_key'] ?? ''}'.trim();
+      if (eventId.isEmpty) continue;
+      if (!_sqliteEventIsC4Held(workspaceId: workspaceId, eventId: eventId)) {
+        continue;
+      }
+      heldIds.add(eventId);
+      if (key.isNotEmpty) heldKeys.add(key);
+    }
+    if (heldIds.isEmpty && heldKeys.isEmpty) return;
+
+    void stripBlock(String block, String idField, String eventField) {
+      final container = backup[block];
+      if (container is! Map) return;
+      final rows = container['rows'];
+      if (rows is! List) return;
+      container['rows'] = [
+        for (final raw in rows)
+          if (raw is Map &&
+              !heldIds.contains('${raw[eventField] ?? ''}'.trim()) &&
+              !heldIds.contains('${raw[idField] ?? ''}'.trim()))
+            Map<String, Object?>.from(raw),
+      ];
+    }
+
+    final eventsBlock = backup['events'];
+    if (eventsBlock is Map) {
+      final rows = eventsBlock['rows'];
+      if (rows is List) {
+        final kept = <Object?>[];
+        for (final raw in rows) {
+          if (raw is! Map) continue;
+          final eventId = '${raw['event_id'] ?? ''}'.trim();
+          final key = '${raw['idempotency_key'] ?? ''}'.trim();
+          if (heldIds.contains(eventId) || heldKeys.contains(key)) {
+            if (eventId.isNotEmpty) heldIds.add(eventId);
+            continue;
+          }
+          kept.add(raw);
+        }
+        eventsBlock['rows'] = [
+          for (final raw in kept)
+            if (raw is Map) Map<String, Object?>.from(raw),
+        ];
+      }
+    }
+    stripBlock('journals', 'journal_id', 'event_id');
+    stripBlock('movements', 'movement_id', 'event_id');
+    stripBlock('obligations', 'obligation_id', 'event_id');
+    stripBlock('fulfilments', 'fulfilment_id', 'event_id');
+    stripBlock('receipts', 'receipt_id', 'event_id');
+    final journals =
+        ((backup['journals'] as Map?)?['rows'] as List?) ?? const [];
+    final journalIds = <String>{
+      for (final raw in journals)
+        if (raw is Map) '${raw['journal_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    final linesBlock = backup['lines'];
+    if (linesBlock is Map) {
+      final rows = linesBlock['rows'];
+      if (rows is List) {
+        linesBlock['rows'] = [
+          for (final raw in rows)
+            if (raw is Map &&
+                journalIds.contains('${raw['journal_id'] ?? ''}'.trim()))
+              Map<String, Object?>.from(raw),
+        ];
+      }
+    }
+    final bindingsBlock = backup['meltedLotBindings'];
+    if (bindingsBlock is Map) {
+      final rows = bindingsBlock['rows'];
+      if (rows is List) {
+        bindingsBlock['rows'] = [
+          for (final raw in rows)
+            if (raw is Map &&
+                !heldIds.contains('${raw['event_id'] ?? ''}'.trim()))
+              Map<String, Object?>.from(raw),
+        ];
+      }
+    }
+  }
+
   Map<String, Object?> _exportLocalEventsNotOnServer(
     String workspaceId,
     Set<String> serverKeys,
@@ -5980,9 +6247,20 @@ WHERE obligation_id = ? AND workspace_id = ?
     for (final r in eventRows) {
       final key = r['idempotency_key'] as String;
       final status = (r['sync_status'] as String?) ?? 'acknowledged';
-      if (serverKeys.contains(key) && status == 'acknowledged') continue;
-      if (serverKeys.contains(key) && status == 'provisional') continue;
-      keepEventIds.add(r['event_id'] as String);
+      final eventId = r['event_id'] as String;
+      final held = _sqliteEventIsC4Held(
+        workspaceId: workspaceId,
+        eventId: eventId,
+      );
+      // Conservative no-rewrite: C4 events and held descendants stay local
+      // even when the snapshot echoes the same idempotency key.
+      if (!held && serverKeys.contains(key) && status == 'acknowledged') {
+        continue;
+      }
+      if (!held && serverKeys.contains(key) && status == 'provisional') {
+        continue;
+      }
+      keepEventIds.add(eventId);
       events.add({for (final k in r.keys) k: r[k]});
     }
     if (keepEventIds.isEmpty) {
@@ -6001,6 +6279,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         'accounts': {'rows': <Map<String, Object?>>[]},
         'periods': {'rows': <Map<String, Object?>>[]},
         'policies': {'rows': <Map<String, Object?>>[]},
+        'meltedLotBindings': {'rows': <Map<String, Object?>>[]},
       };
     }
     final idList = keepEventIds.toList();
@@ -6056,6 +6335,19 @@ WHERE obligation_id = ? AND workspace_id = ?
       'accounts': {'rows': <Map<String, Object?>>[]},
       'periods': {'rows': <Map<String, Object?>>[]},
       'policies': {'rows': <Map<String, Object?>>[]},
+      'meltedLotBindings': {
+        'rows': [
+          for (final r in _db.select(
+            'SELECT * FROM zar_acct_melted_lot_bindings WHERE workspace_id = ? AND event_id IN ($placeholders)',
+            [workspaceId, ...idList],
+          ))
+            if (_sqliteEventIsC4Held(
+              workspaceId: workspaceId,
+              eventId: '${r['event_id'] ?? ''}',
+            ))
+              {for (final k in r.keys) k: r[k]},
+        ],
+      },
     };
   }
 
@@ -6792,15 +7084,1302 @@ WHERE obligation_id = ? AND workspace_id = ?
     };
   }
 
-  /// C3-R4: keep local bindings only when event/movement identities survive
-  /// exactly. Remap/orphan is blocked; bindings are never discarded or remapped.
-  void _assertC3BindingsSurviveSnapshot({
+  /// C5: rewrite local C3/C4 binding identities onto authoritative snapshot
+  /// event/movement ids via idempotency key + unique movement match.
+  /// Bindings are never discarded. Ambiguous or unmatched remap fails closed.
+  Map<String, String> _remapC3BindingsIntoSnapshotBackup({
     required String workspaceId,
     required Map<String, Object?> backup,
     required Map<String, Object?> keep,
   }) {
     final localBindings = loadMeltedLotBindings(workspaceId);
-    if (localBindings.isEmpty) return;
+    final eventMap = _c3LocalToServerEventIds(
+      workspaceId: workspaceId,
+      backup: backup,
+    );
+    _rewriteProvenSnapshotObligationReferences(
+      workspaceId: workspaceId,
+      backup: backup,
+      eventMap: eventMap,
+    );
+    _preserveLocalCreatedAtForRemappedC3Events(
+      workspaceId: workspaceId,
+      backup: backup,
+      eventMap: eventMap,
+    );
+    if (localBindings.isNotEmpty) {
+      final remappedRows = <Map<String, Object?>>[];
+      final keepEventIds = <String>{
+        for (final raw
+            in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+          if (raw is Map && raw['event_id'] is String)
+            raw['event_id'] as String,
+      };
+      final serverEventIds = <String>{
+        for (final raw
+            in ((backup['events'] as Map?)?['rows'] as List?) ?? const [])
+          if (raw is Map && raw['event_id'] is String)
+            raw['event_id'] as String,
+      };
+      for (final binding in localBindings) {
+        var eventId = binding.eventId;
+        var movementId = binding.movementId;
+        if (!serverEventIds.contains(eventId)) {
+          final mappedEvent = eventMap[eventId];
+          if (mappedEvent != null) {
+            eventId = mappedEvent;
+            movementId = _matchServerMovementId(
+              workspaceId: workspaceId,
+              localMovementId: binding.movementId,
+              serverEventId: mappedEvent,
+              backup: backup,
+            );
+          } else if (keepEventIds.contains(binding.eventId)) {
+            remappedRows.add(binding.toSqlRow());
+            continue;
+          } else {
+            throw const FormatException(
+              'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ هویت رویداد/گردش حفظ نشد.',
+            );
+          }
+        } else {
+          // Same-id snapshot is not authoritative confirmation by itself.
+          if (eventMap[binding.eventId] != binding.eventId) {
+            throw const FormatException(
+              'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ هویت هم‌شناسه ناسازگار است.',
+            );
+          }
+          movementId = _matchServerMovementId(
+            workspaceId: workspaceId,
+            localMovementId: binding.movementId,
+            serverEventId: eventId,
+            backup: backup,
+          );
+        }
+        remappedRows.add(
+          ZarMeltedLotBindingRecord(
+            workspaceId: binding.workspaceId,
+            bindingId: 'mlb-$eventId-$movementId',
+            lotId: binding.lotId,
+            eventId: eventId,
+            movementId: movementId,
+            economicAssetKey: binding.economicAssetKey,
+            cashboxId: binding.cashboxId,
+            ownership: binding.ownership,
+            quantityGrams: binding.quantityGrams,
+            kind: binding.kind,
+            actorId: binding.actorId,
+            boundAt: _bindingBoundAtForEvent(
+              backup: backup,
+              eventId: eventId,
+              fallback: binding.boundAt,
+            ),
+          ).toSqlRow(),
+        );
+      }
+      backup['meltedLotBindings'] = {'rows': remappedRows};
+    }
+    _rewriteKeepOriginalEventIds(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
+      eventMap: eventMap,
+    );
+    return eventMap;
+  }
+
+  Map<String, String> _c3LocalToServerEventIds({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+  }) {
+    final serverByIdem = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final idem = (row['idempotency_key'] as String?)?.trim() ?? '';
+      final eventId = (row['event_id'] as String?)?.trim() ?? '';
+      if (idem.isEmpty || eventId.isEmpty) continue;
+      if (serverByIdem.containsKey(idem)) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ کلید تکرار یکتا نیست.',
+        );
+      }
+      serverByIdem[idem] = row;
+    }
+    final mapped = <String, String>{};
+    final claimedServer = <String>{};
+    for (final row in _db.select(
+      '''SELECT event_id, workspace_id, idempotency_key, economic_type,
+                payload_json, payload_fingerprint, effective_at, actor_id
+         FROM zar_acct_events WHERE workspace_id = ?''',
+      [workspaceId],
+    )) {
+      final localId = (row['event_id'] as String?)?.trim() ?? '';
+      final idem = (row['idempotency_key'] as String?)?.trim() ?? '';
+      final server = serverByIdem[idem];
+      if (localId.isEmpty || server == null) continue;
+      if (_sqliteEventIsC4Held(workspaceId: workspaceId, eventId: localId)) {
+        continue;
+      }
+      final serverId = (server['event_id'] as String?)?.trim() ?? '';
+      if (serverId.isEmpty) continue;
+      _assertCanonicalEventIdentity(
+        workspaceId: workspaceId,
+        local: {for (final k in row.keys) k: row[k]},
+        server: server,
+        backup: backup,
+      );
+      if (!claimedServer.add(serverId)) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ تطبیق یکتا ممکن نشد.',
+        );
+      }
+      mapped[localId] = serverId;
+    }
+    for (final entry in mapped.entries) {
+      final localRows = _db.select(
+        '''SELECT payload_json FROM zar_acct_events
+           WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+        [workspaceId, entry.key],
+      );
+      if (localRows.isEmpty) continue;
+      Map<String, Object?> localPayload;
+      try {
+        localPayload = Map<String, Object?>.from(
+          jsonDecode('${localRows.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final localOriginal = '${localPayload['originalEventId'] ?? ''}'.trim();
+      if (localOriginal.isEmpty) continue;
+      Map<String, Object?>? serverRow;
+      for (final raw
+          in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+        if (raw is! Map) continue;
+        if ('${raw['event_id'] ?? ''}' != entry.value) continue;
+        serverRow = Map<String, Object?>.from(raw);
+        break;
+      }
+      if (serverRow == null) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ رویداد مرجع یافت نشد.',
+        );
+      }
+      Map<String, Object?> serverPayload;
+      try {
+        serverPayload = Map<String, Object?>.from(
+          jsonDecode('${serverRow['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final serverOriginal = '${serverPayload['originalEventId'] ?? ''}'.trim();
+      final mappedOriginal = mapped[localOriginal] ?? localOriginal;
+      if (serverOriginal.isEmpty || mappedOriginal != serverOriginal) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ تبار رویداد اصلی حفظ نشد.',
+        );
+      }
+    }
+    return mapped;
+  }
+
+  /// After identity proof, persist the proven snapshot obligation id on the
+  /// remapped event payload so later same-id snapshots do not depend on the
+  /// pre-remint local reference.
+  void _rewriteProvenSnapshotObligationReferences({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, String> eventMap,
+  }) {
+    if (eventMap.isEmpty) return;
+    final eventsBlock = backup['events'];
+    if (eventsBlock is! Map) return;
+    final rows = eventsBlock['rows'];
+    if (rows is! List) return;
+    final reverse = <String, String>{
+      for (final entry in eventMap.entries) entry.value: entry.key,
+    };
+    for (var i = 0; i < rows.length; i++) {
+      final raw = rows[i];
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final serverEventId = '${row['event_id'] ?? ''}'.trim();
+      final localEventId = reverse[serverEventId];
+      if (localEventId == null) continue;
+      Map<String, Object?> serverPayload;
+      try {
+        serverPayload = Map<String, Object?>.from(
+          jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final serverObl = '${serverPayload['obligationId'] ?? ''}'.trim();
+      if (serverObl.isEmpty) continue;
+      final localRows = _db.select(
+        '''SELECT payload_json FROM zar_acct_events
+           WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+        [workspaceId, localEventId],
+      );
+      if (localRows.isEmpty) continue;
+      Map<String, Object?> localPayload;
+      try {
+        localPayload = Map<String, Object?>.from(
+          jsonDecode('${localRows.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final localObl = '${localPayload['obligationId'] ?? ''}'.trim();
+      if (localObl.isEmpty) continue;
+      final resolvedLocal = _resolveLocalObligationId(
+        workspaceId: workspaceId,
+        eventId: localEventId,
+        obligationId: localObl,
+        eventPayload: localPayload,
+      );
+      final resolvedServer = _resolveSnapshotObligationId(
+        workspaceId: workspaceId,
+        backup: backup,
+        obligationId: serverObl,
+        localObligationId: resolvedLocal,
+        serverEventId: serverEventId,
+      );
+      if (serverObl == resolvedServer) continue;
+      serverPayload['obligationId'] = resolvedServer;
+      row['payload_json'] = jsonEncode(serverPayload);
+      final typeName = '${row['economic_type'] ?? ''}';
+      final at = _parseCanonicalEffectiveAt(row['effective_at']);
+      row['payload_fingerprint'] = _recomputeEventFingerprint(
+        workspaceId: workspaceId,
+        economicType: typeName,
+        effectiveAt: at,
+        payload: serverPayload,
+      );
+      rows[i] = row;
+    }
+  }
+
+  DateTime _parseCanonicalEffectiveAt(Object? raw) {
+    final text = '${raw ?? ''}'.trim();
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ زمان مؤثر نامعتبر است.',
+      );
+    }
+    return parsed.toUtc();
+  }
+
+  String _recomputeEventFingerprint({
+    required String workspaceId,
+    required String economicType,
+    required DateTime effectiveAt,
+    required Map<String, Object?> payload,
+  }) {
+    try {
+      return ZarCanonicalAccountingCommand.fingerprint(
+        workspaceId: workspaceId,
+        economicType: ZarSettlementEconomicType.values.byName(economicType),
+        effectiveAt: effectiveAt,
+        payload: payload,
+      );
+    } on Object {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ اثرانگشت بازمحاسبه نشد.',
+      );
+    }
+  }
+
+  bool _canonicalPayloadsEqual(
+    Map<String, Object?> left,
+    Map<String, Object?> right,
+  ) {
+    return ZarCanonicalAccountingCommand.canonicalJson(left) ==
+        ZarCanonicalAccountingCommand.canonicalJson(right);
+  }
+
+  bool _localEventExists({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final id = eventId.trim();
+    if (id.isEmpty) return false;
+    final rows = _db.select(
+      '''SELECT 1 AS ok FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [workspaceId, id],
+    );
+    return rows.isNotEmpty;
+  }
+
+  Set<String> _snapshotEventIds(Map<String, Object?> backup) {
+    final ids = <String>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final id = '${raw['event_id'] ?? ''}'.trim();
+      if (id.isEmpty) continue;
+      if (!ids.add(id)) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ هویت رویداد سرور مبهم است.',
+        );
+      }
+    }
+    return ids;
+  }
+
+  /// Snapshot obligation identity: exact row/alias, or a reminted row proven
+  /// only when the supplied id is the already-resolved local obligation id.
+  /// Unknown ids are never inferred from matching economic facts.
+  String _resolveSnapshotObligationId({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String obligationId,
+    required String localObligationId,
+    required String serverEventId,
+  }) {
+    final id = obligationId.trim();
+    if (id.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ مرجع تعهد ناقص است.',
+      );
+    }
+    final exact = _snapshotObligationExactMatches(backup: backup, id: id);
+    if (exact.length > 1) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور مبهم است.',
+      );
+    }
+    if (exact.length == 1) return exact.single;
+    final localId = localObligationId.trim();
+    if (id != localId) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور یافت نشد.',
+      );
+    }
+    // Payload still carries the proven local reference after row remint.
+    final reminted = _snapshotObligationRemintOfLocal(
+      workspaceId: workspaceId,
+      backup: backup,
+      localObligationId: localId,
+      serverEventId: serverEventId,
+    );
+    if (reminted == null) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور یافت نشد.',
+      );
+    }
+    return reminted;
+  }
+
+  List<String> _snapshotObligationExactMatches({
+    required Map<String, Object?> backup,
+    required String id,
+  }) {
+    final exact = <String>[];
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      if (rowId.isEmpty) continue;
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور خراب است.',
+        );
+      }
+      final payloadId = '${payload['obligationId'] ?? ''}'.trim();
+      if (payloadId.isNotEmpty && payloadId != rowId) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ هویت تعهد سرور ناسازگار است.',
+        );
+      }
+      if (rowId == id || payloadId == id) {
+        exact.add(rowId);
+      }
+    }
+    return exact;
+  }
+
+  String? _snapshotObligationRemintOfLocal({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String localObligationId,
+    required String serverEventId,
+  }) {
+    final localKeys = _localObligationCorrelationMap(localObligationId);
+    if (localKeys == null) return null;
+    final localOpening = obligationOpeningEventId(localObligationId);
+    if (localOpening == null || localOpening.isEmpty) return null;
+    final localOpeningIdem = _localEventIdempotency(
+      workspaceId: workspaceId,
+      eventId: localOpening,
+    );
+    if (localOpeningIdem == null) return null;
+    final serverOpeningIds = <String>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['idempotency_key'] ?? ''}'.trim() != localOpeningIdem) {
+        continue;
+      }
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (eventId.isNotEmpty) serverOpeningIds.add(eventId);
+    }
+    if (serverOpeningIds.length != 1) return null;
+    final serverOpening = serverOpeningIds.single;
+    final fulfilmentMatches = <String>{};
+    for (final raw
+        in ((backup['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverEventId.trim()) continue;
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) fulfilmentMatches.add(oid);
+    }
+    final opened = <String>[];
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      if (rowId.isEmpty) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverOpening) continue;
+      if (!_snapshotObligationMatchesLocalKeys(
+        row: Map<String, Object?>.from(raw),
+        localKeys: localKeys,
+      )) {
+        continue;
+      }
+      opened.add(rowId);
+    }
+    if (opened.length != 1) return null;
+    final reminted = opened.single;
+    if (fulfilmentMatches.isNotEmpty && !fulfilmentMatches.contains(reminted)) {
+      return null;
+    }
+    if (fulfilmentMatches.length > 1) return null;
+    return reminted;
+  }
+
+  bool _snapshotObligationMatchesLocalKeys({
+    required Map<String, Object?> row,
+    required Map<String, String> localKeys,
+  }) {
+    Map<String, Object?> payload;
+    try {
+      payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      return false;
+    }
+    final linked =
+        '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
+    final asset =
+        '${payload['assetIdentity'] ?? payload['assetIdentityKey'] ?? row['asset_identity_key'] ?? ''}'
+            .trim();
+    final direction = '${payload['direction'] ?? row['direction'] ?? ''}'
+        .trim();
+    final kind = '${payload['economicKind'] ?? ''}'.trim();
+    final qty =
+        '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? row['opened_quantity'] ?? ''}'
+            .trim();
+    final person = '${payload['personId'] ?? row['person_id'] ?? ''}'.trim();
+    return linked == localKeys['linked'] &&
+        asset == localKeys['asset'] &&
+        direction == localKeys['direction'] &&
+        kind == localKeys['kind'] &&
+        person == localKeys['person'] &&
+        ZarObligationScope.quantitiesEqual(qty, localKeys['qty']!);
+  }
+
+  String? _localEventIdempotency({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final rows = _db.select(
+      '''SELECT idempotency_key FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [workspaceId, eventId],
+    );
+    if (rows.isEmpty) return null;
+    final idem = '${rows.first['idempotency_key'] ?? ''}'.trim();
+    return idem.isEmpty ? null : idem;
+  }
+
+  void _assertCanonicalEventIdentity({
+    required String workspaceId,
+    required Map<String, Object?> local,
+    required Map<String, Object?> server,
+    required Map<String, Object?> backup,
+  }) {
+    final localType = '${local['economic_type'] ?? ''}'.trim();
+    final serverType = '${server['economic_type'] ?? ''}'.trim();
+    if (localType.isEmpty || localType != serverType) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ نوع اقتصادی ناسازگار است.',
+      );
+    }
+    final localWs = '${local['workspace_id'] ?? workspaceId}'.trim();
+    final serverWs = '${server['workspace_id'] ?? workspaceId}'.trim();
+    if (localWs != workspaceId || serverWs != workspaceId) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ فضای کاری ناسازگار است.',
+      );
+    }
+    final localActor = '${local['actor_id'] ?? ''}'.trim();
+    final serverActor = '${server['actor_id'] ?? ''}'.trim();
+    if (localActor.isEmpty || localActor != serverActor) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ هویت عامل ناسازگار است.',
+      );
+    }
+    final localAt = _parseCanonicalEffectiveAt(local['effective_at']);
+    final serverAt = _parseCanonicalEffectiveAt(server['effective_at']);
+    if (localAt != serverAt) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ زمان مؤثر ناسازگار است.',
+      );
+    }
+    Map<String, Object?> localPayload;
+    Map<String, Object?> serverPayload;
+    try {
+      localPayload = Map<String, Object?>.from(
+        jsonDecode('${local['payload_json'] ?? '{}'}') as Map,
+      );
+      serverPayload = Map<String, Object?>.from(
+        jsonDecode('${server['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+      );
+    }
+    final localFp = _recomputeEventFingerprint(
+      workspaceId: workspaceId,
+      economicType: localType,
+      effectiveAt: localAt,
+      payload: localPayload,
+    );
+    final serverFp = _recomputeEventFingerprint(
+      workspaceId: workspaceId,
+      economicType: serverType,
+      effectiveAt: serverAt,
+      payload: serverPayload,
+    );
+    final localSupplied = '${local['payload_fingerprint'] ?? ''}'.trim();
+    final serverSupplied = '${server['payload_fingerprint'] ?? ''}'.trim();
+    // Supplied strings are not authoritative; each side must match the
+    // digest recomputed from its canonical payload. Reminted reference IDs
+    // may make the two recomputed digests differ until proven substitution.
+    if (localSupplied.isEmpty ||
+        serverSupplied.isEmpty ||
+        localSupplied != localFp ||
+        serverSupplied != serverFp) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ اثرانگشت ناسازگار است.',
+      );
+    }
+    final localObl = '${localPayload['obligationId'] ?? ''}'.trim();
+    final serverObl = '${serverPayload['obligationId'] ?? ''}'.trim();
+    if (localObl.isEmpty != serverObl.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ مرجع تعهد ناقص است.',
+      );
+    }
+    final normalizedLocal = Map<String, Object?>.from(localPayload);
+    final normalizedServer = Map<String, Object?>.from(serverPayload);
+    if (localObl.isNotEmpty) {
+      final localEventId = '${local['event_id'] ?? ''}'.trim();
+      final serverEventId = '${server['event_id'] ?? ''}'.trim();
+      final resolvedLocalObl = _resolveLocalObligationId(
+        workspaceId: workspaceId,
+        eventId: localEventId,
+        obligationId: localObl,
+        eventPayload: localPayload,
+      );
+      final resolvedServerObl = _resolveSnapshotObligationId(
+        workspaceId: workspaceId,
+        backup: backup,
+        obligationId: serverObl,
+        localObligationId: resolvedLocalObl,
+        serverEventId: serverEventId,
+      );
+      _assertObligationReferenceLineage(
+        workspaceId: workspaceId,
+        backup: backup,
+        localEventId: localEventId,
+        serverEventId: serverEventId,
+        localObligationId: resolvedLocalObl,
+        serverObligationId: resolvedServerObl,
+        suppliedLocalId: localObl,
+        suppliedServerId: serverObl,
+      );
+      if (!_obligationIdsShareCorrelation(
+        workspaceId: workspaceId,
+        localObligationId: resolvedLocalObl,
+        serverObligationId: resolvedServerObl,
+        backup: backup,
+      )) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ نگاشت تعهد مجاز نیست.',
+        );
+      }
+      // Authoritative identity substitution after exact/proven reference proof.
+      normalizedLocal['obligationId'] = resolvedServerObl;
+      normalizedServer['obligationId'] = resolvedServerObl;
+    }
+    final localOriginal = '${localPayload['originalEventId'] ?? ''}'.trim();
+    final serverOriginal = '${serverPayload['originalEventId'] ?? ''}'.trim();
+    if (localOriginal.isEmpty != serverOriginal.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ مرجع رویداد اصلی ناقص است.',
+      );
+    }
+    if (localOriginal.isNotEmpty) {
+      if (!_localEventExists(
+        workspaceId: workspaceId,
+        eventId: localOriginal,
+      )) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ رویداد اصلی محلی یافت نشد.',
+        );
+      }
+      final snapshotIds = _snapshotEventIds(backup);
+      if (serverOriginal != localOriginal &&
+          !snapshotIds.contains(serverOriginal)) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ رویداد اصلی سرور یافت نشد.',
+        );
+      }
+    }
+    if (localOriginal.isNotEmpty && localOriginal != serverOriginal) {
+      // Lineage is verified after the full event map is known.
+      normalizedLocal['originalEventId'] = serverOriginal;
+    }
+    if (!_canonicalPayloadsEqual(normalizedLocal, normalizedServer)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ بار معنایی ناسازگار است.',
+      );
+    }
+    final normalizedLocalFp = _recomputeEventFingerprint(
+      workspaceId: workspaceId,
+      economicType: localType,
+      effectiveAt: localAt,
+      payload: normalizedLocal,
+    );
+    final normalizedServerFp = _recomputeEventFingerprint(
+      workspaceId: workspaceId,
+      economicType: serverType,
+      effectiveAt: serverAt,
+      payload: normalizedServer,
+    );
+    if (normalizedLocalFp != normalizedServerFp) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ اثرانگشت ناسازگار است.',
+      );
+    }
+  }
+
+  /// Resolve a local obligation by exact row id, stored payload alias, or
+  /// fulfilment of this event whose obligation id equals the supplied id.
+  /// Quantity/person/cashbox uniqueness is not identity proof.
+  String _resolveLocalObligationId({
+    required String workspaceId,
+    required String eventId,
+    required String obligationId,
+    required Map<String, Object?> eventPayload,
+  }) {
+    // Identity is never inferred from quantity/person/cashbox facts.
+    final id = obligationId.trim();
+    if (id.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ مرجع تعهد ناقص است.',
+      );
+    }
+    final exact = _db.select(
+      '''SELECT obligation_id, payload_json FROM zar_acct_obligations
+         WHERE workspace_id = ? AND obligation_id = ?''',
+      [workspaceId, id],
+    );
+    if (exact.length > 1) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی مبهم است.',
+      );
+    }
+    if (exact.length == 1) {
+      return '${exact.first['obligation_id']}'.trim();
+    }
+    final payloadMatches = <String>[];
+    for (final raw in _db.select(
+      '''SELECT obligation_id, payload_json FROM zar_acct_obligations
+         WHERE workspace_id = ?''',
+      [workspaceId],
+    )) {
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      if (rowId.isEmpty) continue;
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی خراب است.',
+        );
+      }
+      final payloadId = '${payload['obligationId'] ?? ''}'.trim();
+      if (payloadId == id) payloadMatches.add(rowId);
+    }
+    if (payloadMatches.length > 1) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی مبهم است.',
+      );
+    }
+    if (payloadMatches.length == 1) return payloadMatches.single;
+    final fulfilmentIds = <String>{};
+    for (final raw in _db.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE workspace_id = ? AND event_id = ?''',
+      [workspaceId, eventId],
+    )) {
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid == id) fulfilmentIds.add(oid);
+    }
+    if (fulfilmentIds.length > 1) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی مبهم است.',
+      );
+    }
+    if (fulfilmentIds.length == 1) return fulfilmentIds.single;
+    throw const FormatException(
+      'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی یافت نشد.',
+    );
+  }
+
+  void _assertObligationReferenceLineage({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String localEventId,
+    required String serverEventId,
+    required String localObligationId,
+    required String serverObligationId,
+    required String suppliedLocalId,
+    required String suppliedServerId,
+  }) {
+    final localOpening = obligationOpeningEventId(localObligationId);
+    final serverOpening = _snapshotObligationOpeningEventId(
+      backup: backup,
+      obligationId: serverObligationId,
+    );
+    if (localOpening == null ||
+        localOpening.isEmpty ||
+        serverOpening == null ||
+        serverOpening.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار افتتاح تعهد حفظ نشد.',
+      );
+    }
+    final localOpeningIdem = _localEventIdempotency(
+      workspaceId: workspaceId,
+      eventId: localOpening,
+    );
+    String? serverOpeningIdem;
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverOpening) continue;
+      serverOpeningIdem = '${raw['idempotency_key'] ?? ''}'.trim();
+      break;
+    }
+    if (localOpeningIdem == null ||
+        serverOpeningIdem == null ||
+        serverOpeningIdem.isEmpty ||
+        (localOpening != serverOpening &&
+            localOpeningIdem != serverOpeningIdem)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار افتتاح تعهد حفظ نشد.',
+      );
+    }
+    final localFulfilments = <String>{};
+    for (final raw in _db.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE workspace_id = ? AND event_id = ?''',
+      [workspaceId, localEventId],
+    )) {
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) localFulfilments.add(oid);
+    }
+    if (localFulfilments.isNotEmpty &&
+        !localFulfilments.contains(localObligationId) &&
+        !localFulfilments.contains(suppliedLocalId)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+      );
+    }
+    final serverFulfilments = <String>{};
+    for (final raw
+        in ((backup['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverEventId) continue;
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) serverFulfilments.add(oid);
+    }
+    if (serverFulfilments.isNotEmpty &&
+        !serverFulfilments.contains(serverObligationId) &&
+        !serverFulfilments.contains(suppliedServerId)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+      );
+    }
+  }
+
+  String? _snapshotObligationOpeningEventId({
+    required Map<String, Object?> backup,
+    required String obligationId,
+  }) {
+    final id = obligationId.trim();
+    if (id.isEmpty) return null;
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        return null;
+      }
+      final payloadId = '${payload['obligationId'] ?? ''}'.trim();
+      if (rowId != id && payloadId != id) continue;
+      final eventId = '${raw['event_id'] ?? payload['eventId'] ?? ''}'.trim();
+      return eventId.isEmpty ? null : eventId;
+    }
+    return null;
+  }
+
+  Map<String, String>? _localObligationCorrelationMap(String obligationId) {
+    final rows = _db.select(
+      '''SELECT payload_json, person_id, asset_identity_key, direction
+         FROM zar_acct_obligations
+         WHERE obligation_id = ? LIMIT 1''',
+      [obligationId],
+    );
+    if (rows.isEmpty) return null;
+    Map<String, Object?> payload;
+    try {
+      payload = Map<String, Object?>.from(
+        jsonDecode('${rows.first['payload_json'] ?? '{}'}') as Map,
+      );
+    } on Object {
+      return null;
+    }
+    final linked =
+        '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
+    final asset =
+        '${payload['assetIdentity'] ?? payload['assetIdentityKey'] ?? rows.first['asset_identity_key'] ?? ''}'
+            .trim();
+    final direction = '${payload['direction'] ?? rows.first['direction'] ?? ''}'
+        .trim();
+    final kind = '${payload['economicKind'] ?? ''}'.trim();
+    final qty =
+        '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? ''}'
+            .trim();
+    final person = '${payload['personId'] ?? rows.first['person_id'] ?? ''}'
+        .trim();
+    if (linked.isEmpty ||
+        asset.isEmpty ||
+        direction.isEmpty ||
+        kind.isEmpty ||
+        qty.isEmpty ||
+        person.isEmpty) {
+      return null;
+    }
+    return {
+      'linked': linked,
+      'asset': asset,
+      'direction': direction,
+      'kind': kind,
+      'qty': qty,
+      'person': person,
+    };
+  }
+
+  bool _obligationIdsShareCorrelation({
+    required String workspaceId,
+    required String localObligationId,
+    required String serverObligationId,
+    required Map<String, Object?> backup,
+  }) {
+    Map<String, String>? keysOf(String id, {required bool local}) {
+      Map<String, Object?>? payload;
+      String person = '';
+      String assetCol = '';
+      String directionCol = '';
+      if (local) {
+        final rows = _db.select(
+          '''SELECT payload_json, person_id, asset_identity_key, direction
+             FROM zar_acct_obligations
+             WHERE obligation_id = ? LIMIT 1''',
+          [id],
+        );
+        if (rows.isEmpty) return null;
+        try {
+          payload = Map<String, Object?>.from(
+            jsonDecode('${rows.first['payload_json'] ?? '{}'}') as Map,
+          );
+        } on Object {
+          return null;
+        }
+        person = '${rows.first['person_id'] ?? ''}'.trim();
+        assetCol = '${rows.first['asset_identity_key'] ?? ''}'.trim();
+        directionCol = '${rows.first['direction'] ?? ''}'.trim();
+      } else {
+        for (final raw
+            in ((backup['obligations'] as Map?)?['rows'] as List?) ??
+                const []) {
+          if (raw is! Map) continue;
+          final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+          Map<String, Object?> decoded;
+          try {
+            decoded = Map<String, Object?>.from(
+              jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+            );
+          } on Object {
+            return null;
+          }
+          final payloadId = '${decoded['obligationId'] ?? ''}'.trim();
+          if (rowId != id && payloadId != id) continue;
+          payload = decoded;
+          person = '${raw['person_id'] ?? decoded['personId'] ?? ''}'.trim();
+          assetCol =
+              '${raw['asset_identity_key'] ?? decoded['assetIdentity'] ?? ''}'
+                  .trim();
+          directionCol = '${raw['direction'] ?? decoded['direction'] ?? ''}'
+              .trim();
+          break;
+        }
+      }
+      if (payload == null) return null;
+      final linked =
+          '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
+      final asset =
+          '${payload['assetIdentity'] ?? payload['assetIdentityKey'] ?? assetCol}'
+              .trim();
+      final direction = '${payload['direction'] ?? directionCol}'.trim();
+      final kind = '${payload['economicKind'] ?? ''}'.trim();
+      final qty =
+          '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? ''}'
+              .trim();
+      final personId = '${payload['personId'] ?? person}'.trim();
+      if (linked.isEmpty ||
+          asset.isEmpty ||
+          direction.isEmpty ||
+          kind.isEmpty ||
+          qty.isEmpty ||
+          personId.isEmpty) {
+        return null;
+      }
+      return {
+        'linked': linked,
+        'asset': asset,
+        'direction': direction,
+        'kind': kind,
+        'qty': qty,
+        'person': personId,
+      };
+    }
+
+    final localKeys = keysOf(localObligationId, local: true);
+    final serverKeys = keysOf(serverObligationId, local: false);
+    if (localKeys == null || serverKeys == null) return false;
+    if (localKeys['linked'] != serverKeys['linked'] ||
+        localKeys['asset'] != serverKeys['asset'] ||
+        localKeys['direction'] != serverKeys['direction'] ||
+        localKeys['kind'] != serverKeys['kind'] ||
+        localKeys['person'] != serverKeys['person']) {
+      return false;
+    }
+    return ZarObligationScope.quantitiesEqual(
+      localKeys['qty']!,
+      serverKeys['qty']!,
+    );
+  }
+
+  bool _sqliteEventIsC4Held({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    return eventIsC4Held(workspaceId: workspaceId, eventId: eventId);
+  }
+
+  /// Server persist `createdAt` is drain wall-clock. Pending local C3 bindings
+  /// still carry pre-drain `created_at`. Mixing those clocks sorts a later
+  /// sale delivery before an already-acked receive and fails remaining.
+  /// Keep the local identity stamp so remapped boundAt stays ordered with keep.
+  void _preserveLocalCreatedAtForRemappedC3Events({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, String> eventMap,
+  }) {
+    if (eventMap.isEmpty) return;
+    final localCreated = <String, String>{};
+    for (final row in _db.select(
+      'SELECT event_id, created_at FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    )) {
+      final id = '${row['event_id'] ?? ''}'.trim();
+      final created = '${row['created_at'] ?? ''}'.trim();
+      if (id.isEmpty || created.isEmpty) continue;
+      localCreated[id] = created;
+    }
+    final reverse = <String, String>{
+      for (final entry in eventMap.entries) entry.value: entry.key,
+    };
+    final block = backup['events'];
+    if (block is! Map) return;
+    final rows = block['rows'];
+    if (rows is! List) return;
+    for (var i = 0; i < rows.length; i++) {
+      final raw = rows[i];
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final serverId = '${row['event_id'] ?? ''}'.trim();
+      final localId = reverse[serverId];
+      if (localId == null) continue;
+      final created = localCreated[localId];
+      if (created == null || created.isEmpty) continue;
+      row['created_at'] = created;
+      rows[i] = row;
+    }
+  }
+
+  DateTime _bindingBoundAtForEvent({
+    required Map<String, Object?> backup,
+    required String eventId,
+    required DateTime fallback,
+  }) {
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}' != eventId) continue;
+      final created = '${raw['created_at'] ?? ''}'.trim();
+      if (created.isEmpty) break;
+      return DateTime.parse(created).toUtc();
+    }
+    return fallback.toUtc();
+  }
+
+  String _matchServerMovementId({
+    required String workspaceId,
+    required String localMovementId,
+    required String serverEventId,
+    required Map<String, Object?> backup,
+  }) {
+    final localRows = _db.select(
+      '''SELECT cashbox_id, asset_identity_key, quantity_delta, ownership
+         FROM zar_acct_movements
+         WHERE workspace_id = ? AND movement_id = ?
+         LIMIT 1''',
+      [workspaceId, localMovementId],
+    );
+    if (localRows.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ گردش محلی یافت نشد.',
+      );
+    }
+    final local = localRows.first;
+    final matches = <String>[];
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}' != serverEventId) continue;
+      if ('${raw['cashbox_id'] ?? ''}' != '${local['cashbox_id'] ?? ''}') {
+        continue;
+      }
+      if ('${raw['asset_identity_key'] ?? ''}' !=
+          '${local['asset_identity_key'] ?? ''}') {
+        continue;
+      }
+      if ('${raw['ownership'] ?? ''}' != '${local['ownership'] ?? ''}') {
+        continue;
+      }
+      final serverQty = ZarExactDecimal.parseSigned(
+        '${raw['quantity_delta'] ?? ''}',
+      );
+      final localSigned = ZarExactDecimal.parseSigned(
+        '${local['quantity_delta'] ?? ''}',
+      );
+      if (!ZarObligationScope.quantitiesEqual(
+        serverQty.toString(),
+        localSigned.toString(),
+      )) {
+        continue;
+      }
+      final movementId = (raw['movement_id'] as String?)?.trim() ?? '';
+      if (movementId.isEmpty) continue;
+      matches.add(movementId);
+    }
+    if (matches.length != 1) {
+      throw const FormatException(
+        'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ تطبیق یکتای گردش ممکن نشد.',
+      );
+    }
+    return matches.single;
+  }
+
+  void _rewriteKeepOriginalEventIds({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+    required Map<String, String> eventMap,
+  }) {
+    if (eventMap.isEmpty) return;
+    final eventsBlock = keep['events'];
+    if (eventsBlock is! Map) return;
+    final rows = eventsBlock['rows'];
+    if (rows is! List || rows.isEmpty) return;
+    for (var i = 0; i < rows.length; i++) {
+      final raw = rows[i];
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final typeNameKeep = '${row['economic_type'] ?? ''}';
+      final keepEventId = '${row['event_id'] ?? ''}'.trim();
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(typeNameKeep)) continue;
+      if (keepEventId.isNotEmpty &&
+          _sqliteEventIsC4Held(
+            workspaceId: workspaceId,
+            eventId: keepEventId,
+          )) {
+        continue;
+      }
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+      );
+      final original = (payload['originalEventId'] as String?)?.trim() ?? '';
+      if (original.isEmpty) continue;
+      final mapped = eventMap[original];
+      if (mapped == null || mapped == original) continue;
+      payload['originalEventId'] = mapped;
+      row['payload_json'] = jsonEncode(payload);
+      final typeName = '${row['economic_type'] ?? ''}';
+      final at = DateTime.tryParse('${row['effective_at'] ?? ''}');
+      if (at != null && typeName.isNotEmpty) {
+        row['payload_fingerprint'] = ZarCanonicalAccountingCommand.fingerprint(
+          workspaceId: workspaceId,
+          economicType: ZarSettlementEconomicType.values.byName(typeName),
+          effectiveAt: at.toUtc(),
+          payload: payload,
+        );
+      }
+      rows[i] = row;
+    }
+  }
+
+  void _remapPendingOutboxOriginalEventIds({
+    required String workspaceId,
+    required Map<String, String> eventMap,
+  }) {
+    if (eventMap.isEmpty) return;
+    final pending = _db.select(
+      '''SELECT id, entity_id, payload_json, status FROM zar_sync_outbox_entries
+         WHERE status = ?''',
+      ['pending'],
+    );
+    for (final out in pending) {
+      Map<String, Object?> envelope;
+      try {
+        envelope = Map<String, Object?>.from(
+          jsonDecode('${out['payload_json']}') as Map,
+        );
+      } on Object {
+        continue;
+      }
+      final commandRaw = envelope['command'];
+      if (commandRaw is! Map) continue;
+      final command = Map<String, Object?>.from(commandRaw);
+      final cmdWs = '${command['workspaceId'] ?? ''}';
+      if (cmdWs.isNotEmpty && cmdWs != workspaceId) continue;
+      final payloadRaw = command['payload'];
+      if (payloadRaw is! Map) continue;
+      final cmdPayload = Map<String, Object?>.from(payloadRaw);
+      final typeNamePending = '${command['economicType'] ?? ''}';
+      if (ZarC4NoLossPolicy.isC4EconomicTypeName(typeNamePending)) continue;
+      final pendingEventId = '${out['entity_id'] ?? ''}'.trim();
+      if (pendingEventId.isNotEmpty &&
+          _sqliteEventIsC4Held(
+            workspaceId: workspaceId,
+            eventId: pendingEventId,
+          )) {
+        continue;
+      }
+      final original = (cmdPayload['originalEventId'] as String?)?.trim() ?? '';
+      if (original.isEmpty) continue;
+      final mapped = eventMap[original];
+      if (mapped == null || mapped == original) continue;
+      cmdPayload['originalEventId'] = mapped;
+      command['payload'] = cmdPayload;
+      final typeName = '${command['economicType'] ?? ''}';
+      final at = DateTime.tryParse('${command['effectiveAt'] ?? ''}');
+      if (at != null && typeName.isNotEmpty) {
+        command['payloadFingerprint'] =
+            ZarCanonicalAccountingCommand.fingerprint(
+              workspaceId: workspaceId,
+              economicType: ZarSettlementEconomicType.values.byName(typeName),
+              effectiveAt: at.toUtc(),
+              payload: cmdPayload,
+            );
+      }
+      envelope['command'] = command;
+      _db.execute(
+        'UPDATE zar_sync_outbox_entries SET payload_json = ? WHERE id = ?',
+        [jsonEncode(envelope), out['id']],
+      );
+    }
+  }
+
+  /// C5: remapped binding identities must exist on snapshot or keep sets.
+  /// Bindings are never discarded.
+  void _assertC3BindingsSurviveSnapshot({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final backupBindings = [
+      for (final raw
+          in ((backup['meltedLotBindings'] as Map?)?['rows'] as List?) ??
+              const [])
+        if (raw is Map)
+          ZarMeltedLotBindingRecord.fromSqlRow({
+            for (final k in raw.keys) '$k': raw[k],
+          }),
+    ];
+    if (backupBindings.isEmpty && loadMeltedLotBindings(workspaceId).isEmpty) {
+      return;
+    }
+    if (backupBindings.isEmpty &&
+        loadMeltedLotBindings(workspaceId).isNotEmpty) {
+      throw const FormatException(
+        'همگام‌سازی پیوند محمولهٔ C3 ناامن است؛ پیوندها حذف شدند.',
+      );
+    }
     final eventIds = <String>{
       for (final raw
           in ((backup['events'] as Map?)?['rows'] as List?) ?? const [])
@@ -6819,7 +8398,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         if (raw is Map && raw['movement_id'] is String)
           raw['movement_id'] as String,
     };
-    for (final b in localBindings) {
+    for (final b in backupBindings) {
       if (!eventIds.contains(b.eventId) ||
           !movementIds.contains(b.movementId)) {
         throw const FormatException(

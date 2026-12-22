@@ -1158,19 +1158,27 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman = int.parse(normalizeDecimal(tomanRate).split('.').first);
         }
       } else {
-        totalToman = ZarGoldDealPricing.calculate(
-          fineness: draft.goldFineness!,
-          priceReferenceFineness:
-              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
-          inputWeight: draft.amount,
-          inputWeightUnit: ZarGoldUnit.values.byName(
-            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
-          ),
-          priceUnit: ZarGoldUnit.values.byName(
-            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
-          ),
-          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
-        ).totalToman.wholeTomans;
+        // Melted gold: preview is informational. An explicit agreed total
+        // (draft.totalToman) is the posted consideration (Q7).
+        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
+          totalToman = int.parse(
+            normalizeDecimal(draft.totalToman!).split('.').first,
+          );
+        } else {
+          totalToman = ZarGoldDealPricing.calculate(
+            fineness: draft.goldFineness!,
+            priceReferenceFineness:
+                draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+            inputWeight: draft.amount,
+            inputWeightUnit: ZarGoldUnit.values.byName(
+              draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+            ),
+            priceUnit: ZarGoldUnit.values.byName(
+              draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+            ),
+            pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
+          ).totalToman.wholeTomans;
+        }
       }
     }
 
@@ -1277,6 +1285,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           );
         }
         String? pricingSnapshotId;
+        String? meltedLotId;
+        ZarMeltedQuotationEnvelope? acceptedQuotation;
+        ZarMeltedQuickAddPlan? meltedPlan;
         var assetLabelForPost = draft.asset;
         String? goldFinenessForPost = draft.goldFineness;
         if (isManufactured) {
@@ -1306,6 +1317,33 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             );
           }
         }
+        if (draft.operation == 'خرید' || draft.operation == 'فروش') {
+          meltedPlan = const ZarMeltedQuickAddSubmission().plan(
+            accountingRepo: _accountingRepo!,
+            permissions: _resolveFinancialPermissions(),
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            opsDocumentId: record.id,
+            operation: draft.operation,
+            assetLabel: draft.asset,
+            currencyCode: currencyCode,
+            goldFineness: goldFinenessForPost,
+            quantityGrams: qtyCanonical,
+            deliveredQuantityGrams: deliveredCanonical,
+            totalToman: total,
+            cashboxId: draft.cashboxId,
+            effectiveAt: effectiveAt,
+            tomanRate: tomanRate,
+            goldPriceReferenceFineness: draft.goldPriceReferenceFineness,
+            goldPriceUnit: draft.goldPriceUnit,
+            explicitSaleLotId: draft.meltedLotId,
+            negotiationNote: draft.note,
+          );
+          if (meltedPlan.isMelted) {
+            meltedLotId = meltedPlan.meltedLotId;
+            acceptedQuotation = meltedPlan.acceptedQuotation;
+          }
+        }
         final posted = cmds.postQuickAdd(
           permissions: _resolveFinancialPermissions(),
           workspaceId: widget.businessId,
@@ -1323,6 +1361,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           deliveredQuantity: deliveredCanonical,
           settledToman: settled,
           pricingSnapshotId: pricingSnapshotId,
+          meltedLotId: meltedLotId,
+          acceptedQuotation: acceptedQuotation,
+          beforePost: (meltedPlan != null && meltedPlan.isMelted)
+              ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
+              : null,
           opsWriter: () {
             // Same SQLite txn as accounting+outbox (unified local DB).
             if (isSettlement) {
@@ -2636,6 +2679,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+
   Future<void> _openFinancialReports() async {
     final accounting = _accountingRepo;
     if (accounting == null || !accounting.isReady) {
@@ -2675,6 +2719,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           permissions: permissions,
           shopName: _store.workspaceDisplayName,
           marketQuotes: quotes,
+          meltedReportsFa: const ZarMeltedFivePathQueries()
+              .project(
+                accountingRepo: accounting,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                quotes: quotes,
+                scope: ZarAccountingEffectScope.confirmed,
+              )
+              .reportsFa,
         ),
       ),
     );
@@ -2770,17 +2824,35 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       silverFa = 'ناموجود';
     } else if (summaryRead.authority == ZarFinancialAuthorityKind.canonical) {
       final q = const ZarFinancialQueries();
-      meltedGoldFa = q
-              .projectCanonicalGoldInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
+      if (_accountingRepo != null && _accountingRepo!.isReady) {
+        final meltedOnly = activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.meltedGold);
+        meltedGoldFa = const ZarMeltedFivePathQueries()
+            .project(
+              accountingRepo: _accountingRepo!,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              cashboxId: _homeActiveCashboxId,
+              quotes: _accountingRepo!.db.listMarketRateQuotes(
+                widget.businessId,
+              ),
+              meltedOnlyWorkspace: meltedOnly,
+            )
+            .dashboardFa;
+      } else {
+        meltedGoldFa = q
+                .projectCanonicalGoldInventorySummary(
+                  foundationEnabled: true,
+                  accountingRepo: _accountingRepo,
+                  permissions: permissions,
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: _homeActiveCashboxId,
+                )
+                .value ??
+            '—';
+      }
       manufacturedGoldFa = q
               .projectCanonicalManufacturedInventorySummary(
                 foundationEnabled: true,
@@ -3105,6 +3177,19 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           }
         }(),
         financialUnavailable: _financialPresentationBlocked,
+        meltedInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return const ZarMeltedFivePathQueries()
+                    .project(
+                      accountingRepo: _accountingRepo!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                      cashboxId: cashboxId,
+                    )
+                    .inventoryFa;
+              }
+            : null,
         onChanged: () {
           if (mounted) setState(() {});
           unawaited(_persistedReminders.reconcileAll(records));

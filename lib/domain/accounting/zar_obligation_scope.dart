@@ -30,7 +30,11 @@ abstract final class ZarObligationScope {
   static bool quantitiesEqual(String a, String b) {
     final left = ZarExactDecimal.parseSigned(a);
     final right = ZarExactDecimal.parseSigned(b);
-    final diff = left.add(ZarExactDecimal.parseSigned('-${right.toString()}'));
+    final rightText = right.toString();
+    final negatedRight = right.unscaled.isNegative
+        ? rightText.substring(1)
+        : (right.unscaled == BigInt.zero ? '0' : '-$rightText');
+    final diff = left.add(ZarExactDecimal.parseSigned(negatedRight));
     return diff.unscaled == BigInt.zero;
   }
 

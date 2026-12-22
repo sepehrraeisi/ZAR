@@ -62,6 +62,9 @@ class ZarAccountingSqlite {
     required String destAssetKey,
   }) => _webUnavailable();
 
+  bool eventIsC4Held({required String workspaceId, required String eventId}) =>
+      _webUnavailable();
+
   bool c4AffectedPoolEventMustHold({
     required String workspaceId,
     required String eventId,
@@ -175,6 +178,7 @@ class ZarAccountingSqlite {
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
+    bool alreadyInTransaction = false,
   }) => _webUnavailable();
 
   ZarMeltedLotRecord? loadAuthorizedMeltedLot({
@@ -326,6 +330,7 @@ class ZarAccountingSqlite {
     required String assetIdentityKey,
     required String direction,
     String? excludeObligationId,
+    String? economicKind,
   }) => _webUnavailable();
 
   ({

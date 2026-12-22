@@ -792,7 +792,11 @@ class ZarFinancialCommands {
     String deliveredQuantity = '',
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
+    ZarMeltedQuotationEnvelope? acceptedQuotation,
     void Function()? opsWriter,
+    void Function()? beforePost,
+    String? debugFailAt,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
@@ -824,6 +828,7 @@ class ZarFinancialCommands {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
     var suppressOpsWriterForCompleteReplay = false;
+    Map<String, Object?>? quoteBind;
     if (isBuy || isSell) {
       late final ZarAssetIdentity asset;
       try {
@@ -847,6 +852,21 @@ class ZarFinancialCommands {
       if (asset.isManufacturedGold) {
         writer.repo.bindManufacturedAuthSession(permissions);
       }
+      if (acceptedQuotation != null) {
+        try {
+          quoteBind = ZarMeltedC3CommandGate.bindAcceptedQuotation(
+            quotation: acceptedQuotation,
+            asset: asset,
+            quantity: amount,
+            amountToman: totalToman,
+          );
+        } on FormatException catch (e) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: 'domain_rejected',
+            denialFa: e.message,
+          );
+        }
+      }
       final compound = _evaluateQuickAddCompoundIndustryGate(
         workspaceId: workspaceId,
         asset: asset,
@@ -862,6 +882,8 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: quoteBind,
       );
       if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
@@ -888,7 +910,11 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: quoteBind,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
+        beforePost: suppressOpsWriterForCompleteReplay ? null : beforePost,
+        debugFailAt: debugFailAt,
       ),
     );
   }
@@ -931,6 +957,8 @@ class ZarFinancialCommands {
     required String deliveredQuantity,
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
+    Map<String, Object?>? meltedQuotationBind,
   }) {
     // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
     // require the broad manufacturedFinancialPostingEnabled flag. SKU and
@@ -989,6 +1017,8 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: meltedQuotationBind,
       );
     } on FormatException catch (e) {
       return (
