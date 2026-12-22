@@ -16,10 +16,11 @@
 | Artifact | SHA / ref |
 | --- | --- |
 | Accepted C4 closure / C5 base | `050035d27d48dd4ddf20bb62b2963de953277085` |
-| **Engineering SHA (five-check green)** | **`4aa050276f5be9288ec3c27dea3f3fe79fe12a05`** |
+| **Engineering SHA (five-check green)** | **`1a4fce7635f95a29c445859c1e95b7437606ccf0`** |
+| Prior engineering SHA (narrow R3 review `6460977102`) | `4aa050276f5be9288ec3c27dea3f3fe79fe12a05` |
 | Prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
 | Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA (SoT + evidence) | `e787cbcd7afde5daf9257a6cf043b56656f54e73` — docs-only; not a recursive CI pin |
+| Documentation SHA (SoT + evidence) | recorded by the subsequent docs-only pointer commit — docs-only; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
 | CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
@@ -51,7 +52,7 @@ Checkout engineering SHA:
 
 ```bash
 git fetch origin feature/e2c5-fivepath-integration
-git checkout 4aa050276f5be9288ec3c27dea3f3fe79fe12a05
+git checkout 1a4fce7635f95a29c445859c1e95b7437606ccf0
 ```
 
 ### 3.1 Focused C5 + F9 (Dart)
@@ -84,7 +85,7 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Expected on engineering SHA: **1068 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**.
+Expected on engineering SHA: **1069 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**. Record any earlier failed local Flutter run separately with its SHA; do not count SKIP as PASS.
 
 ### 3.4 Server suites (optional desktop lab)
 
@@ -114,6 +115,8 @@ If `pocketbase_manufactured_b5_sync_lab.py` fails on Windows with `sqlite3mc.dll
 | Residual sale replay | same | Full-depletion sale; exact replay +0 effects; changed payload conflicts; insufficient stock rejected |
 | Residual restricted inventory | same | Active restricted member vs actual 100g carrying `1000000000`; sensitive GL/carrying gated |
 | Residual remap identity | same | Altered `effectiveAt` with original fingerprint rejected and frozen; mutated non-reference payload during obligation-ID remap rejected; C4 held descendants unchanged |
+| R3a unknown obligation reference | same | Reminted bound-delivery snapshot; change **only** delivery payload `obligationId` to a nonexistent id; recompute fingerprint; keep valid movement/obligation/fulfilment rows; reject and full durable freeze. Legitimate remint and F9 still succeed |
+| R3b C4 cash descendant hold | same | W2 → held sale delivery → associated Toman collection; unrelated successful remap leaves held collection/delivery unchanged; attempted held-settlement echo does not rewrite identities, payloads, fingerprints, fulfilments, bindings, outbox or balances |
 | Residual actual consumers | same | Real Quick Add `onSave` submission; Home / cashbox / reports consumers |
 
 Reviewer should spot-check **source assertions**, not only evidence tables.
@@ -140,8 +143,8 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
-Engineering SHA reviewed: 4aa050276f5be9288ec3c27dea3f3fe79fe12a05
-Documentation SHA reviewed: e787cbcd7afde5daf9257a6cf043b56656f54e73
+Engineering SHA reviewed: 1a4fce7635f95a29c445859c1e95b7437606ccf0
+Documentation SHA reviewed: (docs-only pointer after this checklist update)
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
