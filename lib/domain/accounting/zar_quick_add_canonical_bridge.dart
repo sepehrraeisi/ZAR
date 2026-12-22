@@ -45,8 +45,14 @@ class ZarQuickAddCanonicalBridge {
     BigInt? settledToman,
     /// Authoritative B2 snapshot for manufactured unique-piece Quick Add.
     String? pricingSnapshotId,
+    /// Authoritative C3 lot for melted gold delivery.
+    String? meltedLotId,
+    /// Accepted melted quotation bind; required on the C5 submission path.
+    Map<String, Object?>? meltedQuotationBind,
     /// Runs inside the same SQLite transaction as accounting+outbox.
     void Function()? opsWriter,
+    /// Runs after BEGIN and before accounting posts (lot create).
+    void Function()? beforePost,
     String? debugFailAt,
   }) {
     final settled = settledToman ?? BigInt.zero;
@@ -285,6 +291,8 @@ class ZarQuickAddCanonicalBridge {
       deliveredQuantity: deliveredQuantity,
       settledToman: settled,
       pricingSnapshotId: pricingSnapshotId,
+      meltedLotId: meltedLotId,
+      meltedQuotationBind: meltedQuotationBind,
     );
 
     final receipts = writer.runAtomic(
@@ -319,6 +327,7 @@ class ZarQuickAddCanonicalBridge {
         }
       },
       opsWriter: opsWriter,
+      beforePost: beforePost,
       debugFailAt: debugFailAt,
     );
 

@@ -298,6 +298,7 @@ class QuickAddDraft {
     this.deliveredQuantity,
     this.settledToman,
     this.operationIdentity,
+    this.meltedLotId,
   });
 
   final String operation;
@@ -330,6 +331,9 @@ class QuickAddDraft {
 
   /// Stable identity for retry after a failed/ambiguous compound post.
   final String? operationIdentity;
+
+  /// Explicit verified melted lot for sale delivery. Never inferred.
+  final String? meltedLotId;
 }
 
 String formatJalaliDate(Jalali date) =>
