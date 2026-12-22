@@ -1411,4 +1411,42 @@ class ZarFinancialCommands {
       ),
     );
   }
+
+  /// Native or Toman cashbox transfer through the existing live writer.
+  ZarFinancialCommandResult<ZarPostingReceipt> postTransfer({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String fromCashboxId,
+    required String toCashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    BigInt? amountToman,
+    ZarAssetIdentity? asset,
+    String? quantity,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postTransfer(
+        fromCashboxId: fromCashboxId,
+        toCashboxId: toCashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        amountToman: amountToman,
+        asset: asset,
+        quantity: quantity,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
 }

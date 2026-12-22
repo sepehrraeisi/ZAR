@@ -929,6 +929,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       );
     }
     _validateBackupJournals(backup, workspaceId: targetWorkspaceId);
+    _validateFxInventoryAgainstCostLayers(backup, workspaceId: targetWorkspaceId);
     _validateMeltedBackupBlocks(
       backup,
       workspaceId: targetWorkspaceId,
@@ -1465,11 +1466,26 @@ WHERE account_id IN (
       final assetKey = o['asset_identity_key'] as String? ?? '';
       final openedRaw = o['opened_quantity'] as String;
       final remRaw = o['remaining_quantity'] as String;
-      if (assetKey.startsWith('currency:')) {
+      if (assetKey == 'currency:TOMAN' || assetKey == 'currency:IRR') {
         final opened = BigInt.parse(openedRaw);
         final rem = BigInt.parse(remRaw);
         if (opened < BigInt.zero || rem < BigInt.zero || rem > opened) {
           throw const FormatException('مقدار تعهد ارزی در بک‌آپ نامعتبر است');
+        }
+      } else if (assetKey.startsWith('currency:')) {
+        // Native FX quantities are exact decimals at trusted minor-unit scale.
+        final opened = ZarExactDecimal.parse(openedRaw);
+        final rem = ZarExactDecimal.parse(remRaw);
+        if (opened.unscaled < BigInt.zero || rem.unscaled < BigInt.zero) {
+          throw const FormatException('مقدار تعهد ارزی در بک‌آپ نامعتبر است');
+        }
+        final remainingHeadroom = opened.add(
+          ZarExactDecimal.parseSigned('-${rem.toString()}'),
+        );
+        if (remainingHeadroom.unscaled < BigInt.zero) {
+          throw const FormatException(
+            'باقیمانده تعهد ارزی بیش از مقدار افتتاح است',
+          );
         }
       } else {
         // Gold/silver weights: ExactDecimal, never BigInt.parse.
@@ -1517,6 +1533,62 @@ WHERE account_id IN (
         if (d.unscaled <= BigInt.zero) {
           throw const FormatException('مقدار ایفا وزنی باید مثبت باشد');
         }
+      }
+    }
+  }
+
+  /// Native FX owned quantity must match the independent cost-layer remainder.
+  /// A snapshot that rewrites a currency movement without the matching layer
+  /// is malformed and must not replace durable state.
+  void _validateFxInventoryAgainstCostLayers(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final owned = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) {
+        throw const FormatException('حرکت خارج از فضای کاری در بک‌آپ');
+      }
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!key.startsWith('currency:') ||
+          key == 'currency:TOMAN' ||
+          key == 'currency:IRR') {
+        continue;
+      }
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      final delta = ZarExactDecimal.parseSigned(
+        '${row['quantity_delta'] ?? '0'}',
+      );
+      owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(delta);
+    }
+    final layers = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!key.startsWith('currency:') ||
+          key == 'currency:TOMAN' ||
+          key == 'currency:IRR') {
+        continue;
+      }
+      layers[key] = ZarExactDecimal.parse(
+        '${row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+    }
+    final keys = {...owned.keys, ...layers.keys};
+    for (final key in keys) {
+      final qty = owned[key] ?? ZarExactDecimal.parse('0');
+      final layer = layers[key] ?? ZarExactDecimal.parse('0');
+      final delta = qty.add(ZarExactDecimal.parseSigned('-${layer.toString()}'));
+      if (delta.unscaled != BigInt.zero) {
+        throw FormatException(
+          'مانده موجودی ارزی با لایه بهای تمام‌شده هم‌خوان نیست ($key).',
+        );
       }
     }
   }
@@ -1895,7 +1967,10 @@ WHERE obligation_id = ? AND workspace_id = ?
         quote.sourceKind.name,
         quote.fineness,
         quote.unitLabel,
-        quote.sourceLabel,
+        ZarMarketRateQuote.encodePersistedSourceLabel(
+          sourceLabel: quote.sourceLabel,
+          direction: quote.direction,
+        ),
         quote.actorId,
       ],
     );
@@ -1923,8 +1998,13 @@ WHERE obligation_id = ? AND workspace_id = ?
           ),
           fineness: r['fineness'] as String?,
           unitLabel: (r['unit_label'] as String?) ?? 'g',
-          sourceLabel: r['source_label'] as String?,
+          sourceLabel: ZarMarketRateQuote.decodePersistedSourceLabel(
+            r['source_label'] as String?,
+          ).sourceLabel,
           actorId: r['actor_id'] as String?,
+          direction: ZarMarketRateQuote.decodePersistedSourceLabel(
+            r['source_label'] as String?,
+          ).direction,
         ),
     ];
   }
@@ -5835,6 +5915,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    _validateFxInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
     final c3EventMap = _remapC3BindingsIntoSnapshotBackup(
       workspaceId: workspaceId,
       backup: backup,
@@ -5937,7 +6018,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
       _mergeInsertBackupRows({
         'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
-        'costBasis': c4Keep['costBasis'],
+        'costBasis': {
+          'rows': [
+            ...(((keep['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+            ...(((c4Keep['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+          ],
+        },
       });
       // Preserve independently established local permit only on a trusted
       // disposable fixture; never import authority from the server map.
@@ -6330,8 +6416,47 @@ WHERE obligation_id = ? AND workspace_id = ?
         ),
       },
       'audits': {'rows': <Map<String, Object?>>[]},
-      // Do NOT keep stale local cost layers — server cost basis is authoritative.
-      'costBasis': {'rows': <Map<String, Object?>>[]},
+      // Server cost basis remains authoritative for gold/manufactured history.
+      // Pending native FX deliveries still need their operational layers until
+      // those events are acknowledged; otherwise a mid-remap snapshot drops
+      // FX carrying. Rejected/conflict events must not reintroduce carrying.
+      'costBasis': {
+        'rows': () {
+          final pendingCostEventIds = <String>[
+            for (final r in events)
+              if ('${r['sync_status'] ?? ''}' != 'rejected' &&
+                  '${r['sync_status'] ?? ''}' != 'conflict')
+                '${r['event_id'] ?? ''}'.trim(),
+          ]..removeWhere((id) => id.isEmpty);
+          if (pendingCostEventIds.isEmpty) {
+            return <Map<String, Object?>>[];
+          }
+          final costPlaceholders =
+              List.filled(pendingCostEventIds.length, '?').join(',');
+          final keptAssets = <String>{
+            for (final r in _db.select(
+              'SELECT asset_identity_key FROM zar_acct_movements WHERE workspace_id = ? AND event_id IN ($costPlaceholders)',
+              [workspaceId, ...pendingCostEventIds],
+            ))
+              '${r['asset_identity_key'] ?? ''}'.trim(),
+          }..removeWhere(
+              (key) =>
+                  key.isEmpty ||
+                  !key.startsWith('currency:') ||
+                  key == 'currency:TOMAN' ||
+                  key == 'currency:IRR',
+            );
+          if (keptAssets.isEmpty) return <Map<String, Object?>>[];
+          return [
+            for (final r in _db.select(
+              'SELECT * FROM zar_acct_cost_basis WHERE workspace_id = ?',
+              [workspaceId],
+            ))
+              if (keptAssets.contains('${r['asset_identity_key'] ?? ''}'.trim()))
+                {for (final k in r.keys) k: r[k]},
+          ];
+        }(),
+      },
       'accounts': {'rows': <Map<String, Object?>>[]},
       'periods': {'rows': <Map<String, Object?>>[]},
       'policies': {'rows': <Map<String, Object?>>[]},
@@ -7927,7 +8052,14 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     if (localFulfilments.isNotEmpty &&
         !localFulfilments.contains(localObligationId) &&
-        !localFulfilments.contains(suppliedLocalId)) {
+        !localFulfilments.contains(suppliedLocalId) &&
+        !_localFulfilmentsAreSameEventSiblingLegs(
+          workspaceId: workspaceId,
+          localEventId: localEventId,
+          localObligationId: localObligationId,
+          suppliedLocalId: suppliedLocalId,
+          localFulfilments: localFulfilments,
+        )) {
       throw const FormatException(
         'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
       );
@@ -7947,6 +8079,66 @@ WHERE obligation_id = ? AND workspace_id = ?
         'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
       );
     }
+  }
+
+  /// Snapshot keep may drop a reminted native/trade fulfilment while a
+  /// same-event recognized AR/AP settlement fulfilment remains. That sibling
+  /// row is not identity of the delivery target; it must not be treated as
+  /// foreign lineage. The referenced obligation itself must still exist.
+  bool _localFulfilmentsAreSameEventSiblingLegs({
+    required String workspaceId,
+    required String localEventId,
+    required String localObligationId,
+    required String suppliedLocalId,
+    required Set<String> localFulfilments,
+  }) {
+    final referencedExists = _localObligationRowExists(
+      workspaceId: workspaceId,
+      obligationId: localObligationId,
+    ) ||
+        _localObligationRowExists(
+          workspaceId: workspaceId,
+          obligationId: suppliedLocalId,
+        );
+    if (!referencedExists) return false;
+    for (final oid in localFulfilments) {
+      if (!_obligationOpenedByEvent(
+        workspaceId: workspaceId,
+        obligationId: oid,
+        eventId: localEventId,
+      )) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _localObligationRowExists({
+    required String workspaceId,
+    required String obligationId,
+  }) {
+    final id = obligationId.trim();
+    if (id.isEmpty) return false;
+    final rows = _db.select(
+      '''SELECT 1 AS ok FROM zar_acct_obligations
+         WHERE workspace_id = ? AND obligation_id = ? LIMIT 1''',
+      [workspaceId, id],
+    );
+    return rows.isNotEmpty;
+  }
+
+  bool _obligationOpenedByEvent({
+    required String workspaceId,
+    required String obligationId,
+    required String eventId,
+  }) {
+    final rows = _db.select(
+      '''SELECT event_id FROM zar_acct_obligations
+         WHERE workspace_id = ? AND obligation_id = ? LIMIT 1''',
+      [workspaceId, obligationId],
+    );
+    if (rows.isEmpty) return false;
+    return '${rows.first['event_id'] ?? ''}'.trim() == eventId.trim();
   }
 
   String? _snapshotObligationOpeningEventId({

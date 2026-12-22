@@ -1377,10 +1377,30 @@ class ZarPostAccountingEvent {
     );
   }
 
+  void _rejectUnsupportedNativeFxOpening(Map<String, Object?> payload) {
+    final assetKey = '${payload['assetIdentityKey'] ?? ''}'.trim();
+    final quantity = '${payload['quantity'] ?? ''}'.trim();
+    final nativeFx = assetKey.startsWith('currency:') &&
+        assetKey != 'currency:TOMAN';
+    if (nativeFx || (quantity.isNotEmpty && nativeFx)) {
+      throw const FormatException(
+        'افتتاح طلب/بدهی ارزی بومی شناسایی‌شده بدون سیاست حسابداری و بهای تاریخی مجاز نیست.',
+      );
+    }
+    if (quantity.isNotEmpty &&
+        assetKey.isNotEmpty &&
+        assetKey != 'currency:TOMAN') {
+      throw const FormatException(
+        'افتتاح طلب/بدهی ارزی بومی شناسایی‌شده بدون سیاست حسابداری و بهای تاریخی مجاز نیست.',
+      );
+    }
+  }
+
   _BuiltEffects _openingReceivable(
     ZarAccountingEvent event,
     ZarPostAccountingCommand command,
   ) {
+    _rejectUnsupportedNativeFxOpening(command.payload);
     final amount = _requirePositiveToman(command.payload['amountToman']);
     final personId = command.payload['personId']! as String;
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
@@ -1421,6 +1441,7 @@ class ZarPostAccountingEvent {
     ZarAccountingEvent event,
     ZarPostAccountingCommand command,
   ) {
+    _rejectUnsupportedNativeFxOpening(command.payload);
     final amount = _requirePositiveToman(command.payload['amountToman']);
     final personId = command.payload['personId']! as String;
     final ap = store.requireRole(ZarAccountSystemRole.apControl);

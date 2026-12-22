@@ -2729,6 +2729,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 scope: ZarAccountingEffectScope.confirmed,
               )
               .reportsFa,
+          fxReportsFa: const ZarFxFivePathQueries()
+              .project(
+                accountingRepo: accounting,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                quotes: quotes,
+                scope: ZarAccountingEffectScope.confirmed,
+              )
+              .reportsFa,
         ),
       ),
     );
@@ -2750,6 +2760,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       return acts;
     } on Object {
       return {ZarBusinessActivity.mixed};
+    }
+  }
+
+  bool _usdOnlyFxWorkspace(Set<ZarBusinessActivity> activities) {
+    if (activities.length != 1 ||
+        !activities.contains(ZarBusinessActivity.currencyFx)) {
+      return false;
+    }
+    try {
+      final raw = _accountingRepo?.db.loadIndustryConfig(widget.businessId);
+      if (raw == null) return true;
+      final caps = ZarWorkspaceCapabilities.fromMap(raw);
+      final fx = [
+        for (final a in caps.tradingAssets.identities)
+          if (a.key.startsWith('currency:') && a.key != 'currency:TOMAN') a.key,
+      ];
+      return fx.length <= 1 && (fx.isEmpty || fx.single == 'currency:USD');
+    } on Object {
+      return true;
     }
   }
 
@@ -2864,17 +2893,37 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               )
               .value ??
           'ناموجود';
-      fxFa = q
-              .projectCanonicalFxInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
+      if (_accountingRepo != null && _accountingRepo!.isReady) {
+        final usdOnly = _usdOnlyFxWorkspace(activities);
+        final mixed = activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.currencyFx);
+        fxFa = const ZarFxFivePathQueries()
+            .project(
+              accountingRepo: _accountingRepo!,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              cashboxId: _homeActiveCashboxId,
+              quotes: _accountingRepo!.db.listMarketRateQuotes(
+                widget.businessId,
+              ),
+              usdOnlyWorkspace: usdOnly,
+              mixedIndustryWorkspace: mixed,
+            )
+            .dashboardFa;
+      } else {
+        fxFa = q
+                .projectCanonicalFxInventorySummary(
+                  foundationEnabled: true,
+                  accountingRepo: _accountingRepo,
+                  permissions: permissions,
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: _homeActiveCashboxId,
+                )
+                .value ??
+            '—';
+      }
       silverFa = q
               .projectCanonicalSilverInventorySummary(
                 foundationEnabled: true,
@@ -3180,6 +3229,19 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         meltedInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
                 return const ZarMeltedFivePathQueries()
+                    .project(
+                      accountingRepo: _accountingRepo!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                      cashboxId: cashboxId,
+                    )
+                    .inventoryFa;
+              }
+            : null,
+        fxInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return const ZarFxFivePathQueries()
                     .project(
                       accountingRepo: _accountingRepo!,
                       permissions: _resolveFinancialPermissions(),

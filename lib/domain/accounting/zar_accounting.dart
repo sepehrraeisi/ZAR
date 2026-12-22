@@ -44,3 +44,4 @@ export 'zar_post_accounting_event.dart';
 export 'zar_posting_receipt.dart';
 export 'zar_trade_obligation.dart';
 export 'zar_obligation_scope.dart';
+export 'zar_fx_rate_ratio.dart';

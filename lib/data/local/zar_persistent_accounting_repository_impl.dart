@@ -591,6 +591,20 @@ ON CONFLICT(id) DO UPDATE SET
       'status': ZarAccountingSyncStatus.pending,
       'command': envelope,
     };
+    if (command.economicType == ZarSettlementEconomicType.delivery) {
+      final localObl = '${command.payload['obligationId'] ?? ''}'.trim();
+      final keys = localObl.isEmpty
+          ? null
+          : db.obligationCorrelationKeys(localObl);
+      if (keys != null) {
+        payload['remapCorrelation'] = {
+          'localObligationId': localObl,
+          'linkedTradeId': keys.linkedTradeId,
+          'assetIdentityKey': keys.assetIdentityKey,
+          'direction': keys.direction,
+        };
+      }
+    }
     final id = command.idempotencyKey;
     db.rawDatabase.execute(
       '''

@@ -917,8 +917,12 @@ abstract final class ZarCorrectionPosting {
 
   static bool _isRevenueCredit(ZarAccountingLedgerStore store, ZarJournalLine line) {
     if (line.creditToman <= BigInt.zero) return false;
-    return store.accounts[line.accountId]?.systemRole ==
-        ZarAccountSystemRole.revenueSales;
+    if (store.accounts[line.accountId]?.systemRole ==
+        ZarAccountSystemRole.revenueSales) {
+      return true;
+    }
+    // FX sales post to acct-4400, which has no sales-role tag on the default COA.
+    return line.accountId == 'acct-4400';
   }
 
   static ({String qty, BigInt cost, BigInt money}) _priorReturns(

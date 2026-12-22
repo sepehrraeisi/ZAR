@@ -15,7 +15,12 @@ class ZarMarketRateQuote {
     this.unitLabel = 'g',
     this.sourceLabel,
     this.actorId,
+    this.direction,
   }) {
+    final dir = (direction ?? '').trim();
+    if (dir.isNotEmpty && dir != 'buy' && dir != 'sell') {
+      throw const FormatException('جهت نقل‌قول ارز باید خرید یا فروش باشد.');
+    }
     if (quoteId.trim().isEmpty || workspaceId.trim().isEmpty) {
       throw const FormatException('نقل‌قول نرخ بازار ناقص است.');
     }
@@ -35,6 +40,9 @@ class ZarMarketRateQuote {
   final String? sourceLabel;
   final String? actorId;
 
+  /// Optional FX board side. Display-only; never posts journals.
+  final String? direction;
+
   Map<String, Object?> toMap() => {
         'quoteId': quoteId,
         'workspaceId': workspaceId,
@@ -46,6 +54,7 @@ class ZarMarketRateQuote {
         'unitLabel': unitLabel,
         'sourceLabel': sourceLabel,
         'actorId': actorId,
+        if ((direction ?? '').trim().isNotEmpty) 'direction': direction,
       };
 
   factory ZarMarketRateQuote.fromMap(Map<String, Object?> map) =>
@@ -64,5 +73,34 @@ class ZarMarketRateQuote {
         unitLabel: (map['unitLabel'] as String?) ?? 'g',
         sourceLabel: map['sourceLabel'] as String?,
         actorId: map['actorId'] as String?,
+        direction: map['direction'] as String?,
       );
+
+  static String encodePersistedSourceLabel({
+    String? sourceLabel,
+    String? direction,
+  }) {
+    final dir = (direction ?? '').trim();
+    final label = (sourceLabel ?? '').trim();
+    if (dir.isEmpty) return label;
+    if (label.startsWith('fxdir:')) return label;
+    return label.isEmpty ? 'fxdir:$dir' : 'fxdir:$dir|$label';
+  }
+
+  static ({String? direction, String? sourceLabel}) decodePersistedSourceLabel(
+    String? raw,
+  ) {
+    final value = (raw ?? '').trim();
+    if (!value.startsWith('fxdir:')) {
+      return (direction: null, sourceLabel: raw);
+    }
+    final rest = value.substring('fxdir:'.length);
+    final split = rest.split('|');
+    final dir = split.first.trim();
+    final label = split.length > 1 ? split.sublist(1).join('|') : null;
+    return (
+      direction: dir == 'buy' || dir == 'sell' ? dir : null,
+      sourceLabel: (label ?? '').trim().isEmpty ? null : label,
+    );
+  }
 }

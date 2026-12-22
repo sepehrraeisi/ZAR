@@ -26,7 +26,7 @@ class CashboxScreen extends StatefulWidget {
     this.initialTab, this.tabNotifier,
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
     this.canonicalCashProjection, this.financialUnavailable = false,
-    this.meltedInventoryFa});
+    this.meltedInventoryFa, this.fxInventoryFa});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -48,6 +48,8 @@ class CashboxScreen extends StatefulWidget {
   final bool financialUnavailable;
   /// Canonical melted lot / ownership overlay; display only.
   final String Function(String cashboxId)? meltedInventoryFa;
+  /// Canonical FX native-quantity overlay; display only.
+  final String Function(String cashboxId)? fxInventoryFa;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -329,6 +331,14 @@ class _CashboxScreenState extends State<CashboxScreen>
             child: Text(
               widget.meltedInventoryFa!(_activeCashboxId),
               key: const ValueKey('cashbox-melted-inventory'),
+            ),
+          ),
+        if (widget.fxInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.fxInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-fx-inventory'),
             ),
           ),
         if (_hasActiveFilters) ...[
