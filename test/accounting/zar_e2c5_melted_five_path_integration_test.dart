@@ -348,7 +348,12 @@ void main() {
       expect(carrying(h.repo, 'gold:750'), BigInt.from(700000000));
       final snap = dash(h.repo);
       expect(snap.ownedByFineness['750'], '70');
-      expect(snap.nativePools.single.carryingToman, BigInt.from(700000000));
+      expect(
+        snap.nativePools.single.workspaceCarryingToman,
+        BigInt.from(700000000),
+      );
+      expect(snap.nativePools.single.carryingAvailable, isFalse);
+      expect(snap.incomplete, isTrue);
       expect(
         roleBalance(h.repo, ZarAccountSystemRole.revenueSales) -
             roleBalance(h.repo, ZarAccountSystemRole.cogs),
@@ -1540,11 +1545,15 @@ void main() {
     expect(snap.ownedByFineness['740'], '75');
     expect(snap.ownedByFineness['750'], '100');
     expect(
-      snap.nativePools.firstWhere((p) => p.fineness == '740').carryingToman,
+      snap.nativePools
+          .firstWhere((p) => p.fineness == '740')
+          .workspaceCarryingToman,
       BigInt.from(750000000),
     );
     expect(
-      snap.nativePools.firstWhere((p) => p.fineness == '750').carryingToman,
+      snap.nativePools
+          .firstWhere((p) => p.fineness == '750')
+          .workspaceCarryingToman,
       BigInt.from(1010000000),
     );
     final commercial = cmds.postNoLossFinenessTransformation(

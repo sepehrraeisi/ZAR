@@ -48,6 +48,7 @@ class ZarQuickAddCompoundPlan {
     required this.settledToman,
     this.pricingSnapshotId,
     this.meltedLotId,
+    this.meltedQuotationBind,
   });
 
   final String root;
@@ -69,6 +70,9 @@ class ZarQuickAddCompoundPlan {
 
   /// Authoritative C3 lot id for melted gold delivery.
   final String? meltedLotId;
+
+  /// Accepted C2/C3 quotation bind payload for melted trade agreements.
+  final Map<String, Object?>? meltedQuotationBind;
 
   bool get hasDelivery => deliveredQuantityExact.isNotEmpty;
   bool get hasMoneyChild => !hasDelivery && settledToman > BigInt.zero;
@@ -102,6 +106,7 @@ class ZarQuickAddCompoundPlan {
           if (pricingSnapshotId != null &&
               pricingSnapshotId!.trim().isNotEmpty)
             'pricingSnapshotId': pricingSnapshotId!.trim(),
+          if (meltedQuotationBind != null) ...meltedQuotationBind!,
         },
       );
 
@@ -232,6 +237,7 @@ abstract final class ZarQuickAddCompoundPlanner {
     BigInt? settledToman,
     String? pricingSnapshotId,
     String? meltedLotId,
+    Map<String, Object?>? meltedQuotationBind,
   }) {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
@@ -272,6 +278,7 @@ abstract final class ZarQuickAddCompoundPlanner {
       settledToman: settledToman ?? BigInt.zero,
       pricingSnapshotId: asset.isManufacturedPiece ? snap : null,
       meltedLotId: meltedLotId,
+      meltedQuotationBind: asset.isMeltedGold ? meltedQuotationBind : null,
     );
   }
 

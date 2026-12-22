@@ -24,8 +24,14 @@ class ZarCanonicalLiveWriter {
     )
     body, {
     void Function()? opsWriter,
+    void Function()? beforePost,
     String? debugFailAt,
-  }) => repo.runAtomic(body, opsWriter: opsWriter, debugFailAt: debugFailAt);
+  }) => repo.runAtomic(
+    body,
+    opsWriter: opsWriter,
+    beforePost: beforePost,
+    debugFailAt: debugFailAt,
+  );
 
   ZarPostingReceipt postOpeningReceivable({
     required String personId,

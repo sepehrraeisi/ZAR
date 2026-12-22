@@ -76,6 +76,11 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   int debugFailAfterCommittedRemapRemaining = 0;
 
+  /// Lab-only: after a successful accounting POST, fail before local
+  /// acknowledgement so interrupted-ack recovery can be tested.
+  @visibleForTesting
+  int debugFailAfterAccountingPostRemaining = 0;
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -574,6 +579,12 @@ class ZarCloudOfflineRepository
                 command: command,
                 response: response,
               );
+              if (ok && debugFailAfterAccountingPostRemaining > 0) {
+                debugFailAfterAccountingPostRemaining -= 1;
+                throw StateError(
+                  'debug forced interrupted acknowledgement after POST',
+                );
+              }
               if (!ok) {
                 await acctOutbox.markStatus(
                   entry.id,
@@ -1172,6 +1183,12 @@ class ZarCloudOfflineRepository
       final command = Map<String, Object?>.from(envelope['command'] as Map);
       final type = '${command['economicType'] ?? ''}';
       if (type != 'payablePayment' && type != 'collection') continue;
+      if (_isC4HeldAccountingCommand(
+        command: command,
+        eventId: entry.entityId,
+      )) {
+        continue;
+      }
       await _remapSettlementIfAuthoritativeObligationReady(
         outboxId: entry.id,
         eventId: entry.entityId,
@@ -1285,10 +1302,25 @@ class ZarCloudOfflineRepository
             .isNotEmpty;
     String? target = serverObl;
     if (target == null || target.trim().isEmpty || target == localObl) {
-      // Same-id mock/lab snapshot: local recognized AP/AR is still authoritative.
+      // Same-id is not confirmation: correlation and payload must still match.
       if (localPresentAfter) {
+        final keys = accounting.obligationCorrelationKeys(localObl);
+        if (keys == null ||
+            keys.linkedTradeId != linked ||
+            keys.assetIdentityKey != asset ||
+            keys.direction != direction) {
+          return false;
+        }
         target = localObl;
       } else {
+        return false;
+      }
+    } else {
+      final keys = accounting.obligationCorrelationKeys(target);
+      if (keys != null &&
+          (keys.linkedTradeId != linked ||
+              keys.assetIdentityKey != asset ||
+              keys.direction != direction)) {
         return false;
       }
     }
@@ -1502,6 +1534,12 @@ class ZarCloudOfflineRepository
         jsonDecode(entry.payloadJson) as Map,
       );
       final command = Map<String, Object?>.from(envelope['command'] as Map);
+      if (_isC4HeldAccountingCommand(
+        command: command,
+        eventId: entry.entityId,
+      )) {
+        continue;
+      }
       if (command['economicType'] != 'delivery') continue;
       final payload = Map<String, Object?>.from(command['payload'] as Map);
       final localObl = (payload['obligationId'] as String?)?.trim() ?? '';

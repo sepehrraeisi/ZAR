@@ -52,6 +52,25 @@ class ZarMeltedFivePathQueries {
     final lots = accountingRepo.db.loadMeltedLotsInternal(workspaceId);
     final bindings = accountingRepo.db.loadMeltedLotBindings(workspaceId);
     final clock = (now ?? DateTime.now()).toUtc();
+    final cashboxFilter = (cashboxId ?? '').trim();
+    final locationFiltered = cashboxFilter.isNotEmpty;
+    final canSensitivePreview = permissions.canViewSensitiveFinancial;
+
+    bool eventInScope(String eventId) {
+      if (!store.includesEvent(eventId, scope)) return false;
+      if (asOf == null) return true;
+      final event = store.events[eventId];
+      if (event == null) return false;
+      return !event.effectiveAt.toUtc().isAfter(asOf.toUtc());
+    }
+
+    String scopedLotRemaining(String lotId) {
+      return ZarMeltedLotC3Math.remainingGrams(
+        bindings.where(
+          (b) => b.lotId == lotId && eventInScope(b.eventId),
+        ),
+      );
+    }
 
     final ownedByFineness = <String, String>{};
     final nativePools = <ZarMeltedNativePoolRow>[];
@@ -132,8 +151,22 @@ class ZarMeltedFivePathQueries {
         eq750Total = eq750Total.add(ZarExactDecimal.parse(eq750));
       }
       final valRow = valuation.rows.where((r) => r.asset.key == key);
-      final carryingAvailable =
+      final workspaceCarryingAvailable =
           valRow.isNotEmpty && valRow.first.carryingAvailable;
+      final workspaceCarrying = workspaceCarryingAvailable
+          ? valRow.first.carryingCostToman
+          : null;
+      final workspaceWac = workspaceCarryingAvailable
+          ? valRow.first.weightedAverageUnitCost
+          : null;
+      final workspaceMarket = valRow.isEmpty
+          ? null
+          : valRow.first.marketValueToman;
+      // Cashbox-filtered quantity must not inherit workspace carrying/market
+      // as though those totals were location-specific.
+      final carryingAvailable = locationFiltered
+          ? false
+          : workspaceCarryingAvailable;
       nativePools.add(
         ZarMeltedNativePoolRow(
           assetIdentityKey: key,
@@ -143,19 +176,30 @@ class ZarMeltedFivePathQueries {
           physicalGrams: physical.toString(),
           pureGoldGrams: pure,
           equivalent750Grams: eq750,
-          carryingToman: carryingAvailable
-              ? valRow.first.carryingCostToman
+          carryingToman: canSensitivePreview && carryingAvailable
+              ? workspaceCarrying
               : null,
-          carryingAvailable: carryingAvailable,
-          wacToman: carryingAvailable
-              ? valRow.first.weightedAverageUnitCost
+          carryingAvailable: canSensitivePreview && carryingAvailable,
+          wacToman: canSensitivePreview && !locationFiltered
+              ? workspaceWac
               : null,
-          marketValueToman: valRow.isEmpty
-              ? null
-              : valRow.first.marketValueToman,
-          unrealizedDifferenceToman: valRow.isEmpty
+          marketValueToman: canSensitivePreview && !locationFiltered
+              ? workspaceMarket
+              : null,
+          unrealizedDifferenceToman:
+              !canSensitivePreview || locationFiltered || valRow.isEmpty
               ? null
               : valRow.first.unrealizedDifferenceToman,
+          workspaceCarryingToman: canSensitivePreview
+              ? workspaceCarrying
+              : null,
+          workspaceWacToman: canSensitivePreview ? workspaceWac : null,
+          workspaceMarketValueToman: canSensitivePreview
+              ? workspaceMarket
+              : null,
+          locationCarryingLabel: locationFiltered
+              ? 'ناموجود'
+              : (carryingAvailable ? 'فضای کاری' : 'ناموجود'),
         ),
       );
     }
@@ -164,9 +208,13 @@ class ZarMeltedFivePathQueries {
     var pendingAssayCount = 0;
     var mismatchCount = 0;
     for (final lot in lots.values) {
-      if (cashboxId != null &&
-          cashboxId.trim().isNotEmpty &&
-          lot.cashboxId != cashboxId.trim()) {
+      if (locationFiltered && lot.cashboxId != cashboxFilter) {
+        continue;
+      }
+      if (asOf != null && lot.createdAt.toUtc().isAfter(asOf.toUtc())) {
+        continue;
+      }
+      if (!ZarAssetIdentity.parse(lot.economicAssetKey).isMeltedGold) {
         continue;
       }
       final assays = accountingRepo.db.loadMeltedAssaysInternal(
@@ -178,7 +226,7 @@ class ZarMeltedFivePathQueries {
       );
       if (pending) pendingAssayCount += 1;
       if (lot.assayMismatchNoted) mismatchCount += 1;
-      final remaining = accountingRepo.meltedLotRemainingGrams(lot.lotId);
+      final remaining = scopedLotRemaining(lot.lotId);
       lotRows.add(
         ZarMeltedLotInventoryRow(
           lotId: lot.lotId,
@@ -192,8 +240,9 @@ class ZarMeltedFivePathQueries {
           assayIds: [for (final a in assays) a.assayId],
           boundEventIds: [
             for (final b in bindings)
-              if (b.lotId == lot.lotId) b.eventId,
+              if (b.lotId == lot.lotId && eventInScope(b.eventId)) b.eventId,
           ],
+          assayObservationKind: 'current-observational',
         ),
       );
     }
@@ -201,7 +250,11 @@ class ZarMeltedFivePathQueries {
     final personGold = <ZarMeltedPersonBalanceRow>[];
     final personToman = <ZarMeltedPersonBalanceRow>[];
     for (final o in store.obligations.values) {
-      if (!store.includesEvent(o.eventId, scope)) continue;
+      if (!eventInScope(o.eventId)) continue;
+      if (!o.assetIdentity.isMeltedGold &&
+          o.assetIdentity.key != 'currency:TOMAN') {
+        continue;
+      }
       final scoped = ZarObligationScope.remaining(
         store: store,
         obligation: o,
@@ -275,20 +328,44 @@ class ZarMeltedFivePathQueries {
     final canSensitive = permissions.canViewSensitiveFinancial;
     final pl = canSensitive ? engine.profitAndLoss(asOf: asOf) : null;
     final gl = reports.manufacturedGoldGlReconciliation();
-    final confirmedEngine = ZarReportingEngine(
-      store,
-      scope: ZarAccountingEffectScope.confirmed,
-    );
-    final operationalEngine = ZarReportingEngine(
-      store,
-      scope: ZarAccountingEffectScope.operational,
-    );
+    BigInt? scopedCash(ZarAccountingEffectScope cashScope) {
+      if (!locationFiltered) {
+        return ZarReportingEngine(
+          store,
+          scope: cashScope,
+        ).cashOnHandToman(asOf: asOf);
+      }
+      final qty = store.cashboxQuantity(
+        cashboxId: cashboxFilter,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+        asOf: asOf,
+        scope: cashScope,
+      );
+      final parsed = ZarExactDecimal.parseSigned(qty);
+      return parsed.scale == 0
+          ? parsed.unscaled
+          : BigInt.from(parsed.roundToWhole());
+    }
+
+    final confirmedCash = scopedCash(ZarAccountingEffectScope.confirmed);
+    final operationalCash = scopedCash(ZarAccountingEffectScope.operational);
+
+    final engineComplete =
+        scope == ZarAccountingEffectScope.confirmed &&
+        !store.hasProvisionalEvents &&
+        !store.hasUnconfirmedOrDegradedEvents &&
+        !store.hasMissingSyncStatusEvents &&
+        valuation.completeness == ZarReportCompleteness.complete &&
+        (pl == null ||
+            pl.completeness != ZarReportCompleteness.incomplete);
 
     final incomplete =
-        store.hasProvisionalEvents ||
-        store.hasUnconfirmedOrDegradedEvents ||
-        store.hasMissingSyncStatusEvents ||
-        nativePools.any((p) => !p.carryingAvailable && p.ownedGrams != '0');
+        !engineComplete ||
+        nativePools.any(
+          (p) =>
+              (!p.carryingAvailable && p.ownedGrams != '0') ||
+              (locationFiltered && p.ownedGrams != '0'),
+        );
 
     return ZarMeltedFivePathSnapshot(
       available: true,
@@ -317,8 +394,8 @@ class ZarMeltedFivePathQueries {
       meltedCarryingToman: gl.meltedCarryingToman,
       glMatched: gl.matched,
       glAvailable: gl.available,
-      confirmedCashToman: confirmedEngine.cashOnHandToman(),
-      operationalCashToman: operationalEngine.cashOnHandToman(),
+      confirmedCashToman: confirmedCash,
+      operationalCashToman: operationalCash,
       incomplete: incomplete,
       scope: scope,
       dashboardFa: _dashboardFa(
@@ -347,10 +424,11 @@ class ZarMeltedFivePathQueries {
         meltedCarryingToman: gl.meltedCarryingToman,
         glAvailable: gl.available,
         glMatched: gl.matched,
-        confirmedCashToman: confirmedEngine.cashOnHandToman(),
-        operationalCashToman: operationalEngine.cashOnHandToman(),
+        confirmedCashToman: confirmedCash,
+        operationalCashToman: operationalCash,
         incomplete: incomplete,
         scope: scope,
+        locationFiltered: locationFiltered,
       ),
     );
   }
@@ -390,11 +468,15 @@ class ZarMeltedFivePathQueries {
         '${quote.quotedAt == null ? '' : ' · ${quote.quotedAt!.toIso8601String()}'})',
       );
     }
-    if (goldObligations.isNotEmpty) {
-      parts.add('تعهد طلا: ${goldObligations.length}');
+    for (final row in goldObligations) {
+      parts.add(
+        'مانده ${row.personId} ${row.remainingQuantity}g ${row.assetIdentityKey}',
+      );
     }
-    if (tomanObligations.isNotEmpty) {
-      parts.add('تعهد تومان: ${tomanObligations.length}');
+    for (final row in tomanObligations) {
+      parts.add(
+        'مانده ${row.personId} ${row.remainingQuantity} تومان',
+      );
     }
     if (capitalVisible && profitAndLossToman != null) {
       parts.add('سود: $profitAndLossToman');
@@ -411,8 +493,10 @@ class ZarMeltedFivePathQueries {
   ) {
     if (lots.isEmpty && pools.isEmpty) return '—';
     final lotBits = [
-      for (final lot in lots.take(4))
-        '${lot.lotId} ${lot.remainingGrams}g ${lot.declaredFineness} ${lot.cashboxId}',
+      for (final lot in lots)
+        '${lot.lotId} ${lot.remainingGrams}g ${lot.declaredFineness} ${lot.cashboxId} ${lot.ownership.name}'
+            '${lot.pendingAssay ? ' ری‌گیری مشاهده‌ای جاری معلق' : ''}'
+            '${lot.assayMismatchNoted ? ' ناهم‌خوانی ری‌گیری مشاهده‌ای' : ''}',
     ];
     final poolBits = [
       for (final p in pools)
@@ -438,6 +522,7 @@ class ZarMeltedFivePathQueries {
     required BigInt? operationalCashToman,
     required bool incomplete,
     required ZarAccountingEffectScope scope,
+    required bool locationFiltered,
   }) {
     final parts = <String>[
       'دامنه ${scope.name}',
@@ -446,13 +531,19 @@ class ZarMeltedFivePathQueries {
         'عیار ${p.fineness} موجودی طلا ${p.ownedGrams}g'
             '${p.equivalent750Grams == null ? '' : ' · معادل ۷۵۰ ${p.equivalent750Grams}g'}'
             '${p.pureGoldGrams == null ? '' : ' · خالص ${p.pureGoldGrams}g'}'
-            ' · بهای دفتری ${p.carryingAvailable ? p.carryingToman : 'ناموجود'}'
-            ' · میانگین موزون ${p.carryingAvailable && p.wacToman != null ? p.wacToman : 'ناموجود'}'
-            ' · ارزش بازار ${p.marketValueToman ?? 'ناموجود'}',
-      'تعهد طلا: ${goldObligations.length}',
-      'تعهد تومان: ${tomanObligations.length}',
+            ' · بهای محل ${p.carryingAvailable ? p.carryingToman : 'ناموجود'}'
+            ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}'
+            ' · میانگین موزون فضای کاری ${p.workspaceWacToman ?? 'ناموجود'}'
+            ' · ارزش بازار محل ${p.marketValueToman ?? 'ناموجود'}'
+            ' · ارزش بازار فضای کاری ${p.workspaceMarketValueToman ?? 'ناموجود'}',
+      for (final row in goldObligations)
+        'مانده طلا ${row.personId} ${row.remainingQuantity}g ${row.direction.name}',
+      for (final row in tomanObligations)
+        'مانده تومان ${row.personId} ${row.remainingQuantity} ${row.direction.name}',
       quotes.first.available
-          ? 'مظنه ${quotes.first.unitPriceToman}'
+          ? 'مظنه ${quotes.first.unitPriceToman} (${quotes.first.sourceLabel ?? quotes.first.sourceKind}'
+              '${quotes.first.basisLabel.isEmpty ? '' : ' · ${quotes.first.basisLabel}'}'
+              '${quotes.first.quotedAt == null ? '' : ' · ${quotes.first.quotedAt!.toIso8601String()}'})'
           : 'مظنه: ناموجود',
       'نقد قطعی ${confirmedCashToman ?? 'ناموجود'}',
       'نقد عملیاتی ${operationalCashToman ?? 'ناموجود'}',
@@ -464,8 +555,9 @@ class ZarMeltedFivePathQueries {
     }
     if (glAvailable) {
       parts.add(
-        'دفترکل طلا ${inventoryGoldGlToman ?? 'ناموجود'} · بهای آب‌شده ${meltedCarryingToman ?? 'ناموجود'}'
-        '${glMatched ? ' · تطبیق' : ' · مغایرت'}',
+        '${locationFiltered ? 'دفترکل فضای کاری' : 'دفترکل طلا'} ${inventoryGoldGlToman ?? 'ناموجود'} · بهای آب‌شده ${meltedCarryingToman ?? 'ناموجود'}'
+        '${glMatched ? ' · تطبیق' : ' · مغایرت'}'
+        '${locationFiltered ? ' · بهای محل ناموجود' : ''}',
       );
     } else {
       parts.add('تطبیق دفترکل: ناموجود');
@@ -585,6 +677,10 @@ class ZarMeltedNativePoolRow {
     required this.wacToman,
     required this.marketValueToman,
     required this.unrealizedDifferenceToman,
+    this.workspaceCarryingToman,
+    this.workspaceWacToman,
+    this.workspaceMarketValueToman,
+    this.locationCarryingLabel = 'ناموجود',
   });
 
   final String assetIdentityKey;
@@ -599,6 +695,10 @@ class ZarMeltedNativePoolRow {
   final BigInt? wacToman;
   final BigInt? marketValueToman;
   final BigInt? unrealizedDifferenceToman;
+  final BigInt? workspaceCarryingToman;
+  final BigInt? workspaceWacToman;
+  final BigInt? workspaceMarketValueToman;
+  final String locationCarryingLabel;
 }
 
 class ZarMeltedLotInventoryRow {
@@ -613,6 +713,7 @@ class ZarMeltedLotInventoryRow {
     required this.assayMismatchNoted,
     required this.assayIds,
     required this.boundEventIds,
+    this.assayObservationKind = 'current-observational',
   });
 
   final String lotId;
@@ -625,6 +726,7 @@ class ZarMeltedLotInventoryRow {
   final bool assayMismatchNoted;
   final List<String> assayIds;
   final List<String> boundEventIds;
+  final String assayObservationKind;
 }
 
 class ZarMeltedPersonBalanceRow {

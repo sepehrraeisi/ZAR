@@ -73,6 +73,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   final _reference = TextEditingController(text: '۷۵۰');
   final _rate = TextEditingController();
   final _note = TextEditingController();
+  final _meltedLotId = TextEditingController();
   ZarGoldUnit _weightUnit = ZarGoldUnit.gram;
   ZarGoldUnit _priceUnit = ZarGoldUnit.gram;
   bool _more = false,
@@ -238,6 +239,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _reference,
       _rate,
       _note,
+      _meltedLotId,
       _deliveredQty,
       _settledToman,
     ]) {
@@ -650,6 +652,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
                 : _settledToman.text.trim())
           : null,
       operationIdentity: _stableOperationId ??= zarNewId('n'),
+      meltedLotId: _isGold && _operation == 'فروش'
+          ? _meltedLotId.text.trim()
+          : null,
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1175,6 +1180,22 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     else
       _amountField(),
     if (_isWeightMetal) _metalPurityPicker(),
+    if (_isGold && _operation == 'فروش') ...[
+      const SizedBox(height: 10),
+      TextField(
+        key: const ValueKey('quick-add-melted-lot-id'),
+        controller: _meltedLotId,
+        enabled: !_saving,
+        decoration: const InputDecoration(
+          labelText: 'شناسه محموله فروش',
+          hintText: 'انتخاب صریح محموله الزامی است',
+        ),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+    ],
   ]);
 
   Widget _amountField() => TextField(

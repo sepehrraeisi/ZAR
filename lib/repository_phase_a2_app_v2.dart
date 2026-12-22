@@ -1278,6 +1278,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         }
         String? pricingSnapshotId;
         String? meltedLotId;
+        ZarMeltedQuotationEnvelope? acceptedQuotation;
+        ZarMeltedQuickAddPlan? meltedPlan;
         var assetLabelForPost = draft.asset;
         String? goldFinenessForPost = draft.goldFineness;
         if (isManufactured) {
@@ -1307,15 +1309,33 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             );
           }
         }
-        meltedLotId = _resolveQuickAddMeltedLotId(
-          operation: draft.operation,
-          assetLabel: draft.asset,
-          goldFineness: goldFinenessForPost,
-          deliveredQuantity: deliveredCanonical,
-          cashboxId: draft.cashboxId,
-          opsDocumentId: record.id,
-          effectiveAt: effectiveAt,
-        );
+        if (draft.operation == 'خرید' || draft.operation == 'فروش') {
+          meltedPlan = const ZarMeltedQuickAddSubmission().plan(
+            accountingRepo: _accountingRepo!,
+            permissions: _resolveFinancialPermissions(),
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            opsDocumentId: record.id,
+            operation: draft.operation,
+            assetLabel: draft.asset,
+            currencyCode: currencyCode,
+            goldFineness: goldFinenessForPost,
+            quantityGrams: qtyCanonical,
+            deliveredQuantityGrams: deliveredCanonical,
+            totalToman: total,
+            cashboxId: draft.cashboxId,
+            effectiveAt: effectiveAt,
+            tomanRate: tomanRate,
+            goldPriceReferenceFineness: draft.goldPriceReferenceFineness,
+            goldPriceUnit: draft.goldPriceUnit,
+            explicitSaleLotId: draft.meltedLotId,
+            negotiationNote: draft.note,
+          );
+          if (meltedPlan.isMelted) {
+            meltedLotId = meltedPlan.meltedLotId;
+            acceptedQuotation = meltedPlan.acceptedQuotation;
+          }
+        }
         final posted = cmds.postQuickAdd(
           permissions: _resolveFinancialPermissions(),
           workspaceId: widget.businessId,
@@ -1334,6 +1354,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           settledToman: settled,
           pricingSnapshotId: pricingSnapshotId,
           meltedLotId: meltedLotId,
+          acceptedQuotation: acceptedQuotation,
+          beforePost: (meltedPlan != null && meltedPlan.isMelted)
+              ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
+              : null,
           opsWriter: () {
             // Same SQLite txn as accounting+outbox (unified local DB).
             if (isSettlement) {
@@ -2647,80 +2671,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
-  String? _resolveQuickAddMeltedLotId({
-    required String operation,
-    required String assetLabel,
-    required String? goldFineness,
-    required String deliveredQuantity,
-    required String? cashboxId,
-    required String opsDocumentId,
-    required DateTime effectiveAt,
-  }) {
-    if (deliveredQuantity.trim().isEmpty) return null;
-    if (assetLabel != 'گرم طلا' && assetLabel != 'طلا') {
-      // Keep silver/manufactured/FX unbound.
-      final fineness = goldFineness?.trim() ?? '';
-      if (fineness.isEmpty) return null;
-    }
-    final repo = _accountingRepo;
-    if (repo == null || !repo.isReady) return null;
-    final raw = repo.db.loadIndustryConfig(widget.businessId);
-    if (raw == null) return null;
-    final caps = ZarWorkspaceCapabilities.fromMap(raw);
-    if (!caps.enabledActivities.contains(ZarBusinessActivity.meltedGold) &&
-        !caps.enabledActivities.contains(ZarBusinessActivity.mixed)) {
-      return null;
-    }
-    final fineness = (goldFineness ?? '').trim();
-    if (fineness.isEmpty) {
-      throw const FormatException('عیار طلا برای پیوند محموله الزامی است.');
-    }
-    final box = (cashboxId ?? 'main').trim();
-    final isBuy = operation == 'خرید';
-    final isSell = operation == 'فروش';
-    if (!isBuy && !isSell) return null;
-    if (isBuy) {
-      final lotId = 'lot-$opsDocumentId';
-      final existing = repo.db.loadMeltedLotInternal(
-        workspaceId: widget.businessId,
-        lotId: lotId,
-      );
-      if (existing == null) {
-        repo.db.insertAuthorizedMeltedLot(
-          record: ZarMeltedLotRecord(
-            workspaceId: widget.businessId,
-            lotId: lotId,
-            economicAssetKey: 'gold:$fineness',
-            observationalAlloyGrams: deliveredQuantity.trim(),
-            declaredFineness: fineness,
-            ownership: ZarOwnershipKind.owned,
-            cashboxId: box,
-            actorId: _actorId,
-            createdAt: effectiveAt,
-          ),
-          actorId: _actorId,
-          trustedPermissions: _resolveFinancialPermissions(),
-          boundWorkspaceId: widget.businessId,
-        );
-      }
-      return lotId;
-    }
-    final lots = repo.db.loadMeltedLotsInternal(widget.businessId);
-    for (final lot in lots.values) {
-      if (lot.cashboxId != box) continue;
-      if (lot.economicAssetKey != 'gold:$fineness') continue;
-      if (lot.ownership != ZarOwnershipKind.owned) continue;
-      final remaining = repo.meltedLotRemainingGrams(lot.lotId);
-      final rem = ZarExactDecimal.parse(remaining);
-      final need = ZarExactDecimal.parse(deliveredQuantity.trim());
-      if (!need.isGreaterThan(rem)) {
-        return lot.lotId;
-      }
-    }
-    throw const FormatException(
-      'محموله موجودی کافی در این صندوق برای فروش موجود نیست.',
-    );
-  }
 
   Future<void> _openFinancialReports() async {
     final accounting = _accountingRepo;

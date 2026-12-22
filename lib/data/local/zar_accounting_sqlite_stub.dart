@@ -175,6 +175,7 @@ class ZarAccountingSqlite {
     required String actorId,
     required ZarUserPermissionSnapshot trustedPermissions,
     required String boundWorkspaceId,
+    bool alreadyInTransaction = false,
   }) => _webUnavailable();
 
   ZarMeltedLotRecord? loadAuthorizedMeltedLot({
