@@ -37,7 +37,7 @@
 | Prior documentation SHA / pointer | `95441b0ca2435af3d43eee63c8b9cd140b597113` / `284945879d2e54c6abdb17e234dec711d70234aa` — docs-only vs engineering `ad237af…`; not a recursive CI pin |
 | Independent residual review | [`6468602896`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6468602896) — **NOT ACCEPTED**; residual R4-A / R4-B / R3 |
 | Engineering SHA (residual correction) | `d256d2e4178c513ab7d5d05adf27ce567e51e714` |
-| Documentation SHA | recorded after this residual evidence commit; docs-only vs engineering `d256d2e…`; not claimed as five-check green |
+| Documentation SHA | `354bbc30f2eb27de668f6e8c5c9ab5a3c15f2b61` — docs-only vs engineering `d256d2e…`; not claimed as five-check green |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
