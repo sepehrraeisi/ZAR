@@ -154,7 +154,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C5 implementation branch | `feature/e2c5-fivepath-integration` — stacked on C4 closure `050035d…` — **NOT ACCEPTED** |
 | **E2-C5 engineering SHA** | **`e11e89d9999fdefbded77cd0c9ed40d99932d96d`** — five required checks SUCCESS via Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223); Flutter **1065 PASS / 1 SKIP** |
 | E2-C5 prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` — superseded by review correction; pin [#222](https://github.com/sepehrraeisi/ZAR/pull/222) do-not-merge |
-| E2-C5 documentation SHA | pending docs closure on `e11e89d…` — docs-only; not claimed as five-check green |
+| E2-C5 documentation SHA | `59a13652d56d0781efb6eb99c4ac161b36e29c1c` — docs-only vs engineering `e11e89d…`; not claimed as five-check green |
 | E2-C5 Draft PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — Draft/unmerged; **NOT ACCEPTED** |
 | E2-C5 CI pin (do not merge) | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ `e11e89d…`; base `feature/e2c2-exact-weight-quotation` |
 | E2-C5 implementation evidence | `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md` — pending independent review |
