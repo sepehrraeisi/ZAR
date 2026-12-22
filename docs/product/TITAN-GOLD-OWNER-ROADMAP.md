@@ -19,7 +19,7 @@
 | E0 | ممیزی و برنامه‌ریزی ۱۵۳ الزام | مبنای برنامه‌ریزی پذیرفته، نه تکمیل محصول |
 | E1 | هسته حسابداری و قراردادها | بسته‌های E1-A تا E1-C5 پذیرفته DEV |
 | Documentation gate | مرجع واحد وضعیت، شواهد و موانع | پذیرفته فقط حاکمیت مستندات |
-| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D فقط آماده‌سازی دامنه |
+| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D اصلاح دامنه در انتظار بازبینی مستقل |
 | E3 | زیرساخت، امنیت و دوام داده | پیش رو؛ بخشی از قابلیت‌ها موجود ولی پذیرش کامل باز |
 | E4 | رفتار و یکپارچگی محصول | پیش رو |
 | E5 | پذیرش مهندسی جامع | پیش رو |
@@ -73,12 +73,12 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز C5:** پذیرش مستقل review `6464261629` روی SHA مهندسی `90d969819c337b46c73c089e4b69aecdf557d84b`، مستندات شواهد `bce3da6f3ffb5b37876ac82cc201e38ab651087c` و pointer `15a6cbf77641e700711b97d5e6598153c09d4080`. وضعیت: **E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY**. ثبت پذیرش: `973dcfb37cdbbeddd230c01f3fff24634bb46541`. R1، R2، R3، R3a، R3b و R4 بسته‌اند. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#223](https://github.com/sepehrraeisi/ZAR/pull/223) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) Draft/unmerged. Flutter **۱۰۷۱ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. MLT-01/02/04 جزئی می‌مانند. F16 معوق است. C5 بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-D ارز، سپس مجوز جداگانهٔ مالک پیش از هر پیاده‌سازی. سند دامنه: `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`. **E2-D — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** FX-04 رسمی باز می‌ماند.
+**گام بعدی مشروط:** بازبینی مستقل مجدد دامنهٔ اصلاح‌شدهٔ E2-D ارز، سپس مجوز جداگانهٔ مالک پیش از هر پیاده‌سازی. سند دامنه: `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`. بازبینی `6464473487` فقط اصلاح مستندی D-S1 / D-S2 / D-S3 خواست. **E2-D — SCOPE CORRECTION COMPLETE — PENDING INDEPENDENT REVIEW — IMPLEMENTATION NOT AUTHORIZED.** FX-03 جزئی می‌ماند. FX-04 رسمی باز می‌ماند.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |
 | --- | --- |
-| E2-D ارز/صرافی | کاتالوگ چند ارز، حساب اشخاص، موجودی و استخر هزینه مستقل، خرید/فروش، نرخ و spread/fee، گزارش و سود مدیریت؛ FX-04 رسمی نیازمند سیاست |
+| E2-D ارز/صرافی | کاتالوگ چند ارز، حساب اشخاص، موجودی و استخر هزینه مستقل، خرید/فروش تومان‌محور، نرخ توافقی دقیق و نقل قول جهتی، spread و سود مدیریتی؛ کارمزد و تبدیل FX به FX و تبدیل طلا به ارز معوق؛ FX-04 رسمی نیازمند سیاست |
 | E2-E سکه/شمش | هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر، خرید/فروش/تسویه، هزینه و سود مستقل، حباب/ارزش بازار جدا از سود، حفظ خطوط معامله و بکاپ |
 | E2-F نقره | هویت و عیار/واحد مستقل، موجودی، تعهد، قیمت، هزینه و گزارش؛ بدون ادغام با طلا |
 | E2-G جواهر | قطعه، سنگ/فلز، قیراط، گواهی، اجرت، هزینه مشخص، خرید/فروش/مرجوعی و امانت/گزارش |
@@ -122,7 +122,7 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - هر بسته فقط در دامنه و شناسه‌های مصوب؛ تصمیم جدید مالی/تجاری نیازمند مالک و متخصص در جای لازم؛ تست سبز کافی نیست.
 - بعد از هر پذیرش/رد یا تغییر مسیر، Project State، coverage matrix، blockers و شواهد همان بسته را به‌روز کنید؛ این نقشه را نیز با تاریخ و checkpoint تازه هماهنگ کنید، بدون حذف snapshot تاریخی یا تغییر InitialStatus. اگر داده متفاوت شد، Project State و شواهد دقیق اولویت دارند.
 - در گزارش پایان هر بسته: کار انجام‌شده، شناسه‌ها، SHA پیاده‌سازی/شواهد، نتیجه تست و runtime، محدودیت‌ها، مرحله بعد مجاز. وضعیت DEV، محصول و production جدا.
-- این نقشه پس از پذیرش مستقل محدود C5 و آماده‌سازی دامنهٔ E2-D روی شاخه `feature/e2c5-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED**.
+- این نقشه پس از پذیرش مستقل محدود C5 و اصلاح دامنهٔ E2-D روی شاخه `feature/e2c5-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **SCOPE CORRECTION COMPLETE — PENDING INDEPENDENT REVIEW — IMPLEMENTATION NOT AUTHORIZED**.
 
 ## ۱۲. مراجع رسمی
 - [Project State](TITAN-GOLD-PROJECT-STATE.md) — وضعیت جاری و SHAهای پذیرفته
@@ -136,5 +136,5 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - [C4 implementation evidence](../stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md) — ثبت پذیرش مستقل bounded DEV/LAB؛ پذیرش تازهٔ محصول نیست
 - [C5 five-path scope preparation](../stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md) — مرز دامنهٔ پذیرفته‌شده  
 - [C5 five-path implementation evidence](../stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md) — پذیرش مستقل bounded DEV ثبت شد؛ پذیرش محصول نیست
-- [E2-D FX design and implementation scope](../stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md) — آماده‌سازی دامنه؛ پیاده‌سازی مجاز نیست
+- [E2-D FX design and implementation scope](../stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md) — اصلاح دامنه؛ در انتظار بازبینی مستقل؛ پیاده‌سازی مجاز نیست
 - [Product index](README.md) — فهرست مراجع
