@@ -31,7 +31,7 @@
 | Prior C5 engineering SHA (review `6457379080` baseline) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
 | Prior documentation SHA | `e787cbcd7afde5daf9257a6cf043b56656f54e73` |
 | Prior docs pointer tip | `1bc2f6c2a44e1426555fa146990ea8769dc682d8` |
-| Documentation SHA | recorded by the subsequent docs-only pointer commit; docs-only vs engineering `1a4fce7…`; not claimed as five-check green |
+| Documentation SHA | `0e24a27d0437cb485e0774f1ad6019910b25b5ae` — docs-only vs engineering `1a4fce7…`; not claimed as five-check green |
 | Implementation branch | `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl`; **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ exact correction engineering SHA, base `feature/e2c2-exact-weight-quotation` |

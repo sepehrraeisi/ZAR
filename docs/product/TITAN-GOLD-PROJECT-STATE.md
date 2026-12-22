@@ -157,7 +157,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C5 prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` — superseded by residual correction; pin [#223](https://github.com/sepehrraeisi/ZAR/pull/223) fast-forwarded |
 | E2-C5 prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` — superseded by review correction; pin [#222](https://github.com/sepehrraeisi/ZAR/pull/222) do-not-merge |
 | E2-C5 prior documentation SHA | `e787cbcd7afde5daf9257a6cf043b56656f54e73` — docs-only vs engineering `4aa0502…`; pointer `1bc2f6c2a44e1426555fa146990ea8769dc682d8` |
-| E2-C5 documentation SHA | recorded by the subsequent docs-only pointer commit — docs-only vs engineering `1a4fce7…`; not claimed as five-check green |
+| E2-C5 documentation SHA | `0e24a27d0437cb485e0774f1ad6019910b25b5ae` — docs-only vs engineering `1a4fce7…`; not claimed as five-check green |
 | E2-C5 Draft PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — Draft/unmerged; **NOT ACCEPTED** |
 | E2-C5 CI pin (do not merge) | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ `1a4fce7…`; base `feature/e2c2-exact-weight-quotation` |
 | E2-C5 implementation evidence | `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md` — pending independent review |
