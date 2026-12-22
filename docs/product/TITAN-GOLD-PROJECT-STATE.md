@@ -175,6 +175,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-D implementation Draft | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — stacked on `feature/e2c5-fivepath-integration`; Draft/unmerged |
 | E2-D CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ `701ad32…`; base `feature/e2c2-exact-weight-quotation` |
 | E2-D implementation evidence | `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md` — not independent acceptance |
+| E2-D documentation SHA | `118b430325358cc9272d6ec5695c2950b102e694` — docs-only vs engineering `701ad32…`; not a recursive CI pin |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
 | E2-C4 prior docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |

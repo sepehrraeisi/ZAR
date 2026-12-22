@@ -29,6 +29,7 @@
 | Scope acceptance | review `6464588781` |
 | Owner implementation authorization | review `6464606632` |
 | Engineering SHA | `701ad325ee00c2dfe48245566b5c3061f39be008` |
+| Documentation SHA | `118b430325358cc9272d6ec5695c2950b102e694` — docs-only vs engineering `701ad32…`; not claimed as five-check green |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
