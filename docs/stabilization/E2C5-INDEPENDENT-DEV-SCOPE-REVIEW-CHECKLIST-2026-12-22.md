@@ -16,9 +16,10 @@
 | Artifact | SHA / ref |
 | --- | --- |
 | Accepted C4 closure / C5 base | `050035d27d48dd4ddf20bb62b2963de953277085` |
-| **Engineering SHA (five-check green)** | **`e11e89d9999fdefbded77cd0c9ed40d99932d96d`** |
+| **Engineering SHA (five-check green)** | **`4aa050276f5be9288ec3c27dea3f3fe79fe12a05`** |
+| Prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
 | Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA (SoT + evidence) | `59a13652d56d0781efb6eb99c4ac161b36e29c1c` — docs-only; not a recursive CI pin |
+| Documentation SHA (SoT + evidence) | recorded after the residual-correction docs commit — docs-only; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
 | CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
@@ -50,7 +51,7 @@ Checkout engineering SHA:
 
 ```bash
 git fetch origin feature/e2c5-fivepath-integration
-git checkout e11e89d9999fdefbded77cd0c9ed40d99932d96d
+git checkout 4aa050276f5be9288ec3c27dea3f3fe79fe12a05
 ```
 
 ### 3.1 Focused C5 + F9 (Dart)
@@ -83,7 +84,7 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Expected on engineering SHA: **1065 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**.
+Expected on engineering SHA: **1068 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**.
 
 ### 3.4 Server suites (optional desktop lab)
 
@@ -109,6 +110,11 @@ If `pocketbase_manufactured_b5_sync_lab.py` fails on Windows with `sqlite3mc.dll
 | F2 / F7 / F8 | same | Pools; `98.666666666667` g 750-eq; `74` g pure; zero posts |
 | F3–F6, F10, Q7, ACC-22/23/24, C4 W2 | same | Per scope prep § witnesses |
 | F9 | `zar_e2c5_f9_http_recovery_test.dart` | 4 events; remaining gold obligation `10`; replay +0 |
+| Residual Q7 | `zar_e2c5_review_correction_test.dart` | Preview `296000000`; posted `295000000` with explanation; missing note zero durable delta |
+| Residual sale replay | same | Full-depletion sale; exact replay +0 effects; changed payload conflicts; insufficient stock rejected |
+| Residual restricted inventory | same | Active restricted member vs actual 100g carrying `1000000000`; sensitive GL/carrying gated |
+| Residual remap identity | same | Altered `effectiveAt` with original fingerprint rejected and frozen; mutated non-reference payload during obligation-ID remap rejected; C4 held descendants unchanged |
+| Residual actual consumers | same | Real Quick Add `onSave` submission; Home / cashbox / reports consumers |
 
 Reviewer should spot-check **source assertions**, not only evidence tables.
 
@@ -119,6 +125,7 @@ Reviewer should spot-check **source assertions**, not only evidence tables.
 | Area | Paths |
 | --- | --- |
 | Five-path read model | `lib/application/accounting/zar_melted_five_path_queries.dart` |
+| Quick Add submission | `lib/application/accounting/zar_melted_quick_add_submission.dart`, `lib/features/editors/confirmed_quick_add_sheet.dart` |
 | Harness wiring | `lib/repository_phase_a2_app_v2.dart`, `cashbox_screen.dart`, `financial_reports_hub_screen.dart` |
 | C3 remap / drain | `lib/data/pocketbase/zar_cloud_offline_repository.dart` |
 | SQLite remap / survive | `lib/data/local/zar_accounting_sqlite_io.dart` |
@@ -133,8 +140,8 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
-Engineering SHA reviewed: e11e89d9999fdefbded77cd0c9ed40d99932d96d
-Documentation SHA reviewed: 59a13652d56d0781efb6eb99c4ac161b36e29c1c
+Engineering SHA reviewed: 4aa050276f5be9288ec3c27dea3f3fe79fe12a05
+Documentation SHA reviewed: <docs SHA after residual-correction docs commit>
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
