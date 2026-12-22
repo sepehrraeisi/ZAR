@@ -1194,6 +1194,7 @@ void main() {
     final journals = ((backup['journals'] as Map)['rows'] as List);
     final lines = ((backup['lines'] as Map)['rows'] as List);
     final obligations = ((backup['obligations'] as Map)['rows'] as List);
+    final fulfilments = ((backup['fulfilments'] as Map)['rows'] as List);
     return {
       'workspaceId': ws,
       'complete': true,
@@ -1202,7 +1203,29 @@ void main() {
           {
             'id': mid((raw as Map)['event_id'] as String),
             'idempotencyKey': raw['idempotency_key'],
-            'payloadFingerprint': raw['payload_fingerprint'],
+            'payloadFingerprint': () {
+              final payload = Map<String, Object?>.from(
+                jsonDecode(raw['payload_json'] as String) as Map,
+              );
+              if (remintObligationPayloads) {
+                final obl = '${payload['obligationId'] ?? ''}'.trim();
+                if (obl.isNotEmpty) payload['obligationId'] = mid(obl);
+                final original =
+                    '${payload['originalEventId'] ?? ''}'.trim();
+                if (original.isNotEmpty) {
+                  payload['originalEventId'] = mid(original);
+                }
+                return ZarCanonicalAccountingCommand.fingerprint(
+                  workspaceId: ws,
+                  economicType: ZarSettlementEconomicType.values
+                      .byName(raw['economic_type'] as String),
+                  effectiveAt:
+                      DateTime.parse('${raw['effective_at']}').toUtc(),
+                  payload: payload,
+                );
+              }
+              return raw['payload_fingerprint'];
+            }(),
             'data': {
               'economicType': raw['economic_type'],
               'effectiveAt': raw['effective_at'],
@@ -1282,7 +1305,21 @@ void main() {
             },
           },
       ],
-      'fulfilments': const [],
+      'fulfilments': [
+        for (final raw in fulfilments)
+          {
+            'id': mid((raw as Map)['fulfilment_id'] as String),
+            'data': {
+              ...Map<String, Object?>.from(
+                jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+              ),
+              'obligationId': mid(raw['obligation_id'] as String),
+              'eventId': mid(raw['event_id'] as String),
+              'quantity': raw['quantity'],
+              'at': raw['at'],
+            },
+          },
+      ],
       'receipts': const [],
       'costBasis': const [],
       'accounts': const [],
@@ -1447,6 +1484,98 @@ void main() {
     h.db.close();
   });
 
+  test('R3a reminted bound delivery rejects unknown payload obligationId',
+      () async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    h.lots.createLot(
+      record: ZarMeltedLotRecord(
+        workspaceId: ws,
+        lotId: 'lot-r3a',
+        economicAssetKey: 'gold:750',
+        observationalAlloyGrams: '8',
+        declaredFineness: '750',
+        ownership: ZarOwnershipKind.owned,
+        cashboxId: cash,
+        actorId: actor,
+        createdAt: day,
+      ),
+      actorId: actor,
+      trustedPermissions: owner(),
+    );
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-r3a',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '8',
+      amountToman: BigInt.from(80000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'r3a-b',
+      idempotencyKey: 'r3a-ba',
+    );
+    h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: buy.value!.obligationsCreated
+          .firstWhere((o) => o.assetIdentity.key == 'gold:750')
+          .obligationId,
+      quantity: '8',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'r3a-bd',
+      meltedLotId: 'lot-r3a',
+    );
+    final before = h.db.exportBackup(ws);
+    expect(
+      ((before['fulfilments'] as Map)['rows'] as List),
+      isNotEmpty,
+    );
+    final valid = snapshotOf(
+      before,
+      remap: true,
+      remintObligationPayloads: true,
+    );
+    final poisoned = snapshotOf(
+      before,
+      remap: true,
+      remintObligationPayloads: true,
+    );
+    final events = poisoned['events'] as List;
+    for (var i = 0; i < events.length; i++) {
+      final row = Map<String, Object?>.from(events[i] as Map);
+      if (row['idempotencyKey'] != 'r3a-bd') continue;
+      final data = Map<String, Object?>.from(row['data'] as Map);
+      final payload = Map<String, Object?>.from(data['payload'] as Map);
+      payload['obligationId'] = 'missing-obligation-r3a';
+      data['payload'] = payload;
+      row['data'] = data;
+      row['payloadFingerprint'] = ZarCanonicalAccountingCommand.fingerprint(
+        workspaceId: ws,
+        economicType: ZarSettlementEconomicType.delivery,
+        effectiveAt: DateTime.parse('${data['effectiveAt']}').toUtc(),
+        payload: payload,
+      );
+      events[i] = row;
+    }
+    expect(
+      () => h.db.applyServerAccountingSnapshot(poisoned, workspaceId: ws),
+      throwsFormatException,
+    );
+    expect(h.db.exportBackup(ws), before);
+    expect(h.repo.meltedLotRemainingGrams('lot-r3a'), '8');
+    h.db.applyServerAccountingSnapshot(valid, workspaceId: ws);
+    h.repo.rehydrateFromSqlite();
+    expect(h.repo.meltedLotRemainingGrams('lot-r3a'), '8');
+    expect(
+      h.db.loadMeltedLotBindings(ws).single.eventId.startsWith('srv-'),
+      isTrue,
+    );
+    h.db.close();
+  });
+
   test('R3 C4 held descendant payloads stay frozen during unrelated remap',
       () async {
     const labWs = 'lab-c4-noloss';
@@ -1602,28 +1731,62 @@ void main() {
       meltedLotId: 'L750C',
     );
     expect(sdlv.allowed, isTrue, reason: sdlv.denialFa);
+    final collected = cmds.postCollection(
+      permissions: ZarUserPermissionSnapshot.localOwner(
+        userId: actor,
+        workspaceId: labWs,
+      ),
+      workspaceId: labWs,
+      personId: 'cust-c4',
+      cashboxId: cash,
+      amountToman: BigInt.from(40000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(minutes: 8)),
+      idempotencyKey: 'desc-sc',
+    );
+    expect(collected.allowed, isTrue, reason: collected.denialFa);
     final descendantId = sdlv.value!.event.eventId;
+    final collectionId = collected.value!.event.eventId;
     final before = db.exportBackup(labWs);
     final descendantEvent = ((before['events'] as Map)['rows'] as List)
         .cast<Map>()
         .firstWhere((r) => r['event_id'] == descendantId);
+    final collectionEvent = ((before['events'] as Map)['rows'] as List)
+        .cast<Map>()
+        .firstWhere((r) => r['event_id'] == collectionId);
     final descendantBinding = db
         .loadMeltedLotBindings(labWs)
         .firstWhere((b) => b.eventId == descendantId);
+    final descendantFulfilments = [
+      for (final raw in ((before['fulfilments'] as Map)['rows'] as List))
+        if (raw is Map &&
+            (raw['event_id'] == descendantId || raw['event_id'] == collectionId))
+          raw,
+    ];
+    expect(descendantFulfilments, isNotEmpty);
     final descendantOutbox = [
       for (final raw in ((before['ops'] as Map)['syncOutbox'] as List))
-        if (raw is Map && raw['entity_id'] == descendantId) raw,
+        if (raw is Map &&
+            (raw['entity_id'] == descendantId || raw['entity_id'] == collectionId))
+          raw,
     ];
     expect(descendantOutbox, isNotEmpty);
+    final cashBefore = repo.memoryStore.cashboxQuantity(
+      cashboxId: cash,
+      identity: ZarAssetIdentity.currency('TOMAN'),
+      ownershipFilter: ZarOwnershipKind.owned,
+    );
+    final goldBefore = repo.meltedLotRemainingGrams('L750C');
     final cashEvent = ((before['events'] as Map)['rows'] as List)
         .cast<Map>()
         .firstWhere((r) => r['idempotency_key'] == 'c4-cash');
+    final cashEventId = '${cashEvent['event_id']}';
     db.applyServerAccountingSnapshot({
       'workspaceId': labWs,
       'complete': true,
       'events': [
         {
-          'id': 'srv-${cashEvent['event_id']}',
+          'id': 'srv-$cashEventId',
           'idempotencyKey': cashEvent['idempotency_key'],
           'payloadFingerprint': cashEvent['payload_fingerprint'],
           'data': {
@@ -1635,8 +1798,45 @@ void main() {
           },
         },
       ],
-      'movements': const [],
-      'journals': const [],
+      'movements': [
+        for (final raw in ((before['movements'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == cashEventId)
+            {
+              'id': 'srv-${raw['movement_id']}',
+              'data': {
+                'eventId': 'srv-$cashEventId',
+                'cashboxId': raw['cashbox_id'],
+                'assetIdentityKey': raw['asset_identity_key'],
+                'quantityDelta': raw['quantity_delta'],
+                'ownership': raw['ownership'],
+                'effectiveAt': raw['effective_at'],
+              },
+            },
+      ],
+      'journals': [
+        for (final raw in ((before['journals'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == cashEventId)
+            {
+              'id': raw['journal_id'],
+              'data': {
+                'eventId': 'srv-$cashEventId',
+                'effectiveAt': raw['effective_at'],
+                'documentNumber': raw['document_number'],
+                'periodId': raw['period_id'],
+                'policyVersion': raw['policy_version'],
+                'actorId': raw['actor_id'],
+                'lines': [
+                  for (final lr in ((before['lines'] as Map)['rows'] as List))
+                    if (lr is Map && lr['journal_id'] == raw['journal_id'])
+                      {
+                        'accountId': lr['account_id'],
+                        'debitToman': lr['debit_toman'],
+                        'creditToman': lr['credit_toman'],
+                      },
+                ],
+              },
+            },
+      ],
       'obligations': const [],
       'fulfilments': const [],
       'receipts': const [],
@@ -1647,14 +1847,30 @@ void main() {
       'audits': const [],
     }, workspaceId: labWs);
     repo.rehydrateFromSqlite();
-    final after = db.exportBackup(labWs);
-    final afterEvent = ((after['events'] as Map)['rows'] as List)
-        .cast<Map>()
-        .firstWhere((r) => r['event_id'] == descendantId);
-    expect(afterEvent['payload_json'], descendantEvent['payload_json']);
+    final afterUnrelated = db.exportBackup(labWs);
+    Map collectionAfter(Map backup) =>
+        ((backup['events'] as Map)['rows'] as List).cast<Map>().firstWhere(
+          (r) => r['event_id'] == collectionId,
+        );
+    Map deliveryAfter(Map backup) =>
+        ((backup['events'] as Map)['rows'] as List).cast<Map>().firstWhere(
+          (r) => r['event_id'] == descendantId,
+        );
     expect(
-      afterEvent['payload_fingerprint'],
+      deliveryAfter(afterUnrelated)['payload_json'],
+      descendantEvent['payload_json'],
+    );
+    expect(
+      deliveryAfter(afterUnrelated)['payload_fingerprint'],
       descendantEvent['payload_fingerprint'],
+    );
+    expect(
+      collectionAfter(afterUnrelated)['payload_json'],
+      collectionEvent['payload_json'],
+    );
+    expect(
+      collectionAfter(afterUnrelated)['payload_fingerprint'],
+      collectionEvent['payload_fingerprint'],
     );
     final afterBinding = db
         .loadMeltedLotBindings(labWs)
@@ -1662,11 +1878,156 @@ void main() {
     expect(afterBinding.bindingId, descendantBinding.bindingId);
     expect(afterBinding.movementId, descendantBinding.movementId);
     expect(afterBinding.quantityGrams, descendantBinding.quantityGrams);
-    final afterOutbox = [
-      for (final raw in ((after['ops'] as Map)['syncOutbox'] as List))
-        if (raw is Map && raw['entity_id'] == descendantId) raw,
-    ];
-    expect(afterOutbox, descendantOutbox);
+    expect(
+      [
+        for (final raw
+            in ((afterUnrelated['fulfilments'] as Map)['rows'] as List))
+          if (raw is Map &&
+              (raw['event_id'] == descendantId ||
+                  raw['event_id'] == collectionId))
+            raw,
+      ],
+      descendantFulfilments,
+    );
+    expect(
+      [
+        for (final raw
+            in ((afterUnrelated['ops'] as Map)['syncOutbox'] as List))
+          if (raw is Map &&
+              (raw['entity_id'] == descendantId ||
+                  raw['entity_id'] == collectionId))
+            raw,
+      ],
+      descendantOutbox,
+    );
+    expect(
+      repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+        ownershipFilter: ZarOwnershipKind.owned,
+      ),
+      cashBefore,
+    );
+    expect(repo.meltedLotRemainingGrams('L750C'), goldBefore);
+
+    final collectionPayload = Map<String, Object?>.from(
+      jsonDecode(collectionEvent['payload_json'] as String) as Map,
+    );
+    final echo = {
+      'workspaceId': labWs,
+      'complete': true,
+      'events': [
+        {
+          'id': 'srv-${collectionEvent['event_id']}',
+          'idempotencyKey': collectionEvent['idempotency_key'],
+          'payloadFingerprint': collectionEvent['payload_fingerprint'],
+          'data': {
+            'economicType': collectionEvent['economic_type'],
+            'effectiveAt': collectionEvent['effective_at'],
+            'createdAt': collectionEvent['created_at'],
+            'actorId': collectionEvent['actor_id'],
+            'payload': collectionPayload,
+          },
+        },
+      ],
+      'movements': [
+        for (final raw in ((afterUnrelated['movements'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == collectionId)
+            {
+              'id': 'srv-${raw['movement_id']}',
+              'data': {
+                'eventId': 'srv-${collectionEvent['event_id']}',
+                'cashboxId': raw['cashbox_id'],
+                'assetIdentityKey': raw['asset_identity_key'],
+                'quantityDelta': raw['quantity_delta'],
+                'ownership': raw['ownership'],
+                'effectiveAt': raw['effective_at'],
+              },
+            },
+      ],
+      'journals': [
+        for (final raw in ((afterUnrelated['journals'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == collectionId)
+            {
+              'id': raw['journal_id'],
+              'data': {
+                'eventId': 'srv-${collectionEvent['event_id']}',
+                'effectiveAt': raw['effective_at'],
+                'documentNumber': raw['document_number'],
+                'periodId': raw['period_id'],
+                'policyVersion': raw['policy_version'],
+                'actorId': raw['actor_id'],
+                'lines': [
+                  for (final lr
+                      in ((afterUnrelated['lines'] as Map)['rows'] as List))
+                    if (lr is Map && lr['journal_id'] == raw['journal_id'])
+                      {
+                        'accountId': lr['account_id'],
+                        'debitToman': lr['debit_toman'],
+                        'creditToman': lr['credit_toman'],
+                      },
+                ],
+              },
+            },
+      ],
+      'obligations': const [],
+      'fulfilments': [
+        for (final raw
+            in ((afterUnrelated['fulfilments'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == collectionId)
+            {
+              'id': 'srv-${raw['fulfilment_id']}',
+              'data': {
+                'obligationId': raw['obligation_id'],
+                'eventId': 'srv-${collectionEvent['event_id']}',
+                'quantity': raw['quantity'],
+                'at': raw['at'],
+              },
+            },
+      ],
+      'receipts': const [],
+      'costBasis': const [],
+      'accounts': const [],
+      'periods': const [],
+      'policies': const [],
+      'audits': const [],
+    };
+    try {
+      db.applyServerAccountingSnapshot(echo, workspaceId: labWs);
+    } on FormatException {
+      // Conflicting echo may reject; held local state must remain authoritative.
+    }
+    repo.rehydrateFromSqlite();
+    final afterEcho = db.exportBackup(labWs);
+    expect(
+      collectionAfter(afterEcho)['payload_json'],
+      collectionEvent['payload_json'],
+    );
+    expect(
+      collectionAfter(afterEcho)['payload_fingerprint'],
+      collectionEvent['payload_fingerprint'],
+    );
+    expect(
+      deliveryAfter(afterEcho)['payload_json'],
+      descendantEvent['payload_json'],
+    );
+    expect(
+      [
+        for (final raw in ((afterEcho['events'] as Map)['rows'] as List))
+          if (raw is Map && raw['event_id'] == 'srv-$collectionId')
+            raw,
+      ],
+      isEmpty,
+    );
+    expect(
+      repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+        ownershipFilter: ZarOwnershipKind.owned,
+      ),
+      cashBefore,
+    );
+    expect(repo.meltedLotRemainingGrams('L750C'), goldBefore);
     db.close();
   });
 

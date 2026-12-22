@@ -6959,6 +6959,11 @@ WHERE obligation_id = ? AND workspace_id = ?
       workspaceId: workspaceId,
       backup: backup,
     );
+    _rewriteProvenSnapshotObligationReferences(
+      workspaceId: workspaceId,
+      backup: backup,
+      eventMap: eventMap,
+    );
     _preserveLocalCreatedAtForRemappedC3Events(
       workspaceId: workspaceId,
       backup: backup,
@@ -7149,6 +7154,87 @@ WHERE obligation_id = ? AND workspace_id = ?
     return mapped;
   }
 
+  /// After identity proof, persist the proven snapshot obligation id on the
+  /// remapped event payload so later same-id snapshots do not depend on the
+  /// pre-remint local reference.
+  void _rewriteProvenSnapshotObligationReferences({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, String> eventMap,
+  }) {
+    if (eventMap.isEmpty) return;
+    final eventsBlock = backup['events'];
+    if (eventsBlock is! Map) return;
+    final rows = eventsBlock['rows'];
+    if (rows is! List) return;
+    final reverse = <String, String>{
+      for (final entry in eventMap.entries) entry.value: entry.key,
+    };
+    for (var i = 0; i < rows.length; i++) {
+      final raw = rows[i];
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final serverEventId = '${row['event_id'] ?? ''}'.trim();
+      final localEventId = reverse[serverEventId];
+      if (localEventId == null) continue;
+      Map<String, Object?> serverPayload;
+      try {
+        serverPayload = Map<String, Object?>.from(
+          jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final serverObl = '${serverPayload['obligationId'] ?? ''}'.trim();
+      if (serverObl.isEmpty) continue;
+      final localRows = _db.select(
+        '''SELECT payload_json FROM zar_acct_events
+           WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+        [workspaceId, localEventId],
+      );
+      if (localRows.isEmpty) continue;
+      Map<String, Object?> localPayload;
+      try {
+        localPayload = Map<String, Object?>.from(
+          jsonDecode('${localRows.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
+        );
+      }
+      final localObl = '${localPayload['obligationId'] ?? ''}'.trim();
+      if (localObl.isEmpty) continue;
+      final resolvedLocal = _resolveLocalObligationId(
+        workspaceId: workspaceId,
+        eventId: localEventId,
+        obligationId: localObl,
+        eventPayload: localPayload,
+      );
+      final resolvedServer = _resolveSnapshotObligationId(
+        workspaceId: workspaceId,
+        backup: backup,
+        obligationId: serverObl,
+        localObligationId: resolvedLocal,
+        serverEventId: serverEventId,
+      );
+      if (serverObl == resolvedServer) continue;
+      serverPayload['obligationId'] = resolvedServer;
+      row['payload_json'] = jsonEncode(serverPayload);
+      final typeName = '${row['economic_type'] ?? ''}';
+      final at = _parseCanonicalEffectiveAt(row['effective_at']);
+      row['payload_fingerprint'] = _recomputeEventFingerprint(
+        workspaceId: workspaceId,
+        economicType: typeName,
+        effectiveAt: at,
+        payload: serverPayload,
+      );
+      rows[i] = row;
+    }
+  }
+
   DateTime _parseCanonicalEffectiveAt(Object? raw) {
     final text = '${raw ?? ''}'.trim();
     final parsed = DateTime.tryParse(text);
@@ -7218,12 +7304,15 @@ WHERE obligation_id = ? AND workspace_id = ?
     return ids;
   }
 
-  /// Unique snapshot obligation row. Exact id match wins; otherwise a single
-  /// correlation match. Zero or many matches fail closed.
+  /// Snapshot obligation identity: exact row/alias, or a reminted row proven
+  /// only when the supplied id is the already-resolved local obligation id.
+  /// Unknown ids are never inferred from matching economic facts.
   String _resolveSnapshotObligationId({
+    required String workspaceId,
     required Map<String, Object?> backup,
     required String obligationId,
-    required Map<String, String> localKeys,
+    required String localObligationId,
+    required String serverEventId,
   }) {
     final id = obligationId.trim();
     if (id.isEmpty) {
@@ -7231,8 +7320,39 @@ WHERE obligation_id = ? AND workspace_id = ?
         'همگام‌سازی هویت رویداد ناامن است؛ مرجع تعهد ناقص است.',
       );
     }
+    final exact = _snapshotObligationExactMatches(backup: backup, id: id);
+    if (exact.length > 1) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور مبهم است.',
+      );
+    }
+    if (exact.length == 1) return exact.single;
+    final localId = localObligationId.trim();
+    if (id != localId) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور یافت نشد.',
+      );
+    }
+    // Payload still carries the proven local reference after row remint.
+    final reminted = _snapshotObligationRemintOfLocal(
+      workspaceId: workspaceId,
+      backup: backup,
+      localObligationId: localId,
+      serverEventId: serverEventId,
+    );
+    if (reminted == null) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور یافت نشد.',
+      );
+    }
+    return reminted;
+  }
+
+  List<String> _snapshotObligationExactMatches({
+    required Map<String, Object?> backup,
+    required String id,
+  }) {
     final exact = <String>[];
-    final correlated = <String>[];
     for (final raw
         in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
       if (raw is! Map) continue;
@@ -7256,40 +7376,115 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       if (rowId == id || payloadId == id) {
         exact.add(rowId);
+      }
+    }
+    return exact;
+  }
+
+  String? _snapshotObligationRemintOfLocal({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String localObligationId,
+    required String serverEventId,
+  }) {
+    final localKeys = _localObligationCorrelationMap(localObligationId);
+    if (localKeys == null) return null;
+    final localOpening = obligationOpeningEventId(localObligationId);
+    if (localOpening == null || localOpening.isEmpty) return null;
+    final localOpeningIdem = _localEventIdempotency(
+      workspaceId: workspaceId,
+      eventId: localOpening,
+    );
+    if (localOpeningIdem == null) return null;
+    final serverOpeningIds = <String>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['idempotency_key'] ?? ''}'.trim() != localOpeningIdem) {
         continue;
       }
-      final linked =
-          '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
-      final asset =
-          '${payload['assetIdentity'] ?? payload['assetIdentityKey'] ?? raw['asset_identity_key'] ?? ''}'
-              .trim();
-      final direction =
-          '${payload['direction'] ?? raw['direction'] ?? ''}'.trim();
-      final kind = '${payload['economicKind'] ?? ''}'.trim();
-      final qty =
-          '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? raw['opened_quantity'] ?? ''}'
-              .trim();
-      final person =
-          '${payload['personId'] ?? raw['person_id'] ?? ''}'.trim();
-      if (linked == localKeys['linked'] &&
-          asset == localKeys['asset'] &&
-          direction == localKeys['direction'] &&
-          kind == localKeys['kind'] &&
-          person == localKeys['person'] &&
-          ZarObligationScope.quantitiesEqual(qty, localKeys['qty']!)) {
-        correlated.add(rowId);
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (eventId.isNotEmpty) serverOpeningIds.add(eventId);
+    }
+    if (serverOpeningIds.length != 1) return null;
+    final serverOpening = serverOpeningIds.single;
+    final fulfilmentMatches = <String>{};
+    for (final raw
+        in ((backup['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverEventId.trim()) continue;
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) fulfilmentMatches.add(oid);
+    }
+    final opened = <String>[];
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      if (rowId.isEmpty) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverOpening) continue;
+      if (!_snapshotObligationMatchesLocalKeys(
+        row: Map<String, Object?>.from(raw),
+        localKeys: localKeys,
+      )) {
+        continue;
       }
+      opened.add(rowId);
     }
-    if (exact.length > 1 || (exact.isEmpty && correlated.length > 1)) {
-      throw const FormatException(
-        'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور مبهم است.',
+    if (opened.length != 1) return null;
+    final reminted = opened.single;
+    if (fulfilmentMatches.isNotEmpty && !fulfilmentMatches.contains(reminted)) {
+      return null;
+    }
+    if (fulfilmentMatches.length > 1) return null;
+    return reminted;
+  }
+
+  bool _snapshotObligationMatchesLocalKeys({
+    required Map<String, Object?> row,
+    required Map<String, String> localKeys,
+  }) {
+    Map<String, Object?> payload;
+    try {
+      payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
       );
+    } on Object {
+      return false;
     }
-    if (exact.length == 1) return exact.single;
-    if (correlated.length == 1) return correlated.single;
-    throw const FormatException(
-      'همگام‌سازی هویت رویداد ناامن است؛ تعهد سرور یافت نشد.',
+    final linked =
+        '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
+    final asset =
+        '${payload['assetIdentity'] ?? payload['assetIdentityKey'] ?? row['asset_identity_key'] ?? ''}'
+            .trim();
+    final direction =
+        '${payload['direction'] ?? row['direction'] ?? ''}'.trim();
+    final kind = '${payload['economicKind'] ?? ''}'.trim();
+    final qty =
+        '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? row['opened_quantity'] ?? ''}'
+            .trim();
+    final person =
+        '${payload['personId'] ?? row['person_id'] ?? ''}'.trim();
+    return linked == localKeys['linked'] &&
+        asset == localKeys['asset'] &&
+        direction == localKeys['direction'] &&
+        kind == localKeys['kind'] &&
+        person == localKeys['person'] &&
+        ZarObligationScope.quantitiesEqual(qty, localKeys['qty']!);
+  }
+
+  String? _localEventIdempotency({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final rows = _db.select(
+      '''SELECT idempotency_key FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [workspaceId, eventId],
     );
+    if (rows.isEmpty) return null;
+    final idem = '${rows.first['idempotency_key'] ?? ''}'.trim();
+    return idem.isEmpty ? null : idem;
   }
 
   void _assertCanonicalEventIdentity({
@@ -7375,22 +7570,30 @@ WHERE obligation_id = ? AND workspace_id = ?
     final normalizedLocal = Map<String, Object?>.from(localPayload);
     final normalizedServer = Map<String, Object?>.from(serverPayload);
     if (localObl.isNotEmpty) {
+      final localEventId = '${local['event_id'] ?? ''}'.trim();
+      final serverEventId = '${server['event_id'] ?? ''}'.trim();
       final resolvedLocalObl = _resolveLocalObligationId(
         workspaceId: workspaceId,
-        eventId: '${local['event_id'] ?? ''}'.trim(),
+        eventId: localEventId,
         obligationId: localObl,
         eventPayload: localPayload,
       );
-      final localKeys = _localObligationCorrelationMap(resolvedLocalObl);
-      if (localKeys == null) {
-        throw const FormatException(
-          'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی یافت نشد.',
-        );
-      }
       final resolvedServerObl = _resolveSnapshotObligationId(
+        workspaceId: workspaceId,
         backup: backup,
         obligationId: serverObl,
-        localKeys: localKeys,
+        localObligationId: resolvedLocalObl,
+        serverEventId: serverEventId,
+      );
+      _assertObligationReferenceLineage(
+        workspaceId: workspaceId,
+        backup: backup,
+        localEventId: localEventId,
+        serverEventId: serverEventId,
+        localObligationId: resolvedLocalObl,
+        serverObligationId: resolvedServerObl,
+        suppliedLocalId: localObl,
+        suppliedServerId: serverObl,
       );
       if (!_obligationIdsShareCorrelation(
         workspaceId: workspaceId,
@@ -7402,7 +7605,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           'همگام‌سازی هویت رویداد ناامن است؛ نگاشت تعهد مجاز نیست.',
         );
       }
-      // Authoritative identity substitution after unique correlation proof.
+      // Authoritative identity substitution after exact/proven reference proof.
       normalizedLocal['obligationId'] = resolvedServerObl;
       normalizedServer['obligationId'] = resolvedServerObl;
     }
@@ -7455,14 +7658,16 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
   }
 
-  /// Resolve a local obligation row by exact id, unique payload identity,
-  /// unique fulfilment on this event, or unique canonical correlation.
+  /// Resolve a local obligation by exact row id, stored payload alias, or
+  /// fulfilment of this event whose obligation id equals the supplied id.
+  /// Quantity/person/cashbox uniqueness is not identity proof.
   String _resolveLocalObligationId({
     required String workspaceId,
     required String eventId,
     required String obligationId,
     required Map<String, Object?> eventPayload,
   }) {
+    // Identity is never inferred from quantity/person/cashbox facts.
     final id = obligationId.trim();
     if (id.isEmpty) {
       throw const FormatException(
@@ -7483,18 +7688,9 @@ WHERE obligation_id = ? AND workspace_id = ?
       return '${exact.first['obligation_id']}'.trim();
     }
     final payloadMatches = <String>[];
-    final correlated = <String>[];
-    final eventQty =
-        '${eventPayload['quantity'] ?? eventPayload['amountToman'] ?? ''}'
-            .trim();
-    final eventPerson = '${eventPayload['personId'] ?? ''}'.trim();
-    final eventLinked =
-        '${eventPayload['linkedTradeId'] ?? eventPayload['sourceDealId'] ?? ''}'
-            .trim();
     for (final raw in _db.select(
-      '''SELECT obligation_id, payload_json, person_id, asset_identity_key,
-                direction, opened_quantity
-         FROM zar_acct_obligations WHERE workspace_id = ?''',
+      '''SELECT obligation_id, payload_json FROM zar_acct_obligations
+         WHERE workspace_id = ?''',
       [workspaceId],
     )) {
       final rowId = '${raw['obligation_id'] ?? ''}'.trim();
@@ -7510,32 +7706,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         );
       }
       final payloadId = '${payload['obligationId'] ?? ''}'.trim();
-      if (payloadId == id) {
-        payloadMatches.add(rowId);
-        continue;
-      }
-      final linked =
-          '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
-      final person =
-          '${payload['personId'] ?? raw['person_id'] ?? ''}'.trim();
-      final qty =
-          '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? raw['opened_quantity'] ?? ''}'
-              .trim();
-      final intendedCashbox =
-          '${payload['intendedCashboxId'] ?? ''}'.trim();
-      final eventCashbox = '${eventPayload['cashboxId'] ?? ''}'.trim();
-      if (eventQty.isEmpty ||
-          !ZarObligationScope.quantitiesEqual(qty, eventQty)) {
-        continue;
-      }
-      if (eventPerson.isNotEmpty && person != eventPerson) continue;
-      if (eventLinked.isNotEmpty && linked != eventLinked) continue;
-      if (eventCashbox.isNotEmpty &&
-          intendedCashbox.isNotEmpty &&
-          intendedCashbox != eventCashbox) {
-        continue;
-      }
-      correlated.add(rowId);
+      if (payloadId == id) payloadMatches.add(rowId);
     }
     if (payloadMatches.length > 1) {
       throw const FormatException(
@@ -7550,7 +7721,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       [workspaceId, eventId],
     )) {
       final oid = '${raw['obligation_id'] ?? ''}'.trim();
-      if (oid.isNotEmpty) fulfilmentIds.add(oid);
+      if (oid == id) fulfilmentIds.add(oid);
     }
     if (fulfilmentIds.length > 1) {
       throw const FormatException(
@@ -7558,15 +7729,113 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
     }
     if (fulfilmentIds.length == 1) return fulfilmentIds.single;
-    if (correlated.length > 1) {
-      throw const FormatException(
-        'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی مبهم است.',
-      );
-    }
-    if (correlated.length == 1) return correlated.single;
     throw const FormatException(
       'همگام‌سازی هویت رویداد ناامن است؛ تعهد محلی یافت نشد.',
     );
+  }
+
+  void _assertObligationReferenceLineage({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String localEventId,
+    required String serverEventId,
+    required String localObligationId,
+    required String serverObligationId,
+    required String suppliedLocalId,
+    required String suppliedServerId,
+  }) {
+    final localOpening = obligationOpeningEventId(localObligationId);
+    final serverOpening = _snapshotObligationOpeningEventId(
+      backup: backup,
+      obligationId: serverObligationId,
+    );
+    if (localOpening == null ||
+        localOpening.isEmpty ||
+        serverOpening == null ||
+        serverOpening.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار افتتاح تعهد حفظ نشد.',
+      );
+    }
+    final localOpeningIdem = _localEventIdempotency(
+      workspaceId: workspaceId,
+      eventId: localOpening,
+    );
+    String? serverOpeningIdem;
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverOpening) continue;
+      serverOpeningIdem = '${raw['idempotency_key'] ?? ''}'.trim();
+      break;
+    }
+    if (localOpeningIdem == null ||
+        serverOpeningIdem == null ||
+        serverOpeningIdem.isEmpty ||
+        (localOpening != serverOpening &&
+            localOpeningIdem != serverOpeningIdem)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار افتتاح تعهد حفظ نشد.',
+      );
+    }
+    final localFulfilments = <String>{};
+    for (final raw in _db.select(
+      '''SELECT obligation_id FROM zar_acct_obligation_fulfilments
+         WHERE workspace_id = ? AND event_id = ?''',
+      [workspaceId, localEventId],
+    )) {
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) localFulfilments.add(oid);
+    }
+    if (localFulfilments.isNotEmpty &&
+        !localFulfilments.contains(localObligationId) &&
+        !localFulfilments.contains(suppliedLocalId)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+      );
+    }
+    final serverFulfilments = <String>{};
+    for (final raw
+        in ((backup['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverEventId) continue;
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isNotEmpty) serverFulfilments.add(oid);
+    }
+    if (serverFulfilments.isNotEmpty &&
+        !serverFulfilments.contains(serverObligationId) &&
+        !serverFulfilments.contains(suppliedServerId)) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+      );
+    }
+  }
+
+  String? _snapshotObligationOpeningEventId({
+    required Map<String, Object?> backup,
+    required String obligationId,
+  }) {
+    final id = obligationId.trim();
+    if (id.isEmpty) return null;
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        return null;
+      }
+      final payloadId = '${payload['obligationId'] ?? ''}'.trim();
+      if (rowId != id && payloadId != id) continue;
+      final eventId =
+          '${raw['event_id'] ?? payload['eventId'] ?? ''}'.trim();
+      return eventId.isEmpty ? null : eventId;
+    }
+    return null;
   }
 
   Map<String, String>? _localObligationCorrelationMap(String obligationId) {
@@ -7719,22 +7988,88 @@ WHERE obligation_id = ? AND workspace_id = ?
   bool _sqliteEventIsC4Held({
     required String workspaceId,
     required String eventId,
+    Set<String>? visiting,
   }) {
+    final id = eventId.trim();
+    if (id.isEmpty) return true;
+    final seen = visiting ?? <String>{};
+    if (!seen.add(id)) return true;
     final rows = _db.select(
-      '''SELECT economic_type FROM zar_acct_events
+      '''SELECT economic_type, payload_json FROM zar_acct_events
          WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
-      [workspaceId, eventId],
+      [workspaceId, id],
     );
     if (rows.isEmpty) return false;
     final type = '${rows.first['economic_type'] ?? ''}';
     if (ZarC4NoLossPolicy.isC4EconomicTypeName(type)) return true;
     try {
       final provenance = loadC4PolicyProvenance(workspaceId);
-      if (provenance.any((p) => p.eventId == eventId)) return true;
-      return c4AffectedPoolEventMustHold(
+      if (provenance.any((p) => p.eventId == id)) return true;
+      if (c4AffectedPoolEventMustHold(
         workspaceId: workspaceId,
-        eventId: eventId,
-      );
+        eventId: id,
+      )) {
+        return true;
+      }
+      if (type != 'payablePayment' && type != 'collection') return false;
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${rows.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        return true;
+      }
+      final fulfillments = obligationIdsFulfilledBySettlementEvent(id);
+      final explicit = '${payload['obligationId'] ?? ''}'.trim();
+      final obligationIds = <String>{...fulfillments};
+      if (explicit.isNotEmpty) obligationIds.add(explicit);
+      if (obligationIds.isEmpty) return true;
+      for (final obl in obligationIds) {
+        final opening = obligationOpeningEventId(obl);
+        if (opening == null || opening.isEmpty) return true;
+        if (_sqliteEventIsC4Held(
+          workspaceId: workspaceId,
+          eventId: opening,
+          visiting: seen,
+        )) {
+          return true;
+        }
+        final corr = obligationCorrelationKeys(obl);
+        if (corr == null) continue;
+        final trade = corr.linkedTradeId;
+        if (trade.isEmpty) continue;
+        final related = _db.select(
+          '''SELECT f.event_id AS event_id, o.payload_json AS payload_json
+             FROM zar_acct_obligation_fulfilments f
+             JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
+             WHERE o.workspace_id = ?''',
+          [workspaceId],
+        );
+        for (final row in related) {
+          try {
+            final payloadMap = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+            );
+            final linked =
+                '${payloadMap['linkedTradeId'] ?? payloadMap['sourceDealId'] ?? ''}'
+                    .trim();
+            if (linked != trade) continue;
+            final relatedId = '${row['event_id'] ?? ''}'.trim();
+            if (relatedId.isEmpty) continue;
+            if (_sqliteEventIsC4Held(
+              workspaceId: workspaceId,
+              eventId: relatedId,
+              visiting: seen,
+            )) {
+              return true;
+            }
+          } catch (_) {
+            return true;
+          }
+        }
+      }
+      return false;
     } on Object {
       return true;
     }
