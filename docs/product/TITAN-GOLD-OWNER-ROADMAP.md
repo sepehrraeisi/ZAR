@@ -1,5 +1,5 @@
 # TITAN GOLD / ZAR+ — نقشه راه جامع و گزارش پیشرفت مالک
-**تاریخ مبنا: ۲۰۲۶-۱۲-۲۱ | Owner roadmap and progress snapshot**
+**تاریخ مبنا: ۲۰۲۶-۱۲-۲۲ | Owner roadmap and progress snapshot**
 
 این سند، توضیح یکپارچه و قابل فهم نقشه راه برای مالک، توسعه‌دهنده و بازبین است. به درخواست مالک در ۲۱ دسامبر ۲۰۲۶ تهیه شده است. این سند مکمل است، نه جایگزین سند مادر، ADR مهندسی اول، رجیستر ۱۵۳ الزام، Project State یا شواهد هر بسته. هیچ مجوز تازه برای پیاده‌سازی، تغییر سیاست، پذیرش مهندسی، merge یا انتشار صادر نمی‌کند.
 
@@ -19,7 +19,7 @@
 | E0 | ممیزی و برنامه‌ریزی ۱۵۳ الزام | مبنای برنامه‌ریزی پذیرفته، نه تکمیل محصول |
 | E1 | هسته حسابداری و قراردادها | بسته‌های E1-A تا E1-C5 پذیرفته DEV |
 | Documentation gate | مرجع واحد وضعیت، شواهد و موانع | پذیرفته فقط حاکمیت مستندات |
-| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ C5 پیاده‌سازی محدود در انتظار بازبینی مستقل |
+| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D فقط آماده‌سازی دامنه |
 | E3 | زیرساخت، امنیت و دوام داده | پیش رو؛ بخشی از قابلیت‌ها موجود ولی پذیرش کامل باز |
 | E4 | رفتار و یکپارچگی محصول | پیش رو |
 | E5 | پذیرش مهندسی جامع | پیش رو |
@@ -63,15 +63,17 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 | --- | --- | --- |
 | C1 | هویت محموله، عیار، ری‌گیری/انگ، منشأ و سابقه | DEV پذیرفته #205؛ F16 sync باز |
 | C2 | وزن، مثقال، معادل عیار و نرخ/قیمت دقیق | DEV پذیرفته #206 |
-| C3 | خرید/فروش/تسویه/مرجوعی، اتصال معتبر محموله و WAC | DEV پذیرفته #210؛ C5 remap هم‌دستگاهی در انتظار بازبینی؛ F16 باز |
+| C3 | خرید/فروش/تسویه/مرجوعی، اتصال معتبر محموله و WAC | DEV پذیرفته #210؛ C5 remap هم‌دستگاهی در C5 محدود پذیرفته شد؛ F16 باز |
 | C4 | تبدیل فیزیکی بدون کسری در آزمایشگاه؛ ذوب و سیاست کسری واقعی در مسیر سیاست | ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY؛ #211 طراحی، #212 اجرا، #218 CI pin |
-| C5 | پنج مسیر کاربردی، گزارش، parity و بازیابی تعهد وزنی | NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW؛ eng `90d9698…`؛ #221 / CI pin #223 |
+| C5 | پنج مسیر کاربردی، گزارش، parity و بازیابی تعهد وزنی | ACCEPTED — BOUNDED DEV SCOPE ONLY؛ eng `90d9698…`؛ review `6464261629`؛ #221 / CI pin #223 |
 
 **مرز فعلی:** پذیرش مستقل C4 در SHA مهندسی `17109cfc26455b442d6649b754c5392a99a721d9` و مستندات بازبینی‌شده `db5c0d2560d499ccf7ee64f7f4679e8e7781b10c`، review `6446699074`. وضعیت: **E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. اصلاحات R1a/R2a/R3a/R4a/R5 در همین دامنهٔ محدود حل‌شده ثبت شد. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#218](https://github.com/sepehrraeisi/ZAR/pull/218) موفق بود (Phase A2 `50848136696` / Supply `50848136550`)؛ pinهای تاریخی ادغام نمی‌شوند. Flutter محلی و CI: **۱۰۳۱ PASS / ۱ SKIP**. آزمون متمرکز C4: **۲۷ PASS**. CI مستندات به‌صورت بازگشتی ادعا نمی‌شود. MLT-03/TX-15 محصولی ناقص می‌مانند. محدودیت‌ها: فقط DEV/LAB جداشده؛ محدودیت محافظه‌کارانهٔ ترتیب علّی و سقف ۱۶ نامزد؛ امکان نگهداری کاذب محافظه‌کارانه و هزینهٔ محاسباتی؛ SKIP تخلیه زنده بکاپ PASS نیست؛ تأیید مستقل حسابدار ثبت نشده؛ D6/D7/D8 مسدود؛ D5/D9 تجاری فعال نشده؛ تومان صحیح بدون تغییر.
 
 **مثال مفهومی C4:** ۷۵ گرم عیار ۷۴۰ معادل ۷۴ گرم عیار ۷۵۰ است (۵۵٫۵ گرم طلای خالص). محاسبه معادل به تنهایی حرکت فیزیکی، سند مالی یا تغییر استخر هزینه نیست. فقط تبدیل فیزیکی بدون کسری با ورودی/خروجی معتبر و قواعد مصوب آزمایشگاه می‌تواند هزینه کل را حفظ کند و سود/زیان ایجاد نکند. C4-NOLOSS-DEV-GOV-v0.2 فقط DEV/LAB؛ D5/D9 تجاری فعال نشده، D6/D7/D8 مسدود، تأیید مستقل متخصص ثبت نشده؛ MLT-03/TX-15 محصولی باز و MLT-01/02/04 جزئی.
 
-**گام بعدی مشروط:** بازبینی مستقل اصلاحیهٔ باقی‌ماندهٔ نگهداری کاذب R3b روی SHA مهندسی `90d969819c337b46c73c089e4b69aecdf557d84b` و Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221). بازبینی `6457379080`، بازبینی باقی‌مانده `6458831795`، بازبینی باریک `6460977102` و بازبینی باقی‌ماندهٔ R3b `6462673512` وضعیت **NOT ACCEPTED** ثبت کردند. R1، R2، R4، R3a و بخش‌های بسته‌شدهٔ هویت R3 بازگشایی نشدند؛ نگهداری واقعی نوادگان وابسته به C4 حفظ شد و فقط نگهداری کاذب تسویه‌های عادی اصلاح شد. پذیرش مستقل هنوز لازم است. دامنه و مجوز پیاده‌سازی با review `6446932308` پذیرفته شد. شواهد: `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md`. F16 همگام‌سازی محموله/ری‌گیری PocketBase معوق می‌ماند. سیاست‌های تجاری C4 فعال نشد. RPT-14، E3 و GATE-06 به صرف C5 بسته نمی‌شوند. خودپذیرشی ممنوع است. **E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**مرز C5:** پذیرش مستقل review `6464261629` روی SHA مهندسی `90d969819c337b46c73c089e4b69aecdf557d84b`، مستندات شواهد `bce3da6f3ffb5b37876ac82cc201e38ab651087c` و pointer `15a6cbf77641e700711b97d5e6598153c09d4080`. وضعیت: **E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY**. R1، R2، R3، R3a، R3b و R4 بسته‌اند. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#223](https://github.com/sepehrraeisi/ZAR/pull/223) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) Draft/unmerged. Flutter **۱۰۷۱ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. MLT-01/02/04 جزئی می‌مانند. F16 معوق است. C5 بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md`.
+
+**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-D ارز، سپس مجوز جداگانهٔ مالک پیش از هر پیاده‌سازی. سند دامنه: `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`. **E2-D — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** FX-04 رسمی باز می‌ماند.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |
@@ -120,7 +122,7 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - هر بسته فقط در دامنه و شناسه‌های مصوب؛ تصمیم جدید مالی/تجاری نیازمند مالک و متخصص در جای لازم؛ تست سبز کافی نیست.
 - بعد از هر پذیرش/رد یا تغییر مسیر، Project State، coverage matrix، blockers و شواهد همان بسته را به‌روز کنید؛ این نقشه را نیز با تاریخ و checkpoint تازه هماهنگ کنید، بدون حذف snapshot تاریخی یا تغییر InitialStatus. اگر داده متفاوت شد، Project State و شواهد دقیق اولویت دارند.
 - در گزارش پایان هر بسته: کار انجام‌شده، شناسه‌ها، SHA پیاده‌سازی/شواهد، نتیجه تست و runtime، محدودیت‌ها، مرحله بعد مجاز. وضعیت DEV، محصول و production جدا.
-- این نقشه پس از پیاده‌سازی محدود C5 روی شاخه `feature/e2c5-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**.
+- این نقشه پس از پذیرش مستقل محدود C5 و آماده‌سازی دامنهٔ E2-D روی شاخه `feature/e2c5-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED**.
 
 ## ۱۲. مراجع رسمی
 - [Project State](TITAN-GOLD-PROJECT-STATE.md) — وضعیت جاری و SHAهای پذیرفته
@@ -133,5 +135,6 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - [E2-C contract](../stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md) — قرارداد آب‌شده و C5
 - [C4 implementation evidence](../stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md) — ثبت پذیرش مستقل bounded DEV/LAB؛ پذیرش تازهٔ محصول نیست
 - [C5 five-path scope preparation](../stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md) — مرز دامنهٔ پذیرفته‌شده  
-- [C5 five-path implementation evidence](../stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md) — پیاده‌سازی محدود؛ پذیرش مستقل هنوز ثبت نشده
+- [C5 five-path implementation evidence](../stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md) — پذیرش مستقل bounded DEV ثبت شد؛ پذیرش محصول نیست
+- [E2-D FX design and implementation scope](../stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md) — آماده‌سازی دامنه؛ پیاده‌سازی مجاز نیست
 - [Product index](README.md) — فهرست مراجع

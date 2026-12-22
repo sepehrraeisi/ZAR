@@ -1,13 +1,14 @@
 # E2-C5 — Melted Five-Path Integration (DEV)
 
-**Package status:** **E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
+**Package status:** **E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY**  
 **Date:** 2026-12-22  
-**This document:** implementation evidence for the authorized bounded DEV package, including the consolidated independent-review correction, the residual correction for review `6458831795`, the narrow R3a/R3b correction for review `6460977102`, and the remaining R3b false-hold correction for review `6462673512`. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** implementation evidence for the authorized bounded DEV package, including the consolidated independent-review correction, the residual correction for review `6458831795`, the narrow R3a/R3b correction for review `6460977102`, the remaining R3b false-hold correction for review `6462673512`, and the independent acceptance recording for review `6464261629`. Bounded DEV acceptance is **not** product acceptance and **not** a merge/production authorization.  
+**Independent bounded DEV acceptance:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464261629`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464261629).  
 **Independent scope acceptance / owner implementation authorization:** Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) review [`6446932308`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6446932308). Owner chat «بله تایید میکنم» was relayed; this is not a direct owner-authored GitHub statement.  
 **Independent DEV scope review (NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6457379080`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6457379080).  
 **Independent residual review (NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6458831795`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6458831795).  
 **Independent narrow R3 closure review (NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6460977102`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6460977102). R1, R2, R4 and the closed R3 identity parts remain closed; only R3a and R3b were corrected in that round.  
-**Independent residual R3b false-hold review (NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6462673512`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6462673512). R1, R2, R4, R3a and previously accepted R3 identity checks remain closed. R3b containment of actual C4-dependent settlements and server echoes remains closed. Only the SQLite false-positive settlement hold was corrected in this round.  
+**Independent residual R3b false-hold review (historical NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6462673512`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6462673512). R1, R2, R4, R3a and previously accepted R3 identity checks remain closed. R3b containment of actual C4-dependent settlements and server echoes remains closed. Only the SQLite false-positive settlement hold was corrected in that round. Review `6464261629` later closed R3b.  
 **Accepted scope boundary:** `docs/stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md`  
 **Authoritative melted design:** `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` §§10–11, 14, F1–F10.  
 **ECC:** FALLBACK.
@@ -244,9 +245,10 @@ Coverage buckets remain **PARTIAL 56 / NOT_IMPLEMENTED 17 / ACCEPTED_BOUNDED 44 
 
 ## 10. Disposition
 
-**E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**
+**E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY**
 
-Engineering SHA **`90d969819c337b46c73c089e4b69aecdf557d84b`**. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) remains Draft/unmerged. CI pin Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) is do-not-merge. Draft #212 remains the accepted C4 record. Independent residual R3b false-hold review `6462673512` remains the last recorded NOT ACCEPTED disposition until a new independent review. Prior reviews `6460977102`, `6458831795` and `6457379080` remain historical NOT ACCEPTED. R1, R2, R4, R3a, previously closed R3 identity checks and R3b actual C4-dependent containment were not reopened. No merge, force-push, production, E2-D, Rial migration, or final professional UI. Do not self-accept.
+Independent acceptance review [`6464261629`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464261629). Accepted engineering SHA **`90d969819c337b46c73c089e4b69aecdf557d84b`**. Reviewed evidence documentation SHA **`bce3da6f3ffb5b37876ac82cc201e38ab651087c`**. Reviewed pointer tip **`15a6cbf77641e700711b97d5e6598153c09d4080`**. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) remains Draft/unmerged. CI pin Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) remains do-not-merge at `90d9698…`. Draft #212 remains the accepted C4 record. Five required checks SUCCESS on the exact engineering SHA. Flutter **1071 PASS / 1 SKIP**. R1, R2, R3, R3a, R3b and R4 closed. Prior reviews `6462673512`, `6460977102`, `6458831795` and `6457379080` remain historical NOT ACCEPTED. **MLT-01/02/04** remain **PARTIAL**. ACC-22/23/24 bounded DEV contribution only. F16 deferred. No merge, force-push, production, E2-D implementation, Rial migration, or final professional UI. Do not reopen C5 without a concrete regression.
 
 **STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**  
-**STOP: E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
+**STOP: E2-D — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**

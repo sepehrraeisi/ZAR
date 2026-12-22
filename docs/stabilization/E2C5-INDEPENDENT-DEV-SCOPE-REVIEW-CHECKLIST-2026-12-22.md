@@ -3,7 +3,7 @@
 **Audience:** Independent reviewer (not the implementing agent).  
 **Package under review:** E2-C5 melted five-path integration (bounded DEV).  
 **Disposition labels:** **ACCEPT — BOUNDED DEV SCOPE ONLY** · **NOT ACCEPTED** (with concrete defect list).  
-**This checklist is not acceptance** and does not authorize merge, production, product UI, or GATE-06 closure.
+**Recorded independent disposition:** review [`6464261629`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464261629) — **E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY**. This checklist remains a review aid and does **not** authorize merge, production, product UI, or GATE-06 closure.
 
 **Authorization boundary:** Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) review [`6446932308`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6446932308).  
 **Scope preparation (immutable boundary text):** `docs/stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md`.  
@@ -145,24 +145,25 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 ## 6. Reviewer disposition template
 
 ```text
-E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
+E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY
 Engineering SHA reviewed: 90d969819c337b46c73c089e4b69aecdf557d84b
 Documentation SHA reviewed: bce3da6f3ffb5b37876ac82cc201e38ab651087c
+Pointer tip reviewed: 15a6cbf77641e700711b97d5e6598153c09d4080
+Independent review: 6464261629
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
 Scope: MLT-01, ACC-22, ACC-23, ACC-24 (+ coordination preserved)
 Product: MLT-01/02/04 remain PARTIAL; GATE-06 / RPT-14 / E3 open
-
-Independent reruns: [flutter focused / full / PB / F9 HTTP]
-Defects (if NOT ACCEPTED): [concrete file + witness + repro]
+R1/R2/R3/R3a/R3b/R4 closed. Live backup drain SKIP is not PASS.
 
 NOT product acceptance. NOT merge authorization.
 ```
 
 ---
 
-## 7. STOP lines (unchanged)
+## 7. STOP lines
 
 **STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**  
-**STOP: E2-C5 — NOT ACCEPTED — until independent review records disposition above.**
+**STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
+**STOP: E2-D — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
