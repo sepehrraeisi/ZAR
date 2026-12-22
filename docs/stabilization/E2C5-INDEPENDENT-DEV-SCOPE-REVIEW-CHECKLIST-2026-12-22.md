@@ -21,7 +21,7 @@
 | Prior engineering SHA (narrow R3 review `6460977102`) | `4aa050276f5be9288ec3c27dea3f3fe79fe12a05` |
 | Prior engineering SHA (residual review `6458831795`) | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
 | Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA (SoT + evidence) | pending pointer of this docs commit — docs-only; not a recursive CI pin |
+| Documentation SHA (SoT + evidence) | `bce3da6f3ffb5b37876ac82cc201e38ab651087c` — docs-only; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
 | CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
@@ -147,7 +147,7 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
 Engineering SHA reviewed: 90d969819c337b46c73c089e4b69aecdf557d84b
-Documentation SHA reviewed: pending pointer of this docs commit
+Documentation SHA reviewed: bce3da6f3ffb5b37876ac82cc201e38ab651087c
 Draft PR: #221
 CI pin observed: #223 (five checks on engineering SHA)
 
