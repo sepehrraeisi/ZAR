@@ -93,11 +93,8 @@ class ZarMeltedQuickAddSubmission {
       quoteSource: 'quick-add-preview',
       quotedAt: effectiveAt,
     );
-    if (preview.previewConsiderationToman != totalToman) {
-      throw const FormatException(
-        'مبلغ معامله با پیش‌نمایش مظنه هم‌خوان نیست؛ ثبت متوقف شد.',
-      );
-    }
+    // Canonical C2 accept: preview is informational; negotiated consideration
+    // is authoritative when an explanation is present (Q7).
     final accepted = preview.accept(
       agreedConsiderationToman: totalToman,
       negotiationNote: negotiationNote,
@@ -162,14 +159,21 @@ class ZarMeltedQuickAddSubmission {
             'فروش فقط از محمولهٔ ملکی مجاز است.',
           );
         }
-        final remaining = ZarExactDecimal.parse(
-          accountingRepo.meltedLotRemainingGrams(lot.lotId),
-        );
-        final need = ZarExactDecimal.parse(delivered);
-        if (need.isGreaterThan(remaining)) {
-          throw const FormatException(
-            'مانده محمولهٔ انتخاب‌شده برای فروش کافی نیست.',
+        // Remaining is a fresh-sale eligibility check. Exact replay of a
+        // fully consumed lot must reach canonical idempotency, not fail here.
+        if (!_opsDocumentAlreadyPosted(
+          accountingRepo: accountingRepo,
+          opsDocumentId: opsDocumentId,
+        )) {
+          final remaining = ZarExactDecimal.parse(
+            accountingRepo.meltedLotRemainingGrams(lot.lotId),
           );
+          final need = ZarExactDecimal.parse(delivered);
+          if (need.isGreaterThan(remaining)) {
+            throw const FormatException(
+              'مانده محمولهٔ انتخاب‌شده برای فروش کافی نیست.',
+            );
+          }
         }
         lotId = lot.lotId;
       }
@@ -182,6 +186,16 @@ class ZarMeltedQuickAddSubmission {
       permissions: permissions,
       actorId: actorId,
       workspaceId: workspaceId,
+    );
+  }
+
+  bool _opsDocumentAlreadyPosted({
+    required ZarPersistentAccountingRepository accountingRepo,
+    required String opsDocumentId,
+  }) {
+    final prefix = 'qa:${opsDocumentId.trim()}:';
+    return accountingRepo.memoryStore.events.values.any(
+      (e) => e.idempotencyKey.startsWith(prefix),
     );
   }
 }

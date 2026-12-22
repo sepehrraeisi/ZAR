@@ -274,6 +274,18 @@ class ZarMeltedFivePathQueries {
           ),
         );
       } else if (o.assetIdentity.key == 'currency:TOMAN') {
+        final trade = (o.linkedTradeId ?? '').trim();
+        final meltedLinked = trade.isNotEmpty &&
+            store.obligations.values.any(
+              (other) =>
+                  (other.linkedTradeId ?? '') == trade &&
+                  other.assetIdentity.isMeltedGold,
+            );
+        // Mixed workspaces must not attribute FX/manufactured Toman
+        // obligations to the melted-gold dashboard.
+        if (!meltedOnlyWorkspace && !meltedLinked) {
+          continue;
+        }
         personToman.add(
           ZarMeltedPersonBalanceRow(
             personId: o.personId,
@@ -327,7 +339,60 @@ class ZarMeltedFivePathQueries {
 
     final canSensitive = permissions.canViewSensitiveFinancial;
     final pl = canSensitive ? engine.profitAndLoss(asOf: asOf) : null;
-    final gl = reports.manufacturedGoldGlReconciliation();
+    BigInt? inventoryGoldGlToman;
+    BigInt? meltedCarryingToman;
+    var glMatched = false;
+    var glAvailable = false;
+    var glCompleteness = ZarReportCompleteness.incomplete;
+    if (canSensitive) {
+      if (asOf == null) {
+        final gl = reports.manufacturedGoldGlReconciliation();
+        inventoryGoldGlToman = gl.inventoryGoldGlToman;
+        meltedCarryingToman = gl.meltedCarryingToman;
+        glMatched = gl.matched;
+        glAvailable = gl.available;
+        glCompleteness = gl.completeness;
+      } else {
+        final invAcct = store.findRole(ZarAccountSystemRole.inventoryGold);
+        var meltedCarry = BigInt.zero;
+        var goldCarry = BigInt.zero;
+        var carryingOk = invAcct != null;
+        for (final row in valuation.rows) {
+          if (!row.asset.isMeltedGold && !row.asset.isManufacturedGold) {
+            continue;
+          }
+          final owned = ZarExactDecimal.parse(row.ownedQuantity);
+          if (!row.carryingAvailable) {
+            if (owned.unscaled != BigInt.zero) carryingOk = false;
+            continue;
+          }
+          goldCarry += row.carryingCostToman;
+          if (row.asset.isMeltedGold) {
+            meltedCarry += row.carryingCostToman;
+          }
+        }
+        if (!carryingOk || invAcct == null) {
+          glAvailable = false;
+          glMatched = false;
+          inventoryGoldGlToman = null;
+          meltedCarryingToman = null;
+          glCompleteness = ZarReportCompleteness.incomplete;
+        } else {
+          final glBal = store.accountBalanceToman(
+            invAcct.accountId,
+            asOf: asOf,
+            scope: scope,
+          );
+          inventoryGoldGlToman = glBal;
+          meltedCarryingToman = meltedCarry;
+          glAvailable = true;
+          glMatched = glBal == goldCarry;
+          glCompleteness = glMatched
+              ? ZarReportCompleteness.complete
+              : ZarReportCompleteness.incomplete;
+        }
+      }
+    }
     BigInt? scopedCash(ZarAccountingEffectScope cashScope) {
       if (!locationFiltered) {
         return ZarReportingEngine(
@@ -357,7 +422,11 @@ class ZarMeltedFivePathQueries {
         !store.hasMissingSyncStatusEvents &&
         valuation.completeness == ZarReportCompleteness.complete &&
         (pl == null ||
-            pl.completeness != ZarReportCompleteness.incomplete);
+            pl.completeness != ZarReportCompleteness.incomplete) &&
+        (!canSensitive ||
+            (glAvailable &&
+                glMatched &&
+                glCompleteness == ZarReportCompleteness.complete));
 
     final incomplete =
         !engineComplete ||
@@ -390,10 +459,10 @@ class ZarMeltedFivePathQueries {
       salesRevenueToman: pl?.netSales,
       cogsToman: pl?.cogs,
       capitalVisible: canSensitive,
-      inventoryGoldGlToman: gl.inventoryGoldGlToman,
-      meltedCarryingToman: gl.meltedCarryingToman,
-      glMatched: gl.matched,
-      glAvailable: gl.available,
+      inventoryGoldGlToman: canSensitive ? inventoryGoldGlToman : null,
+      meltedCarryingToman: canSensitive ? meltedCarryingToman : null,
+      glMatched: canSensitive && glMatched,
+      glAvailable: canSensitive && glAvailable,
       confirmedCashToman: confirmedCash,
       operationalCashToman: operationalCash,
       incomplete: incomplete,
@@ -409,6 +478,8 @@ class ZarMeltedFivePathQueries {
         incomplete: incomplete,
         capitalVisible: canSensitive,
         profitAndLossToman: pl?.netProfit,
+        meltedOnlyWorkspace: meltedOnlyWorkspace,
+        locationFiltered: locationFiltered,
       ),
       inventoryFa: _inventoryFa(lotRows, nativePools),
       reportsFa: _reportsFa(
@@ -420,15 +491,16 @@ class ZarMeltedFivePathQueries {
         salesRevenueToman: pl?.netSales,
         cogsToman: pl?.cogs,
         grossProfitToman: pl?.grossProfit,
-        inventoryGoldGlToman: gl.inventoryGoldGlToman,
-        meltedCarryingToman: gl.meltedCarryingToman,
-        glAvailable: gl.available,
-        glMatched: gl.matched,
+        inventoryGoldGlToman: canSensitive ? inventoryGoldGlToman : null,
+        meltedCarryingToman: canSensitive ? meltedCarryingToman : null,
+        glAvailable: canSensitive && glAvailable,
+        glMatched: canSensitive && glMatched,
         confirmedCashToman: confirmedCash,
         operationalCashToman: operationalCash,
         incomplete: incomplete,
         scope: scope,
         locationFiltered: locationFiltered,
+        meltedOnlyWorkspace: meltedOnlyWorkspace,
       ),
     );
   }
@@ -444,6 +516,8 @@ class ZarMeltedFivePathQueries {
     required bool incomplete,
     required bool capitalVisible,
     required BigInt? profitAndLossToman,
+    required bool meltedOnlyWorkspace,
+    required bool locationFiltered,
   }) {
     final parts = <String>[
       for (final e in ownedByFineness.entries) '${e.value}g ${e.key}',
@@ -468,18 +542,30 @@ class ZarMeltedFivePathQueries {
         '${quote.quotedAt == null ? '' : ' · ${quote.quotedAt!.toIso8601String()}'})',
       );
     }
+    if (goldObligations.isNotEmpty || tomanObligations.isNotEmpty) {
+      parts.add('مانده اشخاص فضای کاری');
+    }
     for (final row in goldObligations) {
       parts.add(
-        'مانده ${row.personId} ${row.remainingQuantity}g ${row.assetIdentityKey}',
+        'مانده ${row.personId} ${row.remainingQuantity}g ${row.assetIdentityKey} ${row.direction.name} ${row.economicKind.name}',
       );
     }
     for (final row in tomanObligations) {
       parts.add(
-        'مانده ${row.personId} ${row.remainingQuantity} تومان',
+        'مانده ${row.personId} ${row.remainingQuantity} تومان ${row.direction.name} ${row.economicKind.name}',
       );
     }
+    if (locationFiltered) {
+      parts.add('مقادیر محل فیلترشده');
+    } else {
+      parts.add('مقادیر فضای کاری');
+    }
     if (capitalVisible && profitAndLossToman != null) {
-      parts.add('سود: $profitAndLossToman');
+      parts.add(
+        meltedOnlyWorkspace
+            ? 'سود آب‌شده: $profitAndLossToman'
+            : 'سود فضای کاری: $profitAndLossToman',
+      );
     }
     if (incomplete) {
       parts.add('ناقص');
@@ -523,23 +609,25 @@ class ZarMeltedFivePathQueries {
     required bool incomplete,
     required ZarAccountingEffectScope scope,
     required bool locationFiltered,
+    required bool meltedOnlyWorkspace,
   }) {
     final parts = <String>[
       'دامنه ${scope.name}',
       if (incomplete) 'گزارش ناقص' else 'گزارش کامل',
+      locationFiltered ? 'مقادیر محل فیلترشده' : 'مقادیر فضای کاری',
       for (final p in nativePools)
         'عیار ${p.fineness} موجودی طلا ${p.ownedGrams}g'
             '${p.equivalent750Grams == null ? '' : ' · معادل ۷۵۰ ${p.equivalent750Grams}g'}'
             '${p.pureGoldGrams == null ? '' : ' · خالص ${p.pureGoldGrams}g'}'
-            ' · بهای محل ${p.carryingAvailable ? p.carryingToman : 'ناموجود'}'
-            ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}'
-            ' · میانگین موزون فضای کاری ${p.workspaceWacToman ?? 'ناموجود'}'
-            ' · ارزش بازار محل ${p.marketValueToman ?? 'ناموجود'}'
-            ' · ارزش بازار فضای کاری ${p.workspaceMarketValueToman ?? 'ناموجود'}',
+            '${capitalVisible ? ' · بهای محل ${p.carryingAvailable ? p.carryingToman : 'ناموجود'}' : ''}'
+            '${capitalVisible ? ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}'
+            '${capitalVisible ? ' · میانگین موزون فضای کاری ${p.workspaceWacToman ?? 'ناموجود'}' : ''}'
+            '${capitalVisible ? ' · ارزش بازار محل ${p.marketValueToman ?? 'ناموجود'}' : ''}'
+            '${capitalVisible ? ' · ارزش بازار فضای کاری ${p.workspaceMarketValueToman ?? 'ناموجود'}' : ''}',
       for (final row in goldObligations)
-        'مانده طلا ${row.personId} ${row.remainingQuantity}g ${row.direction.name}',
+        'مانده طلا ${row.personId} ${row.remainingQuantity}g ${row.direction.name} ${row.economicKind.name}',
       for (final row in tomanObligations)
-        'مانده تومان ${row.personId} ${row.remainingQuantity} ${row.direction.name}',
+        'مانده تومان ${row.personId} ${row.remainingQuantity} ${row.direction.name} ${row.economicKind.name}',
       quotes.first.available
           ? 'مظنه ${quotes.first.unitPriceToman} (${quotes.first.sourceLabel ?? quotes.first.sourceKind}'
               '${quotes.first.basisLabel.isEmpty ? '' : ' · ${quotes.first.basisLabel}'}'
@@ -551,15 +639,19 @@ class ZarMeltedFivePathQueries {
     if (capitalVisible) {
       parts.add('فروش خالص ${salesRevenueToman ?? 'ناموجود'}');
       parts.add('بهای تمام‌شده ${cogsToman ?? 'ناموجود'}');
-      parts.add('سود تحقق‌یافته ${grossProfitToman ?? 'ناموجود'}');
-    }
-    if (glAvailable) {
       parts.add(
-        '${locationFiltered ? 'دفترکل فضای کاری' : 'دفترکل طلا'} ${inventoryGoldGlToman ?? 'ناموجود'} · بهای آب‌شده ${meltedCarryingToman ?? 'ناموجود'}'
+        meltedOnlyWorkspace
+            ? 'سود تحقق‌یافته آب‌شده ${grossProfitToman ?? 'ناموجود'}'
+            : 'سود تحقق‌یافته فضای کاری ${grossProfitToman ?? 'ناموجود'}',
+      );
+    }
+    if (capitalVisible && glAvailable) {
+      parts.add(
+        'دفترکل فضای کاری ${inventoryGoldGlToman ?? 'ناموجود'} · بهای آب‌شده فضای کاری ${meltedCarryingToman ?? 'ناموجود'}'
         '${glMatched ? ' · تطبیق' : ' · مغایرت'}'
         '${locationFiltered ? ' · بهای محل ناموجود' : ''}',
       );
-    } else {
+    } else if (capitalVisible) {
       parts.add('تطبیق دفترکل: ناموجود');
     }
     return parts.join(' · ');

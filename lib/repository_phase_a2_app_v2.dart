@@ -1158,19 +1158,27 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman = int.parse(normalizeDecimal(tomanRate).split('.').first);
         }
       } else {
-        totalToman = ZarGoldDealPricing.calculate(
-          fineness: draft.goldFineness!,
-          priceReferenceFineness:
-              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
-          inputWeight: draft.amount,
-          inputWeightUnit: ZarGoldUnit.values.byName(
-            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
-          ),
-          priceUnit: ZarGoldUnit.values.byName(
-            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
-          ),
-          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
-        ).totalToman.wholeTomans;
+        // Melted gold: preview is informational. An explicit agreed total
+        // (draft.totalToman) is the posted consideration (Q7).
+        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
+          totalToman = int.parse(
+            normalizeDecimal(draft.totalToman!).split('.').first,
+          );
+        } else {
+          totalToman = ZarGoldDealPricing.calculate(
+            fineness: draft.goldFineness!,
+            priceReferenceFineness:
+                draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+            inputWeight: draft.amount,
+            inputWeightUnit: ZarGoldUnit.values.byName(
+              draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+            ),
+            priceUnit: ZarGoldUnit.values.byName(
+              draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+            ),
+            pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
+          ).totalToman.wholeTomans;
+        }
       }
     }
 
