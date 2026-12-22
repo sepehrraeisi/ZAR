@@ -76,15 +76,18 @@ class ZarMarketRateQuote {
         direction: map['direction'] as String?,
       );
 
+  /// Persist source independently of direction. A source label that begins
+  /// with `fxdir:` must not override an explicit quote direction.
   static String encodePersistedSourceLabel({
     String? sourceLabel,
     String? direction,
   }) {
-    final dir = (direction ?? '').trim();
-    final label = (sourceLabel ?? '').trim();
-    if (dir.isEmpty) return label;
-    if (label.startsWith('fxdir:')) return label;
-    return label.isEmpty ? 'fxdir:$dir' : 'fxdir:$dir|$label';
+    final decoded = decodePersistedSourceLabel(sourceLabel);
+    final cleaned = (decoded.sourceLabel ?? '').trim();
+    if (cleaned.isNotEmpty) return cleaned;
+    final raw = (sourceLabel ?? '').trim();
+    if (raw.startsWith('fxdir:')) return '';
+    return raw;
   }
 
   static ({String? direction, String? sourceLabel}) decodePersistedSourceLabel(
@@ -102,5 +105,15 @@ class ZarMarketRateQuote {
       direction: dir == 'buy' || dir == 'sell' ? dir : null,
       sourceLabel: (label ?? '').trim().isEmpty ? null : label,
     );
+  }
+
+  /// Dedicated persisted direction wins over any `fxdir:` source prefix.
+  static String? resolvePersistedDirection({
+    String? explicitDirection,
+    String? sourceLabel,
+  }) {
+    final explicit = (explicitDirection ?? '').trim();
+    if (explicit == 'buy' || explicit == 'sell') return explicit;
+    return decodePersistedSourceLabel(sourceLabel).direction;
   }
 }

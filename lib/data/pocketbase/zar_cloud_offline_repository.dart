@@ -421,12 +421,14 @@ class ZarCloudOfflineRepository
         if (ra != rb) return ra.compareTo(rb);
         return a.createdAtMicros.compareTo(b.createdAtMicros);
       });
-    var earlierDeliveryStillPending = false;
+    final pendingDeliveryAssets = <String>{};
     for (final entry in ordered) {
       try {
         if (entry.entityType == ZarAccountingOutbox.entityType) {
           final acctOutbox = ZarAccountingOutbox(_local.database);
           var accountingType = '';
+          var envelope = <String, Object?>{};
+          var command = <String, Object?>{};
           try {
             // Always re-read payload — chained remap may have rewritten
             // obligationId after a prior tradeAgreement ack in this drain.
@@ -436,10 +438,10 @@ class ZarCloudOfflineRepository
             if (freshRows.isEmpty) continue;
             final fresh = freshRows.single;
             if (fresh.status != ZarSyncOutbox.statusPending) continue;
-            final envelope = Map<String, Object?>.from(
+            envelope = Map<String, Object?>.from(
               jsonDecode(fresh.payloadJson) as Map,
             );
-            var command = Map<String, Object?>.from(envelope['command'] as Map);
+            command = Map<String, Object?>.from(envelope['command'] as Map);
             accountingType = '${command['economicType'] ?? ''}';
             if (_isC4HeldAccountingCommand(
               command: command,
@@ -515,11 +517,14 @@ class ZarCloudOfflineRepository
               command = Map<String, Object?>.from(envSettle['command'] as Map);
             }
             if ('${command['economicType'] ?? ''}' == 'delivery') {
-              // Keep later native deliveries pending while an earlier receipt
-              // is still waiting remap/POST. Otherwise a sale delivery can
-              // reach the server before owned FX/gold stock exists and be
-              // permanently rejected.
-              if (earlierDeliveryStillPending) {
+              final deliveryAsset = await _deliveryAssetIdentity(
+                deliveryCommand: command,
+                deliveryEnvelope: envelope,
+              );
+              // Hold only the proven affected pool. Independent EUR traffic
+              // must not wait for a pending USD receipt/sale.
+              if (deliveryAsset.isNotEmpty &&
+                  pendingDeliveryAssets.contains(deliveryAsset)) {
                 await acctOutbox.markStatus(
                   entry.id,
                   ZarAccountingSyncStatus.pending,
@@ -538,7 +543,9 @@ class ZarCloudOfflineRepository
                   ZarAccountingSyncStatus.pending,
                   lastError: 'waiting for agreement obligation remap',
                 );
-                earlierDeliveryStillPending = true;
+                if (deliveryAsset.isNotEmpty) {
+                  pendingDeliveryAssets.add(deliveryAsset);
+                }
                 continue;
               }
               final recovered =
@@ -679,7 +686,10 @@ class ZarCloudOfflineRepository
                   ZarAccountingSyncStatus.pending,
                   lastError: 'agreement remap incomplete: $error',
                 );
-                earlierDeliveryStillPending = true;
+                final stalled = await _agreementDependentAssets(
+                  agreementCommand: command,
+                );
+                pendingDeliveryAssets.addAll(stalled);
                 continue;
               }
             }
@@ -699,7 +709,13 @@ class ZarCloudOfflineRepository
             );
             await _outbox.remove(entry.id);
             if ('${command['economicType'] ?? ''}' == 'delivery') {
-              earlierDeliveryStillPending = false;
+              final doneAsset = await _deliveryAssetIdentity(
+                deliveryCommand: command,
+                deliveryEnvelope: envelope,
+              );
+              if (doneAsset.isNotEmpty) {
+                pendingDeliveryAssets.remove(doneAsset);
+              }
             }
             // Ops revision map is best-effort — never block accounting ack/remap.
             try {
@@ -720,7 +736,13 @@ class ZarCloudOfflineRepository
               ZarAccountingLedgerStore.syncRejected,
             );
             if (accountingType == 'delivery') {
-              earlierDeliveryStillPending = true;
+              final rejectedAsset = await _deliveryAssetIdentity(
+                deliveryCommand: command,
+                deliveryEnvelope: envelope,
+              );
+              if (rejectedAsset.isNotEmpty) {
+                pendingDeliveryAssets.add(rejectedAsset);
+              }
             }
             try {
               onAccountingSnapshotApplied?.call();
@@ -757,7 +779,13 @@ class ZarCloudOfflineRepository
               lastError: error.toString(),
             );
             if (accountingType == 'delivery') {
-              earlierDeliveryStillPending = true;
+              final failedAsset = await _deliveryAssetIdentity(
+                deliveryCommand: command,
+                deliveryEnvelope: envelope,
+              );
+              if (failedAsset.isNotEmpty) {
+                pendingDeliveryAssets.add(failedAsset);
+              }
             }
           }
           continue;
@@ -2112,6 +2140,38 @@ class ZarCloudOfflineRepository
       } catch (_) {}
     }
     return false;
+  }
+
+  Future<String> _deliveryAssetIdentity({
+    required Map<String, Object?> deliveryCommand,
+    required Map<String, Object?> deliveryEnvelope,
+  }) async {
+    final accounting = _accounting;
+    final payload = Map<String, Object?>.from(
+      (deliveryCommand['payload'] as Map?) ?? const {},
+    );
+    final fromPayload = '${payload['assetIdentityKey'] ?? ''}'.trim();
+    if (fromPayload.isNotEmpty) return fromPayload;
+    final obl = (payload['obligationId'] as String?)?.trim() ?? '';
+    if (obl.isNotEmpty && accounting != null) {
+      final keys = accounting.obligationCorrelationKeys(obl);
+      if (keys != null && keys.assetIdentityKey.trim().isNotEmpty) {
+        return keys.assetIdentityKey.trim();
+      }
+    }
+    final durable = _readRemapCorrelation(deliveryEnvelope);
+    return (durable?.assetIdentityKey ?? '').trim();
+  }
+
+  Future<Set<String>> _agreementDependentAssets({
+    required Map<String, Object?> agreementCommand,
+  }) async {
+    final assets = <String>{};
+    final agr = _agreementTradeAssetDirection(agreementCommand);
+    if (agr != null && agr.assetIdentityKey.trim().isNotEmpty) {
+      assets.add(agr.assetIdentityKey.trim());
+    }
+    return assets;
   }
 
   Future<bool> _pendingDeliveryRemapsApplied(

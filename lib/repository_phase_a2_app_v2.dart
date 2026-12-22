@@ -1113,6 +1113,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     if (isCurrency && currencyCode == null) {
       throw const FormatException('نوع ارز را انتخاب کنید.');
     }
+    final fxCurrencyCode = currencyCode ?? '';
 
     int? totalToman;
     String? tomanRate;
@@ -1129,10 +1130,11 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         );
       }
       if (isCurrency) {
-        totalToman = ZarCurrencyDealPricing.calculate(
+        totalToman = ZarFxQuickAddConsideration.resolveAgreedToman(
           amount: draft.amount,
-          tomanPerUnit: tomanRate,
-        ).totalToman.wholeTomans;
+          tomanRate: tomanRate,
+          totalToman: draft.totalToman,
+        ).toInt();
       } else if (isSilver) {
         totalToman = ZarSilverDealPricing.calculate(
           fineness: draft.goldFineness!,
@@ -1187,7 +1189,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             ZarAmountParser.currency(
               draft.amount,
               code: currencyCode!,
-              minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+              minorUnitScale: ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                fxCurrencyCode,
+              ),
             ),
           )
         : toPersianDigits(ZarAmountParser.gold(draft.amount).decimal);
@@ -1397,11 +1401,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     ? ZarAmountParser.currency(
                         draft.amount,
                         code: currencyCode!,
-                        minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                        minorUnitScale:
+                            ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                          fxCurrencyCode,
+                        ),
                       ).minorUnits
                     : null,
                 currencyMinorUnitScale: isCurrency
-                    ? (currencyCode == 'TOMAN' ? 0 : 2)
+                    ? ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                        fxCurrencyCode,
+                      )
                     : null,
                 scheduledAtMicros: scheduled.microsecondsSinceEpoch,
                 hasTime: true,
@@ -1434,11 +1443,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   ? ZarAmountParser.currency(
                       draft.amount,
                       code: currencyCode!,
-                      minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                      minorUnitScale:
+                          ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                        fxCurrencyCode,
+                      ),
                     ).minorUnits
                   : null,
               currencyMinorUnitScale: isCurrency
-                  ? (currencyCode == 'TOMAN' ? 0 : 2)
+                  ? ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                      fxCurrencyCode,
+                    )
                   : null,
               pricingKind: isCurrency
                   ? 'currency'
@@ -2302,6 +2316,17 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           );
         },
         onArchivePerson: (_) => _archivePerson(currentPerson),
+        fxPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? const ZarFxFivePathQueries()
+                .project(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  personId: currentPerson.id,
+                )
+                .personFa
+            : null,
       );
     },
   );

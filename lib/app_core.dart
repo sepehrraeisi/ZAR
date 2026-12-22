@@ -1397,6 +1397,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.onQuickEntry,
     this.financialUnavailable = false,
     this.clock,
+    this.fxPersonFa,
   });
 
   final AppPerson person;
@@ -1413,6 +1414,7 @@ class PersonDetailScreen extends StatelessWidget {
   final VoidCallback? onQuickEntry;
   final bool financialUnavailable;
   final DateTime Function()? clock;
+  final String? fxPersonFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1458,6 +1460,20 @@ class PersonDetailScreen extends StatelessWidget {
               onTapBucket: ledger == null
                   ? null
                   : (bucket) => _showBalanceProvenance(context, bucket),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((fxPersonFa ?? '').trim().isNotEmpty &&
+              fxPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده ارزی شخص',
+              children: [
+                Text(
+                  fxPersonFa!,
+                  key: const ValueKey('person-fx-canonical'),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
           ],

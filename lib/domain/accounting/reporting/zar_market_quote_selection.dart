@@ -131,10 +131,25 @@ abstract final class ZarMarketQuoteSelection {
       if (quote.fineness != null && quote.fineness != expectedFineness) {
         return false;
       }
+    } else if (assetKey.startsWith('currency:') &&
+        assetKey != 'currency:TOMAN') {
+      if (!isFxNativeUnit(quote.unitLabel, assetKey)) return false;
     } else {
       if (quote.unitLabel.trim().isEmpty) return false;
     }
     return true;
+  }
+
+  /// Directional FX quotes are per native currency unit, never gold grams.
+  static bool isFxNativeUnit(String unitLabel, String assetKey) {
+    if (!assetKey.startsWith('currency:') || assetKey == 'currency:TOMAN') {
+      return false;
+    }
+    final code = assetKey.substring('currency:'.length).trim().toUpperCase();
+    final unit = unitLabel.trim();
+    if (unit.isEmpty) return false;
+    if (isCanonicalGoldUnit(unit) || looksLikeMithqal(unit)) return false;
+    return unit.toUpperCase() == code;
   }
 
   /// Directional FX board quote. Display-only. No freshness TTL is defined.
@@ -170,7 +185,11 @@ abstract final class ZarMarketQuoteSelection {
         if (q.assetIdentity.key.startsWith('currency:')) sawMismatch = true;
         continue;
       }
-      if ((q.direction ?? '') != direction) continue;
+      final quoteDir = ZarMarketRateQuote.resolvePersistedDirection(
+        explicitDirection: q.direction,
+        sourceLabel: q.sourceLabel,
+      );
+      if ((quoteDir ?? '') != direction) continue;
       if (q.quotedAt.toUtc().isAfter(asOf.toUtc())) {
         sawFuture = true;
         continue;
