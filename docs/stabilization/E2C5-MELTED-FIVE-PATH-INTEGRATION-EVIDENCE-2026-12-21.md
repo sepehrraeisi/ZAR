@@ -1,9 +1,10 @@
 # E2-C5 — Melted Five-Path Integration (DEV)
 
 **Package status:** **E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
-**Date:** 2026-12-21  
-**This document:** implementation evidence for the authorized bounded DEV package. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Date:** 2026-12-22  
+**This document:** implementation evidence for the authorized bounded DEV package, including the consolidated independent-review correction. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent scope acceptance / owner implementation authorization:** Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) review [`6446932308`](https://github.com/sepehrraeisi/ZAR/pull/212#pullrequestreview-6446932308). Owner chat «بله تایید میکنم» was relayed; this is not a direct owner-authored GitHub statement.  
+**Independent DEV scope review (NOT ACCEPTED):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6457379080`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6457379080).  
 **Accepted scope boundary:** `docs/stabilization/E2C5-MELTED-FIVE-PATH-SCOPE-PREPARATION-2026-12-21.md`  
 **Authoritative melted design:** `docs/stabilization/E2C-MELTED-GOLD-DESIGN-CONTRACT-2026-12-18.md` §§10–11, 14, F1–F10.  
 **ECC:** FALLBACK.
@@ -22,16 +23,17 @@
 | Accepted C4 closure / C5 implementation base | `050035d27d48dd4ddf20bb62b2963de953277085` |
 | Accepted C4 engineering | `17109cfc26455b442d6649b754c5392a99a721d9` — review `6446699074` |
 | Scope acceptance / implementation authorization | review `6446932308` |
-| Engineering SHA | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
-| Documentation SHA | `17c2b7d2b293e43ed03f83b0d760bc54ccd75242` — docs-only vs engineering `90c1232…`; not claimed as five-check green |
+| Review-correction engineering SHA | `e11e89d9999fdefbded77cd0c9ed40d99932d96d` |
+| Prior C5 engineering SHA (review `6457379080` baseline) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
+| Prior documentation SHA | `ef721af67138a232640355a5f3282564e026fc1c` |
 | Implementation branch | `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl`; **Draft/unmerged** |
-| CI pin (do not merge) | Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
-| Historical C5 engineering / pin (superseded; do not merge) | `86c2152…` / `f7a941b…`; Draft [#219](https://github.com/sepehrraeisi/ZAR/pull/219) / [#220](https://github.com/sepehrraeisi/ZAR/pull/220) |
+| CI pin (do not merge) | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ exact correction engineering SHA, base `feature/e2c2-exact-weight-quotation` |
+| Historical C5 engineering / pin (superseded; do not merge) | `90c1232…` / [#222](https://github.com/sepehrraeisi/ZAR/pull/222); `86c2152…` / `f7a941b…`; Draft [#219](https://github.com/sepehrraeisi/ZAR/pull/219) / [#220](https://github.com/sepehrraeisi/ZAR/pull/220) |
 | Preserved C4 Draft | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) unchanged |
 | Preserved C4 design record | [#211](https://github.com/sepehrraeisi/ZAR/pull/211) unchanged |
 
-The isolated engineering SHA `90c1232…` has the same tree as remediated SHA `f7a941b…`. History isolation removed the earlier GitGuardian Generic Password findings that remained on ancestor commit `86c2152…`. No force-push. Workflows were not modified.
+The isolated prior engineering SHA `90c1232…` has the same tree as remediated SHA `f7a941b…`. History isolation removed the earlier GitGuardian Generic Password findings that remained on ancestor commit `86c2152…`. Correction SHA `e11e89d…` GitGuardian **SUCCESS**. No force-push. Workflows were not modified. Historical GitGuardian failure on superseded `86c2152…` is classified in §7; no secret is restated here.
 
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, F16 completion, RPT-14 pages, or GATE-06 design acceptance.
 
@@ -50,6 +52,15 @@ C5 integrates the five melted-gold market paths on the existing canonical accoun
 `ZarMeltedFivePathQueries` is a read model over the one ledger, C1 lot/assay overlay, C3 bindings, and `ZarReportingEngine`. It is not a second ledger, reporting engine, cost calculator, or competing writer. Existing home, cashbox, Quick Add, and reports hub remain a functional harness. Display conversion posts zero accounting events, journals, movements, or outbox rows.
 
 Same-device C3 binding persistence/remap and native gold-obligation identity recovery were implemented without F16 PocketBase lot/assay collections. After HTTP POST, local event/movement/obligation identities remap atomically; binding `boundAt` follows remapped event `created_at`; discarded bindings fail closed. C3-R4b/R4c POST holds were lifted only for proven same-device persistence/remap. C4 lab containment remains. F16 remains deferred. Second-device lot overlay is not claimed.
+
+### Review correction `6457379080` (engineering `e11e89d…`)
+
+| Finding | Correction |
+| --- | --- |
+| **C5-R1** | Melted purchase/sale submission plans typed `gold:*` identity, fail-closed C2 preview, and explicit sale lot. Lot creation joins `runAtomic.beforePost`; rejected compounds leave zero durable lot/assay delta. Manufactured/silver never enter the melted resolver. |
+| **C5-R2** | Five-path readers apply confirmed/operational scope and historical cutoff to quantities, remaining, bindings, obligations and financial figures. Cashbox-filtered carrying is labeled unavailable; workspace native WAC remains workspace-wide. Lots are not truncated to four. Operational/degraded reports are not labeled complete. |
+| **C5-R3** | Event identity is unique semantic + fingerprint, with legitimate obligation-ID correlation. Movement match uses exact signed decimal comparison. Same-id snapshots are revalidated. C4 held payloads and dependent original-event rewrites stay unmodified. Bound sale/return/settlement persist through real HTTP. |
+| **C5-R4** | Distinct interrupted-ack recovery; exact H2 intermediate counts; remaining gold **10** and executory Toman **100000000**; identical four-command replay; Simple/Professional hub switching; ACC-22 identical-scope consumers; Dart/PB signed gold movement identity. |
 
 ---
 
@@ -96,23 +107,25 @@ Executable F9 uses disposable PocketBase 0.40.4 over real HTTP, file-backed SQLi
 
 | Checkpoint | Result |
 | --- | --- |
-| Compound drain remaps native gold obligation; remaining **10**; reopen preserves lot remaining and binding | PASS |
-| H2 pre-snapshot / post-snapshot / post-committed; intermediate outbox retains interrupted prefix keys | PASS |
-| Repeated replay adds zero duplicate server events | PASS |
+| Compound drain remaps native gold obligation; remaining **10**; executory Toman **100000000**; reopen preserves lot remaining and binding | PASS |
+| Distinct interrupted acknowledgement; server events `setup+2`; purchase delivery still unpublished | PASS |
+| H2 pre-snapshot / post-snapshot / post-committed; exact mid events `setup+2`; pending `ba/bd/bp`; sale agreement already posted; remaining gold **10** / Toman **100000000** | PASS |
+| Identical four-command replay after recovery; zero duplicate server events | PASS |
 | Unrelated cash traffic continues while C3 remap recovers | PASS |
 | Cross-workspace snapshot rejected; corrupted gold movement identity rejected; remaining **10** preserved | PASS |
+| Real HTTP bound sale, signed delivery `-10`, collection, return `+10`; lot remaining **100** after recovery | PASS |
 | Same-device remapped snapshot rewrites C3 binding identities | PASS |
 
 C3 hold lift is limited to proven same-device persistence/remap. C4 held dependent accounting traffic remains held. F16 cross-device lot/assay synchronization remains deferred.
 
 ---
 
-## 6. Local verification (engineering SHA `90c1232…`)
+## 6. Local verification (engineering SHA `e11e89d…`)
 
 | Suite | Result |
 | --- | ---: |
-| Focused C5 five-path + F9 | **19 PASS** |
-| Combined C1–C5 focused | **125 PASS** |
+| Focused C5 five-path + F9 + review correction | **34 PASS** (16 + 5 + 13) |
+| Combined C1–C5 focused | **140 PASS** |
 | C1 | **11 PASS** |
 | C2 | **27 PASS** |
 | C3 | **41 PASS** |
@@ -122,8 +135,8 @@ C3 hold lift is limited to proven same-device persistence/remap. C4 held depende
 | E1-C5 PB + corruption | pbMatched=**34**; sync=PASS; corruption **13/13** |
 | B5 semantic negatives | PASS |
 | B5 Dart shared + PB parity | matched=**13** |
-| B5 sync lab | **PASS** |
-| Full Flutter `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` + `ZAR_B5_REQUIRE_SYNC=1` | **1050 PASS / 1 SKIP / 0 FAIL** |
+| B5 sync lab | **PASS** (isolated rerun after one Windows timeout while a concurrent web build was running) |
+| Full Flutter `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` + `ZAR_B5_REQUIRE_SYNC=1` | **1065 PASS / 1 SKIP / 0 FAIL** |
 | Web release | **SUCCESS** (`build/web`) |
 
 **SKIP (not PASS):** `test/zar_backup_v11_live_drain_test.dart` — live lab drain requires `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`. Policy-blocked D6/D7/D8 and E1-C5 historical/policy BLOCKED rows are not counted as PASS.
@@ -136,15 +149,17 @@ Required checks: `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, `
 
 Stacked Draft PR [#221](https://github.com/sepehrraeisi/ZAR/pull/221) base is `feature/e2c4-noloss-transformation-lab-impl` and is **not** on the Phase A2 / Supply Chain `pull_request.branches` allowlist. Workflows were **not** modified. Draft #212 was **not** changed.
 
-Five required checks were obtained on exact engineering SHA `90c1232656ddb68cbdc3ffaf594be93852eced7f` via Draft CI pin [#222](https://github.com/sepehrraeisi/ZAR/pull/222) against allowlisted base `feature/e2c2-exact-weight-quotation`. **Do not merge #222.** Historical pins [#219](https://github.com/sepehrraeisi/ZAR/pull/219) / [#220](https://github.com/sepehrraeisi/ZAR/pull/220) remain superseded and unmerged. Prior C4 pins remain historical only.
+Five required checks were obtained on exact correction engineering SHA `e11e89d9999fdefbded77cd0c9ed40d99932d96d` via Draft CI pin [#223](https://github.com/sepehrraeisi/ZAR/pull/223) against allowlisted base `feature/e2c2-exact-weight-quotation`. **Do not merge #223.** Historical pins [#222](https://github.com/sepehrraeisi/ZAR/pull/222) / [#219](https://github.com/sepehrraeisi/ZAR/pull/219) / [#220](https://github.com/sepehrraeisi/ZAR/pull/220) remain superseded and unmerged. Prior C4 pins remain historical only.
 
 | Check | Result | Run / job |
 | --- | --- | --- |
-| `flutter-checks` | **SUCCESS** — CI Flutter **1050 PASS / 1 SKIP**; F9 HTTP tests executed; web preview built | [50899006375](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006375) / [157114335897](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006375/job/157114335897) |
-| `pocketbase-authorization` | **SUCCESS** | [50899006375](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006375) / [157114335394](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006375/job/157114335394) |
-| `secrets-scan` | **SUCCESS** | [50899006494](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006494) / [157114336516](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006494/job/157114336516) |
-| `dependency-sbom` | **SUCCESS** | [50899006494](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006494) / [157114335913](https://github.com/sepehrraeisi/ZAR/actions/runs/50899006494/job/157114335913) |
-| GitGuardian Security Checks | **SUCCESS** | Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222) @ `90c1232…` / [157114320848](https://github.com/sepehrraeisi/ZAR/runs/157114320848) |
+| `flutter-checks` | **SUCCESS** — CI Flutter **1065 PASS / 1 SKIP**; F9 HTTP tests executed; web preview built | [51042542020](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542020) / [157594072135](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542020/job/157594072135) |
+| `pocketbase-authorization` | **SUCCESS** | [51042542020](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542020) / [157594072111](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542020/job/157594072111) |
+| `secrets-scan` | **SUCCESS** | [51042542175](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542175) / [157594072320](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542175/job/157594072320) |
+| `dependency-sbom` | **SUCCESS** | [51042542175](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542175) / [157594071679](https://github.com/sepehrraeisi/ZAR/actions/runs/51042542175/job/157594071679) |
+| GitGuardian Security Checks | **SUCCESS** | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ `e11e89d…` / [157594061452](https://github.com/sepehrraeisi/ZAR/runs/157594061452) |
+
+Historical GitGuardian **FAILURE** remains on superseded ancestor `86c2152c7ce1d6df97fc7718f547f9b89e05d865`. Prior evidence classified those findings as disposable lab secrets on a superseded tree; the remediated trees `90c1232…` and `e11e89d…` are GitGuardian SUCCESS. No history rewrite. No secret is restated. Current correction SHA does not re-expose those ancestor literals.
 
 A later docs-only commit that records this CI observation is **not** a recursive CI pin and is **not** independently claimed as five-check green unless the engineering SHA matches.
 
@@ -191,7 +206,7 @@ Coverage buckets remain **PARTIAL 56 / NOT_IMPLEMENTED 17 / ACCEPTED_BOUNDED 44 
 
 **E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**
 
-Engineering SHA **`90c1232656ddb68cbdc3ffaf594be93852eced7f`**. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) remains Draft/unmerged. CI pin Draft [#222](https://github.com/sepehrraeisi/ZAR/pull/222) is do-not-merge. Draft #212 remains the accepted C4 record. No merge, force-push, production, E2-D, Rial migration, or final professional UI. Do not self-accept.
+Engineering SHA **`e11e89d9999fdefbded77cd0c9ed40d99932d96d`**. Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) remains Draft/unmerged. CI pin Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) is do-not-merge. Draft #212 remains the accepted C4 record. Independent review `6457379080` remains the last recorded NOT ACCEPTED disposition until a new independent review. No merge, force-push, production, E2-D, Rial migration, or final professional UI. Do not self-accept.
 
 **STOP: E2-C4 — ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY.**  
 **STOP: E2-C5 — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**

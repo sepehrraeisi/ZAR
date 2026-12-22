@@ -16,13 +16,14 @@
 | Artifact | SHA / ref |
 | --- | --- |
 | Accepted C4 closure / C5 base | `050035d27d48dd4ddf20bb62b2963de953277085` |
-| **Engineering SHA (five-check green)** | **`90c1232656ddb68cbdc3ffaf594be93852eced7f`** |
-| Documentation SHA (SoT + evidence) | `17c2b7d2b293e43ed03f83b0d760bc54ccd75242` |
+| **Engineering SHA (five-check green)** | **`e11e89d9999fdefbded77cd0c9ed40d99932d96d`** |
+| Prior engineering SHA (review `6457379080`) | `90c1232656ddb68cbdc3ffaf594be93852eced7f` |
+| Documentation SHA (SoT + evidence) | recorded after this docs closure; not a recursive CI pin |
 | Draft implementation PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — stacked on `feature/e2c4-noloss-transformation-lab-impl` |
-| CI pin — **do not merge** | [#222](https://github.com/sepehrraeisi/ZAR/pull/222) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
+| CI pin — **do not merge** | [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ engineering SHA, base `feature/e2c2-exact-weight-quotation` |
 | Preserved C4 record | Draft [#212](https://github.com/sepehrraeisi/ZAR/pull/212) @ `050035d…` |
 
-Verify **five required checks** on **engineering SHA only** via Draft #222 (stacked #221 base may not trigger Phase A2 / Supply). Do not treat docs-only tips as recursive CI pins.
+Verify **five required checks** on **engineering SHA only** via Draft #223 (stacked #221 base may not trigger Phase A2 / Supply). Do not treat docs-only tips as recursive CI pins. Historical pin #222 is superseded.
 
 **Superseded (ignore for acceptance):** Draft [#219](https://github.com/sepehrraeisi/ZAR/pull/219) / [#220](https://github.com/sepehrraeisi/ZAR/pull/220) / branch `86c2152…` (historical GitGuardian failure on ancestor literals).
 
@@ -49,13 +50,13 @@ Checkout engineering SHA:
 
 ```bash
 git fetch origin feature/e2c5-fivepath-integration
-git checkout 90c1232656ddb68cbdc3ffaf594be93852eced7f
+git checkout e11e89d9999fdefbded77cd0c9ed40d99932d96d
 ```
 
 ### 3.1 Focused C5 + F9 (Dart)
 
 ```bash
-flutter test test/accounting/zar_e2c5_melted_five_path_integration_test.dart test/accounting/zar_e2c5_f9_http_recovery_test.dart
+flutter test test/accounting/zar_e2c5_melted_five_path_integration_test.dart test/accounting/zar_e2c5_f9_http_recovery_test.dart test/accounting/zar_e2c5_review_correction_test.dart
 ```
 
 F9 requires PocketBase **0.40.4** binary. CI uses `./pocketbase`; Windows lab example:
@@ -82,7 +83,7 @@ flutter analyze --no-fatal-infos
 flutter test
 ```
 
-Expected on engineering SHA: **1050 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**.
+Expected on engineering SHA: **1065 PASS / 1 SKIP / 0 FAIL**. SKIP = live backup drain (`zar_backup_v11_live_drain_test`) — **not PASS**.
 
 ### 3.4 Server suites (optional desktop lab)
 
@@ -94,7 +95,7 @@ python server/tests/pocketbase_manufactured_b5_semantic_negative_test.py
 python server/tests/pocketbase_manufactured_b5_parity_test.py --pocketbase $env:ZAR_POCKETBASE
 ```
 
-If `pocketbase_manufactured_b5_sync_lab.py` fails on Windows with `sqlite3mc.dll` delete lock, rerun isolated after other Flutter processes exit; CI on #222 remains authoritative for sync lab.
+If `pocketbase_manufactured_b5_sync_lab.py` fails on Windows with `sqlite3mc.dll` delete lock, rerun isolated after other Flutter processes exit; CI on #223 remains authoritative for sync lab.
 
 ---
 
@@ -132,10 +133,10 @@ Confirm no workflow edits, no REQUIREMENTS.csv InitialStatus edits, no C4 lab po
 
 ```text
 E2-C5 — [ACCEPT — BOUNDED DEV SCOPE ONLY | NOT ACCEPTED]
-Engineering SHA reviewed: 90c1232656ddb68cbdc3ffaf594be93852eced7f
-Documentation SHA reviewed: 17c2b7d2b293e43ed03f83b0d760bc54ccd75242
+Engineering SHA reviewed: e11e89d9999fdefbded77cd0c9ed40d99932d96d
+Documentation SHA reviewed: [docs tip after closure]
 Draft PR: #221
-CI pin observed: #222 (five checks on engineering SHA)
+CI pin observed: #223 (five checks on engineering SHA)
 
 Scope: MLT-01, ACC-22, ACC-23, ACC-24 (+ coordination preserved)
 Product: MLT-01/02/04 remain PARTIAL; GATE-06 / RPT-14 / E3 open
