@@ -2,10 +2,11 @@
 
 **Package status:** **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
 **Date:** 2026-12-22  
-**This document:** implementation evidence for the authorized bounded DEV package. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** implementation evidence for the authorized bounded DEV package, including the independent-review correction for findings R1–R4. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent scope acceptance:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464588781`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464588781) on approved scope SHA `f54b76c6f9948b685a5bf803d4c995e101148a51`.  
 **Explicit owner authorization:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464606632`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464606632). Owner statement relayed: «بله، مجوز پیاده‌سازی E2-D در دامنه محدود DEV تأییدشده را صادر می‌کنم.»  
 **Prior independent scope review (NOT ACCEPTED; docs correction required):** review [`6464473487`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464473487). D-S1 / D-S2 / D-S3 were corrected on `f54b76c…`.  
+**Independent implementation review (NOT ACCEPTED; R1–R4 correction required):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6466971008`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6466971008) on engineering `701ad325ee00c2dfe48245566b5c3061f39be008` / documentation pointer `642b61259d32d1a461d4677fc90837ed4a9e874e`.  
 **Authoritative implementation contract:** `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`  
 **Accepted E2-A fixture inspected, not modified:** `test/industry/zar_e2a_industry_capabilities_test.dart`  
 **ECC:** FALLBACK.
@@ -28,8 +29,10 @@
 | C5 evidence / pointer (preserved) | evidence `bce3da6f3ffb5b37876ac82cc201e38ab651087c`; pointer `15a6cbf77641e700711b97d5e6598153c09d4080` |
 | Scope acceptance | review `6464588781` |
 | Owner implementation authorization | review `6464606632` |
-| Engineering SHA | `701ad325ee00c2dfe48245566b5c3061f39be008` |
-| Documentation SHA | `118b430325358cc9272d6ec5695c2950b102e694` — docs-only vs engineering `701ad32…`; not claimed as five-check green |
+| Prior engineering SHA (review `6466971008` NOT ACCEPTED) | `701ad325ee00c2dfe48245566b5c3061f39be008` |
+| Prior documentation SHA / pointer | `118b430325358cc9272d6ec5695c2950b102e694` / `642b61259d32d1a461d4677fc90837ed4a9e874e` — docs-only; not a recursive CI pin |
+| Independent implementation review | [`6466971008`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6466971008) — **NOT ACCEPTED**; findings R1–R4 |
+| Engineering SHA (R1–R4 correction) | `ad237af78d6b93e0dc23d629d52bc83ab5e568ce` |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
@@ -70,14 +73,61 @@ Native FX trade obligations settle on the same `currency:<ISO>` identity through
 Rate contract:
 
 - Agreed trade ratio keeps numerator and denominator (`100000/3` for 3 USD / 100,000 Toman).
-- Directional market buy/sell quotes are display-only and persist via existing `source_label` encoding; no invented freshness TTL.
+- Directional market buy/sell quotes are display-only. Explicit direction, source and timestamp persist independently; a `source_label` beginning with `fxdir` does not override explicit quote direction. No invented freshness TTL.
 - Rounded display rate never rewrites posted amounts.
 
 `ZarFeatureRegistry.currencyFx = ready` is **not** E2-D or product completion. `fxPerformance` / `personFxBalances` remain undeveloped.
 
 ---
 
-## 3. Five-path workflow evidence
+## 3. Independent review correction (R1–R4)
+
+Review [`6466971008`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6466971008) found four defects. The correction keeps one canonical writer/ledger/reporting engine and does not change accepted posting policy.
+
+### R1 — Native identity, permissions and report scope
+
+- Native quantities are never summed across different currency identities. USD **1000** plus EUR **500** remain two balances.
+- Native obligations are grouped by currency, direction and economic kind. Opposite receive/deliver rows stay separate.
+- Sensitive agreed rates, consideration, Toman obligations and financial outputs are gated at the structured read-model boundary and in rendered strings.
+- Agreed-rate records honor confirmed/operational scope, historical cutoff and person filters. Future and excluded pending trades do not leak into historical/confirmed projections.
+- Missing carrying evidence stays unavailable; it is not reported as available zero.
+- GL mismatch and incomplete reconciliation mark the report incomplete.
+- Location quantity is labeled separately from workspace carrying and market value.
+- Mixed-workspace Toman obligations and cash are labeled as workspace-wide.
+
+### R2 — Managerial margin after returns and reversals
+
+Net FX managerial margin uses existing journal roles and validated `returnOf=` lineage:
+
+- FX sale revenue credits `acct-4400`; sale returns debit the sales-returns role.
+- Allocated sale COGS reads FX sale inventory credits and subtracts sale-return inventory debits.
+- Purchase-return inventory credits are not counted as sale COGS.
+- Missing cost or ambiguous lineage is unavailable/incomplete, not a definitive zero.
+- Journal-only reversal of an inventory-affecting FX sale remains rejected; supported linked correction remains sale return.
+- Gold returns in mixed workspaces do not change FX margin.
+
+### R3 — Exact agreed rates and actual five-path harness
+
+- The real Quick Add / shell callback preserves exact agreed integer Toman and native quantity. A rounded display rate cannot overwrite agreed consideration.
+- Trusted currency-specific minor-unit scale is used; unknown custom scale fails closed.
+- Directional quote basis is validated per native currency unit.
+- SQLite persistence stores direction and source independently.
+- Managerial spread is the exact identified agreed sell ratio minus buy ratio. No official FX valuation policy is invented.
+- Source and timestamp are shown where directional quotes are displayed.
+- Bounded executable witnesses use actual USD-only Quick Add submission plus Home, Cashbox, Person and Reports consumers with matching explicit scope, and the actual Simple/Professional harness.
+
+### R4 — Authoritative FX cost preservation and recovery
+
+- Keep/restore no longer exports the entire local FX cost layer over newer server authority.
+- Authoritative server layers are reconciled with preserved pending effects through existing canonical cost authority. Unproven reconciliation fails closed before commit.
+- Final merged quantity, scale, carrying and GL consistency are validated. Same-quantity carrying-only corruption is rejected atomically.
+- Native fulfilment lineage is preserved during obligation remint. Sibling recognized AR/AP fulfilment is not treated as proof of missing native fulfilment.
+- Drain hold is per asset identity: a dependent USD sale waits when required; independent EUR traffic is not globally stalled.
+- Accepted C4 and B5 behavior is preserved.
+
+---
+
+## 4. Five-path workflow evidence
 
 Focused suite `test/accounting/zar_e2d_fx_five_path_integration_test.dart` **28 PASS** exercises real canonical commands, not widget presence:
 
@@ -89,11 +139,13 @@ Focused suite `test/accounting/zar_e2d_fx_five_path_integration_test.dart` **28 
 | Sale | T05 sale after purchase; EUR checkpoints A/B; original-cost sale return; depletion replay idempotent; insufficient stock and cross-currency reject |
 | Reports | Existing `ZarReportingEngine` figures; managerial margin labeled managerial; mixed T08 GL recon; Simple/Professional identical canonical figures |
 
-HTTP suite `test/accounting/zar_e2d_fx_http_recovery_test.dart` **4 PASS** against disposable PocketBase reuses C5 people `sup-f9` / `cust-f9` without weakening recovery.
+Correction suite `test/accounting/zar_e2d_fx_review_correction_test.dart` **16 PASS** adds R1–R3 witnesses, including actual Quick Add buy/sell with exact `100000/3` and same-scope Home/Cashbox/Person/Reports consumers.
+
+HTTP suite `test/accounting/zar_e2d_fx_http_recovery_test.dart` **7 PASS** against disposable PocketBase reuses C5 people `sup-f9` / `cust-f9` without weakening recovery.
 
 ---
 
-## 4. Numerical oracles
+## 5. Numerical oracles
 
 Independent literals were not rewritten to make tests pass.
 
@@ -108,6 +160,16 @@ Opening cash **100,000,000**. Buy **1,000 USD** for **100,000,000**. Sell **400 
 | Historical carrying | **60,000,000** |
 | Allocated COGS | **40,000,000** |
 | Managerial margin | **4,000,000** |
+
+### T05 after sale return — R2
+
+| Stage | Net revenue | Net allocated COGS | Managerial margin |
+| --- | --- | --- | --- |
+| Before return | **44,000,000** | **40,000,000** | **4,000,000** |
+| Return half of the sale | **22,000,000** | **20,000,000** | **2,000,000** |
+| Full return | **0** | **0** | **0**; original carrying restored |
+
+Purchase return without sales creates no fictitious sales revenue, sale COGS, or managerial loss.
 
 ### T01 — native FX receipt / delivery / Toman preservation
 
@@ -133,9 +195,9 @@ Checkpoint B — deliver remaining **30**:
 | Witness | Result |
 | --- | --- |
 | USD **100.25** accepted exactly; **100.251** rejected | PASS |
-| Independent USD/EUR pools | PASS |
+| Independent USD/EUR pools; USD **1000** + EUR **500** stay separate | PASS |
 | Partial purchase delivery and partial Toman collection | PASS |
-| Nonterminating agreed rate `100000/3` | PASS |
+| Nonterminating agreed rate `100000/3` through actual Quick Add | PASS |
 | Disabled currency lifecycle | PASS |
 | T06 USD cashbox transfer preserves entity qty/carrying/margin | PASS |
 | T08 mixed gold+USD | cash **57,774,000**; gold **33**; USD **100**; USD carrying **30,033,334**; FX COGS **15,016,666**; managerial margin **483,334**; gold AP remaining **527,280,000**. Posted gold identity is `gold:999` because canonical fineness requires 3–4 integer digits; `gold:999.9` is independently rejected. |
@@ -150,7 +212,7 @@ Checkpoint B — deliver remaining **30**:
 
 ---
 
-## 5. Native settlement and exact-rate evidence
+## 6. Native settlement and exact-rate evidence
 
 - Executory native receipt/delivery uses existing `postDelivery`.
 - Exact native identity, opening event, economic kind, historical cost provenance, and partial fulfilment are preserved.
@@ -158,30 +220,35 @@ Checkpoint B — deliver remaining **30**:
 - Executory native obligations are not collected as Toman and are not netted across assets.
 - Standalone recognized native FX AR/AP opening or settlement remains blocked.
 - Agreed ratio, directional market quote, and rounded display rate remain distinct.
+- Managerial spread between identified agreed buy and sell ratios is labeled managerial.
 
 ---
 
-## 6. Negative, permission and recovery witnesses
+## 7. Negative, permission and recovery witnesses
 
 HTTP recovery on disposable PocketBase:
 
 | Witness | Result |
 | --- | --- |
 | T05 drain remaps native USD identity; remaining USD **600**; fingerprints match server; server USD movement sum **600**; command replay adds **0** events | PASS |
-| H2 pre-snapshot / post-snapshot / post-committed checkpoints | PASS |
+| H2 pre-snapshot / post-snapshot / post-committed checkpoints; distinct intermediate identities, event status, outbox, native/Toman fulfilment, carrying and AP/AR; final replay zero; repeated snapshot; SQLite reopen | PASS |
 | Interrupted acknowledgement recovers T05 without duplicate effects | PASS |
 | Malformed FX movement / foreign workspace snapshot rejected; T05 durable state preserved | PASS |
 | Unrelated Toman cash contribution continues; USD **600** preserved | PASS |
+| R4 A: pending local USD delivery plus independent server receipt into the same USD pool reconciles authoritative-plus-pending carrying, or fails closed with no durable change | PASS |
+| R4 B: pending USD receipt holds dependent USD sale; independent EUR delivery proceeds | PASS |
+| R4 C: same-quantity carrying-only snapshot corruption rejected atomically | PASS |
+| Restricted member cannot read structured financial outputs | PASS |
 | Permission denial hides sensitive/managerial figures | PASS |
 | Actor / workspace / eligibility / period lock / idempotency conflict covered in focused + HTTP suites | PASS |
 
-Accepted C5 F9 HTTP recovery remained **6 PASS** after drain-order and remint-correlation changes. Pending native FX cost layers are kept only for kept pending `currency:` assets; B5 period-lock manufactured restore remains server-authoritative.
+Accepted C5 F9 HTTP recovery remained **6 PASS**. Pending native FX cost layers are reconciled onto restored server layers; B5 period-lock manufactured restore remains server-authoritative.
 
 Live backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) is **not PASS**.
 
 ---
 
-## 7. Dart / PocketBase semantic parity
+## 8. Dart / PocketBase semantic parity
 
 - E1-C5 Dart: `dartScenarios=34 dartSteps=108 dartMatched=34 rejectionChecks=19`; `hydratedSnapshots=34`.
 - E1-C5 PocketBase: `pbMatched=34 sync=PASS`; corruption negatives **13/13**.
@@ -192,59 +259,61 @@ Live backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) is **not PASS**.
 
 ---
 
-## 8. Regression and exact-SHA CI
+## 9. Regression and exact-SHA CI
 
-### Local, after FX-only cost-layer keep correction
+### Local, after R1–R4 correction
 
 | Suite | Result |
 | --- | --- |
 | Focused E2-D five-path | **28 PASS** |
-| E2-D HTTP recovery | **4 PASS** |
+| E2-D review-correction witnesses | **16 PASS** |
+| E2-D HTTP recovery | **7 PASS** |
 | E2-A industry + adaptive | **30 PASS** |
-| E2-B focused | **108 PASS** |
+| E2-B focused without lab/require markers | **101 PASS / 7 SKIP** |
 | E2-C combined | **140 PASS** |
 | C5 HTTP recovery | **6 PASS** |
+| C4 reporting integrity | **30 PASS** |
 | E1-C5 Dart / hydration | PASS, 34/34 |
 | E1-C5 PB parity / corruption | PASS, 13/13 |
 | B5 dart / semantic negatives / PB parity | PASS |
+| B5 sync lab with require markers | PASS |
 | `flutter analyze --no-fatal-infos` | exit 0; **29 infos** |
-| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1103 PASS / 1 SKIP** |
+| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1122 PASS / 1 SKIP** |
 | Web release | SUCCESS (`Built build/web`) |
 
 ### Failed / timeout / skip — reported separately
 
 | Run | Classification |
 | --- | --- |
-| First local B5 sync lab | **FAIL** — period-lock HTTP reintroduced manufactured carrying via pending cost-layer keep. Corrected to pending native FX only. Not PASS. |
-| First full Flutter with B5/C5 gates after that correction | **1102 PASS / 1 SKIP / 1 FAIL** — C4 `W16/W16-U/W16-I/W17/GOV-R2-N4` `TimeoutException after 0:00:30` under load. Not PASS. |
-| Isolated C4 file after that timeout | **27 PASS** |
-| Rerun full Flutter with the same gates | **1103 PASS / 1 SKIP / 0 FAIL** |
+| First parallel E2-B focused run | **100 PASS / 1 SKIP / 1 FAIL** — B1 catalog `TimeoutException after 0:00:30` under parallel E2-C load. Isolated rerun of that file list **101 PASS / 1 SKIP**. Not PASS. |
+| E2-B focused original file list without `ZAR_B5_SYNC_LAB` / `ZAR_B5_REQUIRE_SYNC` | **101 PASS / 7 SKIP**. SKIP is not PASS. B5 HTTP/sync is covered by the gated full Flutter / CI run. |
+| First C5 HTTP after remaining-recompute | **5 PASS / 1 FAIL** — `C5 real HTTP bound sale, return and settlement persist and recover`; remaining recompute treated mixed sale-return plus pending collection as over-fulfilment. Corrected to keep a valid current remaining when return and settlement fulfilments coexist. Rerun **6 PASS**. Not PASS until the rerun. |
 | Live v11 backup drain | **SKIP** — not PASS |
-| Windows `sqlite3mc.dll` lock when B5 lab and E2-D HTTP ran in parallel | sequential rerun passed; parallel collision is not a test PASS |
+| Windows `sqlite3mc.dll` lock if B5 lab and E2-D HTTP run in parallel | sequential rerun; parallel collision is not a test PASS |
 
-### Exact-SHA CI on Draft #225 @ `701ad325ee00c2dfe48245566b5c3061f39be008`
+### Exact-SHA CI on Draft #225 @ `ad237af78d6b93e0dc23d629d52bc83ab5e568ce`
 
 | Check | Result | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS (6m21s) | Phase A2 `51144217671` / job `157947573472` |
-| pocketbase-authorization | SUCCESS (58s) | Phase A2 `51144217671` / job `157947574262` |
-| secrets-scan | SUCCESS | Supply `51144217641` / job `157947574279` |
-| dependency-sbom | SUCCESS | Supply `51144217641` / job `157947573410` |
+| flutter-checks | SUCCESS (4m46s) | Phase A2 `51168204197` / job `158030947698` |
+| pocketbase-authorization | SUCCESS (45s) | Phase A2 `51168204197` / job `158030948412` |
+| secrets-scan | SUCCESS | Supply `51168203892` / job `158030948161` |
+| dependency-sbom | SUCCESS | Supply `51168203892` / job `158030947316` |
 | GitGuardian Security Checks | SUCCESS | dashboard.gitguardian.com |
 
-CI Flutter: **1103 PASS / 1 SKIP**. Skipped test: live v11 backup drain. Analyze on CI: 29 infos. B5 sync lab PASS. E2-D HTTP recovery tests executed and passed. Web preview built. Documentation-only tips are not claimed as recursive five-check pins.
+CI Flutter: **1122 PASS / 1 SKIP**. Skipped test: live v11 backup drain. Analyze on CI: 29 infos. B5 sync lab PASS. E2-D five-path **28**, correction **16**, HTTP recovery **7**, and C5 HTTP **6** executed and passed. Web preview built. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs.
 
 ---
 
-## 9. Requirement coverage snapshot
+## 10. Requirement coverage snapshot
 
 FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV evidence only. FX-04 remains DECISION / BLOCKED_POLICY. Fee posting, FX-to-FX conversion, and official translation stay deferred/open. ACC-22/23/24 receive bounded DEV contribution only. TX-16 remains PLANNED. Integer Toman preserved. All 153 IDs and InitialStatus values unchanged.
 
 ---
 
-## 10. Remaining limitations and blockers
+## 11. Remaining limitations and blockers
 
-- Independent DEV scope review has not accepted this implementation.
+- Independent DEV scope review has not accepted this implementation or the R1–R4 correction.
 - FX-01/02/03 remain product-PARTIAL; `fxPerformance` / `personFxBalances` remain undeveloped.
 - Fee/commission posting, direct FX-to-FX conversion, gold-to-FX TX-16, official FX translation/revaluation, and unsupported recognized native FX AR/AP stay unimplemented.
 - Shared PB industry config remains E3.
@@ -252,15 +321,16 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 - RPT-14, GATE-06, E3 open.
 - Live backup drain SKIP is not PASS.
 - UI remains a functional harness; final professional UI is out of scope.
+- T08 gold `gold:999` versus `gold:999.9` remains a disclosed existing identity limitation; the gold parser was not changed.
 - No merge, force-push, workflow change, production, or E2-E start.
 
 ---
 
-## 11. Disposition
+## 12. Disposition
 
 **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**
 
-Engineering SHA **`701ad325ee00c2dfe48245566b5c3061f39be008`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) do-not-merge. Draft #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Flutter **1103 PASS / 1 SKIP**. FX-01/02/03 remain **PARTIAL**. Do not self-accept. Do not begin E2-E.
+Engineering SHA **`ad237af78d6b93e0dc23d629d52bc83ab5e568ce`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Independent review `6466971008` remains historical NOT ACCEPTED pending re-review of this correction. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) do-not-merge. Draft #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Flutter **1122 PASS / 1 SKIP**. FX-01/02/03 remain **PARTIAL**. Do not self-accept. Do not begin E2-E.
 
 **STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
