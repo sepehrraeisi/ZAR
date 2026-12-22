@@ -165,6 +165,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-C5 Draft PR | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) — Draft/unmerged; do not merge |
 | E2-C5 CI pin (do not merge) | Draft [#223](https://github.com/sepehrraeisi/ZAR/pull/223) @ `90d9698…`; base `feature/e2c2-exact-weight-quotation`; unchanged |
 | E2-C5 implementation evidence | `docs/stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md` — independent bounded DEV acceptance recorded |
+| E2-C5 closure / E2-D scope recording SHA | `973dcfb37cdbbeddd230c01f3fff24634bb46541` — docs-only vs reviewed pointer `15a6cbf…`; not a recursive CI pin |
 | E2-D FX design/scope | `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md` — **DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED** |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |

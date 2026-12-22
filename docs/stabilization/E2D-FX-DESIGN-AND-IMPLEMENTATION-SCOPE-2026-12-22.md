@@ -3,7 +3,7 @@
 **Package status:** **E2-D — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED**  
 **Date:** 2026-12-22  
 **This document:** one consolidated proposed design and implementation scope for independent review and separate owner authorization. It is **not** implementation, **not** acceptance, and **not** a merge/production authorization.  
-**Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY** (engineering `90d969819c337b46c73c089e4b69aecdf557d84b`; review `6464261629`; evidence `bce3da6f3ffb5b37876ac82cc201e38ab651087c`; pointer `15a6cbf77641e700711b97d5e6598153c09d4080`).  
+**Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY** (engineering `90d969819c337b46c73c089e4b69aecdf557d84b`; review `6464261629`; evidence `bce3da6f3ffb5b37876ac82cc201e38ab651087c`; pointer `15a6cbf77641e700711b97d5e6598153c09d4080`; closure recording `973dcfb37cdbbeddd230c01f3fff24634bb46541`).  
 **Authoritative FX contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` FX-01…FX-04; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` §§2.1, 2.2, T01, T05, T06, T08, T09; E2 proposal E2-D row.  
 **ECC:** FALLBACK.
 
