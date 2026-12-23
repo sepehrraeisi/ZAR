@@ -1146,40 +1146,77 @@ function zarAccountingInventoryRoleForAssetKey(assetKey) {
   return 'inventory_gold';
 }
 
+function zarAccountingListWorkspaceCoinTypes(app, workspaceId) {
+  const out = [];
+  let page = 0;
+  const perPage = 200;
+  while (true) {
+    let rows;
+    try {
+      rows = app.findRecordsByFilter(
+        'zar_coin_types',
+        'workspace = {:ws}',
+        'id',
+        perPage,
+        page * perPage,
+        { ws: workspaceId },
+      );
+    } catch (_) {
+      throw new BadRequestError('coin catalog authority is unavailable.');
+    }
+    if (!rows || rows.length === 0) break;
+    for (const row of rows) {
+      out.push(row);
+    }
+    if (rows.length < perPage) break;
+    page += 1;
+  }
+  return out;
+}
+
 function zarAccountingAssertCoinCatalog(app, workspaceId, assetKey, forNewTrade) {
   const key = String(assetKey || '');
   if (key.indexOf('coin:') !== 0) return;
   const catalogId = key.substring('coin:'.length).trim();
-  let rows = [];
-  try {
-    rows = app.findRecordsByFilter('zar_coin_types', 'id != ""', '', 500, 0);
-  } catch (_) {
-    rows = [];
+  if (!catalogId) {
+    throw new BadRequestError('coin catalog identity required.');
   }
-  if (!rows.length) return;
-  let found = null;
-  let foundWorkspace = '';
+  const rows = zarAccountingListWorkspaceCoinTypes(app, workspaceId);
+  const matches = [];
   for (const row of rows) {
     const data = zarAccountingPlainData(row.get('data'));
     const id = String(data.id || '').trim();
     if (id === catalogId || String(row.id) === catalogId) {
-      found = data;
-      foundWorkspace = String(row.get('workspace') || '');
-      break;
+      matches.push({ row: row, data: data });
     }
   }
-  if (!found) {
+  if (matches.length === 0) {
     throw new BadRequestError('unknown coin catalog identity: ' + catalogId);
   }
-  if (foundWorkspace && foundWorkspace !== String(workspaceId)) {
+  if (matches.length > 1) {
+    throw new BadRequestError('ambiguous coin catalog identity: ' + catalogId);
+  }
+  const found = matches[0].data;
+  const foundWorkspace = String(matches[0].row.get('workspace') || '');
+  if (!foundWorkspace || foundWorkspace !== String(workspaceId)) {
     throw new BadRequestError('coin catalog identity belongs to another workspace.');
   }
-  if (forNewTrade && found.archived) {
+  if (!forNewTrade) return;
+  if (found.archived) {
     throw new BadRequestError('archived coin identity cannot be used for a new trade.');
   }
-  if (forNewTrade && String(found.defaultPricingMethod || '') === 'perGram') {
+  const method = String(found.defaultPricingMethod || '');
+  const category = String(found.category || '');
+  const weight = String(found.defaultWeightGrams || '').trim();
+  const fineness = String(found.defaultFineness || '').trim();
+  if (method === 'perGram') {
     throw new BadRequestError(
       'unsupported gram-based Parsian coin posting is blocked.',
+    );
+  }
+  if (category === 'parsian' && (method !== 'perPiece' || !weight || !fineness)) {
+    throw new BadRequestError(
+      'fixed-piece Parsian identity requires catalog weight and fineness.',
     );
   }
 }

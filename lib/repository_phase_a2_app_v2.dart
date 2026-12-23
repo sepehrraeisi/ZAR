@@ -496,9 +496,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
   }
 
   ZarCoinCatalogAuthority _coinCatalogAuthority() =>
-      ZarMemoryCoinCatalogAuthority.fromTypes(
+      ZarLiveCoinCatalogAuthority(
         workspaceId: widget.businessId,
-        types: _store.coinTypes,
+        loadTypes: () => _store.coinTypes,
       );
 
   ZarLocalIndustryTradingAuthority? _localIndustryTradingAuthority() {
@@ -1642,10 +1642,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         'هر ثبت مالی سکه باید یک هویت کاتالوگ داشته باشد.',
       );
     }
-    var qty = 0;
-    for (final line in boundLines) {
-      qty += line.quantity;
-    }
     final total = isSettlement
         ? BigInt.from(draft.coinSettlementValuation?.totalToman.wholeTomans ?? 0)
         : BigInt.from(draft.coinDealPricing?.totalToman.wholeTomans ?? 0);
@@ -1672,90 +1668,69 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     try {
       void writeCoinOps() {
         if (isSettlement) {
-          _accountingRepo!.insertOpsSettlementRaw(
+          ZarCoinProductionOpsPersistence.writeSettlement(
+            repo: _accountingRepo!,
             id: id,
             businessId: widget.businessId,
             personId: draft.personId,
             direction: draft.operation == 'دریافت' ? 'receive' : 'deliver',
-            assetType: 'coin',
-            scheduledAtMicros: eventAt.microsecondsSinceEpoch,
-            hasTime: true,
-            status: 'open',
-            note: draft.note.isEmpty ? null : draft.note,
-            createdBy: _actorId,
-            createdAtMicros: nowMicros,
-            updatedAtMicros: nowMicros,
+            eventAt: eventAt,
+            actorId: _actorId,
+            nowMicros: nowMicros,
+            lines: boundLines,
             cashboxId: draft.cashboxId,
+            note: draft.note.isEmpty ? null : draft.note,
           );
-          for (var i = 0; i < boundLines.length; i++) {
-            final line = boundLines[i];
-            _accountingRepo!.insertOpsSettlementCoinLineRaw(
-              settlementId: id,
-              lineId: line.id,
-              position: i,
-              coinTypeId: line.coinTypeId,
-              coinTypeNameSnapshot: line.coinTypeNameSnapshot,
-              quantity: line.quantity,
-              weightPerPieceGrams: line.weightPerPieceGrams,
-              fineness: line.fineness,
-            );
-          }
           return;
         }
-        _accountingRepo!.insertOpsDealRaw(
+        ZarCoinProductionOpsPersistence.writeDeal(
+          repo: _accountingRepo!,
           id: id,
           businessId: widget.businessId,
           type: draft.operation == 'فروش' ? 'sell' : 'buy',
           personId: draft.personId,
-          assetType: 'coin',
-          dealAtMicros: eventAt.microsecondsSinceEpoch,
-          status: 'active',
-          createdBy: _actorId,
-          createdAtMicros: nowMicros,
-          updatedAtMicros: nowMicros,
-          pricingKind: 'coin',
+          eventAt: eventAt,
+          actorId: _actorId,
+          nowMicros: nowMicros,
           totalToman: total.toInt(),
-          note: draft.note.isEmpty ? null : draft.note,
+          lines: boundLines,
           cashboxId: draft.cashboxId,
+          note: draft.note.isEmpty ? null : draft.note,
+          priced: [
+            for (var i = 0; i < boundLines.length; i++)
+              (
+                method:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].method.name
+                    : ZarCoinPricingMethod.perPiece.name,
+                unitPriceToman:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].unitPriceToman.wholeTomans
+                    : 0,
+                rowTotalToman:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].rowTotalToman.wholeTomans
+                    : 0,
+              ),
+          ],
         );
-        for (var i = 0; i < boundLines.length; i++) {
-          final line = boundLines[i];
-          final priced = draft.coinDealPricing!.lines.length > i
-              ? draft.coinDealPricing!.lines[i]
-              : null;
-          _accountingRepo!.insertOpsDealCoinLineRaw(
-            dealId: id,
-            lineId: line.id,
-            position: i,
-            coinTypeId: line.coinTypeId,
-            coinTypeNameSnapshot: line.coinTypeNameSnapshot,
-            quantity: line.quantity,
-            pricingMethod:
-                priced?.method.name ?? ZarCoinPricingMethod.perPiece.name,
-            unitPriceToman: priced?.unitPriceToman.wholeTomans ?? 0,
-            rowTotalToman: priced?.rowTotalToman.wholeTomans ?? 0,
-            weightPerPieceGrams: line.weightPerPieceGrams,
-            fineness: line.fineness,
-          );
-        }
       }
 
       final posted = isSettlement
-          ? cmds.postQuickAdd(
+          ? const ZarCoinQuickAddSubmission().submitNativeSettlement(
+              cmds: cmds,
               permissions: _resolveFinancialPermissions(),
               workspaceId: widget.businessId,
               opsDocumentId: id,
               operation: draft.operation,
-              assetLabel: 'سکه',
               personId: draft.personId,
-              amount: '$qty',
-              currencyCode: null,
-              goldFineness: boundLines.first.coinTypeId,
-              totalToman: total > BigInt.zero ? total : null,
+              coinLines: boundLines,
               cashboxId: draft.cashboxId,
               actorId: _actorId,
               effectiveAt: eventAt,
-              deliveredQuantity: '$qty',
               opsWriter: writeCoinOps,
             )
           : const ZarCoinQuickAddSubmission().submit(

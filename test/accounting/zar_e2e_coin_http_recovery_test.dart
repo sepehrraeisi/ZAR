@@ -60,7 +60,9 @@ void main() {
     if (requireLive()) {
       fail('PocketBase E2-E lab was not started');
     }
-    markTestSkipped('PocketBase binary absent; E2-E HTTP recovery not executed');
+    markTestSkipped(
+      'PocketBase binary absent; E2-E HTTP recovery not executed',
+    );
   }
 
   ZarCoinType emamiType() => ZarCoinType(
@@ -107,7 +109,11 @@ void main() {
       ZarPocketBaseRepository remote,
     })
   >
-  openLocal(String label, {bool startLab = false}) async {
+  openLocal(
+    String label, {
+    bool startLab = false,
+    bool seedCatalog = true,
+  }) async {
     if (startLab) await startIsolatedLab();
     final lab = pb!;
     final dir = await Directory.systemTemp.createTemp('e2e-http-$label-');
@@ -126,13 +132,11 @@ void main() {
     );
     repo.bootstrapLab(cashboxIds: const [cash], actorId: lab.userId);
     for (final pid in const ['sup-f9', 'cust-f9']) {
-      db.rawDatabase.execute(
-        '''
+      db.rawDatabase.execute('''
 INSERT OR IGNORE INTO zar_people
   (id, display_name, archived, created_at_micros, updated_at_micros, created_by)
 VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
-''',
-      );
+''');
     }
     final writer = ZarCanonicalLiveWriter(repo);
     final types = [emamiType(), baharType()];
@@ -160,12 +164,14 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       workspaceId: lab.workspaceId,
       businessId: lab.workspaceId,
     );
-    try {
-      await remote.saveCoinType(emamiType());
-    } catch (_) {}
-    try {
-      await remote.saveCoinType(baharType());
-    } catch (_) {}
+    if (seedCatalog) {
+      try {
+        await remote.saveCoinType(emamiType());
+      } catch (_) {}
+      try {
+        await remote.saveCoinType(baharType());
+      } catch (_) {}
+    }
     return (
       path: path,
       db: db,
@@ -220,8 +226,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
   String coinObl(ZarPostingReceipt receipt, ZarObligationDirection dir) =>
       receipt.obligationsCreated
           .firstWhere(
-            (o) =>
-                o.assetIdentity.key == 'coin:emami' && o.direction == dir,
+            (o) => o.assetIdentity.key == 'coin:emami' && o.direction == dir,
           )
           .obligationId;
 
@@ -244,26 +249,18 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         r.values.map((v) => '$v').join('|'),
     ].join(';');
     return [
-      dump(
-        '''SELECT event_id, economic_type, idempotency_key,
+      dump('''SELECT event_id, economic_type, idempotency_key,
                   payload_fingerprint, effective_at, posting_seq
-           FROM zar_acct_events ORDER BY event_id''',
-      ),
-      dump(
-        '''SELECT journal_id, account_id, debit_toman, credit_toman,
+           FROM zar_acct_events ORDER BY event_id'''),
+      dump('''SELECT journal_id, account_id, debit_toman, credit_toman,
                   asset_identity_key
            FROM zar_acct_journal_lines
-           ORDER BY journal_id, account_id, debit_toman, credit_toman''',
-      ),
-      dump(
-        '''SELECT event_id, asset_identity_key, quantity_delta, cashbox_id
+           ORDER BY journal_id, account_id, debit_toman, credit_toman'''),
+      dump('''SELECT event_id, asset_identity_key, quantity_delta, cashbox_id
            FROM zar_acct_movements
-           ORDER BY event_id, asset_identity_key, quantity_delta''',
-      ),
-      dump(
-        '''SELECT basis_id, asset_identity_key, payload_json
-           FROM zar_acct_cost_basis ORDER BY basis_id''',
-      ),
+           ORDER BY event_id, asset_identity_key, quantity_delta'''),
+      dump('''SELECT basis_id, asset_identity_key, payload_json
+           FROM zar_acct_cost_basis ORDER BY basis_id'''),
     ];
   }
 
@@ -274,8 +271,8 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     for (final raw in (snap['costBasis'] as List? ?? const [])) {
       final row = Map<String, Object?>.from(raw as Map);
       final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
-      final key =
-          '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'.trim();
+      final key = '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'
+          .trim();
       if (key != assetKey) continue;
       return (
         remaining: '${data['remainingQuantity'] ?? data['quantity'] ?? ''}',
@@ -410,13 +407,17 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     );
     expect(
       repo.memoryStore.accountBalanceToman(
-        repo.memoryStore.requireRole(ZarAccountSystemRole.inventoryCoin).accountId,
+        repo.memoryStore
+            .requireRole(ZarAccountSystemRole.inventoryCoin)
+            .accountId,
       ),
       BigInt.from(300000000),
     );
     expect(
       repo.memoryStore.accountBalanceToman(
-        repo.memoryStore.requireRole(ZarAccountSystemRole.inventoryGold).accountId,
+        repo.memoryStore
+            .requireRole(ZarAccountSystemRole.inventoryGold)
+            .accountId,
       ),
       BigInt.zero,
     );
@@ -488,13 +489,15 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       var coinMove = '0';
       for (final raw in (snap['movements'] as List? ?? const [])) {
         final row = Map<String, Object?>.from(raw as Map);
-        final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
+        final data = Map<String, Object?>.from(
+          (row['data'] as Map?) ?? const {},
+        );
         if ('${data['assetIdentityKey'] ?? ''}' != 'coin:emami') continue;
         final qty = '${data['quantityDelta'] ?? '0'}';
         expect(qty.contains('.'), isFalse, reason: 'fractional coin qty $qty');
-        coinMove = ZarExactDecimal.parseSigned(coinMove)
-            .add(ZarExactDecimal.parseSigned(qty))
-            .toString();
+        coinMove = ZarExactDecimal.parseSigned(
+          coinMove,
+        ).add(ZarExactDecimal.parseSigned(qty)).toString();
       }
       expect(coinMove, '6');
       expect(serverCostLayer(snap, 'coin:emami').remaining, '6');
@@ -551,7 +554,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
             ))
               '${r['event_id']}|${r['sync_status']}|${r['idempotency_key']}',
           ]..sort(),
-          h.repo.memoryStore.costLayerForAsset('coin:emami')!.carryingCostToman
+          h.repo.memoryStore
+              .costLayerForAsset('coin:emami')!
+              .carryingCostToman
               .toString(),
         ].join('||');
         h.db.close();
@@ -742,9 +747,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       h.repo.rehydrateFromSqlite();
       expect(await pendingCount(h.db), 0);
       expect(
-        (await serverEvents(h.remote))
-            .where((e) => e['idempotencyKey'] == 'dep-sd')
-            .length,
+        (await serverEvents(
+          h.remote,
+        )).where((e) => e['idempotencyKey'] == 'dep-sd').length,
         1,
       );
       expect(
@@ -862,8 +867,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         ))
           '${r['event_id']}',
       ].single;
-      final localCarry =
-          a.repo.memoryStore.costLayerForAsset('coin:emami')!.carryingCostToman;
+      final localCarry = a.repo.memoryStore
+          .costLayerForAsset('coin:emami')!
+          .carryingCostToman;
 
       final b = await openLocal('atom-b');
       final cloudB = cloudFor(db: b.db, repo: b.repo, remote: b.remote);
@@ -1121,4 +1127,291 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  Future<void> expectHttpRejected({
+    required ZarPocketBaseRepository remote,
+    required Map<String, Object?> body,
+  }) async {
+    final before = (await serverEvents(remote)).length;
+    await expectLater(
+      remote.syncAccountingPost(body),
+      throwsA(isA<Exception>()),
+    );
+    expect((await serverEvents(remote)).length, before);
+  }
+
+  test('R1 HTTP catalog authority fail-closed and archive replay', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startIsolatedLab();
+    if (pb == null) {
+      throw StateError('PocketBase E2-E lab was not started');
+    }
+    addTearDown(() async {
+      await pb?.close();
+      pb = null;
+    });
+
+    final empty = await openLocal('r1-empty', seedCatalog: false);
+    await expectHttpRejected(
+      remote: empty.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-empty-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-empty-http',
+          'assetIdentityKey': 'coin:emami',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+    empty.db.close();
+
+    final h = await openLocal('r1-http');
+    await expectHttpRejected(
+      remote: h.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-unk-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-unk-http',
+          'assetIdentityKey': 'coin:no-such',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+
+    final suffix = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
+    final otherEmail = 'e2e-other-$suffix@example.test';
+    final otherSecret = 'E2eOth-$suffix-Aa1!';
+    final guest = ZarPocketBaseClient(
+      baseUrl: pb!.baseUrl,
+      requireHttps: false,
+    );
+    await guest.requestJson(
+      'POST',
+      '/api/collections/users/records',
+      body: {
+        'email': otherEmail,
+        'password': otherSecret,
+        'passwordConfirm': otherSecret,
+      },
+    );
+    final otherAuth = await guest.authWithPassword(
+      'users',
+      identity: otherEmail,
+      password: otherSecret,
+    );
+    final otherClient = ZarPocketBaseClient(
+      baseUrl: pb!.baseUrl,
+      requireHttps: false,
+    );
+    otherClient.authToken = otherAuth.token;
+    final other = await otherClient.requestJson(
+      'POST',
+      '/api/zar/bootstrap/workspace',
+      body: {'displayName': 'E2-E other coin ws'},
+    );
+    final otherWs = '${other['workspaceId'] ?? ''}';
+    expect(otherWs, isNotEmpty);
+    expect(otherWs, isNot(pb!.workspaceId));
+    final otherRemote = ZarPocketBaseRepository(
+      client: otherClient,
+      workspaceId: otherWs,
+      businessId: otherWs,
+    );
+    await otherRemote.saveCoinType(
+      ZarCoinType(
+        id: 'only-other',
+        name: 'فقط فضای دیگر',
+        category: ZarCoinCategory.official,
+        defaultWeightGrams: '8.133',
+        defaultFineness: '900',
+        defaultPricingMethod: ZarCoinPricingMethod.perPiece,
+        createdAt: day,
+        updatedAt: day,
+      ),
+    );
+    await expectHttpRejected(
+      remote: h.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-foreign-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-foreign-http',
+          'assetIdentityKey': 'coin:only-other',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+
+    await expectLater(
+      otherRemote.saveCoinType(emamiType()),
+      throwsA(isA<Exception>()),
+    );
+    final identical = await h.remote.syncAccountingPost({
+      'workspaceId': pb!.workspaceId,
+      'idempotencyKey': 'r1-same-http',
+      'economicType': 'tradeAgreement',
+      'effectiveAt': day.toIso8601String(),
+      'actorId': pb!.userId,
+      'payload': {
+        'personId': 'sup-f9',
+        'tradeId': 'r1-same-http',
+        'assetIdentityKey': 'coin:emami',
+        'quantity': '1',
+        'amountToman': '50000000',
+        'direction': 'buy',
+      },
+    });
+    expect(identical['replayed'] == true, isFalse);
+
+    await h.remote.saveCoinType(
+      ZarCoinType(
+        id: 'parsian-miss',
+        name: 'پارسیان ناقص',
+        category: ZarCoinCategory.parsian,
+        defaultPricingMethod: ZarCoinPricingMethod.perPiece,
+        createdAt: day,
+        updatedAt: day,
+      ),
+    );
+    await h.remote.saveCoinType(
+      ZarCoinType(
+        id: 'parsian-gram',
+        name: 'پارسیان گرمی',
+        category: ZarCoinCategory.parsian,
+        defaultWeightGrams: '1.000',
+        defaultFineness: '750',
+        defaultPricingMethod: ZarCoinPricingMethod.perGram,
+        createdAt: day,
+        updatedAt: day,
+      ),
+    );
+    await expectHttpRejected(
+      remote: h.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-parsian-gram-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-parsian-gram-http',
+          'assetIdentityKey': 'coin:parsian-gram',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+    await expectHttpRejected(
+      remote: h.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-parsian-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-parsian-http',
+          'assetIdentityKey': 'coin:parsian-miss',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+
+    final committed = await h.remote.syncAccountingPost({
+      'workspaceId': pb!.workspaceId,
+      'idempotencyKey': 'r1-arch-http',
+      'economicType': 'tradeAgreement',
+      'effectiveAt': day.toIso8601String(),
+      'actorId': pb!.userId,
+      'payload': {
+        'personId': 'sup-f9',
+        'tradeId': 'r1-arch-http',
+        'assetIdentityKey': 'coin:emami',
+        'quantity': '2',
+        'amountToman': '100000000',
+        'direction': 'buy',
+      },
+    });
+    await h.remote.archiveCoinType(emamiType());
+    await expectHttpRejected(
+      remote: h.remote,
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-arch-new',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-arch-new',
+          'assetIdentityKey': 'coin:emami',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      },
+    );
+    final replay = await h.remote.syncAccountingPost({
+      'workspaceId': pb!.workspaceId,
+      'idempotencyKey': 'r1-arch-http',
+      'economicType': 'tradeAgreement',
+      'effectiveAt': day.toIso8601String(),
+      'actorId': pb!.userId,
+      'payload': {
+        'personId': 'sup-f9',
+        'tradeId': 'r1-arch-http',
+        'assetIdentityKey': 'coin:emami',
+        'quantity': '2',
+        'amountToman': '100000000',
+        'direction': 'buy',
+      },
+    });
+    expect(replay['replayed'], isTrue);
+    expect('${replay['eventId']}', '${committed['eventId']}');
+    await expectLater(
+      h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'r1-arch-http',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'r1-arch-http',
+          'assetIdentityKey': 'coin:emami',
+          'quantity': '3',
+          'amountToman': '100000000',
+          'direction': 'buy',
+        },
+      }),
+      throwsA(isA<Exception>()),
+    );
+    h.db.close();
+  }, timeout: const Timeout(Duration(minutes: 3)));
 }

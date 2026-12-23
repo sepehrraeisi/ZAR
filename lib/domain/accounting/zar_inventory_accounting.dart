@@ -42,6 +42,7 @@ class ZarCoinCatalogRecord {
     required this.workspaceId,
     required this.archived,
     required this.pricingMethod,
+    this.category = ZarCoinCategory.official,
     this.weightGrams,
     this.fineness,
   });
@@ -54,6 +55,7 @@ class ZarCoinCatalogRecord {
     workspaceId: workspaceId,
     archived: type.archived,
     pricingMethod: type.defaultPricingMethod,
+    category: type.category,
     weightGrams: type.defaultWeightGrams,
     fineness: type.defaultFineness,
   );
@@ -62,13 +64,13 @@ class ZarCoinCatalogRecord {
   final String workspaceId;
   final bool archived;
   final ZarCoinPricingMethod pricingMethod;
+  final ZarCoinCategory category;
   final String? weightGrams;
   final String? fineness;
 }
 
-/// Optional catalog authority. When null, structural identity checks still run
-/// (C2 unconfigured harness). When attached, unknown/archived/foreign/gram
-/// Parsian identities fail closed for new trades.
+/// Catalog authority. Production paths attach a live workspace catalog.
+/// Isolated historical C2 harnesses leave this unattached.
 abstract class ZarCoinCatalogAuthority {
   ZarCoinCatalogRecord? lookup({
     required String workspaceId,
@@ -94,10 +96,63 @@ class ZarMemoryCoinCatalogAuthority implements ZarCoinCatalogAuthority {
     required String workspaceId,
     required String catalogId,
   }) {
-    for (final row in records) {
-      if (row.workspaceId == workspaceId && row.id == catalogId) return row;
+    final matches = [
+      for (final row in records)
+        if (row.workspaceId == workspaceId && row.id == catalogId) row,
+    ];
+    if (matches.length > 1) {
+      throw FormatException(
+        'هویت سکه در کاتالوگ این فضای کاری مبهم است: $catalogId',
+      );
     }
-    return null;
+    return matches.isEmpty ? null : matches.single;
+  }
+}
+
+/// Reads the current workspace catalog on every lookup. Never snapshots at
+/// construction time.
+class ZarLiveCoinCatalogAuthority implements ZarCoinCatalogAuthority {
+  ZarLiveCoinCatalogAuthority({
+    required this.workspaceId,
+    required this.loadTypes,
+  });
+
+  final String workspaceId;
+  final Iterable<ZarCoinType> Function() loadTypes;
+
+  @override
+  ZarCoinCatalogRecord? lookup({
+    required String workspaceId,
+    required String catalogId,
+  }) {
+    if (workspaceId != this.workspaceId) {
+      throw const FormatException(
+        'مرجع کاتالوگ سکه متعلق به فضای کاری دیگری است.',
+      );
+    }
+    late final Iterable<ZarCoinType> types;
+    try {
+      types = loadTypes();
+    } catch (_) {
+      throw const FormatException('مرجع کاتالوگ سکه در دسترس نیست.');
+    }
+    return ZarMemoryCoinCatalogAuthority.fromTypes(
+      workspaceId: this.workspaceId,
+      types: types,
+    ).lookup(workspaceId: workspaceId, catalogId: catalogId);
+  }
+}
+
+/// Explicit unavailable catalog for fail-closed production witnesses.
+class ZarUnavailableCoinCatalogAuthority implements ZarCoinCatalogAuthority {
+  const ZarUnavailableCoinCatalogAuthority();
+
+  @override
+  ZarCoinCatalogRecord? lookup({
+    required String workspaceId,
+    required String catalogId,
+  }) {
+    throw const FormatException('مرجع کاتالوگ سکه در دسترس نیست.');
   }
 }
 
@@ -126,7 +181,9 @@ abstract final class ZarCoinIdentityGate {
     ZarCoinCatalogAuthority? catalog,
   }) {
     requireStructural(asset);
-    if (asset.assetType != ZarAssetType.coin || catalog == null) return;
+    if (asset.assetType != ZarAssetType.coin) return;
+    // Isolated historical C2 harnesses leave catalog unattached.
+    if (catalog == null) return;
     final id = ZarInventoryAccounting.coinCatalogId(asset);
     final row = catalog.lookup(workspaceId: workspaceId, catalogId: id);
     if (row == null) {
@@ -141,16 +198,20 @@ abstract final class ZarCoinIdentityGate {
       );
     }
     if (row.pricingMethod == ZarCoinPricingMethod.perGram) {
-      final weight = (row.weightGrams ?? '').trim();
-      final fineness = (row.fineness ?? '').trim();
-      if (weight.isEmpty || fineness.isEmpty) {
-        throw const FormatException(
-          'سکه پارسیان گرمی بدون هویت قطعه‌ای، وزن و عیار ثابت مسدود است.',
-        );
-      }
       throw const FormatException(
         'معامله سکه گرمی پشتیبانی‌نشده است؛ فقط قطعه کاتالوگ‌شده با وزن و عیار مجاز است.',
       );
+    }
+    if (row.category == ZarCoinCategory.parsian) {
+      final weight = (row.weightGrams ?? '').trim();
+      final fineness = (row.fineness ?? '').trim();
+      if (row.pricingMethod != ZarCoinPricingMethod.perPiece ||
+          weight.isEmpty ||
+          fineness.isEmpty) {
+        throw const FormatException(
+          'سکه پارسیان قطعه‌ای بدون هویت کاتالوگ، وزن و عیار ثابت مسدود است.',
+        );
+      }
     }
   }
 }

@@ -204,11 +204,20 @@ class ZarFinancialCommands {
 
   /// Domain validation failures must surface as command denials so callers
   /// never observe partial financial effects after a rejected write.
+  /// Exact already-committed replay is resolved before fresh-trade eligibility.
   ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfCoinCatalogBlocked({
     required String workspaceId,
     required ZarAssetIdentity asset,
+    String? idempotencyKey,
   }) {
     if (asset.assetType != ZarAssetType.coin) return null;
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return null;
+    }
     try {
       ZarCoinIdentityGate.requireCatalogForNewTrade(
         asset: asset,
@@ -487,6 +496,7 @@ class ZarFinancialCommands {
     final coinGate = _denyIfCoinCatalogBlocked(
       workspaceId: workspaceId,
       asset: asset,
+      idempotencyKey: idempotencyKey,
     );
     if (coinGate != null) return coinGate;
     if (asset.isManufacturedGold) {
@@ -577,6 +587,7 @@ class ZarFinancialCommands {
     final coinGate = _denyIfCoinCatalogBlocked(
       workspaceId: workspaceId,
       asset: asset,
+      idempotencyKey: idempotencyKey,
     );
     if (coinGate != null) return coinGate;
     if (asset.isManufacturedGold) {
@@ -888,16 +899,6 @@ class ZarFinancialCommands {
       if (asset.isManufacturedGold) {
         writer.repo.bindManufacturedAuthSession(permissions);
       }
-      final coinGate = _denyIfCoinCatalogBlocked(
-        workspaceId: workspaceId,
-        asset: asset,
-      );
-      if (coinGate != null) {
-        return ZarFinancialCommandResult.denied(
-          denialCode: coinGate.denialCode!,
-          denialFa: coinGate.denialFa!,
-        );
-      }
       if (acceptedQuotation != null) {
         try {
           quoteBind = ZarMeltedC3CommandGate.bindAcceptedQuotation(
@@ -938,6 +939,26 @@ class ZarFinancialCommands {
         );
       }
       suppressOpsWriterForCompleteReplay = compound.completeIdenticalReplay;
+      if (!compound.completeIdenticalReplay) {
+        final coinGate = _denyIfCoinCatalogBlocked(
+          workspaceId: workspaceId,
+          asset: asset,
+        );
+        if (coinGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: coinGate.denialCode!,
+            denialFa: coinGate.denialFa!,
+          );
+        }
+      }
+    } else if (operation == 'دریافت' || operation == 'تحویل') {
+      final root = ZarQuickAddCompoundPlanner.rootFor(opsDocumentId);
+      if (writer.repo.isReady &&
+          writer.repo.memoryStore.idempotencyToEventId.containsKey(
+            '$root:delivery',
+          )) {
+        suppressOpsWriterForCompleteReplay = true;
+      }
     }
 
     return _captureDomainWrite(

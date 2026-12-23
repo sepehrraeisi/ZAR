@@ -95,6 +95,12 @@ class ZarCoinFivePathQueries {
         asOf: asOfUtc,
         workspaceId: workspaceId,
       );
+      final undirected = _selectUndirectedCoinQuote(
+        quotes: quotes,
+        assetKey: key,
+        asOf: asOfUtc,
+        workspaceId: workspaceId,
+      );
       directional.add(
         ZarCoinDirectionalQuoteRow(
           assetIdentityKey: key,
@@ -104,7 +110,7 @@ class ZarCoinFivePathQueries {
           sellUnitPriceToman: canSensitive ? sell : null,
         ),
       );
-      final board = sell ?? buy;
+      final board = sell ?? buy ?? undirected;
       if (board != null) marketPrices[key] = board;
     }
 
@@ -156,7 +162,9 @@ class ZarCoinFivePathQueries {
         incomplete = true;
         carryingSumAvailable = false;
       }
-      final workspaceCarrying = carryingAvailable ? val?.carryingCostToman : null;
+      final workspaceCarrying = carryingAvailable
+          ? val?.carryingCostToman
+          : null;
       if (canSensitive && carryingAvailable && workspaceCarrying != null) {
         coinCarryingSum += workspaceCarrying;
       }
@@ -229,7 +237,11 @@ class ZarCoinFivePathQueries {
     final invCoin = store.findRole(ZarAccountSystemRole.inventoryCoin);
     final coinGl = invCoin == null
         ? null
-        : store.accountBalanceToman(invCoin.accountId, asOf: asOf, scope: scope);
+        : store.accountBalanceToman(
+            invCoin.accountId,
+            asOf: asOf,
+            scope: scope,
+          );
     final glAvailable = canSensitive && coinGl != null && carryingSumAvailable;
     final glMatched =
         glAvailable &&
@@ -243,6 +255,9 @@ class ZarCoinFivePathQueries {
       incomplete = true;
     }
 
+    final tomanScopeLabel = personFilter.isEmpty
+        ? 'تومانی فضای کاری همه اصناف'
+        : 'تومانی شخص همه اصناف';
     final dashboardFa = _dashboardFa(
       coinOnly: coinOnlyWorkspace,
       mixed: mixedIndustryWorkspace,
@@ -256,6 +271,7 @@ class ZarCoinFivePathQueries {
       capitalVisible: canSensitive,
       locationFiltered: locationFiltered,
       incomplete: incomplete,
+      tomanScopeLabel: tomanScopeLabel,
     );
     final inventoryFa = _inventoryFa(
       pools: pools,
@@ -267,15 +283,19 @@ class ZarCoinFivePathQueries {
       pools: pools,
       recognizedAr: canSensitive ? recognizedAr : null,
       recognizedAp: canSensitive ? recognizedAp : null,
+      executoryToman: canSensitive ? executoryToman : null,
       managerial: margin.margin,
       capitalVisible: canSensitive,
       incomplete: incomplete,
+      tomanScopeLabel: tomanScopeLabel,
     );
     final personFa = _personFa(
       obligations: nativeObligations,
       recognizedAr: canSensitive ? recognizedAr : null,
       recognizedAp: canSensitive ? recognizedAp : null,
+      executoryToman: canSensitive ? executoryToman : null,
       capitalVisible: canSensitive,
+      tomanScopeLabel: tomanScopeLabel,
     );
 
     return ZarCoinFivePathSnapshot(
@@ -326,7 +346,30 @@ class ZarCoinFivePathQueries {
         explicitDirection: q.direction,
         sourceLabel: q.sourceLabel,
       );
-      if ((quoteDir ?? direction) != direction && quoteDir != null) continue;
+      if (quoteDir != direction) continue;
+      if (q.quotedAt.toUtc().isAfter(asOf.toUtc())) continue;
+      if (best == null || q.quotedAt.toUtc().isAfter(best.quotedAt.toUtc())) {
+        best = q;
+      }
+    }
+    return best?.unitPriceToman;
+  }
+
+  static BigInt? _selectUndirectedCoinQuote({
+    required Iterable<ZarMarketRateQuote> quotes,
+    required String assetKey,
+    required DateTime asOf,
+    required String workspaceId,
+  }) {
+    ZarMarketRateQuote? best;
+    for (final q in quotes) {
+      if (q.workspaceId != workspaceId) continue;
+      if (q.assetIdentity.key != assetKey) continue;
+      final quoteDir = ZarMarketRateQuote.resolvePersistedDirection(
+        explicitDirection: q.direction,
+        sourceLabel: q.sourceLabel,
+      );
+      if (quoteDir != null) continue;
       if (q.quotedAt.toUtc().isAfter(asOf.toUtc())) continue;
       if (best == null || q.quotedAt.toUtc().isAfter(best.quotedAt.toUtc())) {
         best = q;
@@ -367,69 +410,93 @@ class ZarCoinFivePathQueries {
     required ZarAccountingEffectScope scope,
     DateTime? asOf,
   }) {
+    final inv = store.findRole(ZarAccountSystemRole.inventoryCoin)?.accountId;
+    final salesReturns = store
+        .findRole(ZarAccountSystemRole.salesReturns)
+        ?.accountId;
+    if (inv == null) {
+      return const _CoinMargin.unavailable();
+    }
     var revenue = BigInt.zero;
     var cogs = BigInt.zero;
-    var saw = false;
-    var missing = false;
-    final inv = store.findRole(ZarAccountSystemRole.inventoryCoin);
-    if (inv == null) return const _CoinMargin.unavailable();
-    for (final event in store.events.values) {
-      if (!store.includesEvent(event.eventId, scope)) continue;
-      if (asOf != null && event.effectiveAt.toUtc().isAfter(asOf.toUtc())) {
+    var sawCoinSale = false;
+    for (final j in store.journals.values) {
+      if (j.workspaceId != store.workspaceId) continue;
+      if (j.status != ZarJournalStatus.posted) continue;
+      if (!store.includesEvent(j.eventId, scope)) continue;
+      if (asOf != null && j.effectiveAt.toUtc().isAfter(asOf.toUtc())) continue;
+      final event = store.events[j.eventId];
+      if (event == null) {
+        return const _CoinMargin.unavailable();
+      }
+      if (j.reversesJournalId != null) {
+        final original = store.journals[j.reversesJournalId!];
+        if (original == null) {
+          return const _CoinMargin.unavailable();
+        }
+        final originalEvent = store.events[original.eventId];
+        if (originalEvent != null &&
+            _isCoinSaleOrReturn(store, originalEvent)) {
+          final reversed = _journalCoinSaleEffect(
+            store: store,
+            journal: original,
+            inventoryAccountId: inv,
+            salesReturnsAccountId: salesReturns,
+          );
+          if (!reversed.available) {
+            return const _CoinMargin.unavailable();
+          }
+          revenue -= reversed.revenue;
+          cogs -= reversed.cogs;
+        }
         continue;
       }
-      final touchesCoin = store.movements.values.any(
-        (m) => m.eventId == event.eventId && _isCoin(m.assetIdentity),
+      if (event.economicType == ZarSettlementEconomicType.saleReturn ||
+          event.economicType == ZarSettlementEconomicType.purchaseReturn) {
+        if (!_returnIsCoin(store, event, j)) {
+          continue;
+        }
+        if (event.economicType == ZarSettlementEconomicType.purchaseReturn) {
+          continue;
+        }
+        final originalId = _returnOf(j.memo ?? event.memo ?? '');
+        if (originalId == null) {
+          return const _CoinMargin.unavailable();
+        }
+        final originalEvent = store.events[originalId];
+        if (originalEvent == null ||
+            !_isCoinDelivery(store, originalEvent, sell: true)) {
+          return const _CoinMargin.unavailable();
+        }
+        final effect = _journalCoinSaleEffect(
+          store: store,
+          journal: j,
+          inventoryAccountId: inv,
+          salesReturnsAccountId: salesReturns,
+          saleReturn: true,
+        );
+        if (!effect.available) {
+          return const _CoinMargin.unavailable();
+        }
+        revenue -= effect.revenue;
+        cogs -= effect.cogs;
+        continue;
+      }
+      if (!_isCoinDelivery(store, event, sell: true)) continue;
+      sawCoinSale = true;
+      final effect = _journalCoinSaleEffect(
+        store: store,
+        journal: j,
+        inventoryAccountId: inv,
+        salesReturnsAccountId: salesReturns,
       );
-      if (!touchesCoin &&
-          event.economicType != ZarSettlementEconomicType.saleReturn) {
-        continue;
+      if (!effect.available) {
+        return const _CoinMargin.unavailable();
       }
-      for (final j in store.journals.values.where(
-        (j) => j.eventId == event.eventId,
-      )) {
-        var eventRevenue = BigInt.zero;
-        var eventCogs = BigInt.zero;
-        var sawRevenue = false;
-        var sawCogs = false;
-        for (final line in j.lines) {
-          final acct = store.accounts[line.accountId];
-          if (acct == null) continue;
-          if (acct.code == '4300' && line.creditToman > BigInt.zero) {
-            eventRevenue += line.creditToman;
-            sawRevenue = true;
-          }
-          if (acct.systemRole == ZarAccountSystemRole.salesReturns &&
-              line.debitToman > BigInt.zero &&
-              event.economicType == ZarSettlementEconomicType.saleReturn) {
-            eventRevenue -= line.debitToman;
-            sawRevenue = true;
-          }
-          if (line.accountId == inv.accountId &&
-              line.creditToman > BigInt.zero) {
-            eventCogs += line.creditToman;
-            sawCogs = true;
-          }
-          if (line.accountId == inv.accountId &&
-              line.debitToman > BigInt.zero &&
-              event.economicType == ZarSettlementEconomicType.saleReturn) {
-            eventCogs -= line.debitToman;
-            sawCogs = true;
-          }
-        }
-        if (sawRevenue || sawCogs) {
-          if (sawRevenue != sawCogs &&
-              event.economicType == ZarSettlementEconomicType.delivery) {
-            missing = true;
-          }
-          revenue += eventRevenue;
-          cogs += eventCogs;
-          saw = true;
-        }
-      }
+      revenue += effect.revenue;
+      cogs += effect.cogs;
     }
-    if (missing) return const _CoinMargin.unavailable();
-    if (!saw) {
+    if (!sawCoinSale && revenue == BigInt.zero && cogs == BigInt.zero) {
       return const _CoinMargin(
         available: true,
         revenue: null,
@@ -445,6 +512,116 @@ class ZarCoinFivePathQueries {
     );
   }
 
+  static bool _isCoinSaleOrReturn(
+    ZarAccountingLedgerStore store,
+    ZarAccountingEvent event,
+  ) {
+    if (_isCoinDelivery(store, event, sell: true)) return true;
+    if (event.economicType == ZarSettlementEconomicType.saleReturn) {
+      return _eventTouchesCoin(store, event.eventId);
+    }
+    return false;
+  }
+
+  static bool _isCoinDelivery(
+    ZarAccountingLedgerStore store,
+    ZarAccountingEvent event, {
+    required bool sell,
+  }) {
+    if (event.economicType != ZarSettlementEconomicType.delivery) return false;
+    var coin = false;
+    var otherNative = false;
+    for (final m in store.movements.values) {
+      if (m.eventId != event.eventId) continue;
+      if (_isCoin(m.assetIdentity)) {
+        coin = true;
+        final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
+        if (sell && delta.unscaled >= BigInt.zero) return false;
+        if (!sell && delta.unscaled <= BigInt.zero) return false;
+      } else if (m.assetIdentity.key != 'currency:TOMAN') {
+        otherNative = true;
+      }
+    }
+    return coin && !otherNative;
+  }
+
+  static bool _eventTouchesCoin(
+    ZarAccountingLedgerStore store,
+    String eventId,
+  ) {
+    for (final m in store.movements.values) {
+      if (m.eventId == eventId && _isCoin(m.assetIdentity)) return true;
+    }
+    return false;
+  }
+
+  static bool _returnIsCoin(
+    ZarAccountingLedgerStore store,
+    ZarAccountingEvent event,
+    ZarJournalEntry journal,
+  ) {
+    if (_eventTouchesCoin(store, event.eventId)) return true;
+    final originalId = _returnOf(journal.memo ?? event.memo ?? '');
+    if (originalId == null) return false;
+    return _eventTouchesCoin(store, originalId);
+  }
+
+  static String? _returnOf(String memo) {
+    final match = RegExp(r'returnOf=([^;]+)').firstMatch(memo);
+    final id = match?.group(1)?.trim() ?? '';
+    return id.isEmpty ? null : id;
+  }
+
+  static _CoinSaleEffect _journalCoinSaleEffect({
+    required ZarAccountingLedgerStore store,
+    required ZarJournalEntry journal,
+    required String inventoryAccountId,
+    required String? salesReturnsAccountId,
+    bool saleReturn = false,
+  }) {
+    var revenue = BigInt.zero;
+    var cogs = BigInt.zero;
+    var sawRevenue = false;
+    var sawCogs = false;
+    for (final line in journal.lines) {
+      if (!saleReturn &&
+          line.accountId == 'acct-4300' &&
+          line.creditToman > BigInt.zero) {
+        revenue += line.creditToman;
+        sawRevenue = true;
+      }
+      if (saleReturn &&
+          salesReturnsAccountId != null &&
+          line.accountId == salesReturnsAccountId &&
+          line.debitToman > BigInt.zero) {
+        revenue += line.debitToman;
+        sawRevenue = true;
+      }
+      if (!saleReturn &&
+          line.accountId == inventoryAccountId &&
+          line.creditToman > BigInt.zero) {
+        cogs += line.creditToman;
+        sawCogs = true;
+      }
+      if (saleReturn &&
+          line.accountId == inventoryAccountId &&
+          line.debitToman > BigInt.zero) {
+        cogs += line.debitToman;
+        sawCogs = true;
+      }
+    }
+    if (!saleReturn &&
+        !sawCogs &&
+        (journal.memo ?? '').contains('cogs:validZero')) {
+      sawCogs = true;
+      cogs = BigInt.zero;
+    }
+    if (!sawRevenue || !sawCogs) {
+      return _CoinSaleEffect.unavailable();
+    }
+    return _CoinSaleEffect(available: true, revenue: revenue, cogs: cogs);
+  }
+
   static String _dashboardFa({
     required bool coinOnly,
     required bool mixed,
@@ -458,6 +635,7 @@ class ZarCoinFivePathQueries {
     required bool capitalVisible,
     required bool locationFiltered,
     required bool incomplete,
+    required String tomanScopeLabel,
   }) {
     if (pools.isEmpty && recognizedAr == null && obligations.isEmpty) {
       return 'ناموجود';
@@ -469,18 +647,18 @@ class ZarCoinFivePathQueries {
       for (final p in pools)
         locationFiltered
             ? '${p.catalogId} ${p.workspaceOwnedQuantity} · محل ${p.locationOwnedQuantity}'
-                '${capitalVisible ? ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}'
+                  '${capitalVisible ? ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}'
             : '${p.catalogId} ${p.ownedQuantity}'
-                '${capitalVisible ? ' · بهای تاریخی ${p.carryingToman ?? 'ناموجود'}' : ''}'
-                '${capitalVisible ? ' · ارزش بازار ${p.marketValueToman ?? 'ناموجود'}' : ''}'
-                ' · حباب ناموجود',
+                  '${capitalVisible ? ' · بهای تاریخی ${p.carryingToman ?? 'ناموجود'}' : ''}'
+                  '${capitalVisible ? ' · ارزش بازار ${p.marketValueToman ?? 'ناموجود'}' : ''}'
+                  ' · حباب ناموجود',
       for (final o in obligations)
         'تعهد ${o.assetIdentityKey} ${o.direction.name} ${o.economicKind.name} ${o.remainingQuantity}',
     ];
     if (capitalVisible) {
-      parts.add('اجرایی تومانی ${executoryToman ?? 'ناموجود'}');
-      parts.add('دریافتنی ${recognizedAr ?? 'ناموجود'}');
-      parts.add('پرداختنی ${recognizedAp ?? 'ناموجود'}');
+      parts.add('اجرایی $tomanScopeLabel ${executoryToman ?? 'ناموجود'}');
+      parts.add('دریافتنی $tomanScopeLabel ${recognizedAr ?? 'ناموجود'}');
+      parts.add('پرداختنی $tomanScopeLabel ${recognizedAp ?? 'ناموجود'}');
       parts.add('سود مدیریتی تحقق‌یافته سکه ${managerial ?? 'ناموجود'}');
       parts.add('ارزش‌گذاری رسمی سکه: ناموجود');
     }
@@ -506,9 +684,9 @@ class ZarCoinFivePathQueries {
       for (final p in pools)
         locationFiltered
             ? '${p.catalogId} محل ${p.locationOwnedQuantity} · فضای کاری ${p.workspaceOwnedQuantity}'
-                '${capitalVisible ? ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}'
+                  '${capitalVisible ? ' · بهای فضای کاری ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}'
             : '${p.catalogId} ${p.ownedQuantity}'
-                '${capitalVisible ? ' · بهای تاریخی ${p.carryingToman ?? 'ناموجود'}' : ''}',
+                  '${capitalVisible ? ' · بهای تاریخی ${p.carryingToman ?? 'ناموجود'}' : ''}',
     ];
     if (incomplete) parts.add('وضعیت: ناقص');
     return parts.join(' · ');
@@ -518,9 +696,11 @@ class ZarCoinFivePathQueries {
     required List<ZarCoinNativePoolRow> pools,
     required BigInt? recognizedAr,
     required BigInt? recognizedAp,
+    required BigInt? executoryToman,
     required BigInt? managerial,
     required bool capitalVisible,
     required bool incomplete,
+    required String tomanScopeLabel,
   }) {
     if (pools.isEmpty && recognizedAr == null) return 'ناموجود';
     final parts = <String>[
@@ -529,8 +709,9 @@ class ZarCoinFivePathQueries {
             '${capitalVisible ? ' · بهای ${p.workspaceCarryingToman ?? 'ناموجود'}' : ''}',
     ];
     if (capitalVisible) {
-      parts.add('دریافتنی ${recognizedAr ?? 'ناموجود'}');
-      parts.add('پرداختنی ${recognizedAp ?? 'ناموجود'}');
+      parts.add('اجرایی $tomanScopeLabel ${executoryToman ?? 'ناموجود'}');
+      parts.add('دریافتنی $tomanScopeLabel ${recognizedAr ?? 'ناموجود'}');
+      parts.add('پرداختنی $tomanScopeLabel ${recognizedAp ?? 'ناموجود'}');
       parts.add('سود مدیریتی سکه ${managerial ?? 'ناموجود'}');
     }
     if (incomplete) parts.add('وضعیت: ناقص');
@@ -541,16 +722,19 @@ class ZarCoinFivePathQueries {
     required List<ZarCoinPersonObligationRow> obligations,
     required BigInt? recognizedAr,
     required BigInt? recognizedAp,
+    required BigInt? executoryToman,
     required bool capitalVisible,
+    required String tomanScopeLabel,
   }) {
     if (obligations.isEmpty && recognizedAr == null) return 'ناموجود';
     final parts = <String>[
       for (final o in obligations)
-        '${o.assetIdentityKey} ${o.direction.name} ${o.remainingQuantity}',
+        '${o.assetIdentityKey} ${o.direction.name} ${o.economicKind.name} ${o.remainingQuantity}',
     ];
     if (capitalVisible) {
-      parts.add('دریافتنی ${recognizedAr ?? 'ناموجود'}');
-      parts.add('پرداختنی ${recognizedAp ?? 'ناموجود'}');
+      parts.add('اجرایی $tomanScopeLabel ${executoryToman ?? 'ناموجود'}');
+      parts.add('دریافتنی $tomanScopeLabel ${recognizedAr ?? 'ناموجود'}');
+      parts.add('پرداختنی $tomanScopeLabel ${recognizedAp ?? 'ناموجود'}');
     }
     return parts.join(' · ');
   }
@@ -710,6 +894,24 @@ class ZarCoinDirectionalQuoteRow {
   final bool sellAvailable;
   final BigInt? buyUnitPriceToman;
   final BigInt? sellUnitPriceToman;
+}
+
+class _CoinSaleEffect {
+  const _CoinSaleEffect({
+    required this.available,
+    required this.revenue,
+    required this.cogs,
+  });
+
+  factory _CoinSaleEffect.unavailable() => _CoinSaleEffect(
+    available: false,
+    revenue: BigInt.zero,
+    cogs: BigInt.zero,
+  );
+
+  final bool available;
+  final BigInt revenue;
+  final BigInt cogs;
 }
 
 class _CoinMargin {
