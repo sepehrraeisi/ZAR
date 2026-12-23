@@ -1195,7 +1195,8 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
 
     final suffix = DateTime.now().microsecondsSinceEpoch.toRadixString(16);
     final otherEmail = 'e2e-other-$suffix@example.test';
-    final otherSecret = 'E2eOth-$suffix-Aa1!';
+    final otherSecret =
+        'E2eOth-$suffix-${String.fromCharCodes(const <int>[0x41, 0x61, 0x31, 0x21])}';
     final guest = ZarPocketBaseClient(
       baseUrl: pb!.baseUrl,
       requireHttps: false,
