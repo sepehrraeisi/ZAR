@@ -14,6 +14,7 @@ import '../../domain/industry/zar_operational_capability_query.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import '../../domain/industry/zar_user_experience_preferences.dart';
 import '../../domain/industry/zar_workspace_capabilities.dart';
+import '../../domain/zar_amount_parser.dart';
 import '../../domain/zar_domain_models.dart';
 import '../../domain/zar_id_generator.dart';
 import 'zar_accounting_ddl.dart';
@@ -265,6 +266,15 @@ class ZarAccountingSqlite {
       _db.execute(sql);
     }
     _ensureEventsPostingSeqColumn();
+    _ensureMarketRateDirectionColumn();
+  }
+
+  void _ensureMarketRateDirectionColumn() {
+    final cols = _db.select('PRAGMA table_info(zar_acct_market_rates)');
+    final hasDirection = cols.any((c) => '${c['name']}' == 'direction');
+    if (!hasDirection) {
+      _db.execute('ALTER TABLE zar_acct_market_rates ADD COLUMN direction TEXT');
+    }
   }
 
   void _ensureEventsPostingSeqColumn() {
@@ -929,6 +939,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       );
     }
     _validateBackupJournals(backup, workspaceId: targetWorkspaceId);
+    _validateFxInventoryAgainstCostLayers(backup, workspaceId: targetWorkspaceId);
     _validateMeltedBackupBlocks(
       backup,
       workspaceId: targetWorkspaceId,
@@ -1190,6 +1201,7 @@ WHERE account_id IN (
       'unit_label',
       'source_label',
       'actor_id',
+      'direction',
     ], 'marketRates');
     insertRows('zar_acct_melted_lots', [
       'workspace_id',
@@ -1465,11 +1477,26 @@ WHERE account_id IN (
       final assetKey = o['asset_identity_key'] as String? ?? '';
       final openedRaw = o['opened_quantity'] as String;
       final remRaw = o['remaining_quantity'] as String;
-      if (assetKey.startsWith('currency:')) {
+      if (assetKey == 'currency:TOMAN' || assetKey == 'currency:IRR') {
         final opened = BigInt.parse(openedRaw);
         final rem = BigInt.parse(remRaw);
         if (opened < BigInt.zero || rem < BigInt.zero || rem > opened) {
           throw const FormatException('مقدار تعهد ارزی در بک‌آپ نامعتبر است');
+        }
+      } else if (assetKey.startsWith('currency:')) {
+        // Native FX quantities are exact decimals at trusted minor-unit scale.
+        final opened = ZarExactDecimal.parse(openedRaw);
+        final rem = ZarExactDecimal.parse(remRaw);
+        if (opened.unscaled < BigInt.zero || rem.unscaled < BigInt.zero) {
+          throw const FormatException('مقدار تعهد ارزی در بک‌آپ نامعتبر است');
+        }
+        final remainingHeadroom = opened.add(
+          ZarExactDecimal.parseSigned('-${rem.toString()}'),
+        );
+        if (remainingHeadroom.unscaled < BigInt.zero) {
+          throw const FormatException(
+            'باقیمانده تعهد ارزی بیش از مقدار افتتاح است',
+          );
         }
       } else {
         // Gold/silver weights: ExactDecimal, never BigInt.parse.
@@ -1518,6 +1545,456 @@ WHERE account_id IN (
           throw const FormatException('مقدار ایفا وزنی باید مثبت باشد');
         }
       }
+    }
+  }
+
+  /// Native FX owned quantity must match the independent cost-layer remainder.
+  /// A snapshot that rewrites a currency movement without the matching layer
+  /// is malformed and must not replace durable state.
+  void _validateFxInventoryAgainstCostLayers(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final owned = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) {
+        throw const FormatException('حرکت خارج از فضای کاری در بک‌آپ');
+      }
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!key.startsWith('currency:') ||
+          key == 'currency:TOMAN' ||
+          key == 'currency:IRR') {
+        continue;
+      }
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      final delta = ZarExactDecimal.parseSigned(
+        '${row['quantity_delta'] ?? '0'}',
+      );
+      owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(delta);
+    }
+    final layers = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!key.startsWith('currency:') ||
+          key == 'currency:TOMAN' ||
+          key == 'currency:IRR') {
+        continue;
+      }
+      final remaining = ZarExactDecimal.parse(
+        '${row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+      if (remaining.unscaled < BigInt.zero) {
+        throw FormatException('مقدار لایه بهای ارز منفی است ($key).');
+      }
+      final code = key.substring('currency:'.length);
+      final trusted = ZarAmountParser.defaultCurrencyScales[code];
+      if (trusted != null && remaining.scale > trusted) {
+        throw FormatException(
+          'مقیاس مقدار لایه بهای ارز با هویت $key سازگار نیست.',
+        );
+      }
+      layers[key] = remaining;
+    }
+    final keys = {...owned.keys, ...layers.keys};
+    for (final key in keys) {
+      final qty = owned[key] ?? ZarExactDecimal.parse('0');
+      final layer = layers[key] ?? ZarExactDecimal.parse('0');
+      final delta = qty.add(ZarExactDecimal.parseSigned('-${layer.toString()}'));
+      if (delta.unscaled != BigInt.zero) {
+        throw FormatException(
+          'مانده موجودی ارزی با لایه بهای تمام‌شده هم‌خوان نیست ($key).',
+        );
+      }
+    }
+  }
+
+  void _validateFxCarryingAgainstGl(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final carrying = <String, BigInt>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isNativeFxKey(key)) continue;
+      final payload = _costPayload(row);
+      carrying[key] =
+          (carrying[key] ?? BigInt.zero) +
+          BigInt.parse('${payload['carryingCostToman'] ?? '0'}');
+    }
+    var carryingSum = BigInt.zero;
+    for (final value in carrying.values) {
+      carryingSum += value;
+    }
+    final gl = _fxInventoryGlFromBackup(backup, workspaceId: workspaceId);
+    if (gl == null) {
+      if (carryingSum != BigInt.zero) {
+        throw const FormatException(
+          'شاهد دفترکل موجودی ارز در اسنپ‌شات موجود نیست.',
+        );
+      }
+      return;
+    }
+    if (gl != carryingSum) {
+      throw const FormatException(
+        'بهای تمام‌شده ارز با دفترکل هم‌خوان نیست.',
+      );
+    }
+  }
+
+  void _validateDurableFxInventoryCostAndGl(String workspaceId) {
+    final backup = exportBackup(workspaceId);
+    _validateFxInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateFxCarryingAgainstGl(backup, workspaceId: workspaceId);
+  }
+
+  bool _isNativeFxKey(String key) =>
+      key.startsWith('currency:') &&
+      key != 'currency:TOMAN' &&
+      key != 'currency:IRR';
+
+  Map<String, Object?> _costPayload(Map<String, Object?> row) {
+    final raw = row['payload_json'];
+    if (raw is String && raw.trim().isNotEmpty) {
+      return Map<String, Object?>.from(jsonDecode(raw) as Map);
+    }
+    return row;
+  }
+
+  BigInt? _fxInventoryGlFromBackup(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    String? accountId;
+    for (final raw
+        in ((backup['accounts'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      if ('${row['system_role'] ?? ''}' == ZarAccountSystemRole.inventoryFx) {
+        accountId = '${row['account_id'] ?? ''}'.trim();
+        break;
+      }
+    }
+    accountId ??= 'acct-1300';
+    final posted = <String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['status'] ?? 'posted'}' == 'posted')
+          '${raw['journal_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    var saw = false;
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['account_id'] ?? ''}' != accountId) continue;
+      final journalId = '${row['journal_id'] ?? ''}'.trim();
+      if (posted.isNotEmpty && !posted.contains(journalId)) continue;
+      saw = true;
+      debit += BigInt.parse('${row['debit_toman'] ?? '0'}');
+      credit += BigInt.parse('${row['credit_toman'] ?? '0'}');
+    }
+    if (!saw && debit == BigInt.zero && credit == BigInt.zero) {
+      return carryingIsZeroHint(backup, workspaceId) ? BigInt.zero : null;
+    }
+    return debit - credit;
+  }
+
+  bool carryingIsZeroHint(Map<String, Object?> backup, String workspaceId) {
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if (!_isNativeFxKey('${row['asset_identity_key'] ?? ''}')) continue;
+      final payload = _costPayload(row);
+      if (BigInt.parse('${payload['carryingCostToman'] ?? '0'}') !=
+          BigInt.zero) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  int _compareCanonicalEvents(Map<String, Object?> a, Map<String, Object?> b) {
+    final ae = '${a['effective_at'] ?? ''}';
+    final be = '${b['effective_at'] ?? ''}';
+    final byEffective = ae.compareTo(be);
+    if (byEffective != 0) return byEffective;
+    final ac = '${a['created_at'] ?? ''}';
+    final bc = '${b['created_at'] ?? ''}';
+    final byCreated = ac.compareTo(bc);
+    if (byCreated != 0) return byCreated;
+    final as = int.tryParse('${a['posting_seq'] ?? ''}') ?? 0;
+    final bs = int.tryParse('${b['posting_seq'] ?? ''}') ?? 0;
+    if (as != bs) return as.compareTo(bs);
+    return '${a['event_id'] ?? ''}'.compareTo('${b['event_id'] ?? ''}');
+  }
+
+  /// Replay canonical WAC for pending FX pools. Pending cost-consuming
+  /// allocations must match established event order; otherwise reject.
+  /// Immutable journals are never rewritten.
+  void _reconcilePendingFxCostLayers({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+  }) {
+    final pendingEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            '${raw['sync_status'] ?? ''}' != 'rejected' &&
+            '${raw['sync_status'] ?? ''}' != 'conflict')
+          '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    if (pendingEventIds.isEmpty) return;
+
+    final pendingAssets = <String>{
+      for (final raw
+          in ((keep['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            pendingEventIds.contains('${raw['event_id'] ?? ''}'.trim()) &&
+            _isNativeFxKey('${raw['asset_identity_key'] ?? ''}'))
+          '${raw['asset_identity_key'] ?? ''}'.trim(),
+    };
+    if (pendingAssets.isEmpty) return;
+
+    final invAccount = () {
+      final rows = _db.select(
+        '''SELECT account_id FROM zar_acct_accounts
+           WHERE workspace_id = ? AND system_role = ? LIMIT 1''',
+        [workspaceId, ZarAccountSystemRole.inventoryFx],
+      );
+      if (rows.isEmpty) return 'acct-1300';
+      return '${rows.first['account_id'] ?? 'acct-1300'}';
+    }();
+
+    for (final key in pendingAssets) {
+      final events = [
+        for (final r in _db.select(
+          '''SELECT event_id, economic_type, effective_at, created_at,
+                    posting_seq, sync_status
+             FROM zar_acct_events WHERE workspace_id = ?''',
+          [workspaceId],
+        ))
+          {for (final k in r.keys) k: r[k]},
+      ]..sort(_compareCanonicalEvents);
+
+      ZarCostBasisLayer? layer;
+      var sawPoolEvent = false;
+      for (final event in events) {
+        if (_syncStatusUnusable('${event['sync_status'] ?? ''}')) continue;
+        final eventId = '${event['event_id'] ?? ''}'.trim();
+        if (eventId.isEmpty) continue;
+        var qtyDelta = ZarExactDecimal.parse('0');
+        for (final mv in _db.select(
+          '''SELECT quantity_delta, ownership FROM zar_acct_movements
+             WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+          [workspaceId, eventId, key],
+        )) {
+          if ('${mv['ownership'] ?? 'owned'}' != 'owned') continue;
+          qtyDelta = qtyDelta.add(
+            ZarExactDecimal.parseSigned('${mv['quantity_delta'] ?? '0'}'),
+          );
+        }
+        if (qtyDelta.unscaled == BigInt.zero) continue;
+        sawPoolEvent = true;
+        var invNet = BigInt.zero;
+        var sawInv = false;
+        for (final line in _db.select(
+          '''SELECT l.debit_toman, l.credit_toman, l.asset_identity_key
+             FROM zar_acct_journal_lines l
+             JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+             WHERE l.workspace_id = ? AND j.event_id = ? AND l.account_id = ?''',
+          [workspaceId, eventId, invAccount],
+        )) {
+          var lineAsset = '${line['asset_identity_key'] ?? ''}'.trim();
+          if (lineAsset.isEmpty) lineAsset = key;
+          if (lineAsset != key) continue;
+          sawInv = true;
+          invNet += BigInt.parse('${line['debit_toman'] ?? '0'}');
+          invNet -= BigInt.parse('${line['credit_toman'] ?? '0'}');
+        }
+        final type = '${event['economic_type'] ?? ''}'.trim();
+        final pending = pendingEventIds.contains(eventId);
+        if (qtyDelta.unscaled > BigInt.zero) {
+          if (!sawInv || invNet <= BigInt.zero) {
+            if (type == 'saleReturn') {
+              throw FormatException(
+                'برگشت فروش ارز بدون بهای اصلی قابل اثبات نیست ($key).',
+              );
+            }
+            throw FormatException(
+              'تحصیل ارز بدون بهای دفترکل قابل اثبات نیست ($key).',
+            );
+          }
+          if (type == 'saleReturn') {
+            if (layer == null) {
+              throw FormatException(
+                'برگشت فروش ارز بدون لایه مبدأ رد شد ($key).',
+              );
+            }
+            final nextQty = ZarExactDecimal.parse(layer.remainingQuantity)
+                .add(qtyDelta);
+            layer.remainingQuantity = nextQty.toString();
+            layer.carryingCostToman += invNet;
+          } else {
+            layer = ZarMovingWeightedAverage.acquireOnto(
+              existing: layer,
+              workspaceId: workspaceId,
+              asset: ZarAssetIdentity.parse(key),
+              acquiredQuantity: qtyDelta.toString(),
+              acquisitionCostToman: invNet,
+              acquisitionEventId: eventId,
+              effectiveAt: DateTime.parse(
+                '${event['effective_at']}',
+              ).toUtc(),
+              policy: ZarAccountingPolicy.bootstrapV1,
+              method: 'moving_weighted_average',
+            );
+          }
+          continue;
+        }
+
+        final sold = ZarExactDecimal.parse(
+          qtyDelta.toString().replaceFirst('-', ''),
+        );
+        if (layer == null) {
+          throw FormatException(
+            'خروج ارز معلق بدون لایه بهای معتبر رد شد ($key).',
+          );
+        }
+        if (type == 'purchaseReturn') {
+          if (!sawInv || invNet >= BigInt.zero) {
+            throw FormatException(
+              'برگشت خرید ارز بدون بهای اصلی قابل اثبات نیست ($key).',
+            );
+          }
+          final nextQty = ZarExactDecimal.parse(layer.remainingQuantity).add(
+            ZarExactDecimal.parseSigned('-${sold.toString()}'),
+          );
+          final nextCarry = layer.carryingCostToman + invNet;
+          if (nextQty.unscaled < BigInt.zero || nextCarry < BigInt.zero) {
+            throw FormatException(
+              'برگشت خرید ارز لایه را نامعتبر می‌کند ($key).',
+            );
+          }
+          layer.remainingQuantity = nextQty.toString();
+          layer.carryingCostToman = nextCarry;
+          continue;
+        }
+        final simulated = ZarMovingWeightedAverage.allocateCogs(
+          layer: layer,
+          soldQuantity: sold.toString(),
+        );
+        if (pending) {
+          if (!sawInv) {
+            throw FormatException(
+              'تخصیص بهای فروش معلق بدون سطر موجودی رد شد ($key).',
+            );
+          }
+          final posted = -invNet;
+          if (posted != simulated) {
+            throw FormatException(
+              'تخصیص بهای فروش معلق با ترتیب متعارف لایه سرور سازگار نیست ($key).',
+            );
+          }
+        } else if (sawInv && -invNet != simulated) {
+          throw FormatException(
+            'تخصیص بهای فروش تأییدشده با بازپخش متعارف سازگار نیست ($key).',
+          );
+        }
+      }
+
+      if (!sawPoolEvent) continue;
+      if (layer == null) {
+        throw FormatException(
+          'بازپخش لایه بهای ارز ممکن نیست ($key).',
+        );
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).unscaled <
+              BigInt.zero ||
+          layer.carryingCostToman < BigInt.zero) {
+        throw FormatException(
+          'اثر معلق ارز با لایه سرور سازگار نیست ($key).',
+        );
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).unscaled ==
+              BigInt.zero &&
+          layer.carryingCostToman != BigInt.zero) {
+        throw FormatException(
+          'لایه ارز با مقدار صفر و بهای باقی‌مانده رد شد ($key).',
+        );
+      }
+
+      final layerRows = _db.select(
+        '''SELECT * FROM zar_acct_cost_basis
+           WHERE workspace_id = ? AND asset_identity_key = ?''',
+        [workspaceId, key],
+      );
+      if (layerRows.length > 1) {
+        throw FormatException(
+          'لایه بهای ارز سرور مبهم است ($key).',
+        );
+      }
+      final unitCost = ZarExactDecimal.parse(layer.remainingQuantity)
+                  .unscaled ==
+              BigInt.zero
+          ? '0'
+          : ZarExactDecimal.parse(layer.carryingCostToman.toString())
+                .divide(
+                  ZarExactDecimal.parse(layer.remainingQuantity),
+                  decimalPlaces: 0,
+                )
+                .toString();
+      if (layerRows.isEmpty) {
+        final payload = layer.toMap();
+        _db.execute(
+          '''INSERT INTO zar_acct_cost_basis(
+               basis_id, workspace_id, asset_identity_key, quantity,
+               unit_cost_toman, method, payload_json
+             ) VALUES (?,?,?,?,?,?,?)''',
+          [
+            payload['layerId'],
+            workspaceId,
+            key,
+            layer.remainingQuantity,
+            unitCost,
+            payload['method'],
+            jsonEncode(payload),
+          ],
+        );
+        continue;
+      }
+      final row = layerRows.single;
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json']}') as Map,
+      );
+      payload['remainingQuantity'] = layer.remainingQuantity;
+      payload['carryingCostToman'] = layer.carryingCostToman.toString();
+      _db.execute(
+        '''UPDATE zar_acct_cost_basis
+           SET quantity = ?, unit_cost_toman = ?, payload_json = ?
+           WHERE workspace_id = ? AND basis_id = ?''',
+        [
+          layer.remainingQuantity,
+          unitCost,
+          jsonEncode(payload),
+          workspaceId,
+          row['basis_id'],
+        ],
+      );
     }
   }
 
@@ -1884,8 +2361,9 @@ WHERE obligation_id = ? AND workspace_id = ?
     _db.execute(
       '''INSERT OR REPLACE INTO zar_acct_market_rates(
         quote_id, workspace_id, asset_identity_key, unit_price_toman,
-        quoted_at, source_kind, fineness, unit_label, source_label, actor_id
-      ) VALUES (?,?,?,?,?,?,?,?,?,?)''',
+        quoted_at, source_kind, fineness, unit_label, source_label, actor_id,
+        direction
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
       [
         quote.quoteId,
         quote.workspaceId,
@@ -1895,8 +2373,15 @@ WHERE obligation_id = ? AND workspace_id = ?
         quote.sourceKind.name,
         quote.fineness,
         quote.unitLabel,
-        quote.sourceLabel,
+        ZarMarketRateQuote.encodePersistedSourceLabel(
+          sourceLabel: quote.sourceLabel,
+          direction: quote.direction,
+        ),
         quote.actorId,
+        ZarMarketRateQuote.resolvePersistedDirection(
+          explicitDirection: quote.direction,
+          sourceLabel: quote.sourceLabel,
+        ),
       ],
     );
   }
@@ -1923,8 +2408,14 @@ WHERE obligation_id = ? AND workspace_id = ?
           ),
           fineness: r['fineness'] as String?,
           unitLabel: (r['unit_label'] as String?) ?? 'g',
-          sourceLabel: r['source_label'] as String?,
+          sourceLabel: ZarMarketRateQuote.decodePersistedSourceLabel(
+            r['source_label'] as String?,
+          ).sourceLabel,
           actorId: r['actor_id'] as String?,
+          direction: ZarMarketRateQuote.resolvePersistedDirection(
+            explicitDirection: r['direction'] as String?,
+            sourceLabel: r['source_label'] as String?,
+          ),
         ),
     ];
   }
@@ -5371,6 +5862,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     final payload = Map<String, Object?>.from(
       jsonDecode(row['payload_json'] as String) as Map,
     );
+    final priorLocal = (payload['obligationId'] as String?)?.trim() ?? '';
     payload['obligationId'] = sid;
     payload.remove('localObligationIdPrior');
     _db.execute(
@@ -5380,16 +5872,16 @@ WHERE obligation_id = ? AND workspace_id = ?
       [jsonEncode(payload), fp, eid],
     );
     // Keep fulfilment FK aligned only when the target obligation row exists.
+    // Never rewrite sibling recognized AR/AP fulfilments onto the native id.
     final oblExists = _db.select(
       'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
       [sid],
     );
     if (oblExists.isNotEmpty) {
-      _db.execute(
-        '''UPDATE zar_acct_obligation_fulfilments
-           SET obligation_id = ?
-           WHERE event_id = ? AND obligation_id != ?''',
-        [sid, eid, sid],
+      _retargetNativeDeliveryFulfilment(
+        eventId: eid,
+        serverObligationId: sid,
+        localObligationId: priorLocal.isNotEmpty ? priorLocal : sid,
       );
     }
   }
@@ -5513,16 +6005,16 @@ WHERE obligation_id = ? AND workspace_id = ?
       // Fulfilment FK can only move onto an already-present obligation row
       // (authoritative snapshot / agreement apply). Otherwise leave the local
       // fulfilment id; outbox+event still remapped for transport.
+      // Sibling recognized AR/AP rows stay on their own obligation ids.
       final oblExists = _db.select(
         'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
         [sid],
       );
       if (oblExists.isNotEmpty) {
-        _db.execute(
-          '''UPDATE zar_acct_obligation_fulfilments
-             SET obligation_id = ?
-             WHERE event_id = ? AND obligation_id = ?''',
-          [sid, eid, local],
+        _retargetNativeDeliveryFulfilment(
+          eventId: eid,
+          serverObligationId: sid,
+          localObligationId: local,
         );
       }
       _db.execute('COMMIT');
@@ -5720,17 +6212,18 @@ WHERE obligation_id = ? AND workspace_id = ?
     final wantAsset = assetIdentityKey.trim();
     final wantDir = direction.trim();
     final exclude = (excludeObligationId ?? '').trim();
-    final matches = <String>[];
+    final openMatches = <String>[];
+    final closedMatches = <String>[];
     for (final r in rows) {
       final rem = (r['remaining_quantity'] as String?) ?? '0';
-      if (ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero) continue;
+      final remainingZero =
+          ZarExactDecimal.parseSigned(rem).unscaled == BigInt.zero;
       final openRaw = r['is_open'];
       final isOpen =
           openRaw == 1 ||
           openRaw == true ||
           openRaw == '1' ||
           openRaw == 'true';
-      if (!isOpen) continue;
       final map = Map<String, Object?>.from(
         jsonDecode(r['payload_json'] as String) as Map,
       );
@@ -5752,12 +6245,21 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (wantKind.isNotEmpty && kind != wantKind) continue;
       if (linked == wantTrade && asset == wantAsset && dir == wantDir) {
         final oid = (r['obligation_id'] as String?)?.trim() ?? '';
-        if (oid.isNotEmpty && oid != exclude) matches.add(oid);
+        if (oid.isEmpty || oid == exclude) continue;
+        if (!remainingZero && isOpen) {
+          openMatches.add(oid);
+        } else {
+          closedMatches.add(oid);
+        }
       }
     }
-    // Missing or ambiguous correlation stays unresolved — never guess.
-    if (matches.length != 1) return null;
-    return matches.single;
+    // Prefer a unique open match. After pending local fulfilment, remaining
+    // may already be zero while the reminted server id is still required.
+    if (openMatches.length == 1) return openMatches.single;
+    if (openMatches.isEmpty && closedMatches.length == 1) {
+      return closedMatches.single;
+    }
+    return null;
   }
 
   /// True when durable effects exist for [eventId].
@@ -5835,6 +6337,14 @@ WHERE obligation_id = ? AND workspace_id = ?
       fallbackAudits: localAccounts['audits'] as Map<String, Object?>?,
     );
     _validateBackupJournals(backup, workspaceId: workspaceId);
+    _validateFxInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateFxCarryingAgainstGl(backup, workspaceId: workspaceId);
+    final keepWithNativeFulfilments =
+        _rewriteKeepFulfilmentsOntoProvenSnapshotObligations(
+          workspaceId: workspaceId,
+          backup: backup,
+          keep: keep,
+        );
     final c3EventMap = _remapC3BindingsIntoSnapshotBackup(
       workspaceId: workspaceId,
       backup: backup,
@@ -5931,14 +6441,33 @@ WHERE obligation_id = ? AND workspace_id = ?
         targetWorkspaceId: workspaceId,
         restoreC4LabPermitAuthority: false,
       );
-      // Drop keep fulfilments whose obligation was replaced by a different
-      // server id (chained local delivery rejected / not remapped). Blind
-      // merge caused FOREIGN KEY 787 after manufactured agreement+delivery.
-      _mergeInsertBackupRows(_filterKeepFulfilmentsToExistingObligations(keep));
+      // Native fulfilments were reminted onto proven snapshot obligation ids
+      // before restore. Remaining unmatched rejected/conflict rows may drop;
+      // a missing native fulfilment is not replaced by a sibling AR/AP row.
+      _mergeInsertBackupRows(
+        _filterKeepFulfilmentsToExistingObligations(keepWithNativeFulfilments),
+      );
+      // Server remaining/closure is authoritative for acknowledged effects.
+      // Apply only proven pending obligation deltas; never reconstruct every
+      // obligation as opened minus fulfilments (that reopens cancellations).
+      _applyPendingObligationEffects(
+        workspaceId: workspaceId,
+        keep: keepWithNativeFulfilments,
+        serverKeys: serverKeys,
+      );
       _mergeInsertBackupRows({
         'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
-        'costBasis': c4Keep['costBasis'],
+        'costBasis': {
+          'rows': [
+            ...(((c4Keep['costBasis'] as Map?)?['rows'] as List?) ?? const []),
+          ],
+        },
       });
+      _reconcilePendingFxCostLayers(
+        workspaceId: workspaceId,
+        keep: keep,
+      );
+      _validateDurableFxInventoryCostAndGl(workspaceId);
       // Preserve independently established local permit only on a trusted
       // disposable fixture; never import authority from the server map.
       if (disposableC4LabFixture) {
@@ -6141,6 +6670,522 @@ WHERE obligation_id = ? AND workspace_id = ?
     };
   }
 
+  /// Rewrite keep fulfilments whose native obligation was reminted on the
+  /// server. Sibling recognized AR/AP rows stay on their own ids. Unproven
+  /// remints fail closed unless the keep event is already rejected/conflict.
+  Map<String, Object?> _rewriteKeepFulfilmentsOntoProvenSnapshotObligations({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final snapshotOblIds = <String>{
+      for (final raw
+          in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['obligation_id'] ?? ''}'.trim().isNotEmpty)
+          '${raw['obligation_id']}'.trim(),
+    };
+    final keepOblIds = <String>{
+      for (final raw
+          in ((keep['obligations'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['obligation_id'] ?? ''}'.trim().isNotEmpty)
+          '${raw['obligation_id']}'.trim(),
+    };
+    final keepEventStatus = <String, String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['event_id'] ?? ''}'.trim().isNotEmpty)
+          '${raw['event_id']}'.trim(): '${raw['sync_status'] ?? ''}',
+    };
+    final rewritten = <Map<String, Object?>>[];
+    for (final raw
+        in ((keep['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final oid = '${row['obligation_id'] ?? ''}'.trim();
+      final eventId = '${row['event_id'] ?? ''}'.trim();
+      if (oid.isEmpty) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+        );
+      }
+      if (snapshotOblIds.contains(oid) || keepOblIds.contains(oid)) {
+        rewritten.add(row);
+        continue;
+      }
+      final reminted = _provenSnapshotRemintOfLocalObligation(
+        workspaceId: workspaceId,
+        backup: backup,
+        localObligationId: oid,
+      );
+      if (reminted != null && reminted.isNotEmpty) {
+        row['obligation_id'] = reminted;
+        try {
+          final payload = Map<String, Object?>.from(
+            jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+          );
+          payload['obligationId'] = reminted;
+          row['payload_json'] = jsonEncode(payload);
+        } on Object {
+          // Row identity is authoritative; unreadable payload stays as-is.
+        }
+        rewritten.add(row);
+        continue;
+      }
+      final status = keepEventStatus[eventId] ?? '';
+      if (status == ZarAccountingLedgerStore.syncRejected ||
+          status == ZarAccountingLedgerStore.syncConflict ||
+          status == 'rejected' ||
+          status == 'conflict') {
+        continue;
+      }
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ تبار ایفای تعهد حفظ نشد.',
+      );
+    }
+    return {
+      ...keep,
+      'fulfilments': {'rows': rewritten},
+    };
+  }
+
+  /// Unique snapshot remint of a still-present local obligation. Fulfilment
+  /// rows on the server are not required: the pending delivery may not have
+  /// posted yet. Economic facts alone are not identity.
+  String? _provenSnapshotRemintOfLocalObligation({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required String localObligationId,
+  }) {
+    final localKeys = _localObligationCorrelationMap(localObligationId);
+    if (localKeys == null) return null;
+    final localOpening = obligationOpeningEventId(localObligationId);
+    if (localOpening == null || localOpening.isEmpty) return null;
+    final localOpeningIdem = _localEventIdempotency(
+      workspaceId: workspaceId,
+      eventId: localOpening,
+    );
+    if (localOpeningIdem == null) return null;
+    final serverOpeningIds = <String>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['idempotency_key'] ?? ''}'.trim() != localOpeningIdem) {
+        continue;
+      }
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (eventId.isNotEmpty) serverOpeningIds.add(eventId);
+    }
+    if (serverOpeningIds.length != 1) return null;
+    final serverOpening = serverOpeningIds.single;
+    final opened = <String>[];
+    for (final raw
+        in ((backup['obligations'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final rowId = '${raw['obligation_id'] ?? ''}'.trim();
+      if (rowId.isEmpty) continue;
+      if ('${raw['event_id'] ?? ''}'.trim() != serverOpening) continue;
+      if (!_snapshotObligationMatchesLocalKeys(
+        row: Map<String, Object?>.from(raw),
+        localKeys: localKeys,
+      )) {
+        continue;
+      }
+      opened.add(rowId);
+    }
+    if (opened.length != 1) return null;
+    return opened.single;
+  }
+
+  /// Move only the native executory fulfilment onto the server obligation.
+  /// Recognized AR/AP sibling fulfilments are never retargeted.
+  void _retargetNativeDeliveryFulfilment({
+    required String eventId,
+    required String serverObligationId,
+    required String localObligationId,
+  }) {
+    final eid = eventId.trim();
+    final sid = serverObligationId.trim();
+    final local = localObligationId.trim();
+    if (eid.isEmpty || sid.isEmpty) return;
+    if (local.isNotEmpty) {
+      _db.execute(
+        '''UPDATE zar_acct_obligation_fulfilments
+           SET obligation_id = ?
+           WHERE event_id = ? AND obligation_id = ?''',
+        [sid, eid, local],
+      );
+    }
+    final targetKeys = obligationCorrelationKeys(sid);
+    if (targetKeys == null) return;
+    final rows = _db.select(
+      '''SELECT f.fulfilment_id, f.obligation_id, f.payload_json, o.payload_json AS obl_payload
+         FROM zar_acct_obligation_fulfilments f
+         JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
+         WHERE f.event_id = ? AND f.obligation_id != ?''',
+      [eid, sid],
+    );
+    for (final row in rows) {
+      Map<String, Object?> oblPayload;
+      try {
+        oblPayload = Map<String, Object?>.from(
+          jsonDecode('${row['obl_payload'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        continue;
+      }
+      final kind = '${oblPayload['economicKind'] ?? ''}'.trim();
+      if (kind == ZarObligationEconomicKind.recognizedPayable.name ||
+          kind == ZarObligationEconomicKind.recognizedReceivable.name) {
+        continue;
+      }
+      final linked =
+          '${oblPayload['linkedTradeId'] ?? oblPayload['sourceDealId'] ?? ''}'
+              .trim();
+      final asset = '${oblPayload['assetIdentity'] ?? ''}'.trim();
+      final direction = '${oblPayload['direction'] ?? ''}'.trim();
+      if (linked != targetKeys.linkedTradeId ||
+          asset != targetKeys.assetIdentityKey ||
+          direction != targetKeys.direction) {
+        continue;
+      }
+      final fulfilmentId = '${row['fulfilment_id'] ?? ''}'.trim();
+      if (fulfilmentId.isEmpty) continue;
+      var payloadJson = '${row['payload_json'] ?? '{}'}';
+      try {
+        final payload = Map<String, Object?>.from(
+          jsonDecode(payloadJson) as Map,
+        );
+        payload['obligationId'] = sid;
+        payloadJson = jsonEncode(payload);
+      } on Object {
+        // Keep original payload if it cannot be rewritten.
+      }
+      _db.execute(
+        '''UPDATE zar_acct_obligation_fulfilments
+           SET obligation_id = ?, payload_json = ?
+           WHERE fulfilment_id = ?''',
+        [sid, payloadJson, fulfilmentId],
+      );
+    }
+  }
+
+  bool _syncStatusUnusable(String status) =>
+      status == ZarAccountingLedgerStore.syncRejected ||
+      status == ZarAccountingLedgerStore.syncConflict ||
+      status == 'rejected' ||
+      status == 'conflict';
+
+  /// Keep authoritative remaining/closure after snapshot restore.
+  /// Apply only pending fulfilments and pending cancellations from [keep].
+  void _applyPendingObligationEffects({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+    required Set<String> serverKeys,
+  }) {
+    final pendingEventIds = <String>{};
+    final pendingEventKeys = <String, String>{};
+    for (final raw
+        in ((keep['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if (_syncStatusUnusable('${raw['sync_status'] ?? ''}')) continue;
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (eventId.isEmpty) continue;
+      pendingEventIds.add(eventId);
+      pendingEventKeys[eventId] = '${raw['idempotency_key'] ?? ''}'.trim();
+    }
+    bool alreadyOnServer(String eventId) {
+      final key = pendingEventKeys[eventId] ?? '';
+      return key.isNotEmpty && serverKeys.contains(key);
+    }
+    final pendingCancels = <String, Map<String, Object?>>{};
+    for (final raw
+        in ((keep['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      if ('${raw['economic_type'] ?? ''}' != 'agreementCancellation') continue;
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (!pendingEventIds.contains(eventId)) continue;
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${raw['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'رویداد ابطال معلق خراب است؛ ادغام اسنپ‌شات متوقف شد.',
+        );
+      }
+      final tradeId = '${payload['tradeId'] ?? ''}'.trim();
+      if (tradeId.isEmpty) {
+        throw const FormatException(
+          'ابطال معلق بدون شناسه معامله رد شد.',
+        );
+      }
+      if (pendingCancels.containsKey(tradeId)) {
+        throw const FormatException(
+          'ابطال معلق برای یک معامله مبهم است.',
+        );
+      }
+      pendingCancels[tradeId] = {
+        'eventId': eventId,
+        'effectiveAt': '${raw['effective_at'] ?? ''}'.trim(),
+        'payload': payload,
+      };
+    }
+
+    final pendingFulfilments = <String, List<Map<String, Object?>>>{};
+    for (final raw
+        in ((keep['fulfilments'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final eventId = '${raw['event_id'] ?? ''}'.trim();
+      if (!pendingEventIds.contains(eventId)) continue;
+      final oid = '${raw['obligation_id'] ?? ''}'.trim();
+      if (oid.isEmpty) continue;
+      if (alreadyOnServer(eventId)) continue;
+      pendingFulfilments
+          .putIfAbsent(oid, () => <Map<String, Object?>>[])
+          .add(Map<String, Object?>.from(raw));
+    }
+    final obligations = _db.select(
+      '''SELECT obligation_id, opened_quantity, remaining_quantity, is_open,
+                payload_json
+         FROM zar_acct_obligations WHERE workspace_id = ?''',
+      [workspaceId],
+    );
+    for (final obl in obligations) {
+      final oid = '${obl['obligation_id'] ?? ''}'.trim();
+      if (oid.isEmpty) continue;
+      final original = ZarExactDecimal.parse(
+        '${obl['opened_quantity'] ?? '0'}',
+      );
+      var remaining = ZarExactDecimal.parse(
+        '${obl['remaining_quantity'] ?? '0'}',
+      );
+      if (remaining.unscaled < BigInt.zero ||
+          original
+                  .add(
+                    ZarExactDecimal.parseSigned('-${remaining.toString()}'),
+                  )
+                  .unscaled <
+              BigInt.zero) {
+        throw const FormatException(
+          'مانده معتبر سرور برای تعهد خارج از بازه است.',
+        );
+      }
+      Map<String, Object?> payload;
+      try {
+        payload = Map<String, Object?>.from(
+          jsonDecode('${obl['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException(
+          'تعهد محلی خراب است؛ اعمال اثر معلق ممکن نیست.',
+        );
+      }
+      final linkedTrade =
+          '${payload['linkedTradeId'] ?? payload['sourceDealId'] ?? ''}'.trim();
+      final economicKind = '${payload['economicKind'] ?? ''}'.trim();
+      final restoredClosedAt = payload['closedAt'];
+      final restoredOpen =
+          obl['is_open'] == 1 ||
+          obl['is_open'] == true ||
+          obl['is_open'] == '1';
+
+      final ackTypes = <String>{};
+      var hasAnyFulfilment = false;
+      var ackFulfilled = ZarExactDecimal.parse('0');
+      for (final ful in _db.select(
+        '''SELECT f.quantity, e.sync_status, e.economic_type, e.event_id
+           FROM zar_acct_obligation_fulfilments f
+           JOIN zar_acct_events e ON e.event_id = f.event_id
+           WHERE f.workspace_id = ? AND f.obligation_id = ?''',
+        [workspaceId, oid],
+      )) {
+        if (_syncStatusUnusable('${ful['sync_status'] ?? ''}')) continue;
+        hasAnyFulfilment = true;
+        final eventId = '${ful['event_id'] ?? ''}'.trim();
+        if (pendingEventIds.contains(eventId) && !alreadyOnServer(eventId)) {
+          continue;
+        }
+        ackFulfilled = ackFulfilled.add(
+          ZarExactDecimal.parse('${ful['quantity'] ?? '0'}'),
+        );
+        final economicType = '${ful['economic_type'] ?? ''}'.trim();
+        if (economicType.isNotEmpty) ackTypes.add(economicType);
+      }
+
+      String? lastPendingFulfilmentAt;
+      var pendingQty = ZarExactDecimal.parse('0');
+      final pendingTypes = <String>{};
+      for (final ful in pendingFulfilments[oid] ?? const []) {
+        pendingQty = pendingQty.add(
+          ZarExactDecimal.parse('${ful['quantity'] ?? '0'}'),
+        );
+        final at = '${ful['at'] ?? ''}'.trim();
+        if (at.isNotEmpty) lastPendingFulfilmentAt = at;
+        final eventId = '${ful['event_id'] ?? ''}'.trim();
+        final ev = _db.select(
+          'SELECT economic_type FROM zar_acct_events WHERE event_id = ?',
+          [eventId],
+        );
+        if (ev.isNotEmpty) {
+          final t = '${ev.first['economic_type'] ?? ''}'.trim();
+          if (t.isNotEmpty) pendingTypes.add(t);
+        }
+      }
+
+      if (pendingQty.unscaled > BigInt.zero) {
+        bool qtyEq(ZarExactDecimal left, ZarExactDecimal right) =>
+            left
+                .add(ZarExactDecimal.parseSigned('-${right.toString()}'))
+                .unscaled ==
+            BigInt.zero;
+        bool qtyLte(ZarExactDecimal left, ZarExactDecimal right) =>
+            right
+                .add(ZarExactDecimal.parseSigned('-${left.toString()}'))
+                .unscaled >=
+            BigInt.zero;
+        final afterAck = original.add(
+          ZarExactDecimal.parseSigned('-${ackFulfilled.toString()}'),
+        );
+        final afterPending = afterAck.add(
+          ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
+        );
+        final mixedReturnAndSettlement =
+            (ackTypes.contains('saleReturn') ||
+                ackTypes.contains('purchaseReturn')) &&
+            (pendingTypes.contains('collection') ||
+                pendingTypes.contains('payablePayment'));
+        final remainingClosed =
+            remaining.unscaled == BigInt.zero && !restoredOpen;
+        final currentValid =
+            remaining.unscaled >= BigInt.zero &&
+            original
+                    .add(
+                      ZarExactDecimal.parseSigned('-${remaining.toString()}'),
+                    )
+                    .unscaled >=
+                BigInt.zero;
+        final cancelledWithoutFulfilment =
+            remainingClosed &&
+            !hasAnyFulfilment &&
+            original.unscaled > BigInt.zero;
+        if (cancelledWithoutFulfilment) {
+          throw const FormatException(
+            'اثر معلق ایفا با مانده معتبر تعهد سازگار نیست؛ ادغام رد شد.',
+          );
+        }
+        final alreadyApplied =
+            afterPending.unscaled >= BigInt.zero &&
+            qtyEq(remaining, afterPending);
+        final pendingNotYetApplied = qtyEq(remaining, afterAck);
+        if (alreadyApplied) {
+          // Snapshot/keep already carries remaining after these pending rows.
+        } else if (pendingNotYetApplied) {
+          final next = remaining.add(
+            ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
+          );
+          if (next.unscaled < BigInt.zero) {
+            if (!mixedReturnAndSettlement ||
+                !remainingClosed ||
+                !currentValid) {
+              throw const FormatException(
+                'اثر معلق ایفا با مانده معتبر تعهد سازگار نیست؛ ادغام رد شد.',
+              );
+            }
+          } else {
+            remaining = next;
+          }
+        } else if (mixedReturnAndSettlement &&
+            remainingClosed &&
+            currentValid) {
+          // Accepted C5: return can close remaining before pending collection.
+        } else if (currentValid &&
+            afterPending.unscaled >= BigInt.zero &&
+            qtyLte(remaining, afterPending)) {
+          // Snapshot remaining already reflects pending effects even when
+          // acknowledged fulfilment rows are absent from the snapshot.
+        } else if (currentValid && qtyLte(pendingQty, remaining)) {
+          remaining = remaining.add(
+            ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
+          );
+        } else {
+          throw const FormatException(
+            'اثر معلق ایفا با مانده معتبر تعهد سازگار نیست؛ ادغام رد شد.',
+          );
+        }
+      }
+
+      final pendingCancel = pendingCancels[linkedTrade];
+      if (pendingCancel != null && alreadyOnServer('${pendingCancel['eventId']}')) {
+        pendingCancels.remove(linkedTrade);
+      }
+      final livePendingCancel = pendingCancels[linkedTrade];
+      if (livePendingCancel != null) {
+        final cancelEventId = '${livePendingCancel['eventId'] ?? ''}'.trim();
+        var foreignFulfilment = false;
+        for (final ful in _db.select(
+          '''SELECT f.event_id, e.sync_status, e.economic_type
+             FROM zar_acct_obligation_fulfilments f
+             JOIN zar_acct_events e ON e.event_id = f.event_id
+             WHERE f.workspace_id = ? AND f.obligation_id = ?''',
+          [workspaceId, oid],
+        )) {
+          if (_syncStatusUnusable('${ful['sync_status'] ?? ''}')) continue;
+          final eventId = '${ful['event_id'] ?? ''}'.trim();
+          if (eventId == cancelEventId) continue;
+          if ('${ful['economic_type'] ?? ''}' == 'agreementCancellation') {
+            continue;
+          }
+          foreignFulfilment = true;
+        }
+        if (foreignFulfilment) {
+          throw const FormatException(
+            'ابطال معلق با تاریخچه ایفای تعهد سازگار نیست.',
+          );
+        }
+        if (economicKind.isNotEmpty && economicKind != 'executoryTrade') {
+          throw const FormatException(
+            'ابطال معلق فقط تعهد اجرایی توافق را می‌بندد.',
+          );
+        }
+        remaining = ZarExactDecimal.parse('0');
+        final cancelAt = '${livePendingCancel['effectiveAt'] ?? ''}'.trim();
+        if (cancelAt.isEmpty) {
+          throw const FormatException(
+            'ابطال معلق بدون زمان مؤثر رد شد.',
+          );
+        }
+        payload['closedAt'] = cancelAt;
+        payload['cancelledByEventId'] = livePendingCancel['eventId'];
+      } else if (remaining.unscaled == BigInt.zero) {
+        payload['closedAt'] ??=
+            lastPendingFulfilmentAt ?? restoredClosedAt ?? payload['openedAt'];
+      } else {
+        if (!restoredOpen && remaining.unscaled > BigInt.zero) {
+          throw const FormatException(
+            'تعهد بسته‌شده سرور با مانده باز محلی ناسازگار است.',
+          );
+        }
+        payload['closedAt'] = restoredClosedAt;
+      }
+
+      payload['remainingQuantity'] = remaining.toString();
+      final closed = remaining.unscaled == BigInt.zero;
+      _db.execute(
+        '''UPDATE zar_acct_obligations
+           SET remaining_quantity = ?, is_open = ?, payload_json = ?
+           WHERE obligation_id = ? AND workspace_id = ?''',
+        [
+          remaining.toString(),
+          closed ? 0 : 1,
+          jsonEncode(payload),
+          oid,
+          workspaceId,
+        ],
+      );
+    }
+  }
+
   void _stripHeldEventsFromServerBackup({
     required String workspaceId,
     required Map<String, Object?> backup,
@@ -6330,8 +7375,12 @@ WHERE obligation_id = ? AND workspace_id = ?
         ),
       },
       'audits': {'rows': <Map<String, Object?>>[]},
-      // Do NOT keep stale local cost layers — server cost basis is authoritative.
-      'costBasis': {'rows': <Map<String, Object?>>[]},
+      // Server FX/gold cost basis stays authoritative. Pending native FX
+      // effects are reconciled after restore; local layers are never copied
+      // over a newer server pool.
+      'costBasis': {
+        'rows': <Map<String, Object?>>[],
+      },
       'accounts': {'rows': <Map<String, Object?>>[]},
       'periods': {'rows': <Map<String, Object?>>[]},
       'policies': {'rows': <Map<String, Object?>>[]},
@@ -8525,6 +9574,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       'unit_label',
       'source_label',
       'actor_id',
+      'direction',
     ], 'marketRates');
     insertRows('zar_acct_melted_lots', [
       'workspace_id',

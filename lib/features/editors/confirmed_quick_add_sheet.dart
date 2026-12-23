@@ -743,7 +743,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   }
 
   String? _postedGoldConsideration(ZarDealPricing? pricing) {
-    if (_isGold && (_operation == 'خرید' || _operation == 'فروش')) {
+    if ((_isGold || _asset == 'ارز') &&
+        (_operation == 'خرید' || _operation == 'فروش')) {
       final agreed = _agreedConsideration.text.trim();
       if (agreed.isNotEmpty) {
         return normalizeDecimal(agreed).split('.').first;
@@ -1449,7 +1450,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
       ),
     ],
-    if (_isGold && (_operation == 'خرید' || _operation == 'فروش')) ...[
+    if ((_isGold || _asset == 'ارز') &&
+        (_operation == 'خرید' || _operation == 'فروش')) ...[
       const SizedBox(height: 10),
       TextField(
         key: const ValueKey('quick-add-agreed-consideration'),
