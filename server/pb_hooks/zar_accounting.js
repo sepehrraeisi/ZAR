@@ -71,6 +71,25 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
       throw new BadRequestError(code + ' exceeds trusted minor-unit scale ' + scale + '.');
     }
   }
+  if (key.indexOf('coin:') === 0) {
+    const catalogId = key.substring('coin:'.length).trim();
+    if (
+      !catalogId ||
+      catalogId.indexOf('|') >= 0 ||
+      catalogId.indexOf('gold:') === 0 ||
+      catalogId.indexOf('silver:') === 0 ||
+      catalogId.indexOf('currency:') === 0 ||
+      catalogId.indexOf('bar:') === 0 ||
+      catalogId.indexOf('bullion:') === 0
+    ) {
+      throw new BadRequestError('coin identity must be a workspace catalog id.');
+    }
+    qty = zarAcctMath.zarAcctRequirePositiveDecimal(qty, 'quantity');
+    if (!/^[1-9][0-9]*$/.test(String(qty))) {
+      throw new BadRequestError('coin quantity must be a positive integer.');
+    }
+    return qty;
+  }
   if (key.indexOf('gold:') === 0 || key.indexOf('silver:') === 0) {
     const fineness = key.split(':')[1] || '';
     if (!/^\d{3,4}$/.test(fineness)) {
@@ -1116,6 +1135,55 @@ function zarAccountingIsNativeFxAssetKey(assetKey) {
   );
 }
 
+function zarAccountingIsCoinAssetKey(assetKey) {
+  return String(assetKey || '').indexOf('coin:') === 0;
+}
+
+function zarAccountingInventoryRoleForAssetKey(assetKey) {
+  const key = String(assetKey || '');
+  if (key.indexOf('currency:') === 0) return 'inventory_fx';
+  if (key.indexOf('coin:') === 0) return 'inventory_coin';
+  return 'inventory_gold';
+}
+
+function zarAccountingAssertCoinCatalog(app, workspaceId, assetKey, forNewTrade) {
+  const key = String(assetKey || '');
+  if (key.indexOf('coin:') !== 0) return;
+  const catalogId = key.substring('coin:'.length).trim();
+  let rows = [];
+  try {
+    rows = app.findRecordsByFilter('zar_coin_types', 'id != ""', '', 500, 0);
+  } catch (_) {
+    rows = [];
+  }
+  if (!rows.length) return;
+  let found = null;
+  let foundWorkspace = '';
+  for (const row of rows) {
+    const data = zarAccountingPlainData(row.get('data'));
+    const id = String(data.id || '').trim();
+    if (id === catalogId || String(row.id) === catalogId) {
+      found = data;
+      foundWorkspace = String(row.get('workspace') || '');
+      break;
+    }
+  }
+  if (!found) {
+    throw new BadRequestError('unknown coin catalog identity: ' + catalogId);
+  }
+  if (foundWorkspace && foundWorkspace !== String(workspaceId)) {
+    throw new BadRequestError('coin catalog identity belongs to another workspace.');
+  }
+  if (forNewTrade && found.archived) {
+    throw new BadRequestError('archived coin identity cannot be used for a new trade.');
+  }
+  if (forNewTrade && String(found.defaultPricingMethod || '') === 'perGram') {
+    throw new BadRequestError(
+      'unsupported gram-based Parsian coin posting is blocked.',
+    );
+  }
+}
+
 function zarAccountingNativeFxSaleCogsFromEffects(effects) {
   let cogs = '0';
   let saw = false;
@@ -1146,13 +1214,13 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   }
   if (economicType !== 'delivery') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX sale delivery.',
+      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
     );
   }
   const obligationId = String(payload.obligationId || '').trim();
   if (!obligationId) {
     throw new BadRequestError(
-      'native FX sale COGS precondition requires obligationId.',
+      'sale COGS precondition requires obligationId.',
     );
   }
   let obl = null;
@@ -1163,15 +1231,17 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   }
   if (!obl || String(obl.get('workspace') || '') !== String(workspaceId)) {
     throw new BadRequestError(
-      'native FX sale COGS precondition obligation is missing.',
+      'sale COGS precondition obligation is missing.',
     );
   }
   const odata = zarAccountingPlainData(obl.get('data'));
   const assetKey = String(odata.assetIdentityKey || '');
   const dir = odata.direction || 'receive';
-  if (!zarAccountingIsNativeFxAssetKey(assetKey) || dir !== 'deliver') {
+  const nativeFx = zarAccountingIsNativeFxAssetKey(assetKey);
+  const coinSale = zarAccountingIsCoinAssetKey(assetKey);
+  if ((!nativeFx && !coinSale) || dir !== 'deliver') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX sale delivery.',
+      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
     );
   }
   const expected = zarAcctMath.zarAcctNormalizeIntString(
@@ -1181,7 +1251,9 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   const actual = zarAccountingNativeFxSaleCogsFromEffects(effects) || '0';
   if (actual !== expected) {
     throw new BadRequestError(
-      'native FX sale COGS precondition failed; pending sale retained.',
+      nativeFx
+        ? 'native FX sale COGS precondition failed; pending sale retained.'
+        : 'coin sale COGS precondition failed; pending sale retained.',
     );
   }
 }
@@ -1228,12 +1300,12 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.unit || payload.unitLabel,
         mgOpts,
       );
+      zarAccountingAssertCoinCatalog(app, workspaceId, assetKey, true);
       const cost = zarAccountingRequirePositiveToman(
         payload.carryingCostToman,
         'carryingCostToman',
       );
-      const isFx = assetKey.indexOf('currency:') === 0;
-      const invRole = isFx ? 'inventory_fx' : 'inventory_gold';
+      const invRole = zarAccountingInventoryRoleForAssetKey(assetKey);
       const costEffect = zarAccountingAcquireCostLayerEffect(
         app,
         workspaceId,
@@ -1339,6 +1411,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           mgOpts,
         );
       }
+      zarAccountingAssertCoinCatalog(app, workspaceId, assetKey, true);
       const consideration = zarAccountingRequirePositiveToman(
         payload.amountToman,
         'amountToman',
@@ -1686,8 +1759,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         remAfter,
       );
       const assetKey = String(odata.assetIdentityKey || '');
-      const isFx = assetKey.indexOf('currency:') === 0;
-      const invRole = isFx ? 'inventory_fx' : 'inventory_gold';
+      const invRole = zarAccountingInventoryRoleForAssetKey(assetKey);
       const dir = odata.direction || 'receive';
       const isBuy = dir === 'receive';
       const tradeId = odata.linkedTradeId || null;
@@ -2948,6 +3020,7 @@ function zarAccountingRoleToAccountId(role) {
     cash_control: 'acct-1100',
     inventory_fx: 'acct-1300',
     inventory_gold: 'acct-1400',
+    inventory_coin: 'acct-1420',
     ar_control: 'acct-1500',
     supplier_advances: 'acct-1600',
     ap_control: 'acct-2100',

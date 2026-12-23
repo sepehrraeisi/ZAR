@@ -84,6 +84,7 @@ List<ZarAccount> zarBootstrapDefaultChartOfAccounts({
       name: 'موجودی سکه',
       type: ZarAccountType.asset,
       normal: ZarNormalBalance.debit,
+      role: ZarAccountSystemRole.inventoryCoin,
       parent: 'acct-1000',
     ),
     acct(

@@ -14,6 +14,7 @@ export 'reporting/zar_market_quote_selection.dart';
 export 'zar_accounting_types.dart';
 export 'zar_asset_identity.dart';
 export 'zar_asset_posting_validation.dart';
+export 'zar_inventory_accounting.dart';
 export 'zar_manufactured_piece.dart';
 export 'zar_manufactured_pricing.dart';
 export 'zar_melted_canonical_fineness.dart';

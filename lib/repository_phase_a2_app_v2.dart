@@ -461,6 +461,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         writer: _liveWriter!,
         quickAdd: _quickAddBridge!,
         industryAuthority: _localIndustryTradingAuthority(),
+        coinCatalog: _coinCatalogAuthority(),
       );
       _bindAccountingSnapshotHydrate();
       return;
@@ -489,9 +490,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       writer: _liveWriter!,
       quickAdd: _quickAddBridge!,
       industryAuthority: _localIndustryTradingAuthority(),
+      coinCatalog: _coinCatalogAuthority(),
     );
     _bindAccountingSnapshotHydrate();
   }
+
+  ZarCoinCatalogAuthority _coinCatalogAuthority() =>
+      ZarMemoryCoinCatalogAuthority.fromTypes(
+        workspaceId: widget.businessId,
+        types: _store.coinTypes,
+      );
 
   ZarLocalIndustryTradingAuthority? _localIndustryTradingAuthority() {
     final db = _accountingDb;
@@ -1089,12 +1097,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final isSettlement =
         draft.operation == 'دریافت' || draft.operation == 'تحویل';
     if (draft.asset == 'سکه') {
-      if (ZarAccountingFeatureFlags.foundationEnabled) {
-        throw const FormatException(
-          'ثبت سکه از مسیر حسابداری یکپارچه هنوز پشتیبانی نمی‌شود.',
+      if (!ZarAccountingFeatureFlags.foundationEnabled) {
+        final coinId = await _saveCoinQuickAdd(
+          draft,
+          isSettlement: isSettlement,
         );
+        onSaved?.call(coinId);
+        return;
       }
-      final coinId = await _saveCoinQuickAdd(
+      final coinId = await _saveCanonicalCoinQuickAdd(
         draft,
         isSettlement: isSettlement,
       );
@@ -1610,6 +1621,173 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           fineness: line.fineness,
         ),
     ];
+  }
+
+  Future<String> _saveCanonicalCoinQuickAdd(
+    QuickAddDraft draft, {
+    required bool isSettlement,
+  }) async {
+    if (draft.coinLines.isEmpty) {
+      throw const FormatException('سطر سکه را کامل کنید.');
+    }
+    _ensureAccountingCoreReady();
+    final cmds = _financialCommands;
+    if (cmds == null) {
+      throw const FormatException('Accounting Core برای Quick Add آماده نیست.');
+    }
+    final boundLines = await _coinLinesBoundToWorkspace(draft.coinLines);
+    final typeIds = {for (final line in boundLines) line.coinTypeId};
+    if (typeIds.length != 1) {
+      throw const FormatException(
+        'هر ثبت مالی سکه باید یک هویت کاتالوگ داشته باشد.',
+      );
+    }
+    var qty = 0;
+    for (final line in boundLines) {
+      qty += line.quantity;
+    }
+    final total = isSettlement
+        ? BigInt.from(draft.coinSettlementValuation?.totalToman.wholeTomans ?? 0)
+        : BigInt.from(draft.coinDealPricing?.totalToman.wholeTomans ?? 0);
+    if (!isSettlement && total <= BigInt.zero) {
+      throw const FormatException('قیمت سکه را وارد کنید.');
+    }
+    final nowLocal = DateTime.now();
+    final transactionTime = draft.time ?? TimeOfDay.fromDateTime(nowLocal);
+    final gregorian = draft.date.toGregorian();
+    final eventAt = DateTime(
+      gregorian.year,
+      gregorian.month,
+      gregorian.day,
+      transactionTime.hour,
+      transactionTime.minute,
+    ).toUtc();
+    final id =
+        (draft.operationIdentity != null &&
+            draft.operationIdentity!.trim().isNotEmpty)
+        ? draft.operationIdentity!.trim()
+        : zarNewId('n');
+    final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
+    setState(() => _writing = true);
+    try {
+      void writeCoinOps() {
+        if (isSettlement) {
+          _accountingRepo!.insertOpsSettlementRaw(
+            id: id,
+            businessId: widget.businessId,
+            personId: draft.personId,
+            direction: draft.operation == 'دریافت' ? 'receive' : 'deliver',
+            assetType: 'coin',
+            scheduledAtMicros: eventAt.microsecondsSinceEpoch,
+            hasTime: true,
+            status: 'open',
+            note: draft.note.isEmpty ? null : draft.note,
+            createdBy: _actorId,
+            createdAtMicros: nowMicros,
+            updatedAtMicros: nowMicros,
+            cashboxId: draft.cashboxId,
+          );
+          for (var i = 0; i < boundLines.length; i++) {
+            final line = boundLines[i];
+            _accountingRepo!.insertOpsSettlementCoinLineRaw(
+              settlementId: id,
+              lineId: line.id,
+              position: i,
+              coinTypeId: line.coinTypeId,
+              coinTypeNameSnapshot: line.coinTypeNameSnapshot,
+              quantity: line.quantity,
+              weightPerPieceGrams: line.weightPerPieceGrams,
+              fineness: line.fineness,
+            );
+          }
+          return;
+        }
+        _accountingRepo!.insertOpsDealRaw(
+          id: id,
+          businessId: widget.businessId,
+          type: draft.operation == 'فروش' ? 'sell' : 'buy',
+          personId: draft.personId,
+          assetType: 'coin',
+          dealAtMicros: eventAt.microsecondsSinceEpoch,
+          status: 'active',
+          createdBy: _actorId,
+          createdAtMicros: nowMicros,
+          updatedAtMicros: nowMicros,
+          pricingKind: 'coin',
+          totalToman: total.toInt(),
+          note: draft.note.isEmpty ? null : draft.note,
+          cashboxId: draft.cashboxId,
+        );
+        for (var i = 0; i < boundLines.length; i++) {
+          final line = boundLines[i];
+          final priced = draft.coinDealPricing!.lines.length > i
+              ? draft.coinDealPricing!.lines[i]
+              : null;
+          _accountingRepo!.insertOpsDealCoinLineRaw(
+            dealId: id,
+            lineId: line.id,
+            position: i,
+            coinTypeId: line.coinTypeId,
+            coinTypeNameSnapshot: line.coinTypeNameSnapshot,
+            quantity: line.quantity,
+            pricingMethod:
+                priced?.method.name ?? ZarCoinPricingMethod.perPiece.name,
+            unitPriceToman: priced?.unitPriceToman.wholeTomans ?? 0,
+            rowTotalToman: priced?.rowTotalToman.wholeTomans ?? 0,
+            weightPerPieceGrams: line.weightPerPieceGrams,
+            fineness: line.fineness,
+          );
+        }
+      }
+
+      final posted = isSettlement
+          ? cmds.postQuickAdd(
+              permissions: _resolveFinancialPermissions(),
+              workspaceId: widget.businessId,
+              opsDocumentId: id,
+              operation: draft.operation,
+              assetLabel: 'سکه',
+              personId: draft.personId,
+              amount: '$qty',
+              currencyCode: null,
+              goldFineness: boundLines.first.coinTypeId,
+              totalToman: total > BigInt.zero ? total : null,
+              cashboxId: draft.cashboxId,
+              actorId: _actorId,
+              effectiveAt: eventAt,
+              deliveredQuantity: '$qty',
+              opsWriter: writeCoinOps,
+            )
+          : const ZarCoinQuickAddSubmission().submit(
+              cmds: cmds,
+              permissions: _resolveFinancialPermissions(),
+              workspaceId: widget.businessId,
+              opsDocumentId: id,
+              operation: draft.operation,
+              personId: draft.personId,
+              coinLines: boundLines,
+              totalToman: total,
+              cashboxId: draft.cashboxId,
+              actorId: _actorId,
+              effectiveAt: eventAt,
+              deliveredQuantity: (draft.deliveredQuantity ?? '').trim(),
+              settledToman:
+                  (draft.settledToman == null ||
+                      draft.settledToman!.trim().isEmpty)
+                  ? null
+                  : BigInt.parse(
+                      normalizeDecimal(draft.settledToman!).split('.').first,
+                    ),
+              opsWriter: writeCoinOps,
+            );
+      if (!posted.allowed || posted.value == null) {
+        throw FormatException(posted.denialFa ?? 'ثبت سکه مجاز نیست.');
+      }
+      if (mounted) setState(() {});
+      return id;
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
   }
 
   Future<String> _saveCoinQuickAdd(
@@ -2347,6 +2525,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
+        coinPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarCoinProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -2781,6 +2968,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
+          coinReportsFa: ZarCoinProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
         ),
       ),
     );
@@ -2975,8 +3169,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               )
               .value ??
           '—';
-      // Coin identity not supported by canonical cash projector — not operational.
-      coinFa = 'ناموجود';
+      coinFa = ZarCoinProductionConsumers.home(
+        accountingRepo: _accountingRepo!,
+        permissions: permissions,
+        workspaceId: widget.businessId,
+        actorId: _actorId,
+        cashboxId: _homeActiveCashboxId,
+        quotes: _accountingRepo!.db.listMarketRateQuotes(
+          widget.businessId,
+        ),
+        coinOnlyWorkspace:
+            activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.coinsBars),
+        mixedIndustryWorkspace:
+            activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.coinsBars),
+      ).dashboardFa;
     } else {
       final inventory = const ZarOperationalInventoryProjector().project(
         deals: _store.deals,
@@ -3282,6 +3490,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         fxInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
                 return ZarFxProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        coinCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarCoinProductionConsumers.cashbox(
                   accountingRepo: _accountingRepo!,
                   permissions: _resolveFinancialPermissions(),
                   workspaceId: widget.businessId,

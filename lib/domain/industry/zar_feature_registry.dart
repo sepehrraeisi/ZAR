@@ -8,7 +8,7 @@ abstract final class ZarFeatureRegistry {
     ZarBusinessActivity.manufacturedGold: ZarCapabilityReadiness.undeveloped,
     ZarBusinessActivity.jewelry: ZarCapabilityReadiness.roadmap,
     ZarBusinessActivity.silver: ZarCapabilityReadiness.undeveloped,
-    ZarBusinessActivity.coinsBars: ZarCapabilityReadiness.undeveloped,
+    ZarBusinessActivity.coinsBars: ZarCapabilityReadiness.ready,
     ZarBusinessActivity.mixed: ZarCapabilityReadiness.ready,
     ZarBusinessActivity.custom: ZarCapabilityReadiness.ready,
   };

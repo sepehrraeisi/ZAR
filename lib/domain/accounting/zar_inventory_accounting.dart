@@ -1,0 +1,156 @@
+import 'zar_accounting_types.dart';
+import 'zar_asset_identity.dart';
+import '../zar_domain_models.dart';
+
+/// Shared inventory-role selection for canonical posting.
+///
+/// Currency posts to FX inventory, catalogued coins to coin inventory,
+/// and remaining families (melted/manufactured/silver) to gold inventory.
+abstract final class ZarInventoryAccounting {
+  static String inventoryRoleForAsset(ZarAssetIdentity asset) {
+    switch (asset.assetType) {
+      case ZarAssetType.currency:
+        return ZarAccountSystemRole.inventoryFx;
+      case ZarAssetType.coin:
+        return ZarAccountSystemRole.inventoryCoin;
+      default:
+        return ZarAccountSystemRole.inventoryGold;
+    }
+  }
+
+  static String inventoryRoleForAssetKey(String assetKey) {
+    final key = assetKey.trim();
+    if (key.startsWith('currency:')) return ZarAccountSystemRole.inventoryFx;
+    if (key.startsWith('coin:')) return ZarAccountSystemRole.inventoryCoin;
+    return ZarAccountSystemRole.inventoryGold;
+  }
+
+  static bool isCoinKey(String key) => key.trim().startsWith('coin:');
+
+  static String coinCatalogId(ZarAssetIdentity asset) {
+    if (asset.assetType != ZarAssetType.coin) {
+      throw FormatException('هویت سکه نامعتبر است: ${asset.key}');
+    }
+    return asset.key.substring('coin:'.length).trim();
+  }
+}
+
+/// Workspace coin-catalog membership for new canonical coin posts.
+class ZarCoinCatalogRecord {
+  const ZarCoinCatalogRecord({
+    required this.id,
+    required this.workspaceId,
+    required this.archived,
+    required this.pricingMethod,
+    this.weightGrams,
+    this.fineness,
+  });
+
+  factory ZarCoinCatalogRecord.fromType({
+    required ZarCoinType type,
+    required String workspaceId,
+  }) => ZarCoinCatalogRecord(
+    id: type.id,
+    workspaceId: workspaceId,
+    archived: type.archived,
+    pricingMethod: type.defaultPricingMethod,
+    weightGrams: type.defaultWeightGrams,
+    fineness: type.defaultFineness,
+  );
+
+  final String id;
+  final String workspaceId;
+  final bool archived;
+  final ZarCoinPricingMethod pricingMethod;
+  final String? weightGrams;
+  final String? fineness;
+}
+
+/// Optional catalog authority. When null, structural identity checks still run
+/// (C2 unconfigured harness). When attached, unknown/archived/foreign/gram
+/// Parsian identities fail closed for new trades.
+abstract class ZarCoinCatalogAuthority {
+  ZarCoinCatalogRecord? lookup({
+    required String workspaceId,
+    required String catalogId,
+  });
+}
+
+class ZarMemoryCoinCatalogAuthority implements ZarCoinCatalogAuthority {
+  ZarMemoryCoinCatalogAuthority(this.records);
+
+  final List<ZarCoinCatalogRecord> records;
+
+  factory ZarMemoryCoinCatalogAuthority.fromTypes({
+    required String workspaceId,
+    required Iterable<ZarCoinType> types,
+  }) => ZarMemoryCoinCatalogAuthority([
+    for (final type in types)
+      ZarCoinCatalogRecord.fromType(type: type, workspaceId: workspaceId),
+  ]);
+
+  @override
+  ZarCoinCatalogRecord? lookup({
+    required String workspaceId,
+    required String catalogId,
+  }) {
+    for (final row in records) {
+      if (row.workspaceId == workspaceId && row.id == catalogId) return row;
+    }
+    return null;
+  }
+}
+
+abstract final class ZarCoinIdentityGate {
+  static void requireStructural(ZarAssetIdentity asset) {
+    if (asset.assetType != ZarAssetType.coin) return;
+    final id = ZarInventoryAccounting.coinCatalogId(asset);
+    if (id.isEmpty) {
+      throw const FormatException('شناسه سکه الزامی است.');
+    }
+    if (id.contains('|') ||
+        id.startsWith('gold:') ||
+        id.startsWith('silver:') ||
+        id.startsWith('currency:') ||
+        id.startsWith('bar:') ||
+        id.startsWith('bullion:')) {
+      throw const FormatException(
+        'هویت سکه باید شناسه کاتالوگ فضای کاری باشد و به طلا/نقره/ارز نگاشت نشود.',
+      );
+    }
+  }
+
+  static void requireCatalogForNewTrade({
+    required ZarAssetIdentity asset,
+    required String workspaceId,
+    ZarCoinCatalogAuthority? catalog,
+  }) {
+    requireStructural(asset);
+    if (asset.assetType != ZarAssetType.coin || catalog == null) return;
+    final id = ZarInventoryAccounting.coinCatalogId(asset);
+    final row = catalog.lookup(workspaceId: workspaceId, catalogId: id);
+    if (row == null) {
+      throw FormatException('هویت سکه در کاتالوگ این فضای کاری نیست: $id');
+    }
+    if (row.workspaceId != workspaceId) {
+      throw const FormatException('هویت سکه متعلق به فضای کاری دیگری است.');
+    }
+    if (row.archived) {
+      throw const FormatException(
+        'سکه بایگانی‌شده برای معامله جدید مجاز نیست.',
+      );
+    }
+    if (row.pricingMethod == ZarCoinPricingMethod.perGram) {
+      final weight = (row.weightGrams ?? '').trim();
+      final fineness = (row.fineness ?? '').trim();
+      if (weight.isEmpty || fineness.isEmpty) {
+        throw const FormatException(
+          'سکه پارسیان گرمی بدون هویت قطعه‌ای، وزن و عیار ثابت مسدود است.',
+        );
+      }
+      throw const FormatException(
+        'معامله سکه گرمی پشتیبانی‌نشده است؛ فقط قطعه کاتالوگ‌شده با وزن و عیار مجاز است.',
+      );
+    }
+  }
+}

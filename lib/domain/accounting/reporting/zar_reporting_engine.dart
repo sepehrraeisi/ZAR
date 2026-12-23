@@ -3,6 +3,7 @@ import '../zar_account.dart';
 import '../zar_accounting_ledger_store.dart';
 import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
+import '../zar_inventory_accounting.dart';
 import '../zar_journal.dart';
 import '../zar_cost_layer_reconciliation.dart';
 import '../zar_obligation_scope.dart';
@@ -226,6 +227,7 @@ class ZarReportingEngine {
           if (acct.accountType == ZarAccountType.asset &&
               (acct.systemRole == ZarAccountSystemRole.inventoryGold ||
                   acct.systemRole == ZarAccountSystemRole.inventoryFx ||
+                  acct.systemRole == ZarAccountSystemRole.inventoryCoin ||
                   acct.code.startsWith('14') ||
                   acct.code == '1300')) {
             invCredit += line.creditToman;
@@ -1029,7 +1031,11 @@ class ZarReportingEngine {
       var carryingAvailable = true;
       var carrying = BigInt.zero;
       BigInt? wac;
-      if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
+      if (identity.assetType == ZarAssetType.coin &&
+          store.historicalCoinCarryingOnGoldUnproven()) {
+        carryingAvailable = false;
+        incomplete = true;
+      } else if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
         carryingAvailable = false;
         incomplete = true;
       } else if (asOf != null && _sharesInventoryAccount(key, keys)) {
@@ -1175,9 +1181,7 @@ class ZarReportingEngine {
   String? _inventoryAccountId(String assetKey) {
     if (assetKey == 'currency:TOMAN') return null;
     final identity = ZarAssetIdentity.parse(assetKey);
-    final role = identity.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final role = ZarInventoryAccounting.inventoryRoleForAsset(identity);
     return store.findRole(role)?.accountId;
   }
 
@@ -1578,7 +1582,8 @@ class ZarReportingEngine {
     for (final account in store.accounts.values) {
       final role = account.systemRole;
       if (role != ZarAccountSystemRole.inventoryGold &&
-          role != ZarAccountSystemRole.inventoryFx) {
+          role != ZarAccountSystemRole.inventoryFx &&
+          role != ZarAccountSystemRole.inventoryCoin) {
         continue;
       }
       if (groups.containsKey(account.accountId)) continue;

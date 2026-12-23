@@ -171,7 +171,7 @@ class ZarQuickAddCanonicalBridge {
 
     // Non-TOMAN receive/deliver → fulfill open asset obligation (gold/USD).
     if (isReceive || isDeliver) {
-      if (assetLabel == 'سکه' || assetLabel == 'جواهر') {
+      if (assetLabel == 'جواهر') {
         throw FormatException(
           'مسیر $assetLabel در Accounting Core فعلاً غیرفعال است.',
         );
@@ -455,6 +455,23 @@ class ZarQuickAddCanonicalBridge {
         );
       }
       return ZarAssetIdentity.manufacturedPiece(pieceId);
+    }
+    if (assetLabel == 'سکه') {
+      final catalogId = (goldFineness ?? '').trim();
+      if (catalogId.isEmpty) {
+        throw const FormatException(
+          'شناسه کاتالوگ سکه الزامی است؛ هویت ساختگی ایجاد نمی‌شود.',
+        );
+      }
+      if (catalogId.startsWith('gold:') ||
+          catalogId.startsWith('silver:') ||
+          catalogId.startsWith('currency:') ||
+          catalogId.contains('|')) {
+        throw const FormatException(
+          'نیت سکه نمی‌تواند به طلا، نقره یا ارز نگاشت شود.',
+        );
+      }
+      return ZarAssetIdentity.coin(catalogId);
     }
     if (assetLabel == 'طلا' || assetLabel == 'طلای آب‌شده') {
       final fineness = goldFineness?.trim();
