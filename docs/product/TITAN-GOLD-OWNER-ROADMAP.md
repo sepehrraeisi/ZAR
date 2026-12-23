@@ -19,7 +19,7 @@
 | E0 | ممیزی و برنامه‌ریزی ۱۵۳ الزام | مبنای برنامه‌ریزی پذیرفته، نه تکمیل محصول |
 | E1 | هسته حسابداری و قراردادها | بسته‌های E1-A تا E1-C5 پذیرفته DEV |
 | Documentation gate | مرجع واحد وضعیت، شواهد و موانع | پذیرفته فقط حاکمیت مستندات |
-| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E فقط آماده‌سازی دامنه، پیاده‌سازی مجاز نیست |
+| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E دامنهٔ اصلاح‌شده در انتظار بازبینی مستقل و مجوز مالک، پیاده‌سازی مجاز نیست |
 | E3 | زیرساخت، امنیت و دوام داده | پیش رو؛ بخشی از قابلیت‌ها موجود ولی پذیرش کامل باز |
 | E4 | رفتار و یکپارچگی محصول | پیش رو |
 | E5 | پذیرش مهندسی جامع | پیش رو |
@@ -75,13 +75,13 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز E2-D:** پذیرش مستقل review `6478409523` روی SHA مهندسی `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`، مستندات شواهد `b7c849c30a9e4b43959546b8ec36a9a88474fc93` و pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`. وضعیت: **E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**. R1، R2، R3، R4-A و R4-B بسته‌اند. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#225](https://github.com/sepehrraeisi/ZAR/pull/225) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. Flutter **۱۱۲۹ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. FX-01/02/03 جزئی می‌مانند. FX-04 رسمی باز می‌ماند. پیش‌شرط اختیاری هزینه حمل برای مسیر آفلاین DEV محافظت‌شده پذیرفته شد، نه اجرای سراسری سرور تولید. E2-D بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-E سکه/شمش. سند دامنه: `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`. ثبت پذیرش/دامنه: `8d4506322390551e5e6f0483030e09c0b0160a32`. **E2-E — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** پیاده‌سازی E2-E بدون بازبینی مستقل دامنه و مجوز صریح جداگانهٔ مالک مجاز نیست.
+**گام بعدی مشروط:** بازبینی مستقل دامنهٔ اصلاح‌شدهٔ E2-E. سند دامنه: `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`. بازبینی قبلی: `6478720743` روی `5af2ceb827fd80f1bf2e0c1172f2bcbed402cee2`. **E2-E — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.** پیشنهاد سیاست مالک هنوز مصوب نیست. اگر بعداً مجوز داده شود، دامنهٔ پیاده‌سازی سکه-only است؛ شمش معوق می‌ماند؛ COIN-01 تکمیل اعلام نمی‌شود. پیاده‌سازی E2-E بدون بازبینی مستقل دامنهٔ اصلاح‌شده، تصمیم سیاست مالک و مجوز صریح جداگانهٔ مالک مجاز نیست.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |
 | --- | --- |
 | E2-D ارز/صرافی | کاتالوگ چند ارز، حساب اشخاص، موجودی و استخر هزینه مستقل، خرید/فروش تومان‌محور، نرخ توافقی دقیق و نقل قول جهتی، spread و سود مدیریتی؛ کارمزد و تبدیل FX به FX و تبدیل طلا به ارز معوق؛ FX-04 رسمی نیازمند سیاست |
-| E2-E سکه/شمش | هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر، خرید/فروش/تسویه، هزینه و سود مستقل، حباب/ارزش بازار جدا از سود، حفظ خطوط معامله و بکاپ |
+| E2-E سکه/شمش | محصول: هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر شمش. دامنهٔ اصلاح‌شدهٔ فعلی فقط پیشنهاد سکه-only است؛ شمش معوق تا قرارداد هویت/واحد مصوب؛ COIN-01 تکمیل نیست |
 | E2-F نقره | هویت و عیار/واحد مستقل، موجودی، تعهد، قیمت، هزینه و گزارش؛ بدون ادغام با طلا |
 | E2-G جواهر | قطعه، سنگ/فلز، قیراط، گواهی، اجرت، هزینه مشخص، خرید/فروش/مرجوعی و امانت/گزارش |
 | E2-TX-core | TX-14 اجرت/تخفیف/هزینه، TX-15 تبدیل/کسری/انبارگردانی، TX-16 تسویه چنددارایی با نرخ/زمان/سیاست صریح؛ ردیابی جداگانه و بدون netting پنهان |
@@ -124,7 +124,7 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - هر بسته فقط در دامنه و شناسه‌های مصوب؛ تصمیم جدید مالی/تجاری نیازمند مالک و متخصص در جای لازم؛ تست سبز کافی نیست.
 - بعد از هر پذیرش/رد یا تغییر مسیر، Project State، coverage matrix، blockers و شواهد همان بسته را به‌روز کنید؛ این نقشه را نیز با تاریخ و checkpoint تازه هماهنگ کنید، بدون حذف snapshot تاریخی یا تغییر InitialStatus. اگر داده متفاوت شد، Project State و شواهد دقیق اولویت دارند.
 - در گزارش پایان هر بسته: کار انجام‌شده، شناسه‌ها، SHA پیاده‌سازی/شواهد، نتیجه تست و runtime، محدودیت‌ها، مرحله بعد مجاز. وضعیت DEV، محصول و production جدا.
-- این نقشه پس از ثبت پذیرش محدود DEV بستهٔ E2-D و آماده‌سازی دامنهٔ E2-E روی شاخه `feature/e2d-fx-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED**.
+- این نقشه پس از اصلاح دامنهٔ E2-E روی شاخه `feature/e2d-fx-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION**.
 
 ## ۱۲. مراجع رسمی
 - [Project State](TITAN-GOLD-PROJECT-STATE.md) — وضعیت جاری و SHAهای پذیرفته
@@ -140,5 +140,5 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - [C5 five-path implementation evidence](../stabilization/E2C5-MELTED-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-21.md) — پذیرش مستقل bounded DEV ثبت شد؛ پذیرش محصول نیست
 - [E2-D FX design and implementation scope](../stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md) — قرارداد دامنهٔ مصوب  
 - [E2-D FX five-path implementation evidence](../stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md) — پذیرش مستقل bounded DEV ثبت شد؛ پذیرش محصول نیست  
-- [E2-E coin/bullion design and implementation scope](../stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md) — آماده‌سازی دامنه؛ پیاده‌سازی مجاز نیست
+- [E2-E coin/bullion design and implementation scope](../stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md) — دامنهٔ اصلاح‌شده؛ پیاده‌سازی مجاز نیست
 - [Product index](README.md) — فهرست مراجع
