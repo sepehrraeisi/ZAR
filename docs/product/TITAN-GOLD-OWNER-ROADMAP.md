@@ -75,7 +75,7 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز E2-D:** پذیرش مستقل review `6478409523` روی SHA مهندسی `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`، مستندات شواهد `b7c849c30a9e4b43959546b8ec36a9a88474fc93` و pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`. وضعیت: **E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**. R1، R2، R3، R4-A و R4-B بسته‌اند. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#225](https://github.com/sepehrraeisi/ZAR/pull/225) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. Flutter **۱۱۲۹ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. FX-01/02/03 جزئی می‌مانند. FX-04 رسمی باز می‌ماند. پیش‌شرط اختیاری هزینه حمل برای مسیر آفلاین DEV محافظت‌شده پذیرفته شد، نه اجرای سراسری سرور تولید. E2-D بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-E سکه/شمش. سند دامنه: `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`. **E2-E — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** پیاده‌سازی E2-E بدون بازبینی مستقل دامنه و مجوز صریح جداگانهٔ مالک مجاز نیست.
+**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-E سکه/شمش. سند دامنه: `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`. ثبت پذیرش/دامنه: `8d4506322390551e5e6f0483030e09c0b0160a32`. **E2-E — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** پیاده‌سازی E2-E بدون بازبینی مستقل دامنه و مجوز صریح جداگانهٔ مالک مجاز نیست.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |

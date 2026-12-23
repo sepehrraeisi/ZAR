@@ -190,6 +190,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-D reviewed evidence documentation SHA | `b7c849c30a9e4b43959546b8ec36a9a88474fc93` — docs-only vs engineering `ae37d91…`; not a recursive CI pin |
 | E2-D reviewed pointer tip | `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2` — docs-only; not a recursive CI pin |
 | E2-D independent acceptance review | [`6478409523`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478409523) — **ACCEPTED — BOUNDED DEV SCOPE ONLY** |
+| E2-D closure / E2-E scope recording SHA | `8d4506322390551e5e6f0483030e09c0b0160a32` — docs-only vs reviewed pointer `4ec0037…`; not a recursive CI pin |
 | E2-E coin/bullion design and implementation scope | `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md` — **DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED** |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
