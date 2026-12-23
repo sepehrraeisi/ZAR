@@ -35,6 +35,7 @@
 | Residual-reviewed documentation pointer | `60d752405ca7b0193f0f392c031d8b7f5902de77` |
 | Prior correction evidence documentation SHA | `fe4d35003c56a07f75d0118cfb5ef6ea4ebf4d16` — docs-only vs engineering `566b307…`; not a recursive CI pin |
 | Residual correction engineering SHA | `4b2bcef3108148a343bb6df824fc38e30b49b675` |
+| Residual correction evidence documentation SHA | recorded on the documentation pointer after this evidence commit; docs-only; not a recursive CI pin |
 | Intermediate correction SHA | `12056a9768f40c0a772b3f56dd240b8c7434067f` — GitGuardian incident `44083566`; superseded; not the current engineering pin |
 | Implementation branch | `feature/e2e-coin-fivepath-integration` — stacked on `feature/e2d-fx-fivepath-integration` @ `ab19e22…` |
 | Draft implementation PR | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) — **Draft/unmerged** |
