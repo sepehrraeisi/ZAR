@@ -183,7 +183,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-D implementation evidence | `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md` — not independent acceptance |
 | E2-D prior documentation SHA / pointer | `95441b0ca2435af3d43eee63c8b9cd140b597113` / `284945879d2e54c6abdb17e234dec711d70234aa` — docs-only vs engineering `ad237af…`; not a recursive CI pin |
 | E2-D residual documentation SHA / pointer | `354bbc30f2eb27de668f6e8c5c9ab5a3c15f2b61` / `039e9a5a6a8b4f7a6cfd7c5594212d9832f5f082` — docs-only vs engineering `d256d2e…`; not a recursive CI pin |
-| E2-D documentation SHA | recorded after this final-narrow evidence commit; docs-only vs engineering `28056f0…`; not a recursive CI pin |
+| E2-D documentation SHA | `23b89561eb91e0b05dc8562cc54754190a6f4751` — docs-only vs engineering `28056f0…`; not a recursive CI pin |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
 | E2-C4 prior docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |

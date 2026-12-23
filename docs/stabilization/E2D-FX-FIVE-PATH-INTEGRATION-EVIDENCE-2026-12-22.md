@@ -41,7 +41,7 @@
 | Prior documentation SHA / pointer | `354bbc30f2eb27de668f6e8c5c9ab5a3c15f2b61` / `039e9a5a6a8b4f7a6cfd7c5594212d9832f5f082` — docs-only vs engineering `d256d2e…`; not a recursive CI pin |
 | Independent final narrow review | [`6469826226`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6469826226) — **NOT ACCEPTED**; remaining R4-B server posting authority |
 | Engineering SHA (final narrow R4-B server posting hold) | `28056f0948613e69399a43b45704befe5e6e9cf1` |
-| Documentation SHA | recorded after this final-narrow evidence commit; docs-only vs engineering `28056f0…`; not claimed as five-check green |
+| Documentation SHA | `23b89561eb91e0b05dc8562cc54754190a6f4751` — docs-only vs engineering `28056f0…`; not claimed as five-check green |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
