@@ -180,6 +180,111 @@ void main() {
     ];
   }
 
+  List<String> durableFingerprint(
+    ZarAccountingSqlite db, {
+    bool includeOutbox = true,
+    bool includeSyncStatus = true,
+  }) {
+    String dump(String sql) => [
+      for (final r in db.rawDatabase.select(sql))
+        r.values.map((v) => '$v').join('|'),
+    ].join(';');
+    return [
+      dump(
+        includeSyncStatus
+            ? '''SELECT event_id, economic_type, sync_status, idempotency_key,
+                        payload_fingerprint, effective_at, posting_seq
+                 FROM zar_acct_events ORDER BY event_id'''
+            : '''SELECT event_id, economic_type, idempotency_key,
+                        payload_fingerprint, effective_at, posting_seq
+                 FROM zar_acct_events ORDER BY event_id''',
+      ),
+      dump(
+        '''SELECT journal_id, event_id, document_number
+           FROM zar_acct_journals ORDER BY journal_id''',
+      ),
+      dump(
+        '''SELECT journal_id, account_id, debit_toman, credit_toman,
+                  asset_identity_key
+           FROM zar_acct_journal_lines
+           ORDER BY journal_id, account_id, debit_toman, credit_toman''',
+      ),
+      dump(
+        '''SELECT event_id, asset_identity_key, quantity_delta, cashbox_id
+           FROM zar_acct_movements
+           ORDER BY event_id, asset_identity_key, quantity_delta''',
+      ),
+      dump(
+        '''SELECT obligation_id, remaining_quantity, is_open,
+                  asset_identity_key, direction, payload_json
+           FROM zar_acct_obligations ORDER BY obligation_id''',
+      ),
+      dump(
+        '''SELECT basis_id, asset_identity_key, payload_json
+           FROM zar_acct_cost_basis ORDER BY basis_id''',
+      ),
+      if (includeOutbox)
+        dump(
+          '''SELECT entity_id, status, last_error
+             FROM zar_sync_outbox_entries ORDER BY entity_id, status''',
+        ),
+    ];
+  }
+
+  List<String> financialIdentity(ZarAccountingSqlite db) => durableFingerprint(
+    db,
+    includeOutbox: false,
+    includeSyncStatus: false,
+  );
+
+  BigInt localInventoryCredit(ZarAccountingSqlite db, String idempotencyKey) {
+    final rows = db.rawDatabase.select(
+      '''SELECT l.credit_toman
+         FROM zar_acct_journal_lines l
+         JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+         JOIN zar_acct_events e ON e.event_id = j.event_id
+         JOIN zar_acct_accounts a ON a.account_id = l.account_id
+         WHERE e.idempotency_key = ? AND a.system_role = 'inventory_fx' ''',
+      [idempotencyKey],
+    );
+    var credit = BigInt.zero;
+    for (final r in rows) {
+      credit += BigInt.parse('${r['credit_toman'] ?? '0'}');
+    }
+    return credit;
+  }
+
+  ({String remaining, BigInt carrying}) serverCostLayer(
+    Map<String, Object?> snap,
+    String assetKey,
+  ) {
+    for (final raw in (snap['costBasis'] as List? ?? const [])) {
+      final row = Map<String, Object?>.from(raw as Map);
+      final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
+      final key =
+          '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'.trim();
+      if (key != assetKey) continue;
+      return (
+        remaining: '${data['remainingQuantity'] ?? data['quantity'] ?? ''}',
+        carrying: BigInt.parse('${data['carryingCostToman'] ?? '0'}'),
+      );
+    }
+    throw StateError('server cost layer missing for $assetKey');
+  }
+
+  Future<List<Map<String, Object?>>> pendingOutbox(ZarAccountingSqlite db) async {
+    final rows = await ZarSyncOutbox(db.local!).pending();
+    return [
+      for (final r in rows)
+        {
+          'entityId': r.entityId,
+          'status': r.status,
+          'lastError': r.lastError,
+          'payload': r.payloadJson,
+        },
+    ];
+  }
+
   Future<void> postT05({
     required dynamic h,
     required String prefix,
@@ -363,6 +468,11 @@ void main() {
         )).toString();
       }
       expect(usdMove, '600');
+      expect(serverCostLayer(snap, 'currency:USD').remaining, '600');
+      expect(
+        serverCostLayer(snap, 'currency:USD').carrying,
+        BigInt.from(60000000),
+      );
       final afterFirst = (await serverEvents(h.remote)).length;
       await cloud.drainOutbox();
       expect((await serverEvents(h.remote)).length, afterFirst);
@@ -1261,10 +1371,21 @@ void main() {
         );
       }
 
-      // Case A: sale ordered before competing receipt — allocation 100 is canonical.
-      final a = await boot('r4b-after');
+      // Case A: sale effective date precedes competing receipt. Local replay
+      // may keep 190/3900, but server POST would allocate from current 200/4000.
+      // Drain must hold the incompatible sale; no silent reprice.
+      final a = await boot('r4b-after', codes: const ['USD', 'EUR']);
       final cloudA = cloudFor(db: a.db, repo: a.repo, remote: a.remote);
       await seedPool(a, 'r4ba');
+      a.writer.postOpeningInventory(
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '50',
+        carryingCostToman: BigInt.from(3000000),
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'r4ba-eur-open',
+      );
       await cloudA.drainOutbox();
       a.repo.rehydrateFromSqlite();
       expect(
@@ -1353,10 +1474,159 @@ void main() {
         BigInt.from(3900),
       );
       expect(await pendingCount(a.db), greaterThan(0));
+      expect(localInventoryCredit(a.db, 'r4ba-sd'), BigInt.from(100));
+      final saleEventId = [
+        for (final r in a.db.rawDatabase.select(
+          "SELECT event_id FROM zar_acct_events WHERE idempotency_key = 'r4ba-sd'",
+        ))
+          '${r['event_id']}',
+      ].single;
+
+      final serverBeforeDrain = await a.remote.fetchAccountingSnapshot();
+      final serverLayerBefore = serverCostLayer(serverBeforeDrain, 'currency:USD');
+      expect(serverLayerBefore.remaining, '200');
+      expect(serverLayerBefore.carrying, BigInt.from(4000));
+      final serverEventsBefore = [
+        for (final e in (serverBeforeDrain['events'] as List? ?? const []))
+          '${(e as Map)['idempotencyKey'] ?? ''}',
+      ]..sort();
+      expect(serverEventsBefore.contains('r4ba-sd'), isFalse);
+
+      await cloudA.drainOutbox();
+      a.repo.rehydrateFromSqlite();
+      final serverAfterDrain = await a.remote.fetchAccountingSnapshot();
+      final serverEventsAfter = [
+        for (final e in await serverEvents(a.remote))
+          '${e['idempotencyKey'] ?? ''}',
+      ];
+      expect(serverEventsAfter.contains('r4ba-sd'), isFalse);
+      expect(
+        serverCostLayer(serverAfterDrain, 'currency:USD').remaining,
+        '200',
+      );
+      expect(
+        serverCostLayer(serverAfterDrain, 'currency:USD').carrying,
+        BigInt.from(4000),
+      );
+      expect(localInventoryCredit(a.db, 'r4ba-sd'), BigInt.from(100));
+      expect(
+        a.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        '190',
+      );
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        BigInt.from(3900),
+      );
+      expect(await pendingCount(a.db), greaterThan(0));
+      final held = await pendingOutbox(a.db);
+      expect(
+        held.any(
+          (row) =>
+              '${row['payload']}'.contains('r4ba-sd') &&
+              '${row['lastError'] ?? ''}'.contains('cost'),
+        ),
+        isTrue,
+      );
+      expect(
+        [
+          for (final r in a.db.rawDatabase.select(
+            "SELECT event_id FROM zar_acct_events WHERE idempotency_key = 'r4ba-sd'",
+          ))
+            '${r['event_id']}',
+        ].single,
+        saleEventId,
+      );
+
+      final eurSell = a.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: ZarAssetIdentity.currency('EUR'),
+        quantity: '10',
+        amountToman: BigInt.from(700000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 3)),
+        tradeId: 'r4ba-eur-sell',
+        idempotencyKey: 'r4ba-eur-sell',
+      );
+      expect(eurSell.allowed, isTrue, reason: eurSell.denialFa);
+      a.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: eurSell.value!.obligationsCreated
+            .firstWhere(
+              (o) =>
+                  o.assetIdentity.key == 'currency:EUR' &&
+                  o.direction == ZarObligationDirection.deliver,
+            )
+            .obligationId,
+        quantity: '10',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 3)),
+        settleAmountToman: BigInt.from(700000),
+        idempotencyKey: 'r4ba-eur-sd',
+      );
+      await cloudA.drainOutbox();
+      a.repo.rehydrateFromSqlite();
+      final afterEur = [
+        for (final e in await serverEvents(a.remote))
+          '${e['idempotencyKey'] ?? ''}',
+      ];
+      expect(afterEur.contains('r4ba-eur-sd'), isTrue);
+      expect(afterEur.contains('r4ba-sd'), isFalse);
+      expect(localInventoryCredit(a.db, 'r4ba-sd'), BigInt.from(100));
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        BigInt.from(3900),
+      );
+      final holdFinancial = financialIdentity(a.db);
+
+      final snapHold = await a.remote.fetchAccountingSnapshot();
+      a.db.applyServerAccountingSnapshot(
+        snapHold,
+        workspaceId: pb!.workspaceId,
+      );
+      a.repo.rehydrateFromSqlite();
+      expect(localInventoryCredit(a.db, 'r4ba-sd'), BigInt.from(100));
+      expect(financialIdentity(a.db), holdFinancial);
+      expect(
+        [
+          for (final e in await serverEvents(a.remote))
+            '${e['idempotencyKey'] ?? ''}',
+        ].contains('r4ba-sd'),
+        isFalse,
+      );
       a.db.close();
+      final reopened = await ZarAccountingSqlite.openUnifiedFile(a.path);
+      final repo2 = ZarPersistentAccountingRepository(
+        db: reopened,
+        workspaceId: pb!.workspaceId,
+        enqueueOutbox: true,
+      );
+      repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+      repo2.rehydrateFromSqlite();
+      expect(localInventoryCredit(reopened, 'r4ba-sd'), BigInt.from(100));
+      expect(financialIdentity(reopened), holdFinancial);
+      expect(await pendingCount(reopened), greaterThan(0));
+      final cloud2 = cloudFor(db: reopened, repo: repo2, remote: a.remote);
+      final eventsBeforeReplay = (await serverEvents(a.remote)).length;
+      await cloud2.drainOutbox();
+      expect((await serverEvents(a.remote)).length, eventsBeforeReplay);
+      expect(
+        [
+          for (final e in await serverEvents(a.remote))
+            '${e['idempotencyKey'] ?? ''}',
+        ].contains('r4ba-sd'),
+        isFalse,
+      );
+      reopened.close();
       b.db.close();
     },
-    timeout: const Timeout(Duration(minutes: 5)),
+    timeout: const Timeout(Duration(minutes: 6)),
   );
 
   test(
@@ -1467,6 +1737,14 @@ void main() {
       final beforePending = await pendingCount(a.db);
       expect(beforeQty, '90');
       expect(beforeCarry, BigInt.from(900));
+      expect(localInventoryCredit(a.db, 'r4bb-sd'), BigInt.from(100));
+      final beforeDurable = durableFingerprint(a.db);
+      final serverBefore = await a.remote.fetchAccountingSnapshot();
+      expect(serverCostLayer(serverBefore, 'currency:USD').remaining, '200');
+      expect(
+        serverCostLayer(serverBefore, 'currency:USD').carrying,
+        BigInt.from(4000),
+      );
 
       Object? failure;
       try {
@@ -1491,6 +1769,54 @@ void main() {
         beforeCarry,
       );
       expect(await pendingCount(a.db), beforePending);
+      expect(localInventoryCredit(a.db, 'r4bb-sd'), BigInt.from(100));
+      expect(durableFingerprint(a.db), beforeDurable);
+      final beforeFinancial = financialIdentity(a.db);
+      final saleEventId = [
+        for (final r in a.db.rawDatabase.select(
+          "SELECT event_id FROM zar_acct_events WHERE idempotency_key = 'r4bb-sd'",
+        ))
+          '${r['event_id']}',
+      ].single;
+      await cloudA.drainOutbox();
+      a.repo.rehydrateFromSqlite();
+      expect(
+        [
+          for (final e in await serverEvents(a.remote))
+            '${e['idempotencyKey'] ?? ''}',
+        ].contains('r4bb-sd'),
+        isFalse,
+      );
+      expect(localInventoryCredit(a.db, 'r4bb-sd'), BigInt.from(100));
+      expect(
+        a.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        beforeQty,
+      );
+      expect(
+        a.repo.memoryStore.costLayerForAsset('currency:USD')!.carryingCostToman,
+        beforeCarry,
+      );
+      expect(await pendingCount(a.db), beforePending);
+      expect(financialIdentity(a.db), beforeFinancial);
+      expect(
+        [
+          for (final r in a.db.rawDatabase.select(
+            "SELECT event_id FROM zar_acct_events WHERE idempotency_key = 'r4bb-sd'",
+          ))
+            '${r['event_id']}',
+        ].single,
+        saleEventId,
+      );
+      expect(
+        serverCostLayer(
+          await a.remote.fetchAccountingSnapshot(),
+          'currency:USD',
+        ).carrying,
+        BigInt.from(4000),
+      );
       a.db.close();
       b.db.close();
     },

@@ -17,6 +17,7 @@ import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_accounting_types.dart';
 import '../../domain/accounting/zar_c4_noloss_policy.dart';
 import '../../domain/accounting/zar_canonical_command.dart';
+import '../../domain/accounting/zar_cost_basis.dart';
 import '../zar_domain_backup_codec.dart';
 import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
@@ -572,6 +573,25 @@ class ZarCloudOfflineRepository
                 );
                 command = Map<String, Object?>.from(env2['command'] as Map);
                 accountingType = '${command['economicType'] ?? ''}';
+              }
+              // Server POST allocates COGS from the current acknowledged layer.
+              // A backdated pending sale whose immutable local COGS would be
+              // repriced by that basis must stay held; do not POST.
+              if (await _fxSaleWouldRepriceOnServerPost(
+                eventId: fresh.entityId,
+                command: command,
+                envelope: envelope,
+              )) {
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError:
+                      'waiting for compatible server cost basis; pending FX sale retained',
+                );
+                if (deliveryAsset.isNotEmpty) {
+                  pendingDeliveryAssets.add(deliveryAsset);
+                }
+                continue;
               }
             }
             await _outbox.markAttempt(entry.id, attempts: fresh.attempts + 1);
@@ -2140,6 +2160,110 @@ class ZarCloudOfflineRepository
       } catch (_) {}
     }
     return false;
+  }
+
+  bool _isNativeFxKey(String key) =>
+      key.startsWith('currency:') &&
+      key != 'currency:TOMAN' &&
+      key != 'currency:IRR';
+
+  /// True when posting this pending native-FX sale would change immutable COGS
+  /// because the server allocates from its current cost layer.
+  Future<bool> _fxSaleWouldRepriceOnServerPost({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final asset = await _deliveryAssetIdentity(
+      deliveryCommand: command,
+      deliveryEnvelope: envelope,
+    );
+    if (!_isNativeFxKey(asset)) return false;
+
+    var outboundQty = '';
+    try {
+      final moves = accounting.rawDatabase.select(
+        '''SELECT quantity_delta FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+        [_remote.workspaceId, eventId, asset],
+      );
+      for (final row in moves) {
+        final delta = '${row['quantity_delta'] ?? '0'}'.trim();
+        if (delta.startsWith('-') && delta != '-0') {
+          outboundQty = delta.substring(1);
+        }
+      }
+    } catch (_) {
+      return true;
+    }
+    if (outboundQty.isEmpty) return false;
+
+    BigInt localCogs;
+    try {
+      final credits = accounting.rawDatabase.select(
+        '''SELECT l.credit_toman
+           FROM zar_acct_journal_lines l
+           JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+           JOIN zar_acct_accounts a ON a.account_id = l.account_id
+           WHERE l.workspace_id = ? AND j.event_id = ?
+             AND a.system_role = ?''',
+        [
+          _remote.workspaceId,
+          eventId,
+          ZarAccountSystemRole.inventoryFx,
+        ],
+      );
+      localCogs = BigInt.zero;
+      var sawCredit = false;
+      for (final row in credits) {
+        final credit = BigInt.parse('${row['credit_toman'] ?? '0'}');
+        if (credit > BigInt.zero) sawCredit = true;
+        localCogs += credit;
+      }
+      if (!sawCredit) return true;
+    } catch (_) {
+      return true;
+    }
+
+    final snap = await _remote.fetchAccountingSnapshot();
+    String remaining = '';
+    BigInt carrying = BigInt.zero;
+    var found = false;
+    for (final raw in (snap['costBasis'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
+      final key =
+          '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'.trim();
+      if (key != asset) continue;
+      remaining = '${data['remainingQuantity'] ?? data['quantity'] ?? ''}';
+      carrying = BigInt.parse('${data['carryingCostToman'] ?? '0'}');
+      found = true;
+      break;
+    }
+    if (!found || remaining.trim().isEmpty) return true;
+    try {
+      final simulated = ZarMovingWeightedAverage.allocateCogs(
+        layer: ZarCostBasisLayer(
+          layerId: 'server-post-basis',
+          workspaceId: _remote.workspaceId,
+          assetIdentityKey: asset,
+          originalQuantity: remaining,
+          remainingQuantity: remaining,
+          carryingCostToman: carrying,
+          method: 'moving_weighted_average',
+          policyVersion: 'server',
+          acquisitionEventId: 'server',
+          effectiveAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        ),
+        soldQuantity: outboundQty,
+      );
+      return simulated != localCogs;
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<String> _deliveryAssetIdentity({
