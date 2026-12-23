@@ -19,7 +19,7 @@
 | E0 | ممیزی و برنامه‌ریزی ۱۵۳ الزام | مبنای برنامه‌ریزی پذیرفته، نه تکمیل محصول |
 | E1 | هسته حسابداری و قراردادها | بسته‌های E1-A تا E1-C5 پذیرفته DEV |
 | Documentation gate | مرجع واحد وضعیت، شواهد و موانع | پذیرفته فقط حاکمیت مستندات |
-| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E پیاده‌سازی DEV سکه-only انجام شد و در انتظار بازبینی مستقل است؛ پذیرش نیست |
+| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E تصحیح DEV سکه-only انجام شد و در انتظار بازبینی مستقل است؛ پذیرش نیست |
 | E3 | زیرساخت، امنیت و دوام داده | پیش رو؛ بخشی از قابلیت‌ها موجود ولی پذیرش کامل باز |
 | E4 | رفتار و یکپارچگی محصول | پیش رو |
 | E5 | پذیرش مهندسی جامع | پیش رو |
@@ -75,13 +75,13 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز E2-D:** پذیرش مستقل review `6478409523` روی SHA مهندسی `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`، مستندات شواهد `b7c849c30a9e4b43959546b8ec36a9a88474fc93` و pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`. وضعیت: **E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**. R1، R2، R3، R4-A و R4-B بسته‌اند. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#225](https://github.com/sepehrraeisi/ZAR/pull/225) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. Flutter **۱۱۲۹ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. FX-01/02/03 جزئی می‌مانند. FX-04 رسمی باز می‌ماند. پیش‌شرط اختیاری هزینه حمل برای مسیر آفلاین DEV محافظت‌شده پذیرفته شد، نه اجرای سراسری سرور تولید. E2-D بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ DEV پیاده‌سازی‌شدهٔ E2-E. وضعیت: **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.** SHA مهندسی `f90b05e014111b50fb3b4894e99aa71eb8f4779f`. مبنای مستندات مصوب `ab19e22f791bdc6f29976b50dd79b1adda916c2f`. پذیرش دامنه `6478883934`. مجوز مالک `6478921154`. Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226)؛ CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). SHA مستندات شواهد `a128cc86af933c4232ff17620f94b2cd3eb49fef`. شواهد: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. دامنه سکه-only است؛ شمش معوق می‌ماند؛ COIN-01 تکمیل اعلام نمی‌شود. خودپذیرش و شروع E2-F مجاز نیست.
+**گام بعدی مشروط:** بازبینی مستقل دامنهٔ DEV تصحیح‌شدهٔ E2-E. وضعیت: **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.** SHA مهندسی تصحیح `566b307bca8c996540d4150425e2c56778d316ca`. بازبینی مستقل `6481012845` روی SHA مهندسی `f90b05e014111b50fb3b4894e99aa71eb8f4779f` و pointer `d3e6d01674c04bffd3a2881430054725a8e0446d`. مبنای مستندات مصوب `ab19e22f791bdc6f29976b50dd79b1adda916c2f`. پذیرش دامنه `6478883934`. مجوز مالک `6478921154`. Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226)؛ CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227) @ `566b307…`. SHA مستندات شواهد قبلی `a128cc86af933c4232ff17620f94b2cd3eb49fef`. شواهد: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Flutter محلی **۱۱۵۹ PASS / ۱ SKIP**. SKIP تخلیه زنده بکاپ PASS نیست. GitGuardian روی SHA تصحیح به‌خاطر رخداد تاریخی `44083566` ناموفق می‌ماند. دامنه سکه-only است؛ شمش معوق می‌ماند؛ COIN-01 تکمیل اعلام نمی‌شود. خودپذیرش و شروع E2-F مجاز نیست.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |
 | --- | --- |
 | E2-D ارز/صرافی | کاتالوگ چند ارز، حساب اشخاص، موجودی و استخر هزینه مستقل، خرید/فروش تومان‌محور، نرخ توافقی دقیق و نقل قول جهتی، spread و سود مدیریتی؛ کارمزد و تبدیل FX به FX و تبدیل طلا به ارز معوق؛ FX-04 رسمی نیازمند سیاست |
-| E2-E سکه/شمش | محصول: هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر شمش. پیاده‌سازی DEV سکه-only انجام و در انتظار بازبینی مستقل است؛ شمش معوق تا قرارداد هویت/واحد مصوب؛ COIN-01 تکمیل نیست |
+| E2-E سکه/شمش | محصول: هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر شمش. پیاده‌سازی و تصحیح DEV سکه-only انجام و در انتظار بازبینی مستقل است؛ شمش معوق تا قرارداد هویت/واحد مصوب؛ COIN-01 تکمیل نیست |
 | E2-F نقره | هویت و عیار/واحد مستقل، موجودی، تعهد، قیمت، هزینه و گزارش؛ بدون ادغام با طلا |
 | E2-G جواهر | قطعه، سنگ/فلز، قیراط، گواهی، اجرت، هزینه مشخص، خرید/فروش/مرجوعی و امانت/گزارش |
 | E2-TX-core | TX-14 اجرت/تخفیف/هزینه، TX-15 تبدیل/کسری/انبارگردانی، TX-16 تسویه چنددارایی با نرخ/زمان/سیاست صریح؛ ردیابی جداگانه و بدون netting پنهان |
@@ -124,7 +124,7 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - هر بسته فقط در دامنه و شناسه‌های مصوب؛ تصمیم جدید مالی/تجاری نیازمند مالک و متخصص در جای لازم؛ تست سبز کافی نیست.
 - بعد از هر پذیرش/رد یا تغییر مسیر، Project State، coverage matrix، blockers و شواهد همان بسته را به‌روز کنید؛ این نقشه را نیز با تاریخ و checkpoint تازه هماهنگ کنید، بدون حذف snapshot تاریخی یا تغییر InitialStatus. اگر داده متفاوت شد، Project State و شواهد دقیق اولویت دارند.
 - در گزارش پایان هر بسته: کار انجام‌شده، شناسه‌ها، SHA پیاده‌سازی/شواهد، نتیجه تست و runtime، محدودیت‌ها، مرحله بعد مجاز. وضعیت DEV، محصول و production جدا.
-- این نقشه پس از پیاده‌سازی DEV سکه-only E2-E روی شاخه `feature/e2e-coin-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**.
+- این نقشه پس از تصحیح بازبینی مستقل E2-E روی شاخه `feature/e2e-coin-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**.
 
 ## ۱۲. مراجع رسمی
 - [Project State](TITAN-GOLD-PROJECT-STATE.md) — وضعیت جاری و SHAهای پذیرفته

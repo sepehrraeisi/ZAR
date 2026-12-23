@@ -364,7 +364,7 @@ Funded cash fixtures use opening Toman cash **2,000,000,000** unless a row state
 
 **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
 
-Independent scope acceptance `6478883934` and owner authorization `6478921154` permitted bounded coin-only DEV implementation. Engineering SHA `f90b05e014111b50fb3b4894e99aa71eb8f4779f`. Implementation Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226); CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). Evidence: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Do not self-accept. Do not start E2-F.
+Independent scope acceptance `6478883934` and owner authorization `6478921154` permitted bounded coin-only DEV implementation. Independent implementation review `6481012845` on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` required R1–R3 corrections. Correction engineering SHA `566b307bca8c996540d4150425e2c56778d316ca`. Implementation Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226); CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). Evidence: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Do not self-accept. Do not start E2-F.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
