@@ -1107,6 +1107,85 @@ function zarAccountingBuildPayablePayment(app, workspaceId, payload, effectiveAt
   };
 }
 
+function zarAccountingIsNativeFxAssetKey(assetKey) {
+  const key = String(assetKey || '');
+  return (
+    key.indexOf('currency:') === 0 &&
+    key !== 'currency:TOMAN' &&
+    key !== 'currency:IRR'
+  );
+}
+
+function zarAccountingNativeFxSaleCogsFromEffects(effects) {
+  let cogs = '0';
+  let saw = false;
+  for (const journal of effects.journals || []) {
+    for (const line of journal.lines || []) {
+      if (line.accountRole === 'cogs') {
+        cogs = zarAcctMath.zarAcctAddIntString(
+          cogs,
+          String(line.debitToman || '0'),
+        );
+        saw = true;
+      }
+    }
+  }
+  return saw ? cogs : null;
+}
+
+function zarAccountingAssertExpectedNativeFxSaleCogs(
+  app,
+  workspaceId,
+  economicType,
+  payload,
+  effects,
+  expectedCogsToman,
+) {
+  if (expectedCogsToman == null || expectedCogsToman === '') {
+    return;
+  }
+  if (economicType !== 'delivery') {
+    throw new BadRequestError(
+      'expectedCogsToman is only accepted for native FX sale delivery.',
+    );
+  }
+  const obligationId = String(payload.obligationId || '').trim();
+  if (!obligationId) {
+    throw new BadRequestError(
+      'native FX sale COGS precondition requires obligationId.',
+    );
+  }
+  let obl = null;
+  try {
+    obl = app.findRecordById('zar_accounting_obligations', obligationId);
+  } catch (_) {
+    obl = null;
+  }
+  if (!obl || String(obl.get('workspace') || '') !== String(workspaceId)) {
+    throw new BadRequestError(
+      'native FX sale COGS precondition obligation is missing.',
+    );
+  }
+  const odata = zarAccountingPlainData(obl.get('data'));
+  const assetKey = String(odata.assetIdentityKey || '');
+  const dir = odata.direction || 'receive';
+  if (!zarAccountingIsNativeFxAssetKey(assetKey) || dir !== 'deliver') {
+    throw new BadRequestError(
+      'expectedCogsToman is only accepted for native FX sale delivery.',
+    );
+  }
+  const expected = zarAcctMath.zarAcctNormalizeIntString(
+    expectedCogsToman,
+    'expectedCogsToman',
+  );
+  const actual = zarAccountingNativeFxSaleCogsFromEffects(effects) || '0';
+  if (actual !== expected) {
+    throw new BadRequestError(
+      'native FX sale COGS precondition failed; pending sale retained.',
+    );
+  }
+}
+
 function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effectiveAt) {
   switch (economicType) {
     case 'opening':
@@ -2652,6 +2731,7 @@ function post(e) {
   const payload = Object.assign({}, body.payload || {});
   delete payload.journals;
   delete payload.clientFingerprint;
+  delete payload.expectedCogsToman;
 
   if (!workspaceId || !idempotencyKey || !economicType || !effectiveAt) {
     throw new BadRequestError(
@@ -2710,6 +2790,14 @@ function post(e) {
         economicType,
         payload,
         effectiveAt,
+      );
+      zarAccountingAssertExpectedNativeFxSaleCogs(
+        txApp,
+        workspaceId,
+        economicType,
+        payload,
+        effects,
+        body.expectedCogsToman,
       );
       for (const journal of effects.journals) {
         zarAccountingAssertBalanced(journal.lines);

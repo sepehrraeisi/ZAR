@@ -82,6 +82,14 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   int debugFailAfterAccountingPostRemaining = 0;
 
+  /// Lab-only: interrupt acknowledgement only after this idempotency key posts.
+  @visibleForTesting
+  String? debugFailAfterAccountingPostIdempotencyKey;
+
+  /// Lab-only: after a successful native-FX sale preflight and before POST.
+  @visibleForTesting
+  Future<void> Function()? debugAfterFxSalePreflight;
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -593,6 +601,16 @@ class ZarCloudOfflineRepository
                 }
                 continue;
               }
+              final afterPreflight = debugAfterFxSalePreflight;
+              if (afterPreflight != null &&
+                  await _isPendingNativeFxSale(
+                    eventId: fresh.entityId,
+                    command: command,
+                    envelope: envelope,
+                  )) {
+                debugAfterFxSalePreflight = null;
+                await afterPreflight();
+              }
             }
             await _outbox.markAttempt(entry.id, attempts: fresh.attempts + 1);
             final economicType = '${command['economicType'] ?? ''}';
@@ -620,12 +638,60 @@ class ZarCloudOfflineRepository
             if (!alreadyAckedAgreement) {
               late final Map<String, Object?> response;
               try {
-                response = await _remote.syncAccountingPost(command);
+                final postBody = await _accountingPostBody(
+                  eventId: entry.entityId,
+                  command: command,
+                  envelope: envelope,
+                );
+                if (await _isPendingNativeFxSale(
+                      eventId: entry.entityId,
+                      command: command,
+                      envelope: envelope,
+                    ) &&
+                    '${postBody['expectedCogsToman'] ?? ''}'.trim().isEmpty) {
+                  await acctOutbox.markStatus(
+                    entry.id,
+                    ZarAccountingSyncStatus.pending,
+                    lastError:
+                        'waiting for compatible server cost basis; pending FX sale retained',
+                  );
+                  if (accountingType == 'delivery') {
+                    final heldAsset = await _deliveryAssetIdentity(
+                      deliveryCommand: command,
+                      deliveryEnvelope: envelope,
+                    );
+                    if (heldAsset.isNotEmpty) {
+                      pendingDeliveryAssets.add(heldAsset);
+                    }
+                  }
+                  continue;
+                }
+                response = await _remote.syncAccountingPost(postBody);
               } on ZarPocketBaseException catch (error) {
                 final msg = error.message;
                 if (error.statusCode == 409 ||
                     msg.contains('idempotency key reused')) {
                   throw ZarAccountingOutboxConflict(msg);
+                }
+                if (msg.toLowerCase().contains(
+                  'native fx sale cogs precondition failed',
+                )) {
+                  await acctOutbox.markStatus(
+                    entry.id,
+                    ZarAccountingSyncStatus.pending,
+                    lastError:
+                        'waiting for compatible server cost basis; pending FX sale retained',
+                  );
+                  if (accountingType == 'delivery') {
+                    final heldAsset = await _deliveryAssetIdentity(
+                      deliveryCommand: command,
+                      deliveryEnvelope: envelope,
+                    );
+                    if (heldAsset.isNotEmpty) {
+                      pendingDeliveryAssets.add(heldAsset);
+                    }
+                  }
+                  continue;
                 }
                 if (error.statusCode >= 400 && error.statusCode < 500) {
                   throw ZarAccountingOutboxRejected(msg);
@@ -637,6 +703,16 @@ class ZarCloudOfflineRepository
                 command: command,
                 response: response,
               );
+              final interruptKey =
+                  debugFailAfterAccountingPostIdempotencyKey?.trim() ?? '';
+              if (ok &&
+                  interruptKey.isNotEmpty &&
+                  commandKey == interruptKey) {
+                debugFailAfterAccountingPostIdempotencyKey = null;
+                throw StateError(
+                  'debug forced interrupted acknowledgement after POST',
+                );
+              }
               if (ok && debugFailAfterAccountingPostRemaining > 0) {
                 debugFailAfterAccountingPostRemaining -= 1;
                 throw StateError(
@@ -2228,6 +2304,11 @@ class ZarCloudOfflineRepository
     }
 
     final snap = await _remote.fetchAccountingSnapshot();
+    final commandKey = '${command['idempotencyKey'] ?? ''}'.trim();
+    if (commandKey.isNotEmpty &&
+        _snapshotHasIdempotencyKey(snap, commandKey)) {
+      return false;
+    }
     String remaining = '';
     BigInt carrying = BigInt.zero;
     var found = false;
@@ -2264,6 +2345,86 @@ class ZarCloudOfflineRepository
     } catch (_) {
       return true;
     }
+  }
+
+  bool _snapshotHasIdempotencyKey(Map<String, Object?> snap, String key) {
+    for (final raw in (snap['events'] as List? ?? const [])) {
+      if (raw is! Map) continue;
+      if ('${raw['idempotencyKey'] ?? ''}'.trim() == key) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _isPendingNativeFxSale({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    if ('${command['economicType'] ?? ''}' != 'delivery') return false;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final asset = await _deliveryAssetIdentity(
+      deliveryCommand: command,
+      deliveryEnvelope: envelope,
+    );
+    if (!_isNativeFxKey(asset)) return false;
+    try {
+      final moves = accounting.rawDatabase.select(
+        '''SELECT quantity_delta FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+        [_remote.workspaceId, eventId, asset],
+      );
+      for (final row in moves) {
+        final delta = '${row['quantity_delta'] ?? '0'}'.trim();
+        if (delta.startsWith('-') && delta != '-0') return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  Future<Map<String, Object?>> _accountingPostBody({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    final body = Map<String, Object?>.from(command);
+    if (!await _isPendingNativeFxSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    )) {
+      return body;
+    }
+    final accounting = _accounting;
+    if (accounting == null) return body;
+    try {
+      final credits = accounting.rawDatabase.select(
+        '''SELECT l.credit_toman
+           FROM zar_acct_journal_lines l
+           JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+           JOIN zar_acct_accounts a ON a.account_id = l.account_id
+           WHERE l.workspace_id = ? AND j.event_id = ?
+             AND a.system_role = ?''',
+        [
+          _remote.workspaceId,
+          eventId,
+          ZarAccountSystemRole.inventoryFx,
+        ],
+      );
+      var localCogs = BigInt.zero;
+      var sawCredit = false;
+      for (final row in credits) {
+        final credit = BigInt.parse('${row['credit_toman'] ?? '0'}');
+        if (credit > BigInt.zero) sawCredit = true;
+        localCogs += credit;
+      }
+      if (sawCredit) {
+        body['expectedCogsToman'] = localCogs.toString();
+      }
+    } catch (_) {}
+    return body;
   }
 
   Future<String> _deliveryAssetIdentity({
