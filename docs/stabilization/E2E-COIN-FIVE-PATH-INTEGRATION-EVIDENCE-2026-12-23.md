@@ -1,11 +1,12 @@
 # E2-E — Coin-Only Five-Path Integration (DEV)
 
 **Package status:** **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
-**Date:** 2026-12-23 implementation; 2026-12-24 independent-review correction recording.  
+**Date:** 2026-12-23 implementation; 2026-12-24 independent-review, residual correction and security-gate recording.  
 **This document:** consolidated implementation and correction evidence for the authorized bounded coin-only DEV package. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent E2-E scope acceptance:** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6478883934`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478883934) — **E2-E SCOPE ACCEPTED — PENDING OWNER POLICY AND IMPLEMENTATION AUTHORIZATION**.  
 **Explicit owner policy approval and implementation authorization:** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6478921154`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478921154). Owner statement relayed: «سیاست تأیید می‌شود و مجوز پیاده‌سازی صادر است.» Assistant-relayed; not a direct owner-authored GitHub statement.  
-**Independent DEV implementation review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6481012845`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6481012845) on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and documentation pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` — **NOT ACCEPTED**. Corrections R1–R3 are recorded here and remain pending independent re-review.  
+**Independent DEV implementation review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6481012845`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6481012845) on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and documentation pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` — **NOT ACCEPTED**. Corrections R1–R3 are recorded here.  
+**Independent residual DEV review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6487052532`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6487052532) on engineering `566b307bca8c996540d4150425e2c56778d316ca` and documentation pointer `60d752405ca7b0193f0f392c031d8b7f5902de77` — **NOT ACCEPTED**. Residual catalog, margin and security-gate corrections are recorded here and remain pending independent re-review.  
 **Authoritative implementation contract:** `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`  
 **ECC:** FALLBACK.
 
@@ -30,12 +31,14 @@
 | Reviewed engineering SHA (review `6481012845`) | `f90b05e014111b50fb3b4894e99aa71eb8f4779f` — **NOT ACCEPTED** |
 | Reviewed documentation pointer | `d3e6d01674c04bffd3a2881430054725a8e0446d` |
 | Prior evidence documentation SHA | `a128cc86af933c4232ff17620f94b2cd3eb49fef` |
-| Correction engineering SHA | `566b307bca8c996540d4150425e2c56778d316ca` |
-| Correction evidence documentation SHA | `fe4d35003c56a07f75d0118cfb5ef6ea4ebf4d16` — docs-only vs engineering `566b307…`; not a recursive CI pin |
-| Intermediate correction SHA | `12056a9768f40c0a772b3f56dd240b8c7434067f` — GitGuardian incident `44083566`; superseded by `566b307…`; not the current engineering pin |
+| Residual-reviewed engineering SHA (review `6487052532`) | `566b307bca8c996540d4150425e2c56778d316ca` — **NOT ACCEPTED** |
+| Residual-reviewed documentation pointer | `60d752405ca7b0193f0f392c031d8b7f5902de77` |
+| Prior correction evidence documentation SHA | `fe4d35003c56a07f75d0118cfb5ef6ea4ebf4d16` — docs-only vs engineering `566b307…`; not a recursive CI pin |
+| Residual correction engineering SHA | `4b2bcef3108148a343bb6df824fc38e30b49b675` |
+| Intermediate correction SHA | `12056a9768f40c0a772b3f56dd240b8c7434067f` — GitGuardian incident `44083566`; superseded; not the current engineering pin |
 | Implementation branch | `feature/e2e-coin-fivepath-integration` — stacked on `feature/e2d-fx-fivepath-integration` @ `ab19e22…` |
 | Draft implementation PR | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) — **Draft/unmerged** |
-| CI pin (do not merge) | Draft [#227](https://github.com/sepehrraeisi/ZAR/pull/227) @ exact correction engineering SHA `566b307…`, base `feature/e2c2-exact-weight-quotation` |
+| CI pin (do not merge) | Draft [#227](https://github.com/sepehrraeisi/ZAR/pull/227) @ exact residual correction engineering SHA `4b2bcef…`, base `feature/e2c2-exact-weight-quotation` |
 | Preserved E2-D Draft | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) remains Draft at `ab19e22…` |
 | Preserved E2-D CI pin | [#225](https://github.com/sepehrraeisi/ZAR/pull/225) remains at `ae37d91…` |
 | Preserved C5 Draft / pin | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) at `f54b76c…`; [#223](https://github.com/sepehrraeisi/ZAR/pull/223) at `90d9698…` |
@@ -102,7 +105,7 @@ Review [`6481012845`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestre
 
 `zarAccountingAssertCoinCatalog` no longer swallows lookup errors or scans a global first-500 page. PocketBase lists `zar_coin_types` by `workspace = {:ws}` and fail-closes on missing, unavailable, unknown, or ambiguous catalog authority. Exact identity is resolved inside the authoritative workspace. New trades reject archive/disable, gram-based Parsian, and incomplete fixed-piece Parsian metadata. Existing-obligation fulfilment after archive/disable remains allowed. Exact already-committed replay is resolved before fresh-trade eligibility rejection; changed-payload replay conflicts.
 
-Dart production commands use `ZarLiveCoinCatalogAuthority` over current workspace types, not an optional or stale caller snapshot. Null catalog remains only for the isolated historical C2 harness. Shell catalog authority is live relative to asynchronous `_coinLinesBoundToWorkspace`. Isolated C2 fixture compatibility is preserved without a general missing-catalog bypass.
+Dart production commands use `ZarLiveCoinCatalogAuthority` over current workspace types, not an optional or stale caller snapshot. Null catalog is fail-closed. Only `ZarIsolatedHistoricalC2CoinCatalogCompatibility` may skip catalog lookup for explicitly isolated historical C2 fixtures. Shell catalog authority is live relative to asynchronous `_coinLinesBoundToWorkspace`. Isolated C2 fixture compatibility is preserved without a general missing-catalog bypass.
 
 Executable Dart witnesses: unknown and foreign-workspace identities; empty and unavailable catalog; identical catalog IDs in separate workspaces; live catalog mutation; incomplete and gram-based Parsian; archive then exact replay, changed payload, and existing-obligation completion. Rejected operations leave durable financial state unchanged.
 
@@ -119,6 +122,32 @@ Toman AP/AR and executory obligations are labelled workspace/person-wide mixed-i
 T12/T13 now pumps the actual `ZarExperienceModeToggle` and `FinancialReportsHubScreen` and switches Simple/Professional modes with identical canonical figures. Production Quick Add uses shared `ZarCoinQuickAddSubmission` and `ZarCoinProductionOpsPersistence` for actual buy, sale, and native coin receipt, exact agreed consideration, and atomic operational child-line persistence. Home, Cashbox, Person and Reports consumers compare explicit scope. Coin-only UI does not expose irrelevant gold fields.
 
 Native settlement resolves already-committed `$root:delivery` before requiring an open obligation. Exact replay after complete fulfilment adds zero durable effects. Changed-payload replay conflicts. Fresh overdelivery remains rejected. Wrong coin identity cannot fulfil an existing obligation. Existing obligation completion remains valid after archive/disable.
+
+---
+
+## 3b. Residual catalog, margin and security-gate corrections
+
+Review [`6487052532`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6487052532) required residual catalog metadata validation, a C2-only unattached-catalog exception, managerial-margin reversal/zero-cost/missing-lineage holds, and GitGuardian incident `44083566` classification. R1–R3 accepted-in-tree behavior was not reopened. No new architecture, return policy, or other-industry change.
+
+### Residual catalog validation
+
+Dart `requireCatalogForNewTrade` fail-closes a null catalog. Only `ZarIsolatedHistoricalC2CoinCatalogCompatibility` may skip catalog lookup, and the historical C2 harness attaches that authority explicitly. Production commands continue to attach `ZarLiveCoinCatalogAuthority`.
+
+Parsian weight must parse as an exact positive decimal. Parsian fineness must satisfy the existing `normalizeGoldFineness` rule. PocketBase `zarAccountingAssertCoinCatalog` applies the same trade-time rejection for malformed, negative, zero or unsupported metadata. Weight and fineness remain catalog metadata and are not posted as gold quantities.
+
+Focused Dart and actual HTTP witnesses reject those invalid rows with zero durable financial events. A valid Parsian `1.000` / `750` still posts. Workspace isolation, archive lifecycle and exact replay from R1 remain in force.
+
+### Residual managerial margin
+
+Canonical `_journalOnlyReversalAllowed` permits journal-only reversal only for independent manual journals. Reversal of a coin sale return is therefore not a supported correction. The residual witness proves that rejection: the reversal is denied, durable events stay unchanged, and managerial margin remains the supported original-cost return figure **10,000,000**. The reader also fail-closes if such a reverse of a sale return appears, rather than applying sale-return effects with the default `saleReturn=false` sign.
+
+Proven zero allocated sale cost remains `cogs:validZero` and distinguishable from missing cost evidence. Existing Dart and PocketBase correction writers still reject `originalCost <= 0`. Zero-cost original-cost returns remain a documented bounded hold; no new return policy was invented.
+
+A known coin sale with missing movements or missing journals no longer disappears from managerial reporting. Margin becomes unavailable rather than silently omitting the sale. T05, T15, T21, T22, mixed-industry isolation, historical cutoff and confirmed/operational semantics remain preserved.
+
+### Security gate
+
+GitGuardian incident `44083566` remains **Triggered**. Classification and owner action are recorded in section 7. History rewrite, scanner disable and blanket ignore were not used. Four GitHub Actions checks succeeded on the residual engineering SHA. GitGuardian remains failed. This package does not claim five successful checks.
 
 ---
 
@@ -141,7 +170,7 @@ Simple and Professional modes read the same canonical figures. Widget presence i
 
 ## 5. T01–T22 expected versus observed
 
-Independent literals from the approved scope. Observed values are from `test/accounting/zar_e2e_coin_five_path_integration_test.dart` (**23 PASS**), including T14 backup restore, the historical-1400 witness, R1 catalog/replay, and R2 managerial-margin lineage.
+Independent literals from the approved scope. Observed values are from `test/accounting/zar_e2e_coin_five_path_integration_test.dart` (**24 PASS**), including T14 backup restore, the historical-1400 witness, R1 catalog/replay, R2 managerial-margin lineage, and residual catalog/margin holds.
 
 | Oracle | Expected | Observed | Result |
 | --- | --- | --- | --- |
@@ -173,11 +202,13 @@ Negatives PASS: fractional `1.5`, empty identity, unknown catalog id, gram-based
 
 R2 witness: T05 figures remain revenue **220,000,000**, COGS **200,000,000**, margin **20,000,000** after unrelated gold and FX sale returns. Coin purchase return without a sale does not create fictitious sales COGS or managerial loss. Partial coin sale return restores original-cost allocation **110 / 100 / 10 million**. Proven zero allocated cost yields COGS **0** and margin **50,000,000**. Missing cost evidence is unavailable. Cutoff before the sale leaves margin **0**. Sensitive figures remain gated.
 
+Residual catalog and margin witnesses: unattached Dart catalog is fail-closed except the explicitly isolated historical C2 compatibility authority. Parsian weight must be an exact positive decimal; fineness must satisfy the existing coin catalog `normalizeGoldFineness` rule in `[1, 1000]`. Malformed, negative, zero and unsupported metadata are rejected with zero durable events. Valid Parsian `1.000` / `750` still posts. Journal-only reversal of a coin sale return is canonically rejected; managerial figures stay at the supported original-cost return **10,000,000**. Zero-cost original-cost returns remain a bounded hold: the existing correction writer rejects `originalCost <= 0`, while the proven zero sale remains distinguishable from missing cost evidence. Missing sale movements or journals make managerial margin unavailable rather than omitting the known coin sale. Weight and fineness remain metadata only.
+
 ---
 
 ## 6. Real HTTP recovery, atomicity, and Dart/PocketBase parity
 
-Disposable PocketBase HTTP suite `test/accounting/zar_e2e_coin_http_recovery_test.dart`: **7 PASS**. Actual HTTP, not mocked transport.
+Disposable PocketBase HTTP suite `test/accounting/zar_e2e_coin_http_recovery_test.dart`: **8 PASS**. Actual HTTP, not mocked transport.
 
 | Witness | Observed |
 | --- | --- |
@@ -194,6 +225,7 @@ Disposable PocketBase HTTP suite `test/accounting/zar_e2e_coin_http_recovery_tes
 | Historical 1400 integrity | Fresh drain journals stay off 1400; no duplicate carrying |
 | Legacy operational writer | Local operational deal/child-line insert plus drain does not add canonical server events |
 | R1 catalog authority | Empty catalog, unknown identity, foreign-workspace identity, incomplete/gram Parsian rejected; archive then new-trade reject; exact replay after archive; changed-payload conflict |
+| Residual Parsian metadata | Raw HTTP catalog rows with malformed/negative/zero weight or unsupported fineness rejected; valid Parsian agreement accepted; durable server events unchanged on rejection |
 
 Dart/PocketBase integer quantity: Dart rejects `1.5` on `coin:*`; PocketBase rejects fractional persisted coin quantity. E1-C5 PocketBase: `pbMatched=34 sync=PASS`; corruption **13/13**. Hydration: `hydratedSnapshots=34 exactHydrationSemanticMatches=34`.
 
@@ -203,14 +235,14 @@ Pending coin cost layers are reconciled onto restored server layers before durab
 
 ## 7. Regression and exact-SHA CI
 
-### Local, after E2-E correction engineering `566b307bca8c996540d4150425e2c56778d316ca`
+### Local, after E2-E residual correction engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`
 
-Reconfirmed on the same engineering SHA before this evidence record.
+Reconfirmed on the residual engineering tree before this evidence record.
 
 | Suite | Result |
 | --- | --- |
-| Focused E2-E five-path | **23 PASS** |
-| E2-E HTTP recovery | **7 PASS** |
+| Focused E2-E five-path | **24 PASS** |
+| E2-E HTTP recovery | **8 PASS** |
 | COIN-04 backup roundtrip | **PASS** |
 | E1-C2 / E1-C3 / E1-C5 Dart + COIN-04 backup | **60 PASS** |
 | E1-C5 Dart / hydration | PASS, 34/34 hydrated |
@@ -222,10 +254,10 @@ Reconfirmed on the same engineering SHA before this evidence record.
 | B5 dart / semantic negatives / PB parity | PASS; `matched=13` |
 | B5 sync lab with require markers | PASS, including period-lock HTTP |
 | `flutter analyze --no-fatal-infos` | exit 0; **29 infos** |
-| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1159 PASS / 1 SKIP** |
+| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1160 PASS / 2 SKIP** |
 | Web release | SUCCESS (`Built build/web`) |
 
-Accepted E2-D baseline was **1129 PASS / 1 SKIP**. Prior E2-E implementation evidence was **1156 PASS / 1 SKIP**. Correction witnesses account for the additional PASS results on this SHA.
+Accepted E2-D baseline was **1129 PASS / 1 SKIP**. Prior E2-E correction evidence was **1159 PASS / 1 SKIP**. Residual witnesses account for the additional PASS results on this SHA. The second SKIP is recorded separately below.
 
 ### Failed / timeout / skip — reported separately
 
@@ -234,24 +266,45 @@ Accepted E2-D baseline was **1129 PASS / 1 SKIP**. Prior E2-E implementation evi
 | Correction five-path first focused runs | **FAIL** then fixed: non-constant `BigInt.zero`; doubled COGS from adding both inventory credit and cogs debit; unknown-catalog assertion after cash seed; Parsian trading-asset boot. Later focused suite **23 PASS**. |
 | First HTTP R1 foreign-workspace witness | **FAIL** — second bootstrap by the same user returned the same workspace. Fixed with a second public-signup user. Later HTTP suite **7 PASS**. |
 | Intermediate engineering `12056a9…` GitGuardian | **FAIL** — Generic High Entropy Secret incident `44083566` on a disposable HTTP lab-secret source literal. HEAD `566b307…` assembles that lab secret at runtime. secrets-scan remains SUCCESS. |
-| Exact-SHA GitGuardian on Draft #227 @ `566b307…` | **FAIL** — GitGuardian still reports historical incident `44083566` on commit `12056a9…` inside the PR scan. History rewrite / force-push is forbidden. This is **not PASS**. |
-| Full gated Flutter | **1159 PASS / 1 SKIP**; no TIMEOUT on the correction reconfirmation |
+| Exact-SHA GitGuardian on Draft #227 @ `566b307…` | **FAIL** — historical incident `44083566` on commit `12056a9…`. History rewrite / force-push is forbidden. This is **not PASS**. |
+| First residual HTTP metadata run | **FAIL** — PocketBase fineness compare called an unbound math helper. Fixed by using `zarAcctMath.zarAcctCmpIntString`. Later HTTP suite **8 PASS**. |
+| Exact-SHA GitGuardian on Draft #227 @ `4b2bcef…` | **FAIL** — incident `44083566` remains **Triggered**. History rewrite / force-push is forbidden. This is **not PASS**. |
+| Full gated Flutter | **1160 PASS / 2 SKIP**; no TIMEOUT on the residual reconfirmation |
+| Live disposable PB snapshot import | **SKIP** (`ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE`) — **not PASS** |
 | Live v11 backup drain | **SKIP** (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) — **not PASS** |
 | TIMEOUT | none recorded on the final local reconfirmation |
 
-### Exact-SHA CI on Draft #227 @ `566b307bca8c996540d4150425e2c56778d316ca`
+### Exact-SHA CI on Draft #227 @ `4b2bcef3108148a343bb6df824fc38e30b49b675`
 
 | Check | Result | Run / job |
 | --- | --- | --- |
-| flutter-checks | SUCCESS (5m08s) | Phase A2 `51377308879` / job `158737792543` |
-| pocketbase-authorization | SUCCESS (54s) | Phase A2 `51377308879` / job `158737791620` |
-| secrets-scan | SUCCESS | Supply `51377309409` / job `158737586031` |
-| dependency-sbom | SUCCESS | Supply `51377309409` / job `158737586777` |
-| GitGuardian Security Checks | **FAIL** | `https://github.com/sepehrraeisi/ZAR/runs/158737521869` — historical incident `44083566` on `12056a9…` |
+| flutter-checks | SUCCESS | Phase A2 `51448322795` / job `158983080585` |
+| pocketbase-authorization | SUCCESS | Phase A2 `51448322795` / job `158983081406` |
+| secrets-scan | SUCCESS | Supply `51448322832` / job `158983080989` |
+| dependency-sbom | SUCCESS | Supply `51448322832` / job `158983081156` |
+| GitGuardian Security Checks | **FAIL** | `https://github.com/sepehrraeisi/ZAR/runs/158983053770` — historical incident `44083566` remains Triggered |
 
-Public job logs were not claimed without authenticated log download; local gated Flutter remains **1159 PASS / 1 SKIP**. Skipped test: live v11 backup drain. Analyze locally: 29 infos. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs that completed.
+Public job logs were not claimed without authenticated log download; local gated Flutter remains **1160 PASS / 2 SKIP**. Skipped tests: live disposable PB snapshot import and live v11 backup drain. Analyze locally: 29 infos. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs that completed.
 
-The five required GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, and `dependency-sbom` succeeded. GitGuardian remains failed on this SHA because the PR history still contains `12056a9…`. This document does not claim five-check SUCCESS.
+The four GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, and `dependency-sbom` succeeded. GitGuardian remains failed on this SHA because the PR history still contains `12056a9…`. This document does not claim five-check SUCCESS.
+
+### GitGuardian incident `44083566` — classification without credential values
+
+| Item | Finding |
+| --- | --- |
+| Incident | `44083566` — workspace dashboard `https://dashboard.gitguardian.com/workspace/675065/incidents/44083566` |
+| Detector | Generic High Entropy Secret |
+| Status | **Triggered** on the residual exact-SHA check |
+| Historical commit | `12056a9768f40c0a772b3f56dd240b8c7434067f` |
+| File | `test/accounting/zar_e2e_coin_http_recovery_test.dart` |
+| Classification | Disposable HTTP lab signup secret for a second isolated PocketBase user. Not a production, VPS, or reusable owner credential. |
+| Scope | Loopback disposable PocketBase lab created for the HTTP recovery suite. Production `app.titangold.ir` was not used. |
+| Remediation already in tree | Engineering `566b307…` assembles the lab secret at runtime. Residual HEAD no longer stores that lab secret as a source literal. |
+| Environment | Each lab process and temp data directory is destroyed in test teardown. The isolated environment that could have accepted the historical lab secret is not a live reusable system. |
+| Remaining exposure | The historical literal remains in public git history / PR scan. Force-push and history rewrite are forbidden. |
+| Active reusable access | No production or reusable access was identified from this classification. The incident remains open until an authorized GitGuardian dashboard action. |
+| Authorized resolution | Not available to this agent: no GitGuardian API key; dashboard returned 403 without owner login. Blanket ignore, scanner disable, workflow weakening and history rewrite were not used. |
+| Required owner action | Sign in to GitGuardian, open incident `44083566`, confirm the disposable-lab classification, then Resolve or Ignore with the GitGuardian reason that matches that classification (test credential / revoked disposable secret). Do not ignore unrelated incidents. |
 
 ---
 
@@ -279,8 +332,10 @@ The five required GitHub Actions checks `flutter-checks`, `pocketbase-authorizat
 - Bullion, gram-based Parsian, coin-to-gold, TX-16, FX fees, FX-to-FX, F16, C4 commercial activation, D6/D7/D8, E2-F, E3, RPT-14, GATE-06, professional UI redesign, and Rial migration are out of scope.
 - Historical 1400 coin carrying is not silently migrated.
 - Live backup drain SKIP is not PASS.
-- Independent DEV scope review `6481012845` has not accepted the package. This correction does not self-accept.
-- GitGuardian remains failed on the exact correction SHA because of historical PR-scan incident `44083566`. Force-push is not authorized.
+- Independent DEV scope reviews `6481012845` and `6487052532` have not accepted the package. This residual correction does not self-accept.
+- Zero-cost original-cost coin sale returns remain unsupported under the existing correction-writer hold.
+- Journal-only reversal of a coin sale return remains canonically rejected.
+- GitGuardian remains failed on the exact residual SHA because of historical PR-scan incident `44083566`. Force-push is not authorized. Owner dashboard action is required.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**

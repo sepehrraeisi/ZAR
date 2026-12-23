@@ -1,6 +1,6 @@
 # E2-E — Coin and Bullion Design and Implementation Scope
 
-**Package status:** **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
+**Package status:** **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.** Residual correction engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`. Residual review `6487052532` on `566b307…` / pointer `60d7524…`. Do not self-accept.  
 **Date:** 2026-12-23  
 **This document:** approved bounded coin-only DEV implementation contract. Independent scope acceptance [`6478883934`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478883934). Owner policy approval and implementation authorization [`6478921154`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478921154). Implementation evidence is `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. This contract is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent E2-E scope review (historical correction):** review [`6478720743`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478720743) on documentation HEAD `5af2ceb827fd80f1bf2e0c1172f2bcbed402cee2`.  
@@ -364,7 +364,7 @@ Funded cash fixtures use opening Toman cash **2,000,000,000** unless a row state
 
 **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
 
-Independent scope acceptance `6478883934` and owner authorization `6478921154` permitted bounded coin-only DEV implementation. Independent implementation review `6481012845` on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` required R1–R3 corrections. Correction engineering SHA `566b307bca8c996540d4150425e2c56778d316ca`. Implementation Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226); CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). Evidence: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Do not self-accept. Do not start E2-F.
+Independent scope acceptance `6478883934` and owner authorization `6478921154` permitted bounded coin-only DEV implementation. Independent implementation review `6481012845` on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` required R1–R3 corrections. Independent residual review `6487052532` on engineering `566b307bca8c996540d4150425e2c56778d316ca` and pointer `60d752405ca7b0193f0f392c031d8b7f5902de77` required residual catalog, margin and security-gate corrections. Residual correction engineering SHA `4b2bcef3108148a343bb6df824fc38e30b49b675`. Implementation Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226); CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). Evidence: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Do not self-accept. Do not start E2-F.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
