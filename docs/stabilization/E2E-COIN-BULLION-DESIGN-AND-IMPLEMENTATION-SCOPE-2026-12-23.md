@@ -1,31 +1,31 @@
 # E2-E — Coin and Bullion Design and Implementation Scope
 
-**Package status:** **E2-E — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION**  
+**Package status:** **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
 **Date:** 2026-12-23  
-**This document:** corrected bounded DEV implementation scope after independent review [`6478720743`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478720743) on documentation HEAD `5af2ceb827fd80f1bf2e0c1172f2bcbed402cee2`. It is **not** implementation, **not** acceptance, **not** approved owner policy, and **not** a merge/production authorization.  
-**Independent E2-E scope review (correction required; implementation not authorized):** review `6478720743`.  
+**This document:** approved bounded coin-only DEV implementation contract. Independent scope acceptance [`6478883934`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478883934). Owner policy approval and implementation authorization [`6478921154`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478921154). Implementation evidence is `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. This contract is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Independent E2-E scope review (historical correction):** review [`6478720743`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478720743) on documentation HEAD `5af2ceb827fd80f1bf2e0c1172f2bcbed402cee2`.  
+**Approved scope recording:** `9e046d029fd574ad933ab758e86ad41fcfe73350`. **Approved documentation HEAD:** `ab19e22f791bdc6f29976b50dd79b1adda916c2f`.  
 **Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-D **ACCEPTED — BOUNDED DEV SCOPE ONLY** (accepted engineering `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`; reviewed evidence `b7c849c30a9e4b43959546b8ec36a9a88474fc93`; reviewed pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`; acceptance review [`6478409523`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478409523); closure recording `8d4506322390551e5e6f0483030e09c0b0160a32`).  
 **Authoritative coin/bullion contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` COIN-01…COIN-04; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` industry row «سکه و شمش», identity rules, WAC/Specific policy note; `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md` coin row; E2 proposal E2-E row.  
 **ECC:** FALLBACK.
 
 **Primary Requirement IDs:** **COIN-01**, **COIN-02**, **COIN-03**, **COIN-04**.  
 **Coordination / preservation:** **ACC-03/12/13/15/16/17**, **ACC-22/23/24**, **TX-01…09**, **RPT-09**, **CAP-05**, **PRD-03/04/07/09**, **MIX-01**.  
-**Remain product-incomplete / open:** **COIN-01** stays DESIGN; this corrected scope does **not** claim COIN-01 completion. **COIN-02** remains PARTIAL, including the still-open valid bullion unit. **COIN-03** remains PLANNED. **COIN-04** remains BASELINE for backup child-line roundtrip and still requires live-path QA. **FX-01/02/03** remain PARTIAL. **FX-04 / ACC-20/21** remain open. **RPT-14**, **GATE-05** product, **GATE-06**, **E3**.  
+**Remain product-incomplete / open:** **COIN-01** stays DESIGN; this corrected scope does **not** claim COIN-01 completion. **COIN-02** remains PARTIAL, including the still-open valid bullion unit. **COIN-03** remains PLANNED. **COIN-04** remains BASELINE for backup child-line roundtrip; live-path QA is recorded as bounded DEV evidence only. **FX-01/02/03** remain PARTIAL. **FX-04 / ACC-20/21** remain open. **RPT-14**, **GATE-05** product, **GATE-06**, **E3**.  
 **153 Requirement IDs / InitialStatus:** unchanged (`REQUIREMENTS.csv` blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`).
 
-**Bounded implementation label if later authorized:** **coin-only**. Bullion posting is **deferred**. Product industry name remains coins and bars; deferral is not deletion of COIN requirements.
+**Bounded implementation label:** **coin-only**. Bullion posting is **deferred**. Product industry name remains coins and bars; deferral is not deletion of COIN requirements.
 
 ---
 
 ## 1. Purpose and boundary
 
-E2-E, **when later authorized**, is the bounded DEV engineering integration of **catalogued coin-piece** trading on the existing canonical ledger, writer, `ZarReportingEngine`, and cost-layer machinery.
+E2-E is the bounded DEV engineering integration of **catalogued coin-piece** trading on the existing canonical ledger, writer, `ZarReportingEngine`, and cost-layer machinery. Independent DEV scope review has not been performed.
 
-This correction does **not**:
+This contract still does **not**:
 
-- implement coin or bullion posting, UI, catalog schema, GL migration, or recovery;
-- treat the recommended DEV policy in §2.3 as approved owner/accountant policy;
 - invent bullion identity, unit, or valuation;
+- treat bounded DEV implementation as independent acceptance or product completion;
 - treat operational coin catalog, lab widgets, or backup roundtrip as five-path capability completion;
 - claim COIN-01 completion;
 - reopen accepted E1, E2-A, E2-B, E2-C1–C5, or E2-D packages without a concrete regression;
@@ -58,9 +58,9 @@ Simple and Professional modes must use **identical** canonical accounting author
 | Canonical live Quick Add | When foundation is on, coin save currently fail-closes: «ثبت سکه از مسیر حسابداری یکپارچه هنوز پشتیبانی نمی‌شود.» |
 | Accepted C5 / isolated C4 / accepted E2-D | Preserved; E2-D fees / FX-to-FX / TX-16 remain deferred; accepted E2-D atomic `expectedCogsToman` guard is reusable machinery, not a coin implementation |
 
-### 2.2 Engineering work supported by existing policy (proposed only; not authorized)
+### 2.2 Engineering work supported by existing policy (authorized for bounded coin-only DEV)
 
-These items reuse existing agreement / delivery / collection / WAC machinery and identity isolation. They still require independent corrected-scope review, owner policy decision, and owner implementation authorization.
+These items reuse existing agreement / delivery / collection / WAC machinery and identity isolation. Owner authorization `6478921154` covers this bounded coin-only DEV work. Independent DEV scope review remains required.
 
 - Independent coin-only workspace and mixed `coinsBars` + gold and/or USD workspace, without a ledger fork (PRD-04, MIX-01).
 - Canonical identity `coin:<catalogId>` scoped to the **workspace catalog**; never default unknown coin to `gold:*`.
@@ -78,9 +78,9 @@ These items reuse existing agreement / delivery / collection / WAC machinery and
 - Preserve COIN-04 roundtrip **and** later live-path QA of actual deal/settlement coin posting.
 - Reuse the accepted E2-D atomic cost-authority guard for cost-consuming coin sales.
 
-### 2.3 Consolidated owner policy proposal (proposed, not approved)
+### 2.3 Consolidated owner policy (approved for bounded DEV implementation)
 
-Review `6478720743` required D1–D10 to be consolidated into one owner decision proposal. The following is the **recommended bounded DEV policy**. It is **not** approved. Implementation must not start from this recommendation alone.
+Review `6478720743` required D1–D10 to be consolidated into one owner decision proposal. The following is the **approved bounded DEV policy** after owner authorization `6478921154`. Official valuation and statutory accounting remain open.
 
 | Topic | Recommended bounded DEV rule | Still not claimed |
 | --- | --- | --- |
@@ -271,7 +271,7 @@ After canonical coin posting is authorized, `_saveCoinQuickAdd` / `saveCoinDeal`
 
 ---
 
-## 5. Numerical witnesses (independent oracles; proposed, not executed)
+## 5. Numerical witnesses (independent oracles; approved, executed in implementation evidence)
 
 These literals are **acceptance oracles for a later authorized package**. They are not current test results. WAC oracles are conditional on owner acceptance of the §2.3 proposal. Do not rewrite C2 `1.5` / `2`, COIN-04 roundtrip, T05, or T01 literals. Preserve E2E-T01…T14 literals; correct recognition wording only.
 
@@ -350,7 +350,7 @@ Funded cash fixtures use opening Toman cash **2,000,000,000** unless a row state
 
 - Product COIN-01 completion, including bullion five-path shops.
 - GATE-06, RPT-14, E3.
-- Treating §2.3 as already approved policy.
+- Treating bounded DEV §2.3 approval as official statutory/accountant policy or product acceptance.
 - Bullion identity, unit, cost or valuation invention.
 - Gram-based Parsian variants without proven piece identity.
 - Silver bars (E2-F), jewelry pieces (E2-G), FX-04, TX-16, fees, FX-to-FX.
@@ -362,9 +362,9 @@ Funded cash fixtures use opening Toman cash **2,000,000,000** unless a row state
 
 ## 7. Authorization gate
 
-**E2-E — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
+**E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
 
-Independent review `6478720743` required this scope correction and owner policy decisions. It did **not** authorize implementation. Separate independent review of this corrected scope, owner decision on the §2.3 proposal, and explicit owner implementation authorization are required before any E2-E code change.
+Independent scope acceptance `6478883934` and owner authorization `6478921154` permitted bounded coin-only DEV implementation. Engineering SHA `f90b05e014111b50fb3b4894e99aa71eb8f4779f`. Implementation Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226); CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227). Evidence: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`. Do not self-accept. Do not start E2-F.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-E — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
+**STOP: E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
