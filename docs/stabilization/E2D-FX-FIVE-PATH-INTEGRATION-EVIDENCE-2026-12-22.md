@@ -2,13 +2,14 @@
 
 **Package status:** **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
 **Date:** 2026-12-22  
-**This document:** implementation evidence for the authorized bounded DEV package, including the independent-review correction for findings R1–R4, the residual correction for R4-A, R4-B and R3, and the final narrow R4-B server posting hold. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** implementation evidence for the authorized bounded DEV package, including the independent-review correction for findings R1–R4, the residual correction for R4-A, R4-B and R3, the final narrow R4-B server posting hold, and the R4-B atomic server cost-authority closure. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent scope acceptance:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464588781`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464588781) on approved scope SHA `f54b76c6f9948b685a5bf803d4c995e101148a51`.  
 **Explicit owner authorization:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464606632`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464606632). Owner statement relayed: «بله، مجوز پیاده‌سازی E2-D در دامنه محدود DEV تأییدشده را صادر می‌کنم.»  
 **Prior independent scope review (NOT ACCEPTED; docs correction required):** review [`6464473487`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464473487). D-S1 / D-S2 / D-S3 were corrected on `f54b76c…`.  
 **Independent implementation review (NOT ACCEPTED; R1–R4 correction required):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6466971008`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6466971008) on engineering `701ad325ee00c2dfe48245566b5c3061f39be008` / documentation pointer `642b61259d32d1a461d4677fc90837ed4a9e874e`.  
 **Independent residual review (NOT ACCEPTED; residual R4-A / R4-B / R3 required):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6468602896`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6468602896) on engineering `ad237af78d6b93e0dc23d629d52bc83ab5e568ce` / documentation pointer `284945879d2e54c6abdb17e234dec711d70234aa`.  
 **Independent final narrow review (NOT ACCEPTED; remaining R4-B server posting authority):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6469826226`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6469826226) on engineering `d256d2e4178c513ab7d5d05adf27ce567e51e714` / documentation pointer `039e9a5a6a8b4f7a6cfd7c5594212d9832f5f082`.  
+**Independent atomic R4-B review (NOT ACCEPTED; remaining atomic server cost authority):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) on engineering `28056f0948613e69399a43b45704befe5e6e9cf1` / documentation pointer `1b4f88928639386b008b12ec7e8888ec5b21c789`.  
 **Authoritative implementation contract:** `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`  
 **Accepted E2-A fixture inspected, not modified:** `test/industry/zar_e2a_industry_capabilities_test.dart`  
 **ECC:** FALLBACK.
@@ -40,8 +41,11 @@
 | Engineering SHA (residual correction; final narrow review `6469826226` NOT ACCEPTED) | `d256d2e4178c513ab7d5d05adf27ce567e51e714` |
 | Prior documentation SHA / pointer | `354bbc30f2eb27de668f6e8c5c9ab5a3c15f2b61` / `039e9a5a6a8b4f7a6cfd7c5594212d9832f5f082` — docs-only vs engineering `d256d2e…`; not a recursive CI pin |
 | Independent final narrow review | [`6469826226`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6469826226) — **NOT ACCEPTED**; remaining R4-B server posting authority |
-| Engineering SHA (final narrow R4-B server posting hold) | `28056f0948613e69399a43b45704befe5e6e9cf1` |
-| Documentation SHA | `23b89561eb91e0b05dc8562cc54754190a6f4751` — docs-only vs engineering `28056f0…`; not claimed as five-check green |
+| Engineering SHA (final narrow R4-B server posting hold; atomic review `6477051157` NOT ACCEPTED) | `28056f0948613e69399a43b45704befe5e6e9cf1` |
+| Prior documentation SHA / pointer | `23b89561eb91e0b05dc8562cc54754190a6f4751` / `1b4f88928639386b008b12ec7e8888ec5b21c789` — docs-only vs engineering `28056f0…`; not a recursive CI pin |
+| Independent atomic R4-B review | [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) — **NOT ACCEPTED**; remaining atomic server cost authority |
+| Engineering SHA (R4-B atomic server cost-authority closure) | `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896` |
+| Documentation SHA | recorded after this atomic-closure evidence commit; docs-only vs engineering `ae37d91…`; not claimed as five-check green |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
@@ -144,6 +148,16 @@ Conservative correction: drain holds the incompatible native-FX outbound sale be
 
 HTTP Case A after competing receipt: local remains quantity **190** / carrying **3900** / COGS **100**; server remains **200 / 4000**; sale `r4ba-sd` is not posted; hold lastError records incompatible cost basis; EUR sale `r4ba-eur-sd` posts; repeated snapshot, SQLite reopen and replay drain add zero sale effects. HTTP Case B still rejects the incompatible merge and preserves full durable financial identity, event id, COGS **100**, quantity **90** and carrying **900**.
 
+#### R4-B atomic closure — transaction-bound expected COGS on native FX sale POST
+
+Review [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) closed R1, R2, R3, R4-A and the previous R4-B improvements, including competing-receipt Case A/B, independent EUR traffic, local financial preservation and repeated snapshot/reopen. The remaining defect was TOCTOU: client preflight and sale POST are separate HTTP operations. A concurrent same-pool receipt can commit after a successful preflight and before POST, so the server would allocate COGS from a newer layer.
+
+The existing client preflight remains an optimization. Canonical native FX sale POST now carries transport metadata `expectedCogsToman`, which is stripped from the canonical payload so command identity and fingerprint stay unchanged. Inside the existing `app.runInTransaction`, after existing WAC allocation via `zarAccountingBuildEffects` and before any durable save, the actual server COGS must equal the immutable local allocation. Mismatch throws inside the transaction: no durable server financial effects. Drain maps that reject to an explicit recoverable pending hold. Local journals are not rewritten. Independent EUR traffic continues.
+
+Exact idempotent replay of an already committed sale is resolved before the fresh-sale cost precondition. Lost acknowledgement therefore recovers the original acknowledgement without a cost hold against the sale's own depleted layer and without duplicate effects.
+
+HTTP atomic interleaving: preflight sees USD **100 / 1000**; a concurrent same-pool receipt **100 / 3000** commits; sale POST of `r4bi-sd` is rejected; `r4bi-sd` is absent from server events; server remains **200 / 4000**; local COGS **100** and event id are preserved; pending hold lastError records cost; EUR sale `r4bi-eur-sd` posts. Compatible T05 HTTP keeps local/server COGS **40000000**, carrying **60000000**, remaining USD **600**, fingerprints and acknowledgement parity. Interrupted acknowledgement after committed `r4back-sd`, followed by competing receipt **100 / 3000**, recovers by exact replay: one sale event, pending empty, no cost hold, server COGS **40000000**, replay adds zero events.
+
 ### Residual correction after review `6468602896`
 
 Review [`6468602896`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6468602896) credited R1 grouping/permission gating, R2 net return projection, R3 functional widget harness, and R4 removal of stale whole-layer overwrite. It required three residual closures only.
@@ -185,7 +199,7 @@ Focused suite `test/accounting/zar_e2d_fx_five_path_integration_test.dart` **28 
 
 Correction suite `test/accounting/zar_e2d_fx_review_correction_test.dart` **16 PASS** adds R1–R3 witnesses, including production `ZarFxQuickAddSubmission` buy/sell with exact `100000/3` and same-scope Home/Cashbox/Person/Reports consumers.
 
-HTTP suite `test/accounting/zar_e2d_fx_http_recovery_test.dart` **12 PASS** against disposable PocketBase reuses C5 people `sup-f9` / `cust-f9` without weakening recovery. The residual witnesses cover cancelled USD/non-FX agreements, pending cancellation, and competing same-pool WAC prove-or-reject.
+HTTP suite `test/accounting/zar_e2d_fx_http_recovery_test.dart` **14 PASS** against disposable PocketBase reuses C5 people `sup-f9` / `cust-f9` without weakening recovery. The residual witnesses cover cancelled USD/non-FX agreements, pending cancellation, competing same-pool WAC prove-or-reject, client preflight hold, atomic same-pool interleaving after successful preflight, and interrupted acknowledgement replay.
 
 ---
 
@@ -288,7 +302,9 @@ HTTP recovery on disposable PocketBase:
 | Residual R4-B: competing receipt after pending sale keeps qty 190 / carrying 3900 / COGS 100 | PASS |
 | Final narrow R4-B Case A: drain holds incompatible pending USD sale; zero POST of `r4ba-sd`; local COGS 100 / qty 190 / carrying 3900 preserved; server 200 / 4000 unchanged; explicit pending hold; independent EUR sale posts; repeated snapshot, SQLite reopen and replay add zero sale effects | PASS |
 | Residual R4-B: competing receipt before pending sale rejects incompatible WAC merge; durable qty 90 / carrying 900 / COGS 100 and full durable financial identity unchanged; drain does not POST `r4bb-sd` | PASS |
-| T05 HTTP success: remaining USD **600**, server carrying **60000000**, fingerprints match, pending empty, replay adds **0** | PASS |
+| T05 HTTP success: remaining USD **600**, server carrying **60000000**, local/server COGS **40000000**, fingerprints match, pending empty, replay adds **0** | PASS |
+| R4-B atomic interleaving: successful preflight, concurrent same-pool receipt 100/3000, sale POST rejected; `r4bi-sd` absent; server 200/4000; local COGS 100 and event id preserved; pending cost hold; EUR sale posts | PASS |
+| R4-B interrupted acknowledgement after committed FX sale: exact replay recovers acknowledgement; one sale event; pending empty; no cost hold; server COGS 40000000; replay adds zero | PASS |
 | Restricted member cannot read structured financial outputs | PASS |
 | Permission denial hides sensitive/managerial figures | PASS |
 | Actor / workspace / eligibility / period lock / idempotency conflict covered in focused + HTTP suites | PASS |
@@ -312,7 +328,47 @@ Live backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) is **not PASS**.
 
 ## 9. Regression and exact-SHA CI
 
-### Local, after final narrow R4-B server posting hold
+### Local, after R4-B atomic server cost-authority closure
+
+| Suite | Result |
+| --- | --- |
+| Focused E2-D five-path | **28 PASS** |
+| E2-D review-correction witnesses | **16 PASS** |
+| E2-D HTTP recovery | **14 PASS** |
+| E2-A industry + adaptive + C4 reporting | **60 PASS** |
+| E2-B focused manufactured files with require markers | **108 PASS** |
+| E2-C combined including F9 | **146 PASS** |
+| C5 HTTP recovery | **6 PASS** |
+| E1-C5 Dart / hydration | PASS, 34/34 |
+| E1-C5 PB parity / corruption | PASS, 13/13; `sync=PASS` |
+| B5 dart / semantic negatives / PB parity | PASS; `matched=13` |
+| B5 sync lab with require markers | PASS, including period-lock HTTP |
+| `flutter analyze --no-fatal-infos` | exit 0; **29 infos** |
+| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1129 PASS / 1 SKIP** |
+| Web release | SUCCESS (`Built build/web`) |
+
+### Failed / timeout / skip — atomic R4-B closure, reported separately
+
+| Run | Classification |
+| --- | --- |
+| First full gated Flutter | **1126 PASS / 1 SKIP / 3 TIMEOUT** — `TimeoutException after 0:00:30` on B1 F1/F2 catalog authorization, C4 W16 containment, and C4-R3 backwards-clock hold. Isolated reruns of those three tests **PASS**. Not PASS until the full-suite rerun. |
+| Full gated Flutter rerun | **1129 PASS / 1 SKIP** |
+| Live v11 backup drain | **SKIP** — not PASS |
+| Failures on atomic-closure focused local runs | none after capitalization mapping of the server precondition message |
+
+### Exact-SHA CI on Draft #225 @ `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`
+
+| Check | Result | Run / job |
+| --- | --- | --- |
+| flutter-checks | SUCCESS (6m13s) | Phase A2 `51317131645` / job `158530737723` |
+| pocketbase-authorization | SUCCESS (58s) | Phase A2 `51317131645` / job `158530737271` |
+| secrets-scan | SUCCESS | Supply `51317131682` / job `158530737492` |
+| dependency-sbom | SUCCESS | Supply `51317131682` / job `158530737995` |
+| GitGuardian Security Checks | SUCCESS | `https://github.com/sepehrraeisi/ZAR/runs/158530742074` |
+
+CI `flutter-checks` steps including Analyze, Run tests, B5 sync lab and web preview all SUCCESS. Public job logs were not claimed without authenticated log download; local gated Flutter remains **1129 PASS / 1 SKIP**. Skipped test: live v11 backup drain. Analyze locally: 29 infos. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs.
+
+### Historical local, after final narrow R4-B server posting hold
 
 | Suite | Result |
 | --- | --- |
@@ -331,7 +387,7 @@ Live backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) is **not PASS**.
 | Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` and `ZAR_B5_REQUIRE_SYNC=1` | **1127 PASS / 1 SKIP** |
 | Web release | SUCCESS (`Built build/web`) |
 
-### Failed / timeout / skip — final narrow correction, reported separately
+### Historical failed / timeout / skip — final narrow correction, reported separately
 
 | Run | Classification |
 | --- | --- |
@@ -339,7 +395,7 @@ Live backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) is **not PASS**.
 | Timeouts on final-narrow focused/full local runs | none |
 | Failures on final-narrow focused/full local runs | none |
 
-### Exact-SHA CI on Draft #225 @ `28056f0948613e69399a43b45704befe5e6e9cf1`
+### Historical exact-SHA CI on Draft #225 @ `28056f0948613e69399a43b45704befe5e6e9cf1`
 
 | Check | Result | Run / job |
 | --- | --- | --- |
@@ -441,7 +497,7 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 
 ## 11. Remaining limitations and blockers
 
-- Independent DEV scope review has not accepted this implementation, the R1–R4 correction, the residual R4-A / R4-B / R3 correction, or the final narrow R4-B server posting hold.
+- Independent DEV scope review has not accepted this implementation, the R1–R4 correction, the residual R4-A / R4-B / R3 correction, the final narrow R4-B server posting hold, or the R4-B atomic server cost-authority closure.
 - FX-01/02/03 remain product-PARTIAL; `fxPerformance` / `personFxBalances` remain undeveloped.
 - Fee/commission posting, direct FX-to-FX conversion, gold-to-FX TX-16, official FX translation/revaluation, and unsupported recognized native FX AR/AP stay unimplemented.
 - Shared PB industry config remains E3.
@@ -458,7 +514,7 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 
 **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**
 
-Engineering SHA **`28056f0948613e69399a43b45704befe5e6e9cf1`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Independent reviews `6466971008`, `6468602896` and `6469826226` remain historical NOT ACCEPTED pending re-review of this final narrow correction. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) do-not-merge. Draft #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Local Flutter **1127 PASS / 1 SKIP**. FX-01/02/03 remain **PARTIAL**. Do not self-accept. Do not begin E2-E.
+Engineering SHA **`ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Independent reviews `6466971008`, `6468602896`, `6469826226` and `6477051157` remain historical NOT ACCEPTED pending re-review of this atomic R4-B closure. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) do-not-merge. Draft #212 / #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Local Flutter **1129 PASS / 1 SKIP**. FX-01/02/03 remain **PARTIAL**. Do not self-accept. Do not begin E2-E.
 
 **STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
