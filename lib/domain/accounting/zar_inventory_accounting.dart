@@ -156,6 +156,25 @@ class ZarUnavailableCoinCatalogAuthority implements ZarCoinCatalogAuthority {
   }
 }
 
+/// Isolated historical E1-C2 fixture compatibility only.
+///
+/// Production callers must attach a live or memory workspace catalog.
+/// Arbitrary unattached catalog remains fail-closed.
+class ZarIsolatedHistoricalC2CoinCatalogCompatibility
+    implements ZarCoinCatalogAuthority {
+  const ZarIsolatedHistoricalC2CoinCatalogCompatibility();
+
+  @override
+  ZarCoinCatalogRecord? lookup({
+    required String workspaceId,
+    required String catalogId,
+  }) {
+    throw const FormatException(
+      'سازگاری تاریخی C2 کاتالوگ سکه را برای معامله جدید نمی‌خواند.',
+    );
+  }
+}
+
 abstract final class ZarCoinIdentityGate {
   static void requireStructural(ZarAssetIdentity asset) {
     if (asset.assetType != ZarAssetType.coin) return;
@@ -182,8 +201,14 @@ abstract final class ZarCoinIdentityGate {
   }) {
     requireStructural(asset);
     if (asset.assetType != ZarAssetType.coin) return;
-    // Isolated historical C2 harnesses leave catalog unattached.
-    if (catalog == null) return;
+    if (catalog is ZarIsolatedHistoricalC2CoinCatalogCompatibility) {
+      return;
+    }
+    if (catalog == null) {
+      throw const FormatException(
+        'مرجع کاتالوگ سکه برای معامله جدید الزامی است.',
+      );
+    }
     final id = ZarInventoryAccounting.coinCatalogId(asset);
     final row = catalog.lookup(workspaceId: workspaceId, catalogId: id);
     if (row == null) {
@@ -203,15 +228,50 @@ abstract final class ZarCoinIdentityGate {
       );
     }
     if (row.category == ZarCoinCategory.parsian) {
-      final weight = (row.weightGrams ?? '').trim();
-      final fineness = (row.fineness ?? '').trim();
-      if (row.pricingMethod != ZarCoinPricingMethod.perPiece ||
-          weight.isEmpty ||
-          fineness.isEmpty) {
+      if (row.pricingMethod != ZarCoinPricingMethod.perPiece) {
         throw const FormatException(
           'سکه پارسیان قطعه‌ای بدون هویت کاتالوگ، وزن و عیار ثابت مسدود است.',
         );
       }
+      _requireParsianExactPositiveWeight(row.weightGrams);
+      _requireParsianSupportedFineness(row.fineness);
+    }
+  }
+
+  static void _requireParsianExactPositiveWeight(String? raw) {
+    final weight = (raw ?? '').trim();
+    if (weight.isEmpty) {
+      throw const FormatException(
+        'سکه پارسیان قطعه‌ای بدون هویت کاتالوگ، وزن و عیار ثابت مسدود است.',
+      );
+    }
+    try {
+      final parsed = ZarExactDecimal.parse(weight);
+      if (parsed.unscaled <= BigInt.zero) {
+        throw const FormatException(
+          'وزن کاتالوگ سکه پارسیان باید مقدار اعشاری دقیق مثبت باشد.',
+        );
+      }
+    } on FormatException {
+      throw const FormatException(
+        'وزن کاتالوگ سکه پارسیان باید مقدار اعشاری دقیق مثبت باشد.',
+      );
+    }
+  }
+
+  static void _requireParsianSupportedFineness(String? raw) {
+    final fineness = (raw ?? '').trim();
+    if (fineness.isEmpty) {
+      throw const FormatException(
+        'سکه پارسیان قطعه‌ای بدون هویت کاتالوگ، وزن و عیار ثابت مسدود است.',
+      );
+    }
+    try {
+      normalizeGoldFineness(fineness);
+    } on FormatException {
+      throw const FormatException(
+        'عیار کاتالوگ سکه پارسیان باید عیار پشتیبانی‌شده بین ۱ تا ۱۰۰۰ باشد.',
+      );
     }
   }
 }

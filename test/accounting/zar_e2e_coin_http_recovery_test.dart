@@ -1415,4 +1415,110 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     );
     h.db.close();
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
+    'Residual HTTP Parsian metadata rejects with zero durable financial delta',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startIsolatedLab();
+      if (pb == null) {
+        throw StateError('PocketBase E2-E lab was not started');
+      }
+      addTearDown(() async {
+        await pb?.close();
+        pb = null;
+      });
+
+      final h = await openLocal('res-meta');
+      Future<void> upsertMalformed({
+        required String id,
+        required String weight,
+        required String fineness,
+      }) {
+        return h.remote.syncCasUpsert(
+          collection: 'zar_coin_types',
+          id: id,
+          expectedRevision: 0,
+          idempotencyKey: 'res-meta-upsert-$id',
+          data: {
+            'id': id,
+            'name': id,
+            'category': 'parsian',
+            'defaultWeightGrams': weight,
+            'defaultFineness': fineness,
+            'defaultPricingMethod': 'perPiece',
+            'archived': false,
+            'createdAt': day.toIso8601String(),
+            'updatedAt': day.toIso8601String(),
+          },
+        );
+      }
+
+      Future<void> expectRejectedTrade(String catalogId) async {
+        await expectHttpRejected(
+          remote: h.remote,
+          body: {
+            'workspaceId': pb!.workspaceId,
+            'idempotencyKey': 'res-http-$catalogId',
+            'economicType': 'tradeAgreement',
+            'effectiveAt': day.toIso8601String(),
+            'actorId': pb!.userId,
+            'payload': {
+              'personId': 'sup-f9',
+              'tradeId': 'res-http-$catalogId',
+              'assetIdentityKey': 'coin:$catalogId',
+              'quantity': '1',
+              'amountToman': '50000000',
+              'direction': 'buy',
+            },
+          },
+        );
+      }
+
+      await upsertMalformed(id: 'pbadw', weight: 'abc', fineness: '750');
+      await upsertMalformed(id: 'pnegw', weight: '-1', fineness: '750');
+      await upsertMalformed(id: 'pzerow', weight: '0', fineness: '750');
+      await upsertMalformed(id: 'pbadf', weight: '1.000', fineness: 'abc');
+      await upsertMalformed(id: 'pzerof', weight: '1.000', fineness: '0');
+      await upsertMalformed(id: 'phighf', weight: '1.000', fineness: '1001');
+      await expectRejectedTrade('pbadw');
+      await expectRejectedTrade('pnegw');
+      await expectRejectedTrade('pzerow');
+      await expectRejectedTrade('pbadf');
+      await expectRejectedTrade('pzerof');
+      await expectRejectedTrade('phighf');
+
+      await h.remote.saveCoinType(
+        ZarCoinType(
+          id: 'parsian-ok-http',
+          name: 'پارسیان معتبر',
+          category: ZarCoinCategory.parsian,
+          defaultWeightGrams: '1.000',
+          defaultFineness: '750',
+          defaultPricingMethod: ZarCoinPricingMethod.perPiece,
+          createdAt: day,
+          updatedAt: day,
+        ),
+      );
+      final committed = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'res-http-parsian-ok',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'actorId': pb!.userId,
+        'payload': {
+          'personId': 'sup-f9',
+          'tradeId': 'res-http-parsian-ok',
+          'assetIdentityKey': 'coin:parsian-ok-http',
+          'quantity': '1',
+          'amountToman': '50000000',
+          'direction': 'buy',
+        },
+      });
+      expect(committed['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

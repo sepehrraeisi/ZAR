@@ -1214,11 +1214,47 @@ function zarAccountingAssertCoinCatalog(app, workspaceId, assetKey, forNewTrade)
       'unsupported gram-based Parsian coin posting is blocked.',
     );
   }
-  if (category === 'parsian' && (method !== 'perPiece' || !weight || !fineness)) {
+  if (category === 'parsian') {
+    if (method !== 'perPiece' || !weight || !fineness) {
+      throw new BadRequestError(
+        'fixed-piece Parsian identity requires catalog weight and fineness.',
+      );
+    }
+    zarAccountingRequireParsianPositiveDecimal(weight, 'parsian catalog weight');
+    zarAccountingRequireParsianSupportedFineness(fineness);
+  }
+}
+
+function zarAccountingRequireParsianPositiveDecimal(raw, field) {
+  const s = String(raw == null ? '' : raw).trim();
+  if (!/^\d+(\.\d+)?$/.test(s) || /^0+(\.0+)?$/.test(s)) {
+    throw new BadRequestError(field + ' must be a positive exact decimal.');
+  }
+  return s;
+}
+
+function zarAccountingRequireParsianSupportedFineness(raw) {
+  const s = zarAccountingRequireParsianPositiveDecimal(
+    raw,
+    'parsian catalog fineness',
+  );
+  const parts = s.split('.');
+  const integer = parts[0].replace(/^0+(?=\d)/, '') || '0';
+  if (zarAcctMath.zarAcctCmpIntString(integer, '1000') > 0) {
     throw new BadRequestError(
-      'fixed-piece Parsian identity requires catalog weight and fineness.',
+      'parsian catalog fineness must be a supported value from 1 to 1000.',
     );
   }
+  if (
+    integer === '1000' &&
+    parts.length > 1 &&
+    /[1-9]/.test(parts[1])
+  ) {
+    throw new BadRequestError(
+      'parsian catalog fineness must be a supported value from 1 to 1000.',
+    );
+  }
+  return s;
 }
 
 function zarAccountingNativeFxSaleCogsFromEffects(effects) {

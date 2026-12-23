@@ -435,8 +435,23 @@ class ZarCoinFivePathQueries {
           return const _CoinMargin.unavailable();
         }
         final originalEvent = store.events[original.eventId];
-        if (originalEvent != null &&
-            _isCoinSaleOrReturn(store, originalEvent)) {
+        if (originalEvent == null) {
+          return const _CoinMargin.unavailable();
+        }
+        if (originalEvent.economicType == ZarSettlementEconomicType.saleReturn &&
+            (_isCoinSaleOrReturn(store, originalEvent) ||
+                _journalLooksLikeCoinSaleReturn(
+                  store: store,
+                  journal: original,
+                  inventoryAccountId: inv,
+                  salesReturnsAccountId: salesReturns,
+                ))) {
+          // Journal-only reversal of a coin sale return is not a supported
+          // canonical correction. Fail closed rather than expanding policy.
+          return const _CoinMargin.unavailable();
+        }
+        if (_isCoinSaleOrReturn(store, originalEvent) ||
+            _journalLooksLikeCoinSale(original)) {
           final reversed = _journalCoinSaleEffect(
             store: store,
             journal: original,
@@ -454,6 +469,14 @@ class ZarCoinFivePathQueries {
       if (event.economicType == ZarSettlementEconomicType.saleReturn ||
           event.economicType == ZarSettlementEconomicType.purchaseReturn) {
         if (!_returnIsCoin(store, event, j)) {
+          if (_journalLooksLikeCoinSaleReturn(
+            store: store,
+            journal: j,
+            inventoryAccountId: inv,
+            salesReturnsAccountId: salesReturns,
+          )) {
+            return const _CoinMargin.unavailable();
+          }
           continue;
         }
         if (event.economicType == ZarSettlementEconomicType.purchaseReturn) {
@@ -482,7 +505,12 @@ class ZarCoinFivePathQueries {
         cogs -= effect.cogs;
         continue;
       }
-      if (!_isCoinDelivery(store, event, sell: true)) continue;
+      if (!_isCoinDelivery(store, event, sell: true)) {
+        if (_journalLooksLikeCoinSale(j)) {
+          return const _CoinMargin.unavailable();
+        }
+        continue;
+      }
       sawCoinSale = true;
       final effect = _journalCoinSaleEffect(
         store: store,
@@ -495,6 +523,9 @@ class ZarCoinFivePathQueries {
       }
       revenue += effect.revenue;
       cogs += effect.cogs;
+    }
+    if (!_coinSaleMovementsHaveJournals(store, scope, asOf)) {
+      return const _CoinMargin.unavailable();
     }
     if (!sawCoinSale && revenue == BigInt.zero && cogs == BigInt.zero) {
       return const _CoinMargin(
@@ -521,6 +552,63 @@ class ZarCoinFivePathQueries {
       return _eventTouchesCoin(store, event.eventId);
     }
     return false;
+  }
+
+  static bool _journalLooksLikeCoinSale(ZarJournalEntry journal) {
+    for (final line in journal.lines) {
+      if (line.accountId == 'acct-4300' && line.creditToman > BigInt.zero) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _journalLooksLikeCoinSaleReturn({
+    required ZarAccountingLedgerStore store,
+    required ZarJournalEntry journal,
+    required String inventoryAccountId,
+    required String? salesReturnsAccountId,
+  }) {
+    var inventoryDebit = false;
+    var salesReturnDebit = false;
+    for (final line in journal.lines) {
+      if (line.accountId == inventoryAccountId &&
+          line.debitToman > BigInt.zero) {
+        inventoryDebit = true;
+      }
+      if (salesReturnsAccountId != null &&
+          line.accountId == salesReturnsAccountId &&
+          line.debitToman > BigInt.zero) {
+        salesReturnDebit = true;
+      }
+    }
+    return inventoryDebit && salesReturnDebit;
+  }
+
+  static bool _coinSaleMovementsHaveJournals(
+    ZarAccountingLedgerStore store,
+    ZarAccountingEffectScope scope,
+    DateTime? asOf,
+  ) {
+    final journalsByEvent = <String, ZarJournalEntry>{};
+    for (final journal in store.journals.values) {
+      if (journal.workspaceId != store.workspaceId) continue;
+      if (journal.status != ZarJournalStatus.posted) continue;
+      journalsByEvent.putIfAbsent(journal.eventId, () => journal);
+    }
+    for (final movement in store.movements.values) {
+      if (!_isCoin(movement.assetIdentity)) continue;
+      final event = store.events[movement.eventId];
+      if (event == null) return false;
+      if (event.workspaceId != store.workspaceId) continue;
+      if (!store.includesEvent(event.eventId, scope)) continue;
+      if (asOf != null && event.effectiveAt.toUtc().isAfter(asOf.toUtc())) {
+        continue;
+      }
+      if (!_isCoinDelivery(store, event, sell: true)) continue;
+      if (!journalsByEvent.containsKey(event.eventId)) return false;
+    }
+    return true;
   }
 
   static bool _isCoinDelivery(

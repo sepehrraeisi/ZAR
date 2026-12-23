@@ -53,7 +53,8 @@ class ZarFinancialCommands {
   final ZarLocalIndustryTradingAuthority? industryAuthority;
 
   /// When attached, new coin trades require a workspace catalog identity.
-  /// Unconfigured E1 harnesses leave this null so C2 integer coin posts remain.
+  /// Null catalog is fail-closed. Isolated historical C2 fixtures attach
+  /// [ZarIsolatedHistoricalC2CoinCatalogCompatibility] explicitly.
   final ZarCoinCatalogAuthority? coinCatalog;
 
   static ZarFinancialCommandResult<void> assertWorkspaceAccess({

@@ -2814,4 +2814,321 @@ VALUES ('sup', 'Sup', 0, 1, 1, '$actor')
     expect(snap(missing.repo).managerialMarginToman, isNull);
     missing.db.close();
   });
+
+  test(
+    'Residual catalog metadata, C2-only unattached bypass, and margin holds',
+    () async {
+      final unattached = await boot(attachCatalog: false);
+      seedCash(unattached.writer, BigInt.from(2000000000));
+      final unattachedBefore = unattached.repo.memoryStore.events.length;
+      expect(
+        unattached.cmds
+            .postPurchaseAgreement(
+              permissions: owner(),
+              workspaceId: ws,
+              personId: 'sup',
+              asset: emami,
+              quantity: '1',
+              amountToman: BigInt.from(50000000),
+              actorId: actor,
+              effectiveAt: day,
+              tradeId: 'res-null-cat',
+              idempotencyKey: 'res-null-cat',
+            )
+            .allowed,
+        isFalse,
+      );
+      expect(unattached.repo.memoryStore.events.length, unattachedBefore);
+      unattached.db.close();
+
+      Future<void> expectParsianRejected({
+        required String id,
+        String? weight,
+        String? fineness,
+      }) async {
+        final h = await boot(
+          caps: ZarWorkspaceCapabilities(
+            enabledActivities: {ZarBusinessActivity.coinsBars},
+            tradingAssets: ZarEnabledTradingAssets(
+              identities: [emami, bahar, half, ZarAssetIdentity.coin(id)],
+              defaultTradingAssetKey: emami.key,
+              displayOrderKeys: [emami.key, bahar.key, half.key, 'coin:$id'],
+            ),
+          ),
+          catalogAuthority: ZarMemoryCoinCatalogAuthority([
+            for (final type in catalog())
+              ZarCoinCatalogRecord.fromType(type: type, workspaceId: ws),
+            ZarCoinCatalogRecord(
+              id: id,
+              workspaceId: ws,
+              archived: false,
+              pricingMethod: ZarCoinPricingMethod.perPiece,
+              category: ZarCoinCategory.parsian,
+              weightGrams: weight,
+              fineness: fineness,
+            ),
+          ]),
+        );
+        seedCash(h.writer, BigInt.from(2000000000));
+        final before = h.repo.memoryStore.events.length;
+        expect(
+          h.cmds
+              .postPurchaseAgreement(
+                permissions: owner(),
+                workspaceId: ws,
+                personId: 'sup',
+                asset: ZarAssetIdentity.coin(id),
+                quantity: '1',
+                amountToman: BigInt.from(50000000),
+                actorId: actor,
+                effectiveAt: day,
+                tradeId: 'res-$id',
+                idempotencyKey: 'res-$id',
+              )
+              .allowed,
+          isFalse,
+        );
+        expect(h.repo.memoryStore.events.length, before);
+        h.db.close();
+      }
+
+      await expectParsianRejected(id: 'p-bad-w', weight: 'abc', fineness: '750');
+      await expectParsianRejected(id: 'p-neg-w', weight: '-1', fineness: '750');
+      await expectParsianRejected(id: 'p-zero-w', weight: '0', fineness: '750');
+      await expectParsianRejected(
+        id: 'p-bad-f',
+        weight: '1.000',
+        fineness: 'abc',
+      );
+      await expectParsianRejected(
+        id: 'p-zero-f',
+        weight: '1.000',
+        fineness: '0',
+      );
+      await expectParsianRejected(
+        id: 'p-high-f',
+        weight: '1.000',
+        fineness: '1001',
+      );
+
+      final parsianOk = await boot(
+        caps: ZarWorkspaceCapabilities(
+          enabledActivities: {ZarBusinessActivity.coinsBars},
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [
+              emami,
+              bahar,
+              half,
+              ZarAssetIdentity.coin('parsian-ok-res'),
+            ],
+            defaultTradingAssetKey: emami.key,
+            displayOrderKeys: [
+              emami.key,
+              bahar.key,
+              half.key,
+              'coin:parsian-ok-res',
+            ],
+          ),
+        ),
+        types: [
+          ...catalog(),
+          ZarCoinType(
+            id: 'parsian-ok-res',
+            name: 'پارسیان معتبر',
+            category: ZarCoinCategory.parsian,
+            defaultWeightGrams: '1.000',
+            defaultFineness: '750',
+            defaultPricingMethod: ZarCoinPricingMethod.perPiece,
+            createdAt: day,
+            updatedAt: day,
+          ),
+        ],
+      );
+      seedCash(parsianOk.writer, BigInt.from(2000000000));
+      final parsianPosted = parsianOk.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'sup',
+        asset: ZarAssetIdentity.coin('parsian-ok-res'),
+        quantity: '1',
+        amountToman: BigInt.from(50000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'res-parsian-ok',
+        idempotencyKey: 'res-parsian-ok',
+      );
+      expect(parsianPosted.allowed, isTrue, reason: parsianPosted.denialFa);
+      parsianOk.db.close();
+
+      final zeroRet = await boot();
+      seedCash(zeroRet.writer, BigInt.from(2000000000));
+      zeroRet.writer.postOpeningInventory(
+        asset: emami,
+        quantity: '1000000',
+        carryingCostToman: BigInt.one,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'res-zero-open',
+      );
+      final zSell = zeroRet.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'cust',
+        asset: emami,
+        quantity: '1',
+        amountToman: BigInt.from(50000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'res-zero-sell',
+        idempotencyKey: 'res-zero-sell',
+      );
+      final zDlv = zeroRet.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: ws,
+        obligationId: coinObl(
+          zSell.value!,
+          emami.key,
+          ZarObligationDirection.deliver,
+        ),
+        quantity: '1',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        idempotencyKey: 'res-zero-sd',
+      );
+      expect(zDlv.allowed, isTrue, reason: zDlv.denialFa);
+      expect(snap(zeroRet.repo).coinAllocatedCogsToman, BigInt.zero);
+      expect(snap(zeroRet.repo).managerialFiguresAvailable, isTrue);
+      final zeroEvents = zeroRet.repo.memoryStore.events.length;
+      final zeroReturn = zeroRet.cmds.postSaleReturn(
+        permissions: owner(),
+        workspaceId: ws,
+        originalEventId: zDlv.value!.event.eventId,
+        personId: 'cust',
+        quantity: '1',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        reason: 'برگشت فروش با بهای صفر مستند',
+        assetIdentityKey: emami.key,
+        idempotencyKey: 'res-zero-ret',
+      );
+      expect(zeroReturn.allowed, isFalse);
+      expect(zeroRet.repo.memoryStore.events.length, zeroEvents);
+      expect(snap(zeroRet.repo).coinAllocatedCogsToman, BigInt.zero);
+      expect(snap(zeroRet.repo).managerialMarginToman, BigInt.from(50000000));
+      zeroRet.db.close();
+
+      Future<
+        ({
+          ZarAccountingSqlite db,
+          ZarPersistentAccountingRepository repo,
+          ZarFinancialCommands cmds,
+          ZarCanonicalLiveWriter writer,
+          String sellEventId,
+        })
+      >
+      postedSale(String prefix) async {
+        final h = await boot();
+        seedCash(h.writer, BigInt.from(2000000000));
+        await buyReceivePay(
+          cmds: h.cmds,
+          personId: 'sup',
+          qty: '10',
+          amount: BigInt.from(500000000),
+          prefix: prefix,
+        );
+        final sell = h.cmds.postSaleAgreement(
+          permissions: owner(),
+          workspaceId: ws,
+          personId: 'cust',
+          asset: emami,
+          quantity: '4',
+          amountToman: BigInt.from(220000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          tradeId: '$prefix-sell',
+          idempotencyKey: '$prefix-sell',
+        );
+        final dlv = h.cmds.postDelivery(
+          permissions: owner(),
+          workspaceId: ws,
+          obligationId: coinObl(
+            sell.value!,
+            emami.key,
+            ZarObligationDirection.deliver,
+          ),
+          quantity: '4',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(hours: 1)),
+          settleAmountToman: BigInt.from(220000000),
+          idempotencyKey: '$prefix-sd',
+        );
+        expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+        return (
+          db: h.db,
+          repo: h.repo,
+          cmds: h.cmds,
+          writer: h.writer,
+          sellEventId: dlv.value!.event.eventId,
+        );
+      }
+
+      final retHold = await postedSale('res-rev');
+      final ret = retHold.cmds.postSaleReturn(
+        permissions: owner(),
+        workspaceId: ws,
+        originalEventId: retHold.sellEventId,
+        personId: 'cust',
+        quantity: '2',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        reason: 'برگشت جزئی برای شاهد ابطال',
+        assetIdentityKey: emami.key,
+        idempotencyKey: 'res-rev-ret',
+      );
+      expect(ret.allowed, isTrue, reason: ret.denialFa);
+      expect(snap(retHold.repo).managerialMarginToman, BigInt.from(10000000));
+      final retJournal = retHold.repo.memoryStore.journals.values.firstWhere(
+        (j) => j.eventId == ret.value!.event.eventId,
+      );
+      final beforeRev = retHold.repo.memoryStore.events.length;
+      final reversed = retHold.cmds.postManualJournalReversal(
+        permissions: owner(),
+        workspaceId: ws,
+        original: retJournal,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 3)),
+        idempotencyKey: 'res-rev-ret-je',
+        reason: 'ابطال برگشت فروش سکه',
+      );
+      expect(reversed.allowed, isFalse);
+      expect(retHold.repo.memoryStore.events.length, beforeRev);
+      expect(snap(retHold.repo).managerialMarginToman, BigInt.from(10000000));
+      retHold.db.close();
+
+      final missingMove = await postedSale('res-miss-m');
+      expect(
+        snap(missingMove.repo).managerialMarginToman,
+        BigInt.from(20000000),
+      );
+      missingMove.repo.memoryStore.movements.removeWhere(
+        (_, m) => m.eventId == missingMove.sellEventId,
+      );
+      expect(snap(missingMove.repo).managerialFiguresAvailable, isFalse);
+      expect(snap(missingMove.repo).managerialMarginToman, isNull);
+      missingMove.db.close();
+
+      final missingJournal = await postedSale('res-miss-j');
+      missingJournal.repo.memoryStore.journals.removeWhere(
+        (_, j) => j.eventId == missingJournal.sellEventId,
+      );
+      expect(snap(missingJournal.repo).managerialFiguresAvailable, isFalse);
+      expect(snap(missingJournal.repo).managerialMarginToman, isNull);
+      missingJournal.db.close();
+    },
+  );
 }
