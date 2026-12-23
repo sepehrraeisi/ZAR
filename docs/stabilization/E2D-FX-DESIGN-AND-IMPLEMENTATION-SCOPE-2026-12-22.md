@@ -1,12 +1,12 @@
 # E2-D — Foreign Exchange Design and Implementation Scope
 
-**Package status:** **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
-**Date:** 2026-12-22  
-**This document:** the approved design and implementation scope contract. Implementation evidence is recorded separately and is **not** independent acceptance.  
+**Package status:** **E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**  
+**Date:** 2026-12-23  
+**This document:** the approved design and implementation scope contract. Independent bounded DEV acceptance is recorded in the evidence document. Bounded DEV acceptance is **not** product acceptance.  
 **Independent scope review (historical NOT ACCEPTED; narrow docs correction required):** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464473487`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464473487) on tip `2f52a38a4a6ecbb29635064afe09acab381c0bbe`. Findings **D-S1**, **D-S2**, and **D-S3** were corrected on approved scope SHA `f54b76c6f9948b685a5bf803d4c995e101148a51`. E2-C5 acceptance `6464261629` remains closed.  
 **Independent scope acceptance:** review [`6464588781`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464588781).  
 **Explicit owner authorization:** review [`6464606632`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464606632).  
-**Implementation evidence:** `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md` — engineering `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896` after atomic review `6477051157` correction of engineering `28056f0948613e69399a43b45704befe5e6e9cf1`; final narrow review `6469826226` on `d256d2e4178c513ab7d5d05adf27ce567e51e714`; residual review `6468602896` on `ad237af78d6b93e0dc23d629d52bc83ab5e568ce`; prior review `6466971008` on `701ad325ee00c2dfe48245566b5c3061f39be008`; Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224); CI pin [#225](https://github.com/sepehrraeisi/ZAR/pull/225).  
+**Implementation evidence:** `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md` — accepted engineering `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`; reviewed evidence `b7c849c30a9e4b43959546b8ec36a9a88474fc93`; reviewed pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`; acceptance review `6478409523`; Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224); CI pin [#225](https://github.com/sepehrraeisi/ZAR/pull/225).  
 **Accepted E2-A fixture inspected, not modified:** `test/industry/zar_e2a_industry_capabilities_test.dart` (`deny buy/sale incl. bypass; settle delivery; exact P&L + AR; other WS intact`).  
 **Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY** (engineering `90d969819c337b46c73c089e4b69aecdf557d84b`; review `6464261629`; evidence `bce3da6f3ffb5b37876ac82cc201e38ab651087c`; pointer `15a6cbf77641e700711b97d5e6598153c09d4080`; closure recording `973dcfb37cdbbeddd230c01f3fff24634bb46541`).  
 **Authoritative FX contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` FX-01…FX-04; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` §§2.1, 2.2, T01, T05, T06, T08, T09; E2 proposal E2-D row.  
@@ -326,9 +326,10 @@ This preparation document does **not** satisfy those criteria.
 
 ## 10. Authorization gate
 
-**E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**
 
-Scope acceptance `6464588781` and owner authorization `6464606632` authorized bounded DEV implementation only. Implementation evidence is recorded; this is not independent acceptance, merge, or production.
+Independent acceptance review `6478409523`. Accepted engineering SHA `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`. Reviewed evidence `b7c849c30a9e4b43959546b8ec36a9a88474fc93`. Reviewed pointer `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`. R1–R4 closed within the approved DEV scope. Do not reopen without a concrete regression. FX-01/02/03 remain PARTIAL. This is not product acceptance, merge, or production.
 
 **STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
+**STOP: E2-E — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**

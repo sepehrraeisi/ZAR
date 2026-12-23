@@ -1,15 +1,16 @@
 # E2-D — FX Five-Path Integration (DEV)
 
-**Package status:** **E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**  
-**Date:** 2026-12-22  
-**This document:** implementation evidence for the authorized bounded DEV package, including the independent-review correction for findings R1–R4, the residual correction for R4-A, R4-B and R3, the final narrow R4-B server posting hold, and the R4-B atomic server cost-authority closure. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**  
+**Date:** 2026-12-23  
+**This document:** implementation evidence for the authorized bounded DEV package, including the independent-review correction for findings R1–R4, the residual correction for R4-A, R4-B and R3, the final narrow R4-B server posting hold, the R4-B atomic server cost-authority closure, and the independent acceptance recording for review `6478409523`. Bounded DEV acceptance is **not** product acceptance and **not** a merge/production authorization.  
+**Independent bounded DEV acceptance:** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6478409523`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478409523).  
 **Independent scope acceptance:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464588781`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464588781) on approved scope SHA `f54b76c6f9948b685a5bf803d4c995e101148a51`.  
 **Explicit owner authorization:** Draft [#221](https://github.com/sepehrraeisi/ZAR/pull/221) review [`6464606632`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464606632). Owner statement relayed: «بله، مجوز پیاده‌سازی E2-D در دامنه محدود DEV تأییدشده را صادر می‌کنم.»  
 **Prior independent scope review (NOT ACCEPTED; docs correction required):** review [`6464473487`](https://github.com/sepehrraeisi/ZAR/pull/221#pullrequestreview-6464473487). D-S1 / D-S2 / D-S3 were corrected on `f54b76c…`.  
 **Independent implementation review (NOT ACCEPTED; R1–R4 correction required):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6466971008`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6466971008) on engineering `701ad325ee00c2dfe48245566b5c3061f39be008` / documentation pointer `642b61259d32d1a461d4677fc90837ed4a9e874e`.  
 **Independent residual review (NOT ACCEPTED; residual R4-A / R4-B / R3 required):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6468602896`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6468602896) on engineering `ad237af78d6b93e0dc23d629d52bc83ab5e568ce` / documentation pointer `284945879d2e54c6abdb17e234dec711d70234aa`.  
 **Independent final narrow review (NOT ACCEPTED; remaining R4-B server posting authority):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6469826226`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6469826226) on engineering `d256d2e4178c513ab7d5d05adf27ce567e51e714` / documentation pointer `039e9a5a6a8b4f7a6cfd7c5594212d9832f5f082`.  
-**Independent atomic R4-B review (NOT ACCEPTED; remaining atomic server cost authority):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) on engineering `28056f0948613e69399a43b45704befe5e6e9cf1` / documentation pointer `1b4f88928639386b008b12ec7e8888ec5b21c789`.  
+**Independent atomic R4-B review (historical NOT ACCEPTED; remaining atomic server cost authority):** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) on engineering `28056f0948613e69399a43b45704befe5e6e9cf1` / documentation pointer `1b4f88928639386b008b12ec7e8888ec5b21c789`. Review `6478409523` later closed R4-B.  
 **Authoritative implementation contract:** `docs/stabilization/E2D-FX-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-22.md`  
 **Accepted E2-A fixture inspected, not modified:** `test/industry/zar_e2a_industry_capabilities_test.dart`  
 **ECC:** FALLBACK.
@@ -45,7 +46,9 @@
 | Prior documentation SHA / pointer | `23b89561eb91e0b05dc8562cc54754190a6f4751` / `1b4f88928639386b008b12ec7e8888ec5b21c789` — docs-only vs engineering `28056f0…`; not a recursive CI pin |
 | Independent atomic R4-B review | [`6477051157`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6477051157) — **NOT ACCEPTED**; remaining atomic server cost authority |
 | Engineering SHA (R4-B atomic server cost-authority closure) | `ae37d91f5bcee749f3a7c71a1f3ae2b321e23896` |
-| Documentation SHA | `b7c849c30a9e4b43959546b8ec36a9a88474fc93` — docs-only vs engineering `ae37d91…`; not claimed as five-check green |
+| Reviewed evidence documentation SHA | `b7c849c30a9e4b43959546b8ec36a9a88474fc93` — docs-only vs engineering `ae37d91…`; not claimed as five-check green |
+| Reviewed documentation pointer | `4ec0037687ed3f6452f5ee11927d46eb3ad83ad2` — docs-only; not a recursive CI pin |
+| Independent bounded DEV acceptance | [`6478409523`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478409523) — **ACCEPTED — BOUNDED DEV SCOPE ONLY** |
 | Implementation branch | `feature/e2d-fx-fivepath-integration` — stacked on `feature/e2c5-fivepath-integration` |
 | Draft implementation PR | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) @ exact engineering SHA, base `feature/e2c2-exact-weight-quotation` |
@@ -497,8 +500,8 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 
 ## 11. Remaining limitations and blockers
 
-- Independent DEV scope review has not accepted this implementation, the R1–R4 correction, the residual R4-A / R4-B / R3 correction, the final narrow R4-B server posting hold, or the R4-B atomic server cost-authority closure.
-- FX-01/02/03 remain product-PARTIAL; `fxPerformance` / `personFxBalances` remain undeveloped.
+- Bounded DEV acceptance is not product acceptance. FX-01/02/03 remain product-PARTIAL; `fxPerformance` / `personFxBalances` remain undeveloped.
+- Optional transport `expectedCogsToman` is accepted for the guarded DEV offline path, not universal production server enforcement or production concurrency/security certification.
 - Fee/commission posting, direct FX-to-FX conversion, gold-to-FX TX-16, official FX translation/revaluation, and unsupported recognized native FX AR/AP stay unimplemented.
 - Shared PB industry config remains E3.
 - F16 deferred; C4 remains isolated DEV/LAB; D6/D7/D8 blocked.
@@ -506,15 +509,16 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 - Live backup drain SKIP is not PASS.
 - UI remains a functional harness; final professional UI is out of scope.
 - T08 gold `gold:999` versus `gold:999.9` remains a disclosed existing identity limitation; the gold parser was not changed.
-- No merge, force-push, workflow change, production, or E2-E start.
+- No merge, force-push, workflow change, or production. E2-E remains design/scope preparation only; implementation is not authorized.
 
 ---
 
 ## 12. Disposition
 
-**E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW**
+**E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY**
 
-Engineering SHA **`ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Independent reviews `6466971008`, `6468602896`, `6469826226` and `6477051157` remain historical NOT ACCEPTED pending re-review of this atomic R4-B closure. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) do-not-merge. Draft #212 / #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Local Flutter **1129 PASS / 1 SKIP**. FX-01/02/03 remain **PARTIAL**. Do not self-accept. Do not begin E2-E.
+Independent acceptance review [`6478409523`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478409523). Accepted engineering SHA **`ae37d91f5bcee749f3a7c71a1f3ae2b321e23896`**. Reviewed evidence documentation SHA **`b7c849c30a9e4b43959546b8ec36a9a88474fc93`**. Reviewed pointer tip **`4ec0037687ed3f6452f5ee11927d46eb3ad83ad2`**. Approved scope SHA **`f54b76c6f9948b685a5bf803d4c995e101148a51`**. Scope acceptance `6464588781`. Owner authorization `6464606632`. Prior reviews `6466971008`, `6468602896`, `6469826226` and `6477051157` remain historical NOT ACCEPTED. R1, R2, R3, R4-A and R4-B closed within the approved DEV scope. Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) Draft/unmerged. CI pin Draft [#225](https://github.com/sepehrraeisi/ZAR/pull/225) remains do-not-merge at `ae37d91…`. Draft #212 / #221 / #223 unchanged. Five required checks SUCCESS on the exact engineering SHA. Local Flutter **1129 PASS / 1 SKIP**. Live backup drain SKIP is not PASS. FX-01/02/03 remain **PARTIAL**. FX-04 and ACC-20/21 remain open. Fees, direct FX-to-FX conversion and TX-16 remain deferred. Optional transport COGS precondition is accepted for the guarded DEV offline path, not universal production server enforcement. Do not reopen E2-D without a concrete regression.
 
 **STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-D — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
+**STOP: E2-E — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
