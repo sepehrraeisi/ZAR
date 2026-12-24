@@ -467,6 +467,7 @@ class ZarQuickAddCanonicalBridge {
       return ZarAssetIdentity.currency(code);
     }
     if (assetLabel == 'نقره') {
+      ZarSilverIdentityGate.requireExplicitFinenessInput(goldFineness);
       return ZarAssetIdentity.silver(fineness: goldFineness);
     }
     // Manufactured intent must never fall through to melted `gold:<fineness>`.

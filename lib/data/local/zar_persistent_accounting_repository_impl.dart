@@ -115,6 +115,12 @@ class ZarPersistentAccountingRepository {
         );
         db.bootstrapAccounts([coin]);
       }
+      if (store.ensureInventorySilverRole()) {
+        final silver = store.accounts.values.firstWhere(
+          (a) => a.code == '1410' && a.workspaceId == workspaceId,
+        );
+        db.bootstrapAccounts([silver]);
+      }
       // Current session authorization only — never infer membership from
       // historical event actorId values.
       store.memberUserIds

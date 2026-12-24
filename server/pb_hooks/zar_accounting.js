@@ -1139,10 +1139,15 @@ function zarAccountingIsCoinAssetKey(assetKey) {
   return String(assetKey || '').indexOf('coin:') === 0;
 }
 
+function zarAccountingIsSilverAssetKey(assetKey) {
+  return String(assetKey || '').indexOf('silver:') === 0;
+}
+
 function zarAccountingInventoryRoleForAssetKey(assetKey) {
   const key = String(assetKey || '');
   if (key.indexOf('currency:') === 0) return 'inventory_fx';
   if (key.indexOf('coin:') === 0) return 'inventory_coin';
+  if (key.indexOf('silver:') === 0) return 'inventory_silver';
   return 'inventory_gold';
 }
 
@@ -1287,7 +1292,7 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   }
   if (economicType !== 'delivery') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
+      'expectedCogsToman is only accepted for native FX, coin, or silver sale delivery.',
     );
   }
   const obligationId = String(payload.obligationId || '').trim();
@@ -1312,9 +1317,10 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   const dir = odata.direction || 'receive';
   const nativeFx = zarAccountingIsNativeFxAssetKey(assetKey);
   const coinSale = zarAccountingIsCoinAssetKey(assetKey);
-  if ((!nativeFx && !coinSale) || dir !== 'deliver') {
+  const silverSale = zarAccountingIsSilverAssetKey(assetKey);
+  if ((!nativeFx && !coinSale && !silverSale) || dir !== 'deliver') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
+      'expectedCogsToman is only accepted for native FX, coin, or silver sale delivery.',
     );
   }
   const expected = zarAcctMath.zarAcctNormalizeIntString(
@@ -1326,7 +1332,9 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
     throw new BadRequestError(
       nativeFx
         ? 'native FX sale COGS precondition failed; pending sale retained.'
-        : 'coin sale COGS precondition failed; pending sale retained.',
+        : silverSale
+          ? 'silver sale COGS precondition failed; pending sale retained.'
+          : 'coin sale COGS precondition failed; pending sale retained.',
     );
   }
 }
@@ -1356,6 +1364,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         mgOpts,
       );
       if (!assetKey) {
+        if (String(payload.assetType || '') === 'silver') {
+          throw new BadRequestError('silver assetIdentityKey required.');
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1455,6 +1466,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         mgOpts,
       );
       if (!assetKey) {
+        if (String(payload.assetType || '') === 'silver') {
+          throw new BadRequestError('silver assetIdentityKey required.');
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1756,7 +1770,13 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           { economicType: 'delivery' },
         );
       }
-      let qty = zarAcctMath.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+      let qty = zarAccountingCanonicalQuantity(
+        app,
+        assetKeyEarly,
+        payload.quantity,
+        payload.unit || payload.unitLabel,
+        { economicType: 'delivery' },
+      );
       const owned = payload.transferControl !== false;
       if (isManufacturedPiece && !owned) {
         throw new BadRequestError(
@@ -3093,6 +3113,7 @@ function zarAccountingRoleToAccountId(role) {
     cash_control: 'acct-1100',
     inventory_fx: 'acct-1300',
     inventory_gold: 'acct-1400',
+    inventory_silver: 'acct-1410',
     inventory_coin: 'acct-1420',
     ar_control: 'acct-1500',
     supplier_advances: 'acct-1600',

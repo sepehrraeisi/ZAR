@@ -1147,19 +1147,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman: draft.totalToman,
         ).toInt();
       } else if (isSilver) {
-        totalToman = ZarSilverDealPricing.calculate(
-          fineness: draft.goldFineness!,
-          priceReferenceFineness:
-              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
-          inputWeight: draft.amount,
-          inputWeightUnit: ZarGoldUnit.values.byName(
-            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
-          ),
-          priceUnit: ZarGoldUnit.values.byName(
-            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
-          ),
-          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
-        ).totalToman.wholeTomans;
+        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
+          totalToman = int.parse(
+            normalizeDecimal(draft.totalToman!).split('.').first,
+          );
+        } else {
+          totalToman = ZarSilverDealPricing.calculate(
+            fineness: draft.goldFineness!,
+            priceReferenceFineness:
+                draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+            inputWeight: draft.amount,
+            inputWeightUnit: ZarGoldUnit.values.byName(
+              draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+            ),
+            priceUnit: ZarGoldUnit.values.byName(
+              draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+            ),
+            pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
+          ).totalToman.wholeTomans;
+        }
       } else if (isManufactured) {
         // Manufactured unique-piece Quick Add uses sealed consideration
         // (tomanRate / totalToman) — not melted gold rate×weight pricing.
@@ -1507,6 +1513,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 pricingSnapshotId: pricingSnapshotId,
                 meltedLotId: meltedLotId,
                 acceptedQuotation: acceptedQuotation,
+                silverFinenessConfirmed: draft.silverFinenessConfirmed,
                 beforePost: (meltedPlan != null && meltedPlan.isMelted)
                     ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
                     : null,
@@ -2509,6 +2516,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
+        silverPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarSilverProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -2950,6 +2966,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
+          silverReportsFa: ZarSilverProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
         ),
       ),
     );
@@ -3133,17 +3156,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 .value ??
             '—';
       }
-      silverFa = q
-              .projectCanonicalSilverInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
+      silverFa = ZarSilverProductionConsumers.home(
+        accountingRepo: _accountingRepo!,
+        permissions: permissions,
+        workspaceId: widget.businessId,
+        actorId: _actorId,
+        cashboxId: _homeActiveCashboxId,
+        quotes: _accountingRepo!.db.listMarketRateQuotes(
+          widget.businessId,
+        ),
+        silverOnlyWorkspace:
+            activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+        mixedIndustryWorkspace:
+            activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+      ).dashboardFa;
       coinFa = ZarCoinProductionConsumers.home(
         accountingRepo: _accountingRepo!,
         permissions: permissions,
@@ -3477,6 +3505,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
                 return ZarCoinProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        silverCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarSilverProductionConsumers.cashbox(
                   accountingRepo: _accountingRepo!,
                   permissions: _resolveFinancialPermissions(),
                   workspaceId: widget.businessId,

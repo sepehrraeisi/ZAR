@@ -228,6 +228,7 @@ class ZarReportingEngine {
               (acct.systemRole == ZarAccountSystemRole.inventoryGold ||
                   acct.systemRole == ZarAccountSystemRole.inventoryFx ||
                   acct.systemRole == ZarAccountSystemRole.inventoryCoin ||
+                  acct.systemRole == ZarAccountSystemRole.inventorySilver ||
                   acct.code.startsWith('14') ||
                   acct.code == '1300')) {
             invCredit += line.creditToman;
@@ -1035,6 +1036,34 @@ class ZarReportingEngine {
           store.historicalCoinCarryingOnGoldUnproven()) {
         carryingAvailable = false;
         incomplete = true;
+      } else if (identity.assetType == ZarAssetType.silver &&
+          store.historicalSilverCarryingOnGoldUnproven()) {
+        // Identity carrying from layers stays disclosed for the historical C4
+        // current witness; as-of isolation remains unproven. GL isolation is
+        // unproven until 1410 mapping.
+        incomplete = true;
+        if (asOf != null) {
+          carryingAvailable = false;
+        } else {
+          final reconciled = ZarCostLayerReconciliation.reconcile(
+            store: store,
+            asset: identity,
+            scope: scope,
+          );
+          final disclose = reconciled.carryingCostToman != null &&
+              reconciled.quantityMatched &&
+              !reconciled.contaminated;
+          if (disclose) {
+            carrying = reconciled.carryingCostToman!;
+            if (owned.unscaled != BigInt.zero) {
+              wac = layer?.unitCostToman;
+            }
+          } else if (owned.unscaled != BigInt.zero ||
+              custody.unscaled != BigInt.zero ||
+              reconciled.contaminated) {
+            carryingAvailable = false;
+          }
+        }
       } else if (asOf != null && layer != null && layer.effectiveAt.isAfter(asOf)) {
         carryingAvailable = false;
         incomplete = true;
@@ -1177,10 +1206,14 @@ class ZarReportingEngine {
   }
 
   /// Actual inventory-account id used by posting. Prefix families are not
-  /// a substitute: gold and silver both post to inventory gold.
+  /// a substitute. Historical silver journals on 1400 stay attributed to 1400.
   String? _inventoryAccountId(String assetKey) {
     if (assetKey == 'currency:TOMAN') return null;
     final identity = ZarAssetIdentity.parse(assetKey);
+    if (identity.assetType == ZarAssetType.silver &&
+        store.historicalSilverCarryingOnGoldUnproven()) {
+      return store.findRole(ZarAccountSystemRole.inventoryGold)?.accountId;
+    }
     final role = ZarInventoryAccounting.inventoryRoleForAsset(identity);
     return store.findRole(role)?.accountId;
   }
@@ -1583,7 +1616,8 @@ class ZarReportingEngine {
       final role = account.systemRole;
       if (role != ZarAccountSystemRole.inventoryGold &&
           role != ZarAccountSystemRole.inventoryFx &&
-          role != ZarAccountSystemRole.inventoryCoin) {
+          role != ZarAccountSystemRole.inventoryCoin &&
+          role != ZarAccountSystemRole.inventorySilver) {
         continue;
       }
       if (groups.containsKey(account.accountId)) continue;

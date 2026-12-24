@@ -171,6 +171,9 @@ abstract final class ZarAssetPostingValidation {
     if (asset.assetType == ZarAssetType.coin) {
       ZarCoinIdentityGate.requireStructural(asset);
     }
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
+    }
   }
 
   static void _requireMetalFineness(ZarAssetIdentity asset) {

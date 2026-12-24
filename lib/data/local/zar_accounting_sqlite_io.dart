@@ -944,6 +944,14 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       backup,
       workspaceId: targetWorkspaceId,
     );
+    _validateSilverInventoryAgainstCostLayers(
+      backup,
+      workspaceId: targetWorkspaceId,
+    );
+    _validateSilverCarryingAgainstGl(
+      backup,
+      workspaceId: targetWorkspaceId,
+    );
     _validateMeltedBackupBlocks(
       backup,
       workspaceId: targetWorkspaceId,
@@ -1884,6 +1892,201 @@ WHERE account_id IN (
     _validateCoinCarryingAgainstGl(backup, workspaceId: workspaceId);
   }
 
+  bool _isSilverKey(String key) => key.startsWith('silver:');
+
+  void _validateSilverInventoryAgainstCostLayers(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final owned = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) {
+        throw const FormatException('حرکت خارج از فضای کاری در بک‌آپ');
+      }
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isSilverKey(key)) continue;
+      final delta = ZarExactDecimal.parseSigned(
+        '${row['quantity_delta'] ?? '0'}',
+      );
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(delta);
+    }
+    final layers = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isSilverKey(key)) continue;
+      final remaining = ZarExactDecimal.parse(
+        '${row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+      if (remaining.unscaled < BigInt.zero) {
+        throw FormatException('مقدار لایه بهای نقره منفی است ($key).');
+      }
+      layers[key] = remaining;
+    }
+    final keys = {...owned.keys, ...layers.keys};
+    for (final key in keys) {
+      final qty = owned[key] ?? ZarExactDecimal.parse('0');
+      final layer = layers[key] ?? ZarExactDecimal.parse('0');
+      final delta = qty.add(ZarExactDecimal.parseSigned('-${layer.toString()}'));
+      if (delta.unscaled != BigInt.zero) {
+        throw FormatException(
+          'مانده موجودی نقره با لایه بهای تمام‌شده هم‌خوان نیست ($key).',
+        );
+      }
+    }
+  }
+
+  bool _backupHistoricalSilverOnGold(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    String? goldId;
+    for (final raw
+        in ((backup['accounts'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      if ('${row['system_role'] ?? ''}' == ZarAccountSystemRole.inventoryGold ||
+          '${row['code'] ?? ''}' == '1400') {
+        goldId = '${row['account_id'] ?? ''}'.trim();
+        break;
+      }
+    }
+    goldId ??= 'acct-1400';
+    final silverEvents = <String>{
+      for (final raw
+          in ((backup['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            _isSilverKey('${raw['asset_identity_key'] ?? ''}'))
+          '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    if (silverEvents.isEmpty) return false;
+    final journalToEvent = <String, String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map)
+          '${raw['journal_id'] ?? ''}'.trim(): '${raw['event_id'] ?? ''}'.trim(),
+    };
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['account_id'] ?? ''}' != goldId) continue;
+      final eventId = journalToEvent['${row['journal_id'] ?? ''}'.trim()] ?? '';
+      if (!silverEvents.contains(eventId)) continue;
+      final debit = BigInt.parse('${row['debit_toman'] ?? '0'}');
+      final credit = BigInt.parse('${row['credit_toman'] ?? '0'}');
+      if (debit > BigInt.zero || credit > BigInt.zero) return true;
+    }
+    return false;
+  }
+
+  void _validateSilverCarryingAgainstGl(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    if (_backupHistoricalSilverOnGold(backup, workspaceId: workspaceId)) {
+      return;
+    }
+    var carryingSum = BigInt.zero;
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isSilverKey(key)) continue;
+      final payload = _costPayload(row);
+      carryingSum += BigInt.parse('${payload['carryingCostToman'] ?? '0'}');
+    }
+    final gl = _silverInventoryGlFromBackup(backup, workspaceId: workspaceId);
+    if (gl == null) {
+      if (carryingSum != BigInt.zero) {
+        throw const FormatException(
+          'شاهد دفترکل موجودی نقره در اسنپ‌شات موجود نیست.',
+        );
+      }
+      return;
+    }
+    if (gl != carryingSum) {
+      throw const FormatException(
+        'بهای تمام‌شده نقره با دفترکل هم‌خوان نیست.',
+      );
+    }
+  }
+
+  BigInt? _silverInventoryGlFromBackup(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    String? accountId;
+    for (final raw
+        in ((backup['accounts'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      if ('${row['system_role'] ?? ''}' ==
+              ZarAccountSystemRole.inventorySilver ||
+          '${row['code'] ?? ''}' == '1410') {
+        accountId = '${row['account_id'] ?? ''}'.trim();
+        break;
+      }
+    }
+    accountId ??= 'acct-1410';
+    final posted = <String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['status'] ?? 'posted'}' == 'posted')
+          '${raw['journal_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    var debit = BigInt.zero;
+    var credit = BigInt.zero;
+    var saw = false;
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['account_id'] ?? ''}' != accountId) continue;
+      final journalId = '${row['journal_id'] ?? ''}'.trim();
+      if (posted.isNotEmpty && !posted.contains(journalId)) continue;
+      saw = true;
+      debit += BigInt.parse('${row['debit_toman'] ?? '0'}');
+      credit += BigInt.parse('${row['credit_toman'] ?? '0'}');
+    }
+    if (!saw && debit == BigInt.zero && credit == BigInt.zero) {
+      return carryingSumIsZeroSilver(backup, workspaceId) ? BigInt.zero : null;
+    }
+    return debit - credit;
+  }
+
+  bool carryingSumIsZeroSilver(Map<String, Object?> backup, String workspaceId) {
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if (!_isSilverKey('${row['asset_identity_key'] ?? ''}')) continue;
+      final payload = _costPayload(row);
+      if (BigInt.parse('${payload['carryingCostToman'] ?? '0'}') !=
+          BigInt.zero) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void _validateDurableSilverInventoryCostAndGl(String workspaceId) {
+    final backup = exportBackup(workspaceId);
+    _validateSilverInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateSilverCarryingAgainstGl(backup, workspaceId: workspaceId);
+  }
+
   void _reconcilePendingCoinCostLayers({
     required String workspaceId,
     required Map<String, Object?> keep,
@@ -2080,6 +2283,251 @@ WHERE account_id IN (
       if (layerRows.length > 1) {
         throw FormatException(
           'لایه بهای سکه سرور مبهم است ($key).',
+        );
+      }
+      final unitCost = ZarExactDecimal.parse(layer.remainingQuantity)
+                  .unscaled ==
+              BigInt.zero
+          ? '0'
+          : ZarExactDecimal.parse(layer.carryingCostToman.toString())
+                .divide(
+                  ZarExactDecimal.parse(layer.remainingQuantity),
+                  decimalPlaces: 0,
+                )
+                .toString();
+      if (layerRows.isEmpty) {
+        final payload = layer.toMap();
+        _db.execute(
+          '''INSERT INTO zar_acct_cost_basis(
+               basis_id, workspace_id, asset_identity_key, quantity,
+               unit_cost_toman, method, payload_json
+             ) VALUES (?,?,?,?,?,?,?)''',
+          [
+            payload['layerId'],
+            workspaceId,
+            key,
+            layer.remainingQuantity,
+            unitCost,
+            payload['method'],
+            jsonEncode(payload),
+          ],
+        );
+        continue;
+      }
+      final row = layerRows.single;
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json']}') as Map,
+      );
+      payload['remainingQuantity'] = layer.remainingQuantity;
+      payload['carryingCostToman'] = layer.carryingCostToman.toString();
+      _db.execute(
+        '''UPDATE zar_acct_cost_basis
+           SET quantity = ?, unit_cost_toman = ?, payload_json = ?
+           WHERE workspace_id = ? AND basis_id = ?''',
+        [
+          layer.remainingQuantity,
+          unitCost,
+          jsonEncode(payload),
+          workspaceId,
+          row['basis_id'],
+        ],
+      );
+    }
+  }
+
+  void _reconcilePendingSilverCostLayers({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+  }) {
+    final pendingEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            '${raw['sync_status'] ?? ''}' != 'rejected' &&
+            '${raw['sync_status'] ?? ''}' != 'conflict')
+          '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    if (pendingEventIds.isEmpty) return;
+
+    final pendingAssets = <String>{
+      for (final raw
+          in ((keep['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            pendingEventIds.contains('${raw['event_id'] ?? ''}'.trim()) &&
+            _isSilverKey('${raw['asset_identity_key'] ?? ''}'))
+          '${raw['asset_identity_key'] ?? ''}'.trim(),
+    };
+    if (pendingAssets.isEmpty) return;
+
+    final invAccount = () {
+      final rows = _db.select(
+        '''SELECT account_id FROM zar_acct_accounts
+           WHERE workspace_id = ? AND (system_role = ? OR code = ?) LIMIT 1''',
+        [workspaceId, ZarAccountSystemRole.inventorySilver, '1410'],
+      );
+      if (rows.isEmpty) return 'acct-1410';
+      return '${rows.first['account_id'] ?? 'acct-1410'}';
+    }();
+
+    for (final key in pendingAssets) {
+      final events = [
+        for (final r in _db.select(
+          '''SELECT event_id, economic_type, effective_at, created_at,
+                    posting_seq, sync_status
+             FROM zar_acct_events WHERE workspace_id = ?''',
+          [workspaceId],
+        ))
+          {for (final k in r.keys) k: r[k]},
+      ]..sort(_compareCanonicalEvents);
+
+      ZarCostBasisLayer? layer;
+      var sawPoolEvent = false;
+      for (final event in events) {
+        if (_syncStatusUnusable('${event['sync_status'] ?? ''}')) continue;
+        final eventId = '${event['event_id'] ?? ''}'.trim();
+        if (eventId.isEmpty) continue;
+        var qtyDelta = ZarExactDecimal.parse('0');
+        for (final mv in _db.select(
+          '''SELECT quantity_delta, ownership FROM zar_acct_movements
+             WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+          [workspaceId, eventId, key],
+        )) {
+          if ('${mv['ownership'] ?? 'owned'}' != 'owned') continue;
+          qtyDelta = qtyDelta.add(
+            ZarExactDecimal.parseSigned('${mv['quantity_delta'] ?? '0'}'),
+          );
+        }
+        if (qtyDelta.unscaled == BigInt.zero) continue;
+        sawPoolEvent = true;
+        var invNet = BigInt.zero;
+        var sawInv = false;
+        for (final line in _db.select(
+          '''SELECT l.debit_toman, l.credit_toman, l.asset_identity_key
+             FROM zar_acct_journal_lines l
+             JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+             WHERE l.workspace_id = ? AND j.event_id = ? AND l.account_id = ?''',
+          [workspaceId, eventId, invAccount],
+        )) {
+          var lineAsset = '${line['asset_identity_key'] ?? ''}'.trim();
+          if (lineAsset.isEmpty) lineAsset = key;
+          if (lineAsset != key) continue;
+          sawInv = true;
+          invNet += BigInt.parse('${line['debit_toman'] ?? '0'}');
+          invNet -= BigInt.parse('${line['credit_toman'] ?? '0'}');
+        }
+        final type = '${event['economic_type'] ?? ''}'.trim();
+        final pending = pendingEventIds.contains(eventId);
+        if (qtyDelta.unscaled > BigInt.zero) {
+          if (!sawInv || invNet <= BigInt.zero) {
+            throw FormatException(
+              'تحصیل نقره بدون بهای دفترکل قابل اثبات نیست ($key).',
+            );
+          }
+          if (type == 'saleReturn') {
+            if (layer == null) {
+              throw FormatException(
+                'برگشت فروش نقره بدون لایه مبدأ رد شد ($key).',
+              );
+            }
+            final nextQty = ZarExactDecimal.parse(layer.remainingQuantity)
+                .add(qtyDelta);
+            layer.remainingQuantity = nextQty.toString();
+            layer.carryingCostToman += invNet;
+          } else {
+            layer = ZarMovingWeightedAverage.acquireOnto(
+              existing: layer,
+              workspaceId: workspaceId,
+              asset: ZarAssetIdentity.parse(key),
+              acquiredQuantity: qtyDelta.toString(),
+              acquisitionCostToman: invNet,
+              acquisitionEventId: eventId,
+              effectiveAt: DateTime.parse(
+                '${event['effective_at']}',
+              ).toUtc(),
+              policy: ZarAccountingPolicy.bootstrapV1,
+              method: 'moving_weighted_average',
+            );
+          }
+          continue;
+        }
+
+        final sold = ZarExactDecimal.parse(
+          qtyDelta.toString().replaceFirst('-', ''),
+        );
+        if (layer == null) {
+          throw FormatException(
+            'خروج نقره معلق بدون لایه بهای معتبر رد شد ($key).',
+          );
+        }
+        if (type == 'purchaseReturn') {
+          if (!sawInv || invNet >= BigInt.zero) {
+            throw FormatException(
+              'برگشت خرید نقره بدون بهای اصلی قابل اثبات نیست ($key).',
+            );
+          }
+          final nextQty = ZarExactDecimal.parse(layer.remainingQuantity).add(
+            ZarExactDecimal.parseSigned('-${sold.toString()}'),
+          );
+          final nextCarry = layer.carryingCostToman + invNet;
+          if (nextQty.unscaled < BigInt.zero || nextCarry < BigInt.zero) {
+            throw FormatException(
+              'برگشت خرید نقره لایه را نامعتبر می‌کند ($key).',
+            );
+          }
+          layer.remainingQuantity = nextQty.toString();
+          layer.carryingCostToman = nextCarry;
+          continue;
+        }
+        final simulated = ZarMovingWeightedAverage.allocateCogs(
+          layer: layer,
+          soldQuantity: sold.toString(),
+        );
+        if (pending) {
+          if (!sawInv) {
+            throw FormatException(
+              'تخصیص بهای فروش معلق نقره بدون سطر موجودی رد شد ($key).',
+            );
+          }
+          final posted = -invNet;
+          if (posted != simulated) {
+            throw FormatException(
+              'تخصیص بهای فروش معلق نقره با ترتیب متعارف لایه سرور سازگار نیست ($key).',
+            );
+          }
+        } else if (sawInv && -invNet != simulated) {
+          throw FormatException(
+            'تخصیص بهای فروش تأییدشده نقره با بازپخش متعارف سازگار نیست ($key).',
+          );
+        }
+      }
+
+      if (!sawPoolEvent) continue;
+      if (layer == null) {
+        throw FormatException('بازپخش لایه بهای نقره ممکن نیست ($key).');
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).unscaled <
+              BigInt.zero ||
+          layer.carryingCostToman < BigInt.zero) {
+        throw FormatException(
+          'اثر معلق نقره با لایه سرور سازگار نیست ($key).',
+        );
+      }
+      if (ZarExactDecimal.parse(layer.remainingQuantity).unscaled ==
+              BigInt.zero &&
+          layer.carryingCostToman != BigInt.zero) {
+        throw FormatException(
+          'لایه نقره با مقدار صفر و بهای باقی‌مانده رد شد ($key).',
+        );
+      }
+
+      final layerRows = _db.select(
+        '''SELECT * FROM zar_acct_cost_basis
+           WHERE workspace_id = ? AND asset_identity_key = ?''',
+        [workspaceId, key],
+      );
+      if (layerRows.length > 1) {
+        throw FormatException(
+          'لایه بهای نقره سرور مبهم است ($key).',
         );
       }
       final unitCost = ZarExactDecimal.parse(layer.remainingQuantity)
@@ -2482,6 +2930,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       store.accounts[a.accountId] = a;
     }
     store.ensureInventoryCoinRole();
+    store.ensureInventorySilverRole();
 
     final policyRows = _db.select(
       'SELECT payload_json FROM zar_acct_policies WHERE workspace_id = ? ORDER BY version DESC LIMIT 1',
@@ -6746,6 +7195,8 @@ WHERE obligation_id = ? AND workspace_id = ?
     _validateFxCarryingAgainstGl(backup, workspaceId: workspaceId);
     _validateCoinInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
     _validateCoinCarryingAgainstGl(backup, workspaceId: workspaceId);
+    _validateSilverInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateSilverCarryingAgainstGl(backup, workspaceId: workspaceId);
     final keepWithNativeFulfilments =
         _rewriteKeepFulfilmentsOntoProvenSnapshotObligations(
           workspaceId: workspaceId,
@@ -6880,6 +7331,11 @@ WHERE obligation_id = ? AND workspace_id = ?
         keep: keep,
       );
       _validateDurableCoinInventoryCostAndGl(workspaceId);
+      _reconcilePendingSilverCostLayers(
+        workspaceId: workspaceId,
+        keep: keep,
+      );
+      _validateDurableSilverInventoryCostAndGl(workspaceId);
       // Preserve independently established local permit only on a trusted
       // disposable fixture; never import authority from the server map.
       if (disposableC4LabFixture) {

@@ -85,7 +85,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _metadataExpanded = false,
       _notesExpanded = false,
       _customPurity = false,
-      _startedInput = false;
+      _startedInput = false,
+      _silverFinenessConfirmed = false;
   /// Kept across confirm retries so accounting idempotency roots stay stable.
   String? _stableOperationId;
   late Jalali _date;
@@ -593,6 +594,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       }
       return;
     }
+    if (_isSilver && !_silverFinenessConfirmed) {
+      setState(() {
+        _error = 'عیار نقره پیش‌پر شده باید پیش از ثبت صریحاً تأیید شود.';
+      });
+      return;
+    }
     final pricing = _pricing();
     final coinData = _coinData();
     final cashboxId = zarRecordSupportsCashboxAttribution(assetLabel: _asset)
@@ -657,6 +664,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       meltedLotId: _isGold && _operation == 'فروش'
           ? _meltedLotId.text.trim()
           : null,
+      silverFinenessConfirmed: _isSilver && _silverFinenessConfirmed,
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -1327,6 +1335,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           }),
           child: Text(_customPurity ? 'عیار سفارشی' : 'عیار دیگر'),
         ),
+        if (_isSilver)
+          CheckboxListTile(
+            key: const ValueKey('silver-fineness-confirm'),
+            value: _silverFinenessConfirmed,
+            onChanged: (v) => setState(() {
+              _startedInput = true;
+              _silverFinenessConfirmed = v ?? false;
+            }),
+            title: const Text('عیار نقره را تأیید می‌کنم'),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+          ),
         if (_customPurity)
           TextField(
             controller: _fineness,

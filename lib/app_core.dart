@@ -299,6 +299,7 @@ class QuickAddDraft {
     this.settledToman,
     this.operationIdentity,
     this.meltedLotId,
+    this.silverFinenessConfirmed = false,
   });
 
   final String operation;
@@ -334,6 +335,9 @@ class QuickAddDraft {
 
   /// Explicit verified melted lot for sale delivery. Never inferred.
   final String? meltedLotId;
+
+  /// Visible 925 prefill is allowed; posting requires explicit confirmation.
+  final bool silverFinenessConfirmed;
 }
 
 String formatJalaliDate(Jalali date) =>
@@ -1399,6 +1403,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.clock,
     this.fxPersonFa,
     this.coinPersonFa,
+    this.silverPersonFa,
   });
 
   final AppPerson person;
@@ -1417,6 +1422,7 @@ class PersonDetailScreen extends StatelessWidget {
   final DateTime Function()? clock;
   final String? fxPersonFa;
   final String? coinPersonFa;
+  final String? silverPersonFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1488,6 +1494,20 @@ class PersonDetailScreen extends StatelessWidget {
                 Text(
                   coinPersonFa!,
                   key: const ValueKey('person-coin-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((silverPersonFa ?? '').trim().isNotEmpty &&
+              silverPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده نقره شخص',
+              children: [
+                Text(
+                  silverPersonFa!,
+                  key: const ValueKey('person-silver-canonical'),
                 ),
               ],
             ),
