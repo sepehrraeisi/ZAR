@@ -1,8 +1,10 @@
 # E2-F — Silver Design and Implementation Scope
 
-**Package status:** **E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**  
+**Package status:** **E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**  
 **Date:** 2026-12-24  
 **Closure / scope recording SHA:** `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed E2-E pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; not a recursive CI pin.  
+**Reviewed documentation HEAD:** `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f`.  
+**Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.** The proposed weight-metal silver boundary was found sound. This correction completes numerical oracles, historical `1400` containment, and executable acceptance requirements. It does **not** accept the scope and does **not** authorize implementation.  
 **This document:** consolidated design and implementation-scope proposal for independent scope review. It is **not** scope acceptance, **not** implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
 **Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-D **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-E **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY** (accepted engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`; reviewed engineering tree `1ca79bc5e7116959e1a168952a6ef681570a79ff`; reviewed pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; acceptance review [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172)).  
 **Authoritative silver contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` SLV-01…SLV-03; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` industry row «نقره», identity rules, T05 «نقره به gold account نرود», CoA `1410`/`4200`; `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md` silver row; E2 proposal E2-F row.  
@@ -50,7 +52,7 @@ Simple and Professional modes must use **identical** canonical accounting author
 | Asset identity isolation | ACC-03 / ACC-13: silver grams are not summed with gold grams, coin counts, or currency quantities. `silver:925` ≠ `silver:999` ≠ `gold:925` |
 | Operational silver amount/pricing | `ZarSilverAssetAmount`, `ZarSilverDealPricing`, domain roundtrip tests in `test/zar_silver_asset_test.dart` |
 | Default UI fineness `925` | `zarDefaultSilverFineness = '925'`. Factory `ZarAssetIdentity.silver()` maps omitted fineness to `silver:925`. Master handoff forbids converting Unknown into a default identity. Posting validation already rejects `silver:unknown` / empty fineness, but the factory default remains a current gap |
-| Metal units | Silver posting currently reuses gold metal units: gram, and mithqal/mesghal converted once by `zarGramsPerMesghal = 4.6083` (ACC-14 text is gold-worded) |
+| Metal units | Current silver posting reuses gold metal units: gram, and mithqal/mesghal converted once by `zarGramsPerMesghal = 4.6083` (ACC-14 text is gold-worded). Reuse is **not** authorization. Until explicit owner policy approval, proposed E2-F canonical posting is **grams-only** |
 | Fineness validation | Shared metal rule: 3–4 digit, `[1, 1000]` |
 | Revenue CoA `4200` «فروش نقره» | Dart `_revenueAccountForAsset` and server `zarAccountingRevenueAccountIdForAssetKey` already map `silver:` → `acct-4200`. Existence is not five-path completion |
 | Inventory GL name `1410` «موجودی نقره» | Default chart row exists **without** a `ZarAccountSystemRole`. Current posting maps remaining families including silver to `inventory_gold` / `acct-1400` |
@@ -71,7 +73,7 @@ These items reuse existing agreement / delivery / collection / WAC machinery and
 
 - Independent silver-only workspace and mixed `silver` + gold and/or USD and/or coin workspace, without a ledger fork (PRD-04, MIX-01).
 - Canonical identity `silver:<fineness>` for weight-metal silver; never default unknown silver to `gold:*`.
-- Exact **positive ExactDecimal grams** as the canonical posting quantity. Mithqal input converts once with the existing metal conversion `1 mithqal = 4.6083 g` unless owner/accountant later rejects silver use of that conversion.
+- Exact **positive ExactDecimal grams** as the canonical posting quantity. Mithqal/mesghal conversion is authorized only after explicit owner policy approval of silver use of `1 mithqal = 4.6083 g`. Until that approval, proposed E2-F posting is grams-only and mithqal input is rejected.
 - Independent cost pools keyed by economically distinct fineness; `925` is not `999` and is not `gold:925`.
 - Dedicated `inventorySilver` mapped to account `1410` for **new** silver inventory postings, following the accepted E2-E dedicated-role pattern. New silver inventory must not post to `1400` (T05).
 - Silver revenue account `4200`.
@@ -112,8 +114,8 @@ Do not invent those contracts in this package.
 ### A. Identities, weight, units, fineness, precision (SLV-01 weight slice / SLV-02 / ACC-03 / ACC-13 / ACC-14)
 
 - Every in-scope silver quantity is an exact **positive** ExactDecimal weight on `silver:<fineness>`.
-- Canonical posted unit is grams. Mithqal/mesghal input converts once to grams; gram input is not converted again.
-- `0`, negative, empty, unknown fineness, missing fineness on a **new** trade, unsupported unit, or unsupported identity is rejected with zero durable delta.
+- Canonical posted unit is grams. Gram input is not converted. Mithqal/mesghal input is rejected unless the owner has explicitly approved silver use of the existing metal conversion `1 mithqal = 4.6083 g`. After that approval, mithqal input converts once to grams; already-gram quantity is not converted again.
+- `0`, negative, empty, unknown fineness, missing fineness on a **new** trade, unsupported unit, or unsupported identity is rejected with zero durable delta. Until mithqal approval, mithqal/mesghal is an unsupported silver posting unit.
 - Distinct fineness values keep independent quantities and cost pools.
 - Unknown or missing silver fineness must be rejected for **new** canonical trades. Never default missing fineness to `gold:750`, `gold:900`, or a silent `silver:925` at the posting boundary. UI may prefill `925` only if the user can see and change it; posting must persist the confirmed fineness, not a hidden default.
 - Display of pure/equivalent fineness posts nothing and does not change identity.
@@ -142,17 +144,19 @@ Observed market/product language (research + SLV-01 + master handoff) names شم
 
 **Cashbox / inventory.** Silver grams by fineness and location; physical/owned/custody distinction where the existing engine already records it; transfer of silver grams without P&L; sale from a cashbox that lacks owned grams rejected. Canonical cash projector must not throw on silver.
 
-**Purchase.** Agreement creates native silver receive obligation and **executory** Toman pay obligation; recognized AP is **zero** until control transfer. Partial receipt recognizes carrying and AP only for the received portion; remaining consideration stays executory. Payment before receipt remains supplier advance. Payment after receipt settles recognized AP and does not re-recognize inventory.
+**Purchase.** Agreement creates native silver receive obligation and **executory** Toman pay obligation; recognized AP is **zero** until control transfer. Partial receipt **before payment** recognizes carrying and AP only for the received portion; remaining consideration stays executory. Executory remainder plus recognized AP equals the agreed consideration; the two amounts must not be double-counted. Payment before receipt remains supplier advance. Payment after receipt settles recognized AP and does not re-recognize inventory. Purchase return uses original purchase carrying, reverses the corresponding consideration, and creates **no** sales revenue, sales COGS, or managerial sales margin.
 
-**Sale.** Delivery of native silver allocates that identity’s historical WAC cost under the proposed DEV policy; Toman collection reduces recognized AR without second revenue. Partial delivery and partial collection stay independent. Proven documented zero allocated cost is allowed only with explicit zero-cost evidence. Missing cost evidence → incomplete/reject; **not** GP 0.
+**Sale.** Delivery of native silver allocates that identity’s historical WAC cost under the proposed DEV policy; Toman collection reduces recognized AR without second revenue. Partial delivery and partial collection stay independent. Original-cost sale returns restore the original sale allocation, not the current WAC after an intervening purchase. Full depletion allocates exact residual carrying; remaining quantity and carrying are **0**. Proven documented zero allocated cost is allowed only with explicit zero-cost evidence. Missing cost evidence → incomplete/reject; **not** GP 0. Zero-cost original-cost sale returns remain held under the existing E2-E / ACC-16 correction-writer hold.
 
 **Reports.** One engine: per-fineness inventory, historical carrying, realized managerial margin, person native balances, confirmed vs operational, historical cutoff, completeness. Market remains display-only. RPT-14 professional pages remain out of scope.
+
+Acceptance of these five paths requires actual production purchase and sale submission, not duplicated test-only command construction. Home, Cashbox, Person, and Reports consumers must use comparable explicit scope. Structured and rendered financial outputs remain permission-gated. Exact agreed integer Toman consideration is preserved against a rounded preview.
 
 ### D. Quotations and agreed consideration
 
 - Preserve the exact agreed integer Toman consideration and exact grams. The authoritative trade unit price is that exact ratio, with direction (buy vs sell), source, and timestamp of the **trade**.
 - Distinguish (1) agreed consideration/quantity ratio; (2) directional market buy or sell quote used only for display; (3) any rounded display representation. Only (1) is posted consideration.
-- Existing `ZarSilverDealPricing` may preview a calculated total from weight, fineness, reference fineness, unit, and integer Toman rate. An explicit agreed total, when present, is the posted consideration (Q7 pattern already used for melted gold / FX). Preview must not rewrite the agreed amount.
+- Existing `ZarSilverDealPricing` may preview a calculated total from weight, fineness, reference fineness, unit, and integer Toman rate. An explicit agreed total, when present, is the posted consideration (Q7 pattern already used for melted gold / FX). Preview must not rewrite the agreed amount. A rounded preview, including a non-terminating fineness or mithqal conversion preview, is not authoritative and must not replace the exact agreed integer Toman consideration.
 - If the ratio is non-terminating, retain the exact numerator and denominator.
 - Two-way board quotes never auto-post journals, COGS, or profit.
 - Integer Toman rates only; fractional Toman silver prices are rejected.
@@ -175,10 +179,13 @@ Blocked: opening a standalone recognized native silver AR/AP without existing ca
 
 - New silver inventory postings use dedicated `inventorySilver` / `1410`.
 - Gold remains `1400`. Coin remains `1420`. Jewelry `1430` remains without a role and out of scope.
-- Historical silver journals already posted to `1400` stay immutable. Do not silently reclassify or rewrite them.
-- Unproven historical silver carrying mixed into gold `1400` must fail closed for **new** silver inventory posting and mark carrying unavailable, following the accepted E2-E historical-`1400` hold pattern. This hold is not a license to invent a migration.
+- Historical silver journals already posted to `1400` stay immutable. Do not silently reclassify, rewrite, or migrate them.
+- Do **not** silently credit `1410` for historical silver carrying recorded on `1400`. A later sale, return, restoration, or synchronization of historically posted silver must not invent a `1410` credit that was never posted.
+- The historical carrying hold covers affected lifecycle operations, original-cost returns, restoration, and synchronization, not only new inventory posts. If historical silver carrying on `1400` cannot be proven isolated from gold, the affected operation fail-closes or carrying is unavailable/incomplete.
+- Reports must not claim a false gold `1400` reconciliation that treats mixed historical silver as gold, and must not claim a false silver `1410` reconciliation of carrying that remains on `1400`. Duplicate carrying across `1400` and `1410` is forbidden.
 - Existing `1410` rows without a role may be hydrated with `inventorySilver` without rewriting journals, analogous to `ensureInventoryCoinRole()`.
-- Accepted C4 identity isolation remains: gold carrying `10,000,000` and silver carrying `20,000,000` stay separate row amounts. The current C4 control assertion that those two rows share one GL total `30,000,000` is **current accepted C4 behavior**. Any later E2-F implementation that splits current control to `1400` + `1410` must preserve identity carrying isolation, must not rewrite historical journals, and must update the current-control assertion only as a documented, independently reviewed consequence. This scope does not silently rewrite the accepted C4 test.
+- Preserve the accepted historical C4 witness: gold carrying `10,000,000` and silver carrying `20,000,000` stay separate identity amounts, and the accepted historical C4 control currently reports one inventory pair totaling `30,000,000` because that fixture posted both identities to `1400`. Do not weaken that existing regression assertion. This scope does not silently rewrite the accepted C4 test.
+- A **fresh** workspace created after dedicated `1410` mapping must prove independent balances: gold `1400` and silver `1410` reconcile separately. That fresh-workspace witness is additional; it does not replace or weaken the historical C4 witness.
 
 ### G. Book versus market; confirmed versus operational; cutoff
 
@@ -190,16 +197,29 @@ Blocked: opening a standalone recognized native silver AR/AP without existing ca
 
 ### H. SQLite, PocketBase, recovery, idempotency
 
-Reuse existing machinery; do not add a second writer.
+Reuse existing E2-D / E2-E machinery; do not add a second writer, concurrency framework, or accounting engine.
 
 - SQLite is the durable local authority for canonical silver events.
 - PocketBase sync remains the existing outbox / snapshot / remap path.
-- Crash after commit before ack; identical replay → +0 events / +0 outbox.
+- Crash after commit before ack; identical replay → +0 events / +0 outbox, including after depleted inventory.
 - Duplicate idempotency key with a **different** payload is rejected.
 - Malformed snapshot → degraded, valid data preserved.
 - Dart/PocketBase validation parity for `silver:` identity, fineness, quantity, dedicated inventory role, and revenue `4200`.
 - Atomic expected-cost protection already used by E2-D / E2-E remains the guarded DEV offline path, now proposed to cover cost-consuming silver sales. It is not universal production server enforcement.
 - Live backup drain SKIP is **not PASS**.
+
+Required executable acceptance, using existing production and HTTP patterns:
+
+1. Actual production purchase and sale submission paths. Duplicated test-only command construction is not sufficient.
+2. Actual Home, Cashbox, Person, and Reports consumers with comparable explicit scope (ACC-22).
+3. Permission-gated structured and rendered financial outputs. Restricted readers must not receive sensitive silver P&L.
+4. Exact agreed integer Toman consideration preserved against a rounded preview.
+5. Real HTTP same-pool concurrent receipt committed after a successful client precheck and before server POST.
+6. Atomic server expected-cost rejection with no durable financial effects.
+7. Independent eligible traffic continues while the mismatched silver sale is held or rejected.
+8. Distinct H2 recovery checkpoints: pre-snapshot, post-snapshot, and post-committed, with recoverable holds and exact replay.
+9. Lost-ack exact replay, including a depleted-inventory sale.
+10. Atomic freeze on cost-only snapshot corruption: quantity unchanged, carrying altered.
 
 ### I. Reusable patterns from E2-A through E2-E
 
@@ -220,7 +240,7 @@ Inspected on accepted E2-E engineering `4b2bcef…` / docs pointer `ecc1b2c…`.
 | Gap | Current state | Proposed E2-F treatment |
 | --- | --- | --- |
 | Dedicated silver inventory role | Missing. `1410` exists without role. Silver posts to `1400` | Add `inventorySilver` → `acct-1410` for new posts; Dart/PB role-map parity |
-| Historical silver on `1400` | Mixed with gold in C4 witness | Immutable historical hold; fail closed for new silver posts if unproven |
+| Historical silver on `1400` | Mixed with gold in C4 witness | Immutable historical hold covering lifecycle, returns, restore and sync; no silent `1410` credit for `1400` carrying; no false gold or silver reconciliation |
 | Independent cost-pool proof | Identity keys exist; shared GL and undeveloped industry prevent five-path proof | Per-fineness WAC pools after owner policy confirmation |
 | Default fineness `925` | Factory/UI/local repo default omitted fineness to `925` | New canonical trades fail closed on missing/unknown fineness; UI prefills remain visible |
 | Silver bullion | No identity/unit | Deferred; do not invent |
@@ -230,7 +250,7 @@ Inspected on accepted E2-E engineering `4b2bcef…` / docs pointer `ecc1b2c…`.
 | Canonical five-path queries | Coin/FX/melted harnesses exist; no silver five-path query facade | Read model over the one ledger if later authorized |
 | Person/dashboard labels | Operational silver labels exist | Must consume canonical silver quantities; labels are not completion |
 | Official reports | SLV-03 PLANNED | Managerial figures only; official valuation unavailable |
-| C4 shared-GL assertion | Accepted current control | Preserve until independently reviewed E2-F mapping change |
+| C4 shared-GL assertion | Accepted current control | Preserve the historical C4 witness without weakening; add a fresh-workspace `1400`/`1410` split witness |
 
 ---
 
@@ -244,13 +264,15 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 | --- | --- | --- |
 | **E2F-T01 identity** | Silver-only or mixed workspace opening: `silver:925` **10g**; `silver:999` **5g**; `gold:750` **10g**; `currency:USD` **100** | Four independent quantities. No cross-identity sum. `gold:925` if later posted is not `silver:925` |
 | **E2F-T02 agreement** | Buy **100g** `silver:925` for **5,000,000** Toman; receive none; pay none | Owned **0**; cash **1,000,000,000**; carrying **0**; AP **0**; executory pay **5,000,000**; remaining receive **100g**. Revenue/COGS **0** |
+| **E2F-T02 unpaid partial receipt** | After that agreement, receive **40g** only; unpaid | Owned **40g**; cash **1,000,000,000**; carrying **2,000,000**; recognized AP **2,000,000**; remaining executory **3,000,000**; remaining receive **60g**. Executory **3,000,000** + recognized AP **2,000,000** = agreed **5,000,000**. Do **not** keep **5,000,000** executory and also recognize AP **2,000,000** |
+| **E2F-T02 funded partial payment** | After the unpaid partial receipt, pay **2,000,000** | Recognized AP **0**; remaining executory **3,000,000**; remaining receive **60g**; carrying still **2,000,000**; cash delta **−2,000,000**; ending cash **998,000,000** |
 | **E2F-T02 partial receipt** | After that agreement, receive **40g** and pay **2,000,000** | Owned **40g**; cash **998,000,000**; carrying **2,000,000**; AP **0**; executory **3,000,000**; remaining receive **60g** |
 | **E2F-T02 full** | Receive remaining **60g**, then pay remaining **3,000,000** | Owned **100g**; cash **995,000,000**; carrying **5,000,000**; AP **0**; executory **0** |
 | **E2F-T03 sale** | Opening **100g** `silver:925` carrying **5,000,000**; sell and deliver **40g** for **2,400,000**; collect in full | Remaining **60g**; carrying **3,000,000**; revenue **2,400,000**; COGS **2,000,000**; managerial margin **400,000**; cash **+2,400,000** |
 | **E2F-T04 WAC** | Buy **100g** `silver:925` for **5,000,000**; buy **100g** `silver:925` for **7,000,000**; sell **40g** for **3,000,000** | Pool **200g** / **12,000,000**; WAC **60,000**/g. Sale COGS **2,400,000**; remaining **160g** / **9,600,000**; revenue **3,000,000**; managerial margin **600,000**. First-lot-only COGS **2,000,000** is a negative method comparison, not an accepted result |
 | **E2F-T05 discriminatory checkpoint** | Cash opening **100,000,000**; buy **100g** `silver:925` @ **50,000** and full delivery/payment; sell **40g** @ **60,000** and full receipt | Owned **60g**; cash **97,400,000**; historical carrying **3,000,000**; allocated cost **2,000,000**; managerial margin **400,000**. Official silver profit requires policy and is **not** claimed |
 | **E2F-T05 pools** | `silver:999` pool independent of `silver:925` | 999 quantity/carrying unchanged by 925 trades |
-| **E2F mithqal** | **2** mithqal `silver:925` | Canonical grams **9.2166**. Second conversion of already-gram quantity is forbidden |
+| **E2F mithqal** | **2** mithqal `silver:925` | Until explicit owner approval, mithqal input is rejected and durable state is unchanged. After that approval only: canonical grams **9.2166**. Second conversion of already-gram quantity is forbidden |
 | **E2F pricing preview** | Existing domain test: **100g** `silver:925` at **50,000**/g, reference **925** | Preview total **5,000,000**. Preview is not a posted event until agreement |
 | **E2F missing fineness** | New trade with omitted / `unknown` silver fineness | Reject; durable state unchanged. Silent factory default to `925` is not an acceptable posting identity |
 | **E2F disable** | Disable `silver` with remaining **100g** `silver:925` | Records/inventory/obligations preserved; new silver trading denied; existing obligations remain completable |
@@ -259,11 +281,19 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 | **E2F Toman collection** | Opening AR **100** Toman; collect **40**; then **60** | Cash **+100**; AR **0**. Remains `currency:TOMAN`; not a native silver path |
 | **E2F partial collection** | After E2F-T03 sale delivery of **40g** for **2,400,000**, collect **1,000,000** | AR **1,400,000**; revenue/COGS unchanged on collection; silver still **60g** |
 | **E2F transfer** | Transfer `silver:925` grams between cashboxes | Entity silver total, carrying, person balances, and profit unchanged |
-| **ACC-22** | Same scope on Home/Cashbox/Person/Report | Identical native silver and Toman figures |
+| **ACC-22** | Same explicit scope on actual Home/Cashbox/Person/Report consumers; structured and rendered outputs | Identical native silver and Toman figures. Restricted readers do not receive sensitive silver P&L |
 | **ACC-23** | Confirmed vs pending silver collection | Pending does not change confirmed figures; missing status fail-closed |
 | **ACC-24** | Native or Toman settlement after cutoff | Historical obligation remains open at cutoff; degraded report not definitive |
 | **Book vs market** | E2F-T05 remaining **60g** / carrying **3,000,000**; board quote **60,000**/g | Book **3,000,000**; market display **3,600,000**; journals/COGS/profit unchanged. Missing quote → market unavailable, book remains |
-| **C4 identity isolation** | Gold **10g** carrying **10,000,000** + silver **10g** carrying **20,000,000** | Identity carrying amounts remain those literals. Current accepted C4 control currently reports one inventory pair totaling **30,000,000**. A later authorized 1410 split must not change those identity carrying amounts and must not rewrite historical journals |
+| **C4 identity isolation** | Historical accepted C4 fixture: gold **10g** carrying **10,000,000** + silver **10g** carrying **20,000,000** | Identity carrying amounts remain those literals. The accepted historical C4 control currently reports one inventory pair totaling **30,000,000**. Preserve that historical witness. Do not weaken the existing regression assertion. A later authorized mapping must not change those identity carrying amounts and must not rewrite historical journals |
+| **E2F fresh 1400/1410 split** | Fresh mixed workspace after dedicated mapping: gold **10g** carrying **10,000,000**; silver **10g** `silver:925` carrying **20,000,000** | Gold inventory GL `1400` **10,000,000**; silver inventory GL `1410` **20,000,000**. Independent reconciliations. Shared control **30,000,000** is not the fresh-workspace result. Identity carrying remains **10,000,000** and **20,000,000** |
+| **E2F historical 1400 hold** | Existing workspace whose silver carrying was posted to `1400` | Historical journals stay on `1400`. Affected lifecycle, return, restore and sync do not credit `1410` for that historical carrying. Mixed `1400` is not reported as reconciled gold. `1410` is not reported as reconciled silver of `1400` carrying. Unproven isolation → carrying unavailable / affected posting blocked |
+| **E2F-T06 original-cost partial return** | After E2F-T04, purchase **40g** more `silver:925` for **3,200,000**; then return **20g** of the T04 sale | After the intervening purchase: qty **200g** / carrying **12,800,000** / current WAC **64,000**/g. Partial return restores original allocated cost **1,200,000** (not current WAC **1,280,000**) and reverses consideration **1,500,000**. Owned **220g**; carrying **14,000,000**; remaining sold **20g**; net revenue **1,500,000**; net COGS **1,200,000**; managerial margin **300,000**. Current-WAC restore **1,280,000** **fails** this oracle |
+| **E2F-T07 original-cost full return** | After E2F-T04, purchase **40g** more for **3,200,000**; then return all **40g** of the T04 sale | Restore original allocated cost **2,400,000** (not current WAC **2,560,000**); reverse consideration **3,000,000**. Owned **240g**; carrying **15,200,000**; net revenue **0**; net COGS **0**; managerial margin **0** of that sale. Gross sale figures must not survive as false margin. Current-WAC restore **2,560,000** **fails** |
+| **E2F-T08 full depletion residual** | After E2F-T02 full, sell and deliver all **100g** for **6,000,000** | Remaining qty **0**; remaining carrying **0**; COGS **5,000,000** exactly; managerial margin **1,000,000**. No residual carrying on a depleted pool |
+| **E2F-T09 WAC residual depletion** | After E2F-T04, sell and deliver remaining **160g** for **12,000,000** | Remaining qty **0**; remaining carrying **0**; allocated COGS **9,600,000** exactly; revenue **12,000,000**; managerial margin **2,400,000** |
+| **E2F-T10 purchase return** | After E2F-T02 full, return **40g** of that purchase | Owned **60g**; carrying **3,000,000**; original purchase carrying reversed **2,000,000**; consideration reversed **2,000,000**. Sales revenue **0**; sales COGS **0**; managerial sales margin **0**. Purchase-return inventory credit is not sales COGS and not a managerial sales loss |
+| **E2F-T11 documented zero vs missing** | Sell **40g** for **2,400,000** with explicit documented zero allocated cost; separately, the same sale with missing cost evidence | Documented zero: COGS **0**; managerial margin **2,400,000**. Missing evidence: incomplete/reject; margin unavailable; **not** GP 0; **not** documented zero. Zero-cost original-cost return of that documented-zero sale remains held |
 | **Gold isolation** | Mixed gold + silver workspace | Gold T02/T04 literals unchanged by silver trades |
 
 ### Negative witnesses
@@ -280,6 +310,18 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 - Silent rewrite of historical `1400` silver journals.
 - Silver bar / bullion / manufactured-silver piece posted as weight-metal `silver:925`.
 - Missing cost on sale → incomplete/reject; **not** GP 0.
+- Documented zero allocated cost confused with missing cost evidence.
+- Current-WAC restore of an original-cost sale return after an intervening different-cost purchase.
+- Purchase return classified as sales COGS or managerial sales loss.
+- Unpaid partial receipt counted as both full executory consideration and recognized AP.
+- Residual carrying left on a depleted silver pool.
+- Historical silver carrying on `1400` credited to `1410`.
+- False gold `1400` reconciliation of mixed historical silver, or false silver `1410` reconciliation of carrying that remains on `1400`.
+- Weakening the accepted historical C4 shared-control assertion.
+- Mithqal silver posting before explicit owner approval.
+- Rounded preview replacing the exact agreed integer Toman consideration.
+- Test-only duplicated command construction accepted as production purchase/sale submission.
+- Home/Cashbox/Reports figures compared without the Person consumer or without comparable explicit scope.
 - Future-dated or identity-mismatched quote used as market value.
 - Disabled silver new trade.
 - Period-locked silver post.
@@ -293,6 +335,10 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 - Crash after commit before ack; identical replay → +0 events / +0 outbox.
 - SQLite reopen after E2F-T05: silver **60g**, cash **97,400,000**, carrying **3,000,000**.
 - HTTP pending outbox drain + identity remap; duplicate effects **0**.
+- Distinct H2 pre-snapshot / post-snapshot / post-committed checkpoints; recoverable holds; final replay **0**.
+- Lost-ack exact replay after a committed sale, including depleted inventory remaining **0g / 0**; replay adds **0**.
+- Real HTTP same-pool concurrent receipt between successful client precheck and server POST: expected-cost mismatch rejected; no durable server financial effect; local immutable allocation preserved; independent eligible traffic continues.
+- Cost-only snapshot corruption (quantity unchanged, carrying altered) freezes atomically; durable financial identity unchanged.
 - Malformed snapshot → degraded, valid data preserved.
 - Live backup drain SKIP is **not PASS**.
 
@@ -300,15 +346,15 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 
 ## 6. Policy decisions versus implementable engineering
 
-**Implementable engineering after owner confirmation (no new accounting policy invention):** native identities; exact grams; mithqal conversion using the existing metal constant if owner accepts silver use of ACC-14; five harness paths; independent fineness cost pools on the existing MWA machinery; Toman-legged silver purchase/sale; exact agreed consideration; managerial realized margin; native same-identity settlement; partial delivery/payment/collection; dedicated `1410` new posts; historical `1400` hold; book vs market display; confirmed/operational/cutoff honesty; reversals/period lock/idempotency/audit; SQLite/PB recovery; Simple/Pro identical figures; mixed gold+silver+FX+coin identity isolation; permission-gated financial readers.
+**Implementable engineering after owner confirmation (no new accounting policy invention):** native identities; exact grams; grams-only posting until mithqal is explicitly approved; five harness paths; independent fineness cost pools on the existing MWA machinery; Toman-legged silver purchase/sale; exact agreed consideration versus rounded preview; managerial realized margin; native same-identity settlement; partial delivery/payment/collection; unpaid partial receipt AP/executory split; original-cost sale returns; purchase returns without sales margin; dedicated `1410` new posts; historical `1400` hold covering lifecycle/returns/restore/sync; book vs market display; confirmed/operational/cutoff honesty; reversals/period lock/idempotency/audit; SQLite/PB recovery including H2, lost-ack, concurrent same-pool receipt and cost-only freeze; Simple/Pro identical figures; mixed gold+silver+FX+coin identity isolation; permission-gated structured and rendered financial readers; actual production submission and Home/Cashbox/Person/Reports consumers.
 
 **Requires owner and/or specialist accountant approval; E2-F must not invent:**
 
 | Decision | IDs | Why blocked |
 | --- | --- | --- |
-| Bounded DEV WAC per `silver:<fineness>` pool | SLV-02, ACC-15, ACC-20 | Cost method is policy; proposal only |
-| Whether omitted UI fineness may prefill `925` while posting still requires an explicit confirmed value | SLV-02, ACC-13 | Master forbids silent unknown→default identity |
-| Silver use of mithqal `4.6083 g` | ACC-14, SLV-02 | ACC-14 wording is gold conversion; current code reuses it |
+| Bounded DEV WAC per `silver:<fineness>` pool | SLV-02, ACC-15, ACC-20 | Cost method is policy; proposal only; still pending owner approval |
+| Whether omitted UI fineness may prefill `925` while posting still requires an explicit confirmed value | SLV-02, ACC-13 | Master forbids silent unknown→default identity; visible prefill with explicit confirmation remains pending owner approval |
+| Silver use of mithqal `4.6083 g` | ACC-14, SLV-02 | ACC-14 wording is gold conversion; current code reuses it. Conversion is authorized only after explicit owner approval; otherwise grams-only |
 | Silver-bullion identity and unit | SLV-01, SLV-02 | No approved contract exists |
 | Manufactured-silver identity, wage, and relation to jewelry | SLV-01, SLV-02, TX-14, JWL-* | No approved piece/wage contract; do not fold into E2-G by inference |
 | Official silver valuation / NRV / statutory margin | SLV-03, ACC-20, ACC-21 | Register DECISION; managerial margin ≠ official P&L |
@@ -328,14 +374,14 @@ Do **not** split E2-F into artificial micro-phases.
 
 If later independently reviewed, owner-confirmed, and explicitly authorized, implement **one** bounded weight-metal silver five-path DEV package:
 
-1. Identity fail-closed; dedicated `inventorySilver` / `1410`; historical `1400` hold.  
-2. Independent per-fineness cost pools on the existing WAC machinery.  
-3. Five harness paths on the existing writer: dashboard, cashbox/inventory, purchase, sale, reports.  
-4. Native obligation settlement, partials, returns under existing original-cost machinery.  
-5. Book vs market, managerial margin, Simple/Pro parity.  
-6. SQLite durability, PocketBase parity, atomic recovery, idempotency.  
+1. Identity fail-closed; grams-only unless mithqal is later approved; dedicated `inventorySilver` / `1410`; historical `1400` hold covering lifecycle, returns, restore and sync.  
+2. Independent per-fineness cost pools on the existing WAC machinery, after owner confirmation of that proposed DEV policy.  
+3. Five harness paths on the existing writer and actual production submission/consumer paths: dashboard/Home, cashbox/inventory, purchase, sale, reports, plus Person.  
+4. Native obligation settlement, unpaid partial receipt AP/executory split, original-cost sale returns, purchase returns, full depletion residual.  
+5. Book vs market, managerial margin, Simple/Pro parity, exact agreed consideration versus rounded preview.  
+6. SQLite durability, PocketBase parity, H2 checkpoints, lost-ack replay, concurrent same-pool expected-cost rejection, cost-only freeze, idempotency.  
 7. Numerical oracles and negative witnesses in §5.  
-8. Preserve E2-A…E2-E accepted baselines.
+8. Preserve E2-A…E2-E accepted baselines, including the accepted historical C4 witness.
 
 Independent nonconflicting work that remains outside this mission: E2-G jewelry, E2-TX-core, E3, GATE-06, RPT-14, bullion, manufactured silver, wage, official valuation, production, merge.
 
@@ -358,10 +404,10 @@ Independent nonconflicting work that remains outside this mission: E2-G jewelry,
 ## 9. Authorization gate
 
 **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
+**E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
 
-This document proposes scope only. Await independent scope review and separate explicit owner authorization. Do not self-accept. Do not implement.
+This document proposes corrected scope only. Await independent review of this correction and separate explicit owner authorization. Do not self-accept. Do not implement. Proposed WAC, visible `925` prefill with explicit confirmation, and mithqal conversion remain pending owner approval.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
+**STOP: E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
