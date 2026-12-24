@@ -30,6 +30,7 @@
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` |
 | Implementation engineering SHA | `63ee52125886b389ddfd4fdf4927251de28ca027` |
 | Implementation engineering tree | `f529c556438cabc9e734bb5a72727efb972e256b` |
+| Implementation evidence documentation SHA | `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin |
 | Implementation branch | `feature/e2f-silver-fivepath-integration` — stacked on `feature/e2e-coin-fivepath-integration` @ `79e8bb6…` |
 | Draft implementation PR | [#228](https://github.com/sepehrraeisi/ZAR/pull/228) — **Draft/unmerged** |
 | CI pin (do not merge) | Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ exact engineering SHA `63ee521…`, base `feature/e2c2-exact-weight-quotation` |

@@ -5,6 +5,7 @@
 **Closure / scope recording SHA:** `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed E2-E pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; not a recursive CI pin.  
 **Reviewed documentation HEAD:** `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f`.  
 **Corrected-scope recording SHA:** `6bad93bed3d847acae73afe1671325633c7ba258` — docs-only vs reviewed documentation HEAD `3a025f8…`; not a recursive CI pin.  
+**Implementation evidence documentation SHA:** `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin.  
 **Accepted corrected-scope pointer:** `79e8bb6bcad3a2286e95a89fa8f3ae1d851bfaa4`. Do **not** treat uncorrected HEAD `3a025f8…` as the accepted scope.  
 **Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.**  
 **Independent E2-F corrected-scope acceptance:** review [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) — **E2-F — CORRECTED SCOPE ACCEPTED — IMPLEMENTATION NOT AUTHORIZED UNTIL EXPLICIT OWNER POLICY AND IMPLEMENTATION APPROVAL.**  

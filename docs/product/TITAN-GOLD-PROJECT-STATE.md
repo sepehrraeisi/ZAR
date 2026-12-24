@@ -223,6 +223,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-F implementation Draft | [#228](https://github.com/sepehrraeisi/ZAR/pull/228) — stacked on `feature/e2e-coin-fivepath-integration`; Draft/unmerged |
 | E2-F CI pin (do not merge) | Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ `63ee521…`; base `feature/e2c2-exact-weight-quotation` |
 | E2-F implementation evidence | `docs/stabilization/E2F-SILVER-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-24.md` — pending independent DEV scope review |
+| E2-F implementation evidence documentation SHA | `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
 | E2-C4 prior docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |
