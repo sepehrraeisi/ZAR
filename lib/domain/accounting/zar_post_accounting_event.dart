@@ -7,6 +7,7 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
+import 'zar_inventory_accounting.dart';
 import '../../data/local/zar_c4_trusted_atomic_authority.dart';
 import 'zar_c4_noloss_policy.dart';
 import 'zar_canonical_command.dart';
@@ -101,6 +102,7 @@ class ZarPostAccountingEvent {
     }
 
     store.assertPeriodOpen(command.effectiveAt);
+    store.ensureInventoryCoinRole();
 
     final now = DateTime.now().toUtc();
     final event = ZarAccountingEvent(
@@ -620,6 +622,16 @@ class ZarPostAccountingEvent {
       obligationsCreated: const [],
       obligationsUpdated: const [],
     );
+  }
+
+  void _assertNewCoinInventoryAllowed(ZarAssetIdentity asset) {
+    if (asset.assetType != ZarAssetType.coin) return;
+    ZarCoinIdentityGate.requireStructural(asset);
+    if (store.historicalCoinCarryingOnGoldUnproven()) {
+      throw const FormatException(
+        'بهای تاریخی سکه روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی سکه جدید مسدود است.',
+      );
+    }
   }
 
   /// Resolve revenue CoA by asset identity (do not lump FX into gold sales).
@@ -1319,6 +1331,7 @@ class ZarPostAccountingEvent {
         'افتتاحیه موجودی طلای ساخته‌شده خارج از محدوده B3 است.',
       );
     }
+    _assertNewCoinInventoryAllowed(asset);
     final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: qtyRaw,
@@ -1326,9 +1339,7 @@ class ZarPostAccountingEvent {
       trustedCurrencyCodes: store.trustedCurrencyCodes,
     );
     final qty = canonical.quantity;
-    final invRole = asset.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(asset);
     final inv = store.requireRole(invRole);
     final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
     final method = asset.assetType == ZarAssetType.currency
@@ -1623,6 +1634,7 @@ class ZarPostAccountingEvent {
     required String qty,
     required String cashboxId,
   }) {
+    _assertNewCoinInventoryAllowed(assetObl.assetIdentity);
     final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
     final totalMoney = BigInt.parse(
       assetObl.totalConsiderationToman ??
@@ -1643,9 +1655,9 @@ class ZarPostAccountingEvent {
       closedAt: updatedAsset.closedAt,
       allocatedConsiderationToman: (already + portion).toString(),
     );
-    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(
+      assetObl.assetIdentity,
+    );
     final inv = store.requireRole(invRole);
     final ap = store.requireRole(ZarAccountSystemRole.apControl);
     final lines = <ZarJournalLine>[
@@ -1926,6 +1938,7 @@ class ZarPostAccountingEvent {
     required String qty,
     required String cashboxId,
   }) {
+    _assertNewCoinInventoryAllowed(assetObl.assetIdentity);
     final layer = store.costLayerForAsset(assetObl.assetIdentity.key);
     if (layer == null) {
       throw const FormatException(
@@ -2020,9 +2033,9 @@ class ZarPostAccountingEvent {
       allocatedConsiderationToman: (already + revenue).toString(),
     );
 
-    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(
+      assetObl.assetIdentity,
+    );
     final inv = store.requireRole(invRole);
     final cogsAcct = store.requireRole(ZarAccountSystemRole.cogs);
     final revenueAcct = _revenueAccountForAsset(assetObl.assetIdentity);

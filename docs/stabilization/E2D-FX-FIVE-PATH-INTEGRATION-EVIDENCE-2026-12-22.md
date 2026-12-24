@@ -510,7 +510,7 @@ FX-01 / FX-02 / FX-03 remain **PARTIAL**. This package contributes bounded DEV e
 - Live backup drain SKIP is not PASS.
 - UI remains a functional harness; final professional UI is out of scope.
 - T08 gold `gold:999` versus `gold:999.9` remains a disclosed existing identity limitation; the gold parser was not changed.
-- No merge, force-push, workflow change, or production. E2-E remains corrected scope pending independent review and owner authorization; implementation is not authorized.
+- No merge, force-push, workflow change, or production. E2-E is **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY**; this E2-D acceptance record is unchanged. E2-F implementation is not authorized.
 
 ---
 
@@ -522,4 +522,5 @@ Independent acceptance review [`6478409523`](https://github.com/sepehrraeisi/ZAR
 
 **STOP: E2-C5 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-E — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
+**STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
+**STOP: E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**

@@ -603,7 +603,7 @@ class ZarCloudOfflineRepository
               }
               final afterPreflight = debugAfterFxSalePreflight;
               if (afterPreflight != null &&
-                  await _isPendingNativeFxSale(
+                  await _isPendingCostConsumingSale(
                     eventId: fresh.entityId,
                     command: command,
                     envelope: envelope,
@@ -643,7 +643,7 @@ class ZarCloudOfflineRepository
                   command: command,
                   envelope: envelope,
                 );
-                if (await _isPendingNativeFxSale(
+                if (await _isPendingCostConsumingSale(
                       eventId: entry.entityId,
                       command: command,
                       envelope: envelope,
@@ -674,8 +674,11 @@ class ZarCloudOfflineRepository
                   throw ZarAccountingOutboxConflict(msg);
                 }
                 if (msg.toLowerCase().contains(
-                  'native fx sale cogs precondition failed',
-                )) {
+                      'native fx sale cogs precondition failed',
+                    ) ||
+                    msg.toLowerCase().contains(
+                      'coin sale cogs precondition failed',
+                    )) {
                   await acctOutbox.markStatus(
                     entry.id,
                     ZarAccountingSyncStatus.pending,
@@ -2243,6 +2246,8 @@ class ZarCloudOfflineRepository
       key != 'currency:TOMAN' &&
       key != 'currency:IRR';
 
+  bool _isCoinKey(String key) => key.startsWith('coin:');
+
   /// True when posting this pending native-FX sale would change immutable COGS
   /// because the server allocates from its current cost layer.
   Future<bool> _fxSaleWouldRepriceOnServerPost({
@@ -2256,7 +2261,7 @@ class ZarCloudOfflineRepository
       deliveryCommand: command,
       deliveryEnvelope: envelope,
     );
-    if (!_isNativeFxKey(asset)) return false;
+    if (!_isNativeFxKey(asset) && !_isCoinKey(asset)) return false;
 
     var outboundQty = '';
     try {
@@ -2288,7 +2293,9 @@ class ZarCloudOfflineRepository
         [
           _remote.workspaceId,
           eventId,
-          ZarAccountSystemRole.inventoryFx,
+          _isCoinKey(asset)
+              ? ZarAccountSystemRole.inventoryCoin
+              : ZarAccountSystemRole.inventoryFx,
         ],
       );
       localCogs = BigInt.zero;
@@ -2355,6 +2362,54 @@ class ZarCloudOfflineRepository
     return false;
   }
 
+  Future<bool> _isPendingCostConsumingSale({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    if (await _isPendingNativeFxSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    )) {
+      return true;
+    }
+    return _isPendingCoinSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    );
+  }
+
+  Future<bool> _isPendingCoinSale({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    if ('${command['economicType'] ?? ''}' != 'delivery') return false;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final asset = await _deliveryAssetIdentity(
+      deliveryCommand: command,
+      deliveryEnvelope: envelope,
+    );
+    if (!_isCoinKey(asset)) return false;
+    try {
+      final moves = accounting.rawDatabase.select(
+        '''SELECT quantity_delta FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+        [_remote.workspaceId, eventId, asset],
+      );
+      for (final row in moves) {
+        final delta = '${row['quantity_delta'] ?? '0'}'.trim();
+        if (delta.startsWith('-') && delta != '-0') return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
   Future<bool> _isPendingNativeFxSale({
     required String eventId,
     required Map<String, Object?> command,
@@ -2390,11 +2445,17 @@ class ZarCloudOfflineRepository
     required Map<String, Object?> envelope,
   }) async {
     final body = Map<String, Object?>.from(command);
-    if (!await _isPendingNativeFxSale(
+    final pendingFx = await _isPendingNativeFxSale(
       eventId: eventId,
       command: command,
       envelope: envelope,
-    )) {
+    );
+    final pendingCoin = await _isPendingCoinSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    );
+    if (!pendingFx && !pendingCoin) {
       return body;
     }
     final accounting = _accounting;
@@ -2410,7 +2471,9 @@ class ZarCloudOfflineRepository
         [
           _remote.workspaceId,
           eventId,
-          ZarAccountSystemRole.inventoryFx,
+          pendingCoin
+              ? ZarAccountSystemRole.inventoryCoin
+              : ZarAccountSystemRole.inventoryFx,
         ],
       );
       var localCogs = BigInt.zero;

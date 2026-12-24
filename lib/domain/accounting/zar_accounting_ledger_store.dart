@@ -159,6 +159,58 @@ class ZarAccountingLedgerStore {
 
   bool get isBootstrapped => accounts.isNotEmpty;
 
+  /// Assigns inventory_coin on existing 1420 rows that predate the role.
+  /// Does not rewrite journals or move historical 1400 balances.
+  bool ensureInventoryCoinRole() {
+    ZarAccount? coin;
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.code == '1420') {
+        coin = a;
+        break;
+      }
+    }
+    if (coin == null) return false;
+    if ((coin.systemRole ?? '').trim() == ZarAccountSystemRole.inventoryCoin) {
+      return false;
+    }
+    if ((coin.systemRole ?? '').trim().isNotEmpty) return false;
+    accounts[coin.accountId] = ZarAccount(
+      accountId: coin.accountId,
+      workspaceId: coin.workspaceId,
+      code: coin.code,
+      name: coin.name,
+      accountType: coin.accountType,
+      normalBalance: coin.normalBalance,
+      parentAccountId: coin.parentAccountId,
+      controlAccount: coin.controlAccount,
+      systemRole: ZarAccountSystemRole.inventoryCoin,
+      postingAllowed: coin.postingAllowed,
+      active: coin.active,
+    );
+    return true;
+  }
+
+  /// True when a coin movement journal still hits inventory gold (`1400`).
+  /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
+  /// until carrying can be proven. No silent migration.
+  bool historicalCoinCarryingOnGoldUnproven() {
+    final gold = findRole(ZarAccountSystemRole.inventoryGold);
+    if (gold == null) return false;
+    for (final m in movements.values) {
+      if (m.assetIdentity.assetType != ZarAssetType.coin) continue;
+      for (final j in journals.values) {
+        if (j.eventId != m.eventId) continue;
+        for (final line in j.lines) {
+          if (line.accountId != gold.accountId) continue;
+          if (line.debitToman > BigInt.zero || line.creditToman > BigInt.zero) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   void bootstrap({
     required Iterable<String> cashboxIds,
     required String actorId,

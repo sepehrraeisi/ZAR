@@ -1398,6 +1398,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.financialUnavailable = false,
     this.clock,
     this.fxPersonFa,
+    this.coinPersonFa,
   });
 
   final AppPerson person;
@@ -1415,6 +1416,7 @@ class PersonDetailScreen extends StatelessWidget {
   final bool financialUnavailable;
   final DateTime Function()? clock;
   final String? fxPersonFa;
+  final String? coinPersonFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1472,6 +1474,20 @@ class PersonDetailScreen extends StatelessWidget {
                 Text(
                   fxPersonFa!,
                   key: const ValueKey('person-fx-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((coinPersonFa ?? '').trim().isNotEmpty &&
+              coinPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده سکه شخص',
+              children: [
+                Text(
+                  coinPersonFa!,
+                  key: const ValueKey('person-coin-canonical'),
                 ),
               ],
             ),

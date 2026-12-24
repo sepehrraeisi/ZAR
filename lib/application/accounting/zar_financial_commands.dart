@@ -1,4 +1,5 @@
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/zar_domain_models.dart';
 import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import '../industry/zar_local_industry_trading_authority.dart';
@@ -40,6 +41,7 @@ class ZarFinancialCommands {
     required this.writer,
     ZarQuickAddCanonicalBridge? quickAdd,
     this.industryAuthority,
+    this.coinCatalog,
   }) : quickAdd = quickAdd ?? ZarQuickAddCanonicalBridge(writer);
 
   final ZarCanonicalLiveWriter writer;
@@ -49,6 +51,11 @@ class ZarFinancialCommands {
   /// skip industry gating (E1 parity / unconfigured harness). When non-null,
   /// authoritative repository state decides — caller profiles are not trusted.
   final ZarLocalIndustryTradingAuthority? industryAuthority;
+
+  /// When attached, new coin trades require a workspace catalog identity.
+  /// Null catalog is fail-closed. Isolated historical C2 fixtures attach
+  /// [ZarIsolatedHistoricalC2CoinCatalogCompatibility] explicitly.
+  final ZarCoinCatalogAuthority? coinCatalog;
 
   static ZarFinancialCommandResult<void> assertWorkspaceAccess({
     required ZarUserPermissionSnapshot permissions,
@@ -198,6 +205,35 @@ class ZarFinancialCommands {
 
   /// Domain validation failures must surface as command denials so callers
   /// never observe partial financial effects after a rejected write.
+  /// Exact already-committed replay is resolved before fresh-trade eligibility.
+  ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfCoinCatalogBlocked({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    String? idempotencyKey,
+  }) {
+    if (asset.assetType != ZarAssetType.coin) return null;
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return null;
+    }
+    try {
+      ZarCoinIdentityGate.requireCatalogForNewTrade(
+        asset: asset,
+        workspaceId: workspaceId,
+        catalog: coinCatalog,
+      );
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'coin_identity_rejected',
+        denialFa: e.message,
+      );
+    }
+    return null;
+  }
+
   ZarFinancialCommandResult<T> _captureDomainWrite<T>(T Function() run) {
     try {
       return ZarFinancialCommandResult.ok(run());
@@ -458,6 +494,12 @@ class ZarFinancialCommands {
         denialFa: c3Industry.denialFa!,
       );
     }
+    final coinGate = _denyIfCoinCatalogBlocked(
+      workspaceId: workspaceId,
+      asset: asset,
+      idempotencyKey: idempotencyKey,
+    );
+    if (coinGate != null) return coinGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
@@ -543,6 +585,12 @@ class ZarFinancialCommands {
         denialFa: c3Industry.denialFa!,
       );
     }
+    final coinGate = _denyIfCoinCatalogBlocked(
+      workspaceId: workspaceId,
+      asset: asset,
+      idempotencyKey: idempotencyKey,
+    );
+    if (coinGate != null) return coinGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
@@ -892,6 +940,26 @@ class ZarFinancialCommands {
         );
       }
       suppressOpsWriterForCompleteReplay = compound.completeIdenticalReplay;
+      if (!compound.completeIdenticalReplay) {
+        final coinGate = _denyIfCoinCatalogBlocked(
+          workspaceId: workspaceId,
+          asset: asset,
+        );
+        if (coinGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: coinGate.denialCode!,
+            denialFa: coinGate.denialFa!,
+          );
+        }
+      }
+    } else if (operation == 'دریافت' || operation == 'تحویل') {
+      final root = ZarQuickAddCompoundPlanner.rootFor(opsDocumentId);
+      if (writer.repo.isReady &&
+          writer.repo.memoryStore.idempotencyToEventId.containsKey(
+            '$root:delivery',
+          )) {
+        suppressOpsWriterForCompleteReplay = true;
+      }
     }
 
     return _captureDomainWrite(

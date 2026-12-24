@@ -109,6 +109,12 @@ class ZarPersistentAccountingRepository {
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     if (db.hasAccounts(workspaceId)) {
       db.hydrateInto(store);
+      if (store.ensureInventoryCoinRole()) {
+        final coin = store.accounts.values.firstWhere(
+          (a) => a.code == '1420' && a.workspaceId == workspaceId,
+        );
+        db.bootstrapAccounts([coin]);
+      }
       // Current session authorization only — never infer membership from
       // historical event actorId values.
       store.memberUserIds
@@ -488,6 +494,81 @@ WHERE id = ?
       }
     }
     return fixed;
+  }
+
+  /// Non-duplicating operational coin child-line evidence. Posts no journals.
+  void insertOpsDealCoinLineRaw({
+    required String dealId,
+    required String lineId,
+    required int position,
+    required String coinTypeId,
+    required String coinTypeNameSnapshot,
+    required int quantity,
+    required String pricingMethod,
+    required int unitPriceToman,
+    required int rowTotalToman,
+    String? weightPerPieceGrams,
+    String? fineness,
+    String? priceReferenceFineness,
+  }) {
+    db.rawDatabase.execute(
+      '''
+INSERT INTO zar_deal_coin_lines (
+  deal_id, line_id, position, coin_type_id, coin_type_name_snapshot,
+  quantity, weight_per_piece_grams, fineness, pricing_method,
+  unit_price_toman, price_reference_fineness, row_total_toman
+) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(deal_id, line_id) DO UPDATE SET
+  quantity=excluded.quantity,
+  row_total_toman=excluded.row_total_toman
+''',
+      [
+        dealId,
+        lineId,
+        position,
+        coinTypeId,
+        coinTypeNameSnapshot,
+        quantity,
+        weightPerPieceGrams,
+        fineness,
+        pricingMethod,
+        unitPriceToman,
+        priceReferenceFineness,
+        rowTotalToman,
+      ],
+    );
+  }
+
+  void insertOpsSettlementCoinLineRaw({
+    required String settlementId,
+    required String lineId,
+    required int position,
+    required String coinTypeId,
+    required String coinTypeNameSnapshot,
+    required int quantity,
+    String? weightPerPieceGrams,
+    String? fineness,
+  }) {
+    db.rawDatabase.execute(
+      '''
+INSERT INTO zar_settlement_coin_lines (
+  settlement_id, line_id, position, coin_type_id, coin_type_name_snapshot,
+  quantity, weight_per_piece_grams, fineness
+) VALUES (?,?,?,?,?,?,?,?)
+ON CONFLICT(settlement_id, line_id) DO UPDATE SET
+  quantity=excluded.quantity
+''',
+      [
+        settlementId,
+        lineId,
+        position,
+        coinTypeId,
+        coinTypeNameSnapshot,
+        quantity,
+        weightPerPieceGrams,
+        fineness,
+      ],
+    );
   }
 
   /// Inserts a settlement presentation row inside an open raw transaction.
