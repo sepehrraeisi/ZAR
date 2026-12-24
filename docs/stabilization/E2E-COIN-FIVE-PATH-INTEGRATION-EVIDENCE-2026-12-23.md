@@ -1,12 +1,13 @@
 # E2-E — Coin-Only Five-Path Integration (DEV)
 
-**Package status:** **E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
-**Date:** 2026-12-23 implementation; 2026-12-24 independent-review, residual correction and security-gate recording.  
-**This document:** consolidated implementation and correction evidence for the authorized bounded coin-only DEV package. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
+**Date:** 2026-12-23 implementation; 2026-12-24 independent-review, residual correction, security-gate recording, and independent bounded DEV acceptance.  
+**This document:** consolidated implementation, correction, and acceptance evidence for the authorized bounded coin-only DEV package. Bounded DEV acceptance is **not** product acceptance and **not** a merge/production authorization.  
+**Independent E2-E bounded DEV acceptance:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172) on engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`, tree `1ca79bc5e7116959e1a168952a6ef681570a79ff`, and documentation pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e` — **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.** No technical findings were reopened.  
 **Independent E2-E scope acceptance:** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6478883934`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478883934) — **E2-E SCOPE ACCEPTED — PENDING OWNER POLICY AND IMPLEMENTATION AUTHORIZATION**.  
 **Explicit owner policy approval and implementation authorization:** Draft [#224](https://github.com/sepehrraeisi/ZAR/pull/224) review [`6478921154`](https://github.com/sepehrraeisi/ZAR/pull/224#pullrequestreview-6478921154). Owner statement relayed: «سیاست تأیید می‌شود و مجوز پیاده‌سازی صادر است.» Assistant-relayed; not a direct owner-authored GitHub statement.  
 **Independent DEV implementation review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6481012845`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6481012845) on engineering `f90b05e014111b50fb3b4894e99aa71eb8f4779f` and documentation pointer `d3e6d01674c04bffd3a2881430054725a8e0446d` — **NOT ACCEPTED**. Corrections R1–R3 are recorded here.  
-**Independent residual DEV review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6487052532`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6487052532) on engineering `566b307bca8c996540d4150425e2c56778d316ca` and documentation pointer `60d752405ca7b0193f0f392c031d8b7f5902de77` — **NOT ACCEPTED**. Residual catalog, margin and security-gate corrections are recorded here and remain pending independent re-review.  
+**Independent residual DEV review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6487052532`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6487052532) on engineering `566b307bca8c996540d4150425e2c56778d316ca` and documentation pointer `60d752405ca7b0193f0f392c031d8b7f5902de77` — **NOT ACCEPTED**. Residual catalog, margin and security-gate corrections are recorded here. Independent security-gate hold review [`6487896532`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6487896532) left technical findings closed and required exact-SHA GitGuardian SUCCESS before acceptance.
 **Authoritative implementation contract:** `docs/stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md`  
 **ECC:** FALLBACK.
 
@@ -34,8 +35,11 @@
 | Residual-reviewed engineering SHA (review `6487052532`) | `566b307bca8c996540d4150425e2c56778d316ca` — **NOT ACCEPTED** |
 | Residual-reviewed documentation pointer | `60d752405ca7b0193f0f392c031d8b7f5902de77` |
 | Prior correction evidence documentation SHA | `fe4d35003c56a07f75d0118cfb5ef6ea4ebf4d16` — docs-only vs engineering `566b307…`; not a recursive CI pin |
-| Residual correction engineering SHA | `4b2bcef3108148a343bb6df824fc38e30b49b675` |
-| Residual correction evidence documentation SHA | recorded on the documentation pointer after this evidence commit; docs-only; not a recursive CI pin |
+| Residual correction / accepted engineering SHA | `4b2bcef3108148a343bb6df824fc38e30b49b675` — **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY** |
+| Reviewed engineering tree | `1ca79bc5e7116959e1a168952a6ef681570a79ff` |
+| Residual correction evidence documentation SHA | `47255645a0a7e60a4cb48ceffe56935b4202e8d3` — docs-only; not a recursive CI pin |
+| Reviewed documentation pointer at acceptance | `ecc1b2c4faec5311c17ca5dd6767d84084a5226e` — docs-only vs residual engineering; not a recursive CI pin |
+| Independent acceptance review | [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172) |
 | Intermediate correction SHA | `12056a9768f40c0a772b3f56dd240b8c7434067f` — GitGuardian incident `44083566`; superseded; not the current engineering pin |
 | Implementation branch | `feature/e2e-coin-fivepath-integration` — stacked on `feature/e2d-fx-fivepath-integration` @ `ab19e22…` |
 | Draft implementation PR | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) — **Draft/unmerged** |
@@ -45,7 +49,7 @@
 | Preserved C5 Draft / pin | [#221](https://github.com/sepehrraeisi/ZAR/pull/221) at `f54b76c…`; [#223](https://github.com/sepehrraeisi/ZAR/pull/223) at `90d9698…` |
 | Preserved C4 Draft | [#212](https://github.com/sepehrraeisi/ZAR/pull/212) at `050035d…` |
 
-Workflows were not modified. Stacked Draft #226 does not trigger Phase A2 / Supply Chain; exact-SHA check evidence is Draft #227. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, production, or E2-F.
+Workflows were not modified. Stacked Draft #226 does not trigger Phase A2 / Supply Chain; exact-SHA check evidence is Draft #227. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production. E2-F implementation is not authorized.
 
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, bullion, formal valuation, statutory P&L, coin-to-gold, RPT-14 pages, or GATE-06 design acceptance.
 
@@ -148,7 +152,7 @@ A known coin sale with missing movements or missing journals no longer disappear
 
 ### Security gate
 
-GitGuardian incident `44083566` remains **Triggered**. Classification and owner action are recorded in section 7. History rewrite, scanner disable and blanket ignore were not used. Four GitHub Actions checks succeeded on the residual engineering SHA. GitGuardian remains failed. This package does not claim five successful checks.
+GitGuardian incident `44083566` was later classified by the owner as **Ignored — Test credential**. Latest exact-SHA GitGuardian check `159315928631` is SUCCESS. Historical FAIL checks remain historical. History rewrite, scanner disable and blanket ignore of unrelated incidents were not used. Independent acceptance review `6494046172` verified all five exact-SHA checks SUCCESS.
 
 ---
 
@@ -269,7 +273,9 @@ Accepted E2-D baseline was **1129 PASS / 1 SKIP**. Prior E2-E correction evidenc
 | Intermediate engineering `12056a9…` GitGuardian | **FAIL** — Generic High Entropy Secret incident `44083566` on a disposable HTTP lab-secret source literal. HEAD `566b307…` assembles that lab secret at runtime. secrets-scan remains SUCCESS. |
 | Exact-SHA GitGuardian on Draft #227 @ `566b307…` | **FAIL** — historical incident `44083566` on commit `12056a9…`. History rewrite / force-push is forbidden. This is **not PASS**. |
 | First residual HTTP metadata run | **FAIL** — PocketBase fineness compare called an unbound math helper. Fixed by using `zarAcctMath.zarAcctCmpIntString`. Later HTTP suite **8 PASS**. |
-| Exact-SHA GitGuardian on Draft #227 @ `4b2bcef…` | **FAIL** — incident `44083566` remains **Triggered**. History rewrite / force-push is forbidden. This is **not PASS**. |
+| Exact-SHA GitGuardian on Draft #227 @ `4b2bcef…` before owner classification | **FAIL** — incident `44083566` was **Triggered**. History rewrite / force-push is forbidden. This historical FAIL is **not PASS**. |
+| Owner GitGuardian classification of incident `44083566` | **Ignored — Test credential** on the owner dashboard screenshot. Independent review `6494046172` did not claim GitGuardian dashboard access. |
+| Fresh exact-SHA GitGuardian after Draft #227 close/reopen | **SUCCESS** — check `159315928631`. Fallback A/B were not used. |
 | Full gated Flutter | **1160 PASS / 2 SKIP**; no TIMEOUT on the residual reconfirmation |
 | Live disposable PB snapshot import | **SKIP** (`ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE`) — **not PASS** |
 | Live v11 backup drain | **SKIP** (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) — **not PASS** |
@@ -277,17 +283,21 @@ Accepted E2-D baseline was **1129 PASS / 1 SKIP**. Prior E2-E correction evidenc
 
 ### Exact-SHA CI on Draft #227 @ `4b2bcef3108148a343bb6df824fc38e30b49b675`
 
-| Check | Result | Run / job |
+Latest independently verified checks at acceptance review `6494046172`:
+
+| Check | Result | Check-run ID |
 | --- | --- | --- |
-| flutter-checks | SUCCESS | Phase A2 `51448322795` / job `158983080585` |
-| pocketbase-authorization | SUCCESS | Phase A2 `51448322795` / job `158983081406` |
-| secrets-scan | SUCCESS | Supply `51448322832` / job `158983080989` |
-| dependency-sbom | SUCCESS | Supply `51448322832` / job `158983081156` |
-| GitGuardian Security Checks | **FAIL** | `https://github.com/sepehrraeisi/ZAR/runs/158983053770` — historical incident `44083566` remains Triggered |
+| GitGuardian Security Checks | SUCCESS | `159315928631` |
+| flutter-checks | SUCCESS | `159315922540` |
+| pocketbase-authorization | SUCCESS | `159315922832` |
+| secrets-scan | SUCCESS | `159315922411` |
+| dependency-sbom | SUCCESS | `159315923110` |
 
-Public job logs were not claimed without authenticated log download; local gated Flutter remains **1160 PASS / 2 SKIP**. Skipped tests: live disposable PB snapshot import and live v11 backup drain. Analyze locally: 29 infos. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs that completed.
+Historical checks remain historical and are not rewritten: GitGuardian FAIL `158983053770` / `158982987951`; later NEUTRAL “old checks cannot be re-run” is **not SUCCESS**. Four Actions checks on the residual SHA were already SUCCESS before the security-gate closure.
 
-The four GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `secrets-scan`, and `dependency-sbom` succeeded. GitGuardian remains failed on this SHA because the PR history still contains `12056a9…`. This document does not claim five-check SUCCESS.
+Public job logs were not claimed without authenticated log download; local gated Flutter remains **1160 PASS / 2 SKIP**. Independent review did not rerun those local tests. Skipped tests: live disposable PB snapshot import and live v11 backup drain. Neither SKIP is PASS. Analyze locally: 29 infos. Documentation-only tips are not claimed as recursive five-check pins. Timeouts: none on the exact-SHA CI jobs that completed.
+
+All five exact-SHA checks were independently verified SUCCESS at acceptance. This is bounded DEV acceptance, not product acceptance.
 
 ### GitGuardian incident `44083566` — classification without credential values
 
@@ -295,7 +305,7 @@ The four GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `se
 | --- | --- |
 | Incident | `44083566` — workspace dashboard `https://dashboard.gitguardian.com/workspace/675065/incidents/44083566` |
 | Detector | Generic High Entropy Secret |
-| Status | **Triggered** on the residual exact-SHA check |
+| Status at independent acceptance | Owner screenshot: **Ignored — Test credential**. Independent review `6494046172` recorded that classification without claiming GitGuardian dashboard access. Latest exact-SHA GitGuardian check `159315928631` is SUCCESS. |
 | Historical commit | `12056a9768f40c0a772b3f56dd240b8c7434067f` |
 | File | `test/accounting/zar_e2e_coin_http_recovery_test.dart` |
 | Classification | Disposable HTTP lab signup secret for a second isolated PocketBase user. Not a production, VPS, or reusable owner credential. |
@@ -303,9 +313,9 @@ The four GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `se
 | Remediation already in tree | Engineering `566b307…` assembles the lab secret at runtime. Residual HEAD no longer stores that lab secret as a source literal. |
 | Environment | Each lab process and temp data directory is destroyed in test teardown. The isolated environment that could have accepted the historical lab secret is not a live reusable system. |
 | Remaining exposure | The historical literal remains in public git history / PR scan. Force-push and history rewrite are forbidden. |
-| Active reusable access | No production or reusable access was identified from this classification. The incident remains open until an authorized GitGuardian dashboard action. |
-| Authorized resolution | Not available to this agent: no GitGuardian API key; dashboard returned 403 without owner login. Blanket ignore, scanner disable, workflow weakening and history rewrite were not used. |
-| Required owner action | Sign in to GitGuardian, open incident `44083566`, confirm the disposable-lab classification, then Resolve or Ignore with the GitGuardian reason that matches that classification (test credential / revoked disposable secret). Do not ignore unrelated incidents. |
+| Active reusable access | No production or reusable access was identified from this classification. |
+| Authorized resolution | Owner classified the incident **Ignored — Test credential**. Blanket ignore of unrelated incidents, scanner disable, workflow weakening and history rewrite were not used. |
+| Remaining history | The historical literal remains in public git history. Force-push is not authorized. |
 
 ---
 
@@ -330,13 +340,16 @@ The four GitHub Actions checks `flutter-checks`, `pocketbase-authorization`, `se
 - E2-D remains **ACCEPTED — BOUNDED DEV SCOPE ONLY** at `ae37d91…`. Do not reopen without a concrete regression.
 - E2-C5 / isolated C4 / B5 / C5 recovery remain preserved.
 - Optional transport COGS precondition remains a guarded DEV offline path, now extended to cost-consuming coin sales; not universal production server enforcement.
-- Bullion, gram-based Parsian, coin-to-gold, TX-16, FX fees, FX-to-FX, F16, C4 commercial activation, D6/D7/D8, E2-F, E3, RPT-14, GATE-06, professional UI redesign, and Rial migration are out of scope.
+- Bullion, gram-based Parsian, coin-to-gold, TX-16, FX fees, FX-to-FX, F16, C4 commercial activation, D6/D7/D8, E2-F implementation, E3, RPT-14, GATE-06, professional UI redesign, and Rial migration are out of scope.
 - Historical 1400 coin carrying is not silently migrated.
-- Live backup drain SKIP is not PASS.
-- Independent DEV scope reviews `6481012845` and `6487052532` have not accepted the package. This residual correction does not self-accept.
+- Live backup drain SKIP is not PASS. Live disposable PB snapshot import SKIP is not PASS.
+- Independent acceptance review `6494046172` accepted the bounded coin-only DEV package. Prior reviews `6481012845`, `6487052532` and `6487896532` remain historical.
 - Zero-cost original-cost coin sale returns remain unsupported under the existing correction-writer hold.
 - Journal-only reversal of a coin sale return remains canonically rejected.
-- GitGuardian remains failed on the exact residual SHA because of historical PR-scan incident `44083566`. Force-push is not authorized. Owner dashboard action is required.
+- COIN-01 remains DESIGN. COIN-02 remains PARTIAL. COIN-03 remains PLANNED. COIN-04 remains BASELINE. Integer Toman is preserved.
+- Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) and CI pin Draft [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remain Draft/unmerged.
+- E2-F is design/scope preparation only. Implementation is not authorized.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-E — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
+**STOP: E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**
