@@ -52,6 +52,10 @@ enum ZarSettlementEconomicType {
   openingReceivable,
   /// Opening recognized payable. Not expense.
   openingPayable,
+  /// E2-C4 isolated DEV/LAB no-loss physical fineness transformation.
+  physicalTransformation,
+  /// E2-C4 isolated DEV/LAB reversal of an eligible no-loss transformation.
+  physicalTransformationReversal,
 }
 
 /// Economic origin of an obligation — drives offset accounts (never client bool).
@@ -116,6 +120,8 @@ abstract final class ZarAccountSystemRole {
   static const inventoryGold = 'inventory_gold';
   /// Homogeneous FX inventory / trade position (managerial historical cost).
   static const inventoryFx = 'inventory_fx';
+  /// Catalogued coin-piece inventory. Mapped to CoA 1420, never 1400.
+  static const inventoryCoin = 'inventory_coin';
 
   static String cashbox(String cashboxId) => '$cashboxPrefix$cashboxId';
 }
