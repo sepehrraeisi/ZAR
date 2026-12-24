@@ -77,7 +77,7 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز E2-E:** پذیرش مستقل review `6494046172` روی SHA مهندسی `4b2bcef3108148a343bb6df824fc38e30b49b675`، درخت `1ca79bc5e7116959e1a168952a6ef681570a79ff` و pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`. وضعیت: **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY**. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) Draft/unmerged. Flutter **۱۱۶۰ PASS / ۲ SKIP**. هیچ SKIP PASS نیست. دامنه سکه-only است؛ شمش معوق می‌ماند؛ COIN-01 تکمیل اعلام نمی‌شود. E2-E بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-F نقره. وضعیت: **E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** دامنه: `docs/stabilization/E2F-SILVER-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-24.md`. SLV-01 DESIGN، SLV-02 PARTIAL و SLV-03 PLANNED می‌مانند. پیاده‌سازی فقط پس از بازبینی مستقل دامنه و مجوز صریح جداگانهٔ مالک مجاز است.
+**گام بعدی مشروط:** بازبینی مستقل دامنهٔ E2-F نقره. وضعیت: **E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.** دامنه: `docs/stabilization/E2F-SILVER-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-24.md`. SHA ثبت بستن E2-E و دامنهٔ E2-F `82f7b9918a5e163ca55979f2438a56c9f75ebab8`. SLV-01 DESIGN، SLV-02 PARTIAL و SLV-03 PLANNED می‌مانند. پیاده‌سازی فقط پس از بازبینی مستقل دامنه و مجوز صریح جداگانهٔ مالک مجاز است.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |

@@ -40,6 +40,7 @@
 | Residual correction evidence documentation SHA | `47255645a0a7e60a4cb48ceffe56935b4202e8d3` — docs-only; not a recursive CI pin |
 | Reviewed documentation pointer at acceptance | `ecc1b2c4faec5311c17ca5dd6767d84084a5226e` — docs-only vs residual engineering; not a recursive CI pin |
 | Independent acceptance review | [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172) |
+| E2-E closure / E2-F scope recording SHA | `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed pointer `ecc1b2c…`; not a recursive CI pin |
 | Intermediate correction SHA | `12056a9768f40c0a772b3f56dd240b8c7434067f` — GitGuardian incident `44083566`; superseded; not the current engineering pin |
 | Implementation branch | `feature/e2e-coin-fivepath-integration` — stacked on `feature/e2d-fx-fivepath-integration` @ `ab19e22…` |
 | Draft implementation PR | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) — **Draft/unmerged** |

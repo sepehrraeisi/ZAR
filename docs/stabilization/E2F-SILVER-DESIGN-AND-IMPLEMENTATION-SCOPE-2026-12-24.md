@@ -2,6 +2,7 @@
 
 **Package status:** **E2-F — DESIGN/SCOPE PREPARATION — IMPLEMENTATION NOT AUTHORIZED.**  
 **Date:** 2026-12-24  
+**Closure / scope recording SHA:** `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed E2-E pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; not a recursive CI pin.  
 **This document:** consolidated design and implementation-scope proposal for independent scope review. It is **not** scope acceptance, **not** implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
 **Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-D **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-E **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY** (accepted engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`; reviewed engineering tree `1ca79bc5e7116959e1a168952a6ef681570a79ff`; reviewed pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; acceptance review [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172)).  
 **Authoritative silver contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` SLV-01…SLV-03; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` industry row «نقره», identity rules, T05 «نقره به gold account نرود», CoA `1410`/`4200`; `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md` silver row; E2 proposal E2-F row.  
