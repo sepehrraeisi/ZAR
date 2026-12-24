@@ -1,5 +1,6 @@
 import '../zar_domain_models.dart';
 import 'zar_account.dart';
+import 'zar_c4_noloss_policy.dart';
 import 'zar_accounting_event.dart';
 import 'zar_accounting_policy.dart';
 import 'zar_accounting_types.dart';
@@ -54,23 +55,35 @@ class ZarAccountingLedgerStore {
   /// Session permissions for authoritative manufactured catalog/pricing reads.
   ZarUserPermissionSnapshot? manufacturedAuthSession;
 
+  /// Durable C4 lab authorization hydrated from SQLite. Default fail-closed.
+  bool c4LabAuthorized = false;
+  String? c4LabWorkspaceId;
+  String? c4PolicyId;
+  String? c4PolicyVersion;
+  final Map<String, ZarC4PolicyProvenanceRecord> c4Provenance = {};
+
   final Map<String, ZarAccount> accounts = {};
   final Map<String, ZarAccountingEvent> events = {};
   final Map<String, ZarJournalEntry> journals = {};
   final Map<String, ZarPhysicalAssetMovement> movements = {};
   final Map<String, ZarTradeObligation> obligations = {};
+
   /// Historical obligation reductions (memory + hydrate) for as-of reconstruction.
   final List<ZarObligationFulfilment> obligationFulfilments = [];
+
   /// MWA / identity cost layers keyed by layerId.
   final Map<String, ZarCostBasisLayer> costLayers = {};
   final List<ZarAuditEvent> audits = [];
   final Map<String, String> idempotencyToEventId = {};
   final Map<String, String> idempotencyFingerprint = {};
+
   /// Per-event sync status (`provisional` / `acknowledged` / `rejected` / `conflict`).
   final Map<String, String> eventSyncStatus = {};
   final Set<String> memberUserIds = {};
+
   /// Explicit financial posting authority — membership alone is insufficient.
   final Set<String> financialPosterIds = {};
+
   /// Receipt payloads keyed by idempotency key (cache only; SQLite is SoT).
   final Map<String, Map<String, Object?>> receiptByIdempotencyKey = {};
 
@@ -86,7 +99,9 @@ class ZarAccountingLedgerStore {
       if (normalized.isNotEmpty) trustedCurrencyCodes.add(normalized);
     }
   }
+
   ZarAccountingOpenPeriod? openPeriod;
+
   /// All known periods for overlap / coverage checks (SQLite hydrate).
   final List<ZarAccountingOpenPeriod> periods = [];
 
@@ -124,9 +139,8 @@ class ZarAccountingLedgerStore {
       eventSyncStatus.values.any((s) => s == syncProvisional);
 
   bool get hasUnconfirmedOrDegradedEvents => eventSyncStatus.values.any(
-        (s) =>
-            s == syncProvisional || s == syncRejected || s == syncConflict,
-      );
+    (s) => s == syncProvisional || s == syncRejected || s == syncConflict,
+  );
 
   /// Events present in the ledger without an explicit sync status.
   bool get hasMissingSyncStatusEvents =>
@@ -144,6 +158,111 @@ class ZarAccountingLedgerStore {
   }
 
   bool get isBootstrapped => accounts.isNotEmpty;
+
+  /// Assigns inventory_coin on existing 1420 rows that predate the role.
+  /// Does not rewrite journals or move historical 1400 balances.
+  bool ensureInventoryCoinRole() {
+    ZarAccount? coin;
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.code == '1420') {
+        coin = a;
+        break;
+      }
+    }
+    if (coin == null) return false;
+    if ((coin.systemRole ?? '').trim() == ZarAccountSystemRole.inventoryCoin) {
+      return false;
+    }
+    if ((coin.systemRole ?? '').trim().isNotEmpty) return false;
+    accounts[coin.accountId] = ZarAccount(
+      accountId: coin.accountId,
+      workspaceId: coin.workspaceId,
+      code: coin.code,
+      name: coin.name,
+      accountType: coin.accountType,
+      normalBalance: coin.normalBalance,
+      parentAccountId: coin.parentAccountId,
+      controlAccount: coin.controlAccount,
+      systemRole: ZarAccountSystemRole.inventoryCoin,
+      postingAllowed: coin.postingAllowed,
+      active: coin.active,
+    );
+    return true;
+  }
+
+  /// Assigns inventory_silver on existing 1410 rows that predate the role.
+  /// Does not rewrite journals or move historical 1400 balances.
+  bool ensureInventorySilverRole() {
+    ZarAccount? silver;
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.code == '1410') {
+        silver = a;
+        break;
+      }
+    }
+    if (silver == null) return false;
+    if ((silver.systemRole ?? '').trim() ==
+        ZarAccountSystemRole.inventorySilver) {
+      return false;
+    }
+    if ((silver.systemRole ?? '').trim().isNotEmpty) return false;
+    accounts[silver.accountId] = ZarAccount(
+      accountId: silver.accountId,
+      workspaceId: silver.workspaceId,
+      code: silver.code,
+      name: silver.name,
+      accountType: silver.accountType,
+      normalBalance: silver.normalBalance,
+      parentAccountId: silver.parentAccountId,
+      controlAccount: silver.controlAccount,
+      systemRole: ZarAccountSystemRole.inventorySilver,
+      postingAllowed: silver.postingAllowed,
+      active: silver.active,
+    );
+    return true;
+  }
+
+  /// True when a coin movement journal still hits inventory gold (`1400`).
+  /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
+  /// until carrying can be proven. No silent migration.
+  bool historicalCoinCarryingOnGoldUnproven() {
+    final gold = findRole(ZarAccountSystemRole.inventoryGold);
+    if (gold == null) return false;
+    for (final m in movements.values) {
+      if (m.assetIdentity.assetType != ZarAssetType.coin) continue;
+      for (final j in journals.values) {
+        if (j.eventId != m.eventId) continue;
+        for (final line in j.lines) {
+          if (line.accountId != gold.accountId) continue;
+          if (line.debitToman > BigInt.zero || line.creditToman > BigInt.zero) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /// True when a silver movement journal still hits inventory gold (`1400`).
+  /// Historical 1400 rows stay immutable; new silver inventory posting is
+  /// blocked until carrying can be proven. No silent migration to 1410.
+  bool historicalSilverCarryingOnGoldUnproven() {
+    final gold = findRole(ZarAccountSystemRole.inventoryGold);
+    if (gold == null) return false;
+    for (final m in movements.values) {
+      if (m.assetIdentity.assetType != ZarAssetType.silver) continue;
+      for (final j in journals.values) {
+        if (j.eventId != m.eventId) continue;
+        for (final line in j.lines) {
+          if (line.accountId != gold.accountId) continue;
+          if (line.debitToman > BigInt.zero || line.creditToman > BigInt.zero) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
 
   void bootstrap({
     required Iterable<String> cashboxIds,
@@ -210,7 +329,9 @@ class ZarAccountingLedgerStore {
   void assertPeriodOpen(DateTime effectiveAt) {
     final catalog = periods.isNotEmpty
         ? periods
-        : (openPeriod == null ? const <ZarAccountingOpenPeriod>[] : [openPeriod!]);
+        : (openPeriod == null
+              ? const <ZarAccountingOpenPeriod>[]
+              : [openPeriod!]);
     if (catalog.isEmpty) {
       throw const FormatException('دوره مالی تعریف نشده است.');
     }
@@ -222,7 +343,8 @@ class ZarAccountingLedgerStore {
       }
       for (var j = i + 1; j < catalog.length; j++) {
         final b = catalog[j];
-        final overlap = a.startsAt.isBefore(b.endsAt) && b.startsAt.isBefore(a.endsAt) ||
+        final overlap =
+            a.startsAt.isBefore(b.endsAt) && b.startsAt.isBefore(a.endsAt) ||
             a.covers(b.startsAt) ||
             b.covers(a.startsAt);
         if (overlap && a.periodId != b.periodId) {
@@ -265,9 +387,7 @@ class ZarAccountingLedgerStore {
           j.documentNumber == documentNumber,
     );
     if (clash) {
-      throw FormatException(
-        'شماره سند تکراری در دوره: $documentNumber',
-      );
+      throw FormatException('شماره سند تکراری در دوره: $documentNumber');
     }
   }
 
@@ -304,14 +424,20 @@ class ZarAccountingLedgerStore {
     'journals': journals.map((k, v) => MapEntry(k, v.toMap())),
     'movements': movements.map((k, v) => MapEntry(k, v.toMap())),
     'obligations': obligations.map((k, v) => MapEntry(k, v.toMap())),
-    'obligationFulfilments':
-        obligationFulfilments.map((f) => f.toMap()).toList(growable: false),
+    'obligationFulfilments': obligationFulfilments
+        .map((f) => f.toMap())
+        .toList(growable: false),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
     'idempotencyFingerprint': Map<String, String>.from(idempotencyFingerprint),
     'eventSyncStatus': Map<String, String>.from(eventSyncStatus),
     'memberUserIds': memberUserIds.toList(growable: false),
+    'c4LabAuthorized': c4LabAuthorized,
+    'c4LabWorkspaceId': c4LabWorkspaceId,
+    'c4PolicyId': c4PolicyId,
+    'c4PolicyVersion': c4PolicyVersion,
+    'c4Provenance': c4Provenance.map((k, v) => MapEntry(k, v.toSqlRow())),
     'openPeriod': openPeriod == null
         ? null
         : {
@@ -415,9 +541,7 @@ class ZarAccountingLedgerStore {
       );
     idempotencyToEventId
       ..clear()
-      ..addAll(
-        Map<String, String>.from(snap['idempotencyToEventId']! as Map),
-      );
+      ..addAll(Map<String, String>.from(snap['idempotencyToEventId']! as Map));
     idempotencyFingerprint
       ..clear()
       ..addAll(
@@ -426,6 +550,22 @@ class ZarAccountingLedgerStore {
     memberUserIds
       ..clear()
       ..addAll((snap['memberUserIds']! as List).cast<String>());
+    c4LabAuthorized = snap['c4LabAuthorized'] == true;
+    c4LabWorkspaceId = snap['c4LabWorkspaceId'] as String?;
+    c4PolicyId = snap['c4PolicyId'] as String?;
+    c4PolicyVersion = snap['c4PolicyVersion'] as String?;
+    c4Provenance
+      ..clear()
+      ..addAll(
+        ((snap['c4Provenance'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            ZarC4PolicyProvenanceRecord.fromSqlRow(
+              Map<String, Object?>.from(v as Map),
+            ),
+          ),
+        ),
+      );
     final p = snap['openPeriod'] as Map?;
     openPeriod = p == null
         ? null

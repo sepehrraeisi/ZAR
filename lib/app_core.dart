@@ -298,6 +298,8 @@ class QuickAddDraft {
     this.deliveredQuantity,
     this.settledToman,
     this.operationIdentity,
+    this.meltedLotId,
+    this.silverFinenessConfirmed = false,
   });
 
   final String operation;
@@ -330,6 +332,12 @@ class QuickAddDraft {
 
   /// Stable identity for retry after a failed/ambiguous compound post.
   final String? operationIdentity;
+
+  /// Explicit verified melted lot for sale delivery. Never inferred.
+  final String? meltedLotId;
+
+  /// Visible 925 prefill is allowed; posting requires explicit confirmation.
+  final bool silverFinenessConfirmed;
 }
 
 String formatJalaliDate(Jalali date) =>
@@ -1393,6 +1401,9 @@ class PersonDetailScreen extends StatelessWidget {
     this.onQuickEntry,
     this.financialUnavailable = false,
     this.clock,
+    this.fxPersonFa,
+    this.coinPersonFa,
+    this.silverPersonFa,
   });
 
   final AppPerson person;
@@ -1409,6 +1420,9 @@ class PersonDetailScreen extends StatelessWidget {
   final VoidCallback? onQuickEntry;
   final bool financialUnavailable;
   final DateTime Function()? clock;
+  final String? fxPersonFa;
+  final String? coinPersonFa;
+  final String? silverPersonFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1454,6 +1468,48 @@ class PersonDetailScreen extends StatelessWidget {
               onTapBucket: ledger == null
                   ? null
                   : (bucket) => _showBalanceProvenance(context, bucket),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((fxPersonFa ?? '').trim().isNotEmpty &&
+              fxPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده ارزی شخص',
+              children: [
+                Text(
+                  fxPersonFa!,
+                  key: const ValueKey('person-fx-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((coinPersonFa ?? '').trim().isNotEmpty &&
+              coinPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده سکه شخص',
+              children: [
+                Text(
+                  coinPersonFa!,
+                  key: const ValueKey('person-coin-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((silverPersonFa ?? '').trim().isNotEmpty &&
+              silverPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده نقره شخص',
+              children: [
+                Text(
+                  silverPersonFa!,
+                  key: const ValueKey('person-silver-canonical'),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
           ],

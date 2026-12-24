@@ -4,6 +4,8 @@
 const BLOCKED_MANUAL_ROLES = {
   inventory_gold: true,
   inventory_fx: true,
+  inventory_coin: true,
+  inventory_silver: true,
   ar_control: true,
   ap_control: true,
   cogs: true,
@@ -19,6 +21,8 @@ const BLOCKED_MANUAL_IDS = {
   'acct-1100': true,
   'acct-1300': true,
   'acct-1400': true,
+  'acct-1410': true,
+  'acct-1420': true,
   'acct-1500': true,
   'acct-1600': true,
   'acct-2100': true,
@@ -375,11 +379,21 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
         originalCost = math.zarAcctAddIntString(originalCost, debit);
         sawCost = true;
       }
-      if ((role === 'inventory_gold' || role === 'inventory_fx') && debit !== '0') {
+      if ((role === 'inventory_gold' || role === 'inventory_fx' || role === 'inventory_coin' || role === 'inventory_silver') && debit !== '0') {
         originalCost = math.zarAcctAddIntString(originalCost, debit);
         sawCost = true;
       }
-      if (sale && role === 'revenue_sales' && credit !== '0') {
+      if (
+        sale &&
+        credit !== '0' &&
+        (role === 'revenue_sales' ||
+          line.accountId === 'acct-4200' ||
+          line.accountId === 'acct-4300' ||
+          line.accountId === 'acct-4400' ||
+          line.account_id === 'acct-4200' ||
+          line.account_id === 'acct-4300' ||
+          line.account_id === 'acct-4400')
+      ) {
         originalConsideration = math.zarAcctAddIntString(originalConsideration, credit);
       }
     }
@@ -423,14 +437,14 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
       const credit = math.zarAcctNormalizeIntString(line.creditToman || '0', 'credit');
       if (
         sale &&
-        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx') &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver') &&
         debit !== '0'
       ) {
         priorCost = math.zarAcctAddIntString(priorCost, debit);
       }
       if (
         !sale &&
-        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx') &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver') &&
         credit !== '0'
       ) {
         priorCost = math.zarAcctAddIntString(priorCost, credit);
@@ -495,7 +509,14 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   }
   zarCorrRequireLayerReconciled(math, h, app, workspaceId, assetKey);
 
-  const invRole = assetKey.indexOf('currency:') === 0 ? 'inventory_fx' : 'inventory_gold';
+  const invRole =
+    assetKey.indexOf('currency:') === 0
+      ? 'inventory_fx'
+      : assetKey.indexOf('coin:') === 0
+        ? 'inventory_coin'
+        : assetKey.indexOf('silver:') === 0
+          ? 'inventory_silver'
+          : 'inventory_gold';
   let costLayers;
   if (sale) {
     costLayers = [
