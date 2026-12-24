@@ -1,12 +1,15 @@
 # E2-F — Silver Design and Implementation Scope
 
-**Package status:** **E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**  
+**Package status:** **E2-F — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
 **Date:** 2026-12-24  
 **Closure / scope recording SHA:** `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed E2-E pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; not a recursive CI pin.  
 **Reviewed documentation HEAD:** `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f`.  
 **Corrected-scope recording SHA:** `6bad93bed3d847acae73afe1671325633c7ba258` — docs-only vs reviewed documentation HEAD `3a025f8…`; not a recursive CI pin.  
-**Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.** The proposed weight-metal silver boundary was found sound. This correction completes numerical oracles, historical `1400` containment, and executable acceptance requirements. It does **not** accept the scope and does **not** authorize implementation.  
-**This document:** consolidated design and implementation-scope proposal for independent scope review. It is **not** scope acceptance, **not** implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
+**Accepted corrected-scope pointer:** `79e8bb6bcad3a2286e95a89fa8f3ae1d851bfaa4`. Do **not** treat uncorrected HEAD `3a025f8…` as the accepted scope.  
+**Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.**  
+**Independent E2-F corrected-scope acceptance:** review [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) — **E2-F — CORRECTED SCOPE ACCEPTED — IMPLEMENTATION NOT AUTHORIZED UNTIL EXPLICIT OWNER POLICY AND IMPLEMENTATION APPROVAL.**  
+**Owner policy approval and implementation authorization (2026-12-24):** «سیاست پیشنهادی حسابداری نقره را تأیید می‌کنم و مجوز پیاده‌سازی یکپارچه E2-F در دامنه محدود DEV را صادر می‌کنم.» This supersedes the previous implementation-not-authorized hold exclusively for the approved bounded DEV scope.  
+**This document:** authoritative corrected design and implementation-scope contract. Owner authorization now permits the bounded DEV implementation recorded in `docs/stabilization/E2F-SILVER-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-24.md`. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Dependencies now closed at DEV scope:** E1-A…E1-C5, E2-A, E2-B1…B5, E2-C1…C3 **ACCEPTED — DEV SCOPE ONLY**; E2-C4 **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**; E2-C5 **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-D **ACCEPTED — BOUNDED DEV SCOPE ONLY**; E2-E **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY** (accepted engineering `4b2bcef3108148a343bb6df824fc38e30b49b675`; reviewed engineering tree `1ca79bc5e7116959e1a168952a6ef681570a79ff`; reviewed pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; acceptance review [`6494046172`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494046172)).  
 **Authoritative silver contracts:** `docs/product/TITAN-GOLD-REQUIREMENTS.csv` SLV-01…SLV-03; `docs/product/TITAN-GOLD-MASTER-HANDOFF.md` industry row «نقره», identity rules, T05 «نقره به gold account نرود», CoA `1410`/`4200`; `docs/product/TITAN-GOLD-IRAN-MARKET-UX-RESEARCH.md` silver row; E2 proposal E2-F row.  
 **ECC:** FALLBACK.
@@ -53,7 +56,7 @@ Simple and Professional modes must use **identical** canonical accounting author
 | Asset identity isolation | ACC-03 / ACC-13: silver grams are not summed with gold grams, coin counts, or currency quantities. `silver:925` ≠ `silver:999` ≠ `gold:925` |
 | Operational silver amount/pricing | `ZarSilverAssetAmount`, `ZarSilverDealPricing`, domain roundtrip tests in `test/zar_silver_asset_test.dart` |
 | Default UI fineness `925` | `zarDefaultSilverFineness = '925'`. Factory `ZarAssetIdentity.silver()` maps omitted fineness to `silver:925`. Master handoff forbids converting Unknown into a default identity. Posting validation already rejects `silver:unknown` / empty fineness, but the factory default remains a current gap |
-| Metal units | Current silver posting reuses gold metal units: gram, and mithqal/mesghal converted once by `zarGramsPerMesghal = 4.6083` (ACC-14 text is gold-worded). Reuse is **not** authorization. Until explicit owner policy approval, proposed E2-F canonical posting is **grams-only** |
+| Metal units | Owner-approved: gram is the primary unit; `1 mithqal = 4.6083 g` converts once. Witness: `2 mithqal = 9.2166 g`. Weight conversion is not fineness conversion |
 | Fineness validation | Shared metal rule: 3–4 digit, `[1, 1000]` |
 | Revenue CoA `4200` «فروش نقره» | Dart `_revenueAccountForAsset` and server `zarAccountingRevenueAccountIdForAssetKey` already map `silver:` → `acct-4200`. Existence is not five-path completion |
 | Inventory GL name `1410` «موجودی نقره» | Default chart row exists **without** a `ZarAccountSystemRole`. Current posting maps remaining families including silver to `inventory_gold` / `acct-1400` |
@@ -68,13 +71,13 @@ Simple and Professional modes must use **identical** canonical accounting author
 | No silver-bullion identity | No `sbar:` / `sbullion:` / `msilver:` identity, catalog, unit parser, or posting path exists. Coin catalog rejects `bar:` / `bullion:` / `silver:` coin IDs |
 | No manufactured-silver identity | `ZarAssetType` has gold / silver / currency / coin / manufacturedGold only |
 
-### 2.2 Engineering work supported by existing policy (proposed; implementation not authorized)
+### 2.2 Engineering work supported by existing policy (owner-authorized for bounded DEV)
 
-These items reuse existing agreement / delivery / collection / WAC machinery and identity isolation. They still require independent scope review, owner policy confirmation, and separate explicit implementation authorization.
+These items reuse existing agreement / delivery / collection / WAC machinery and identity isolation. Independent corrected-scope acceptance `6494417062` plus the 2026-12-24 owner authorization permit this bounded DEV implementation. Product statuses remain unchanged.
 
 - Independent silver-only workspace and mixed `silver` + gold and/or USD and/or coin workspace, without a ledger fork (PRD-04, MIX-01).
 - Canonical identity `silver:<fineness>` for weight-metal silver; never default unknown silver to `gold:*`.
-- Exact **positive ExactDecimal grams** as the canonical posting quantity. Mithqal/mesghal conversion is authorized only after explicit owner policy approval of silver use of `1 mithqal = 4.6083 g`. Until that approval, proposed E2-F posting is grams-only and mithqal input is rejected.
+- Exact **positive ExactDecimal grams** as the canonical posting quantity. Owner-approved silver mithqal conversion: `1 mithqal = 4.6083 g`, applied once. Already-gram quantity is not converted again.
 - Independent cost pools keyed by economically distinct fineness; `925` is not `999` and is not `gold:925`.
 - Dedicated `inventorySilver` mapped to account `1410` for **new** silver inventory postings, following the accepted E2-E dedicated-role pattern. New silver inventory must not post to `1400` (T05).
 - Silver revenue account `4200`.
@@ -83,11 +86,11 @@ These items reuse existing agreement / delivery / collection / WAC machinery and
 - SQLite durability, PocketBase sync, atomic expected-cost protection, idempotent replay.
 - Simple/Professional numerical parity.
 
-### 2.3 Proposed bounded DEV cost policy — owner / accountant confirmation required
+### 2.3 Owner-approved bounded DEV cost policy
 
-This section is a **proposal**, not an approved policy.
+This section is the **owner-approved** bounded DEV policy for 2026-12-24. It is not statutory/accountant product policy and is not product acceptance.
 
-Proposed DEV method for fungible weight-metal silver:
+Approved DEV method for fungible weight-metal silver:
 
 - Moving weighted average **per economically distinct fineness identity** `silver:<fineness>`.
 - Each fineness is a homogeneous pool. Do not mix `925` with `999`. Do not mix silver with gold, coin, or currency.
@@ -95,7 +98,7 @@ Proposed DEV method for fungible weight-metal silver:
 - Original-cost sale returns reuse existing correction-writer machinery. Zero-cost original-cost returns remain held under the existing E2-E / ACC-16 hold unless separately approved.
 - Specific identification is **not** proposed for weight-metal silver. Specific identification remains the jewelry / manufactured-piece path and is out of this bounded package.
 
-Until the owner confirms this bounded DEV policy, E2-F implementation is not authorized. Formal valuation, NRV, tax, and statutory margin remain ACC-20/21.
+The owner confirmed this bounded DEV policy on 2026-12-24 and authorized integrated E2-F implementation within the accepted DEV scope. Formal valuation, NRV, tax, and statutory margin remain ACC-20/21. Visible `925` prefill is permitted; explicit confirmation is required before posting. Dedicated inventory account `1410` and sales account `4200` are approved. Historical silver on `1400` is preserved and remains held.
 
 ### 2.4 Explicitly unresolved product requirements
 
@@ -115,8 +118,8 @@ Do not invent those contracts in this package.
 ### A. Identities, weight, units, fineness, precision (SLV-01 weight slice / SLV-02 / ACC-03 / ACC-13 / ACC-14)
 
 - Every in-scope silver quantity is an exact **positive** ExactDecimal weight on `silver:<fineness>`.
-- Canonical posted unit is grams. Gram input is not converted. Mithqal/mesghal input is rejected unless the owner has explicitly approved silver use of the existing metal conversion `1 mithqal = 4.6083 g`. After that approval, mithqal input converts once to grams; already-gram quantity is not converted again.
-- `0`, negative, empty, unknown fineness, missing fineness on a **new** trade, unsupported unit, or unsupported identity is rejected with zero durable delta. Until mithqal approval, mithqal/mesghal is an unsupported silver posting unit.
+- Canonical posted unit is grams. Gram input is not converted. Owner-approved mithqal/mesghal input converts once by `1 mithqal = 4.6083 g`; already-gram quantity is not converted again. Witness: `2 mithqal = 9.2166 g`.
+- `0`, negative, empty, unknown fineness, missing fineness on a **new** trade, unsupported unit, or unsupported identity is rejected with zero durable delta.
 - Distinct fineness values keep independent quantities and cost pools.
 - Unknown or missing silver fineness must be rejected for **new** canonical trades. Never default missing fineness to `gold:750`, `gold:900`, or a silent `silver:925` at the posting boundary. UI may prefill `925` only if the user can see and change it; posting must persist the confirmed fineness, not a hidden default.
 - Display of pure/equivalent fineness posts nothing and does not change identity.
@@ -273,7 +276,7 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 | **E2F-T04 WAC** | Buy **100g** `silver:925` for **5,000,000**; buy **100g** `silver:925` for **7,000,000**; sell **40g** for **3,000,000** | Pool **200g** / **12,000,000**; WAC **60,000**/g. Sale COGS **2,400,000**; remaining **160g** / **9,600,000**; revenue **3,000,000**; managerial margin **600,000**. First-lot-only COGS **2,000,000** is a negative method comparison, not an accepted result |
 | **E2F-T05 discriminatory checkpoint** | Cash opening **100,000,000**; buy **100g** `silver:925` @ **50,000** and full delivery/payment; sell **40g** @ **60,000** and full receipt | Owned **60g**; cash **97,400,000**; historical carrying **3,000,000**; allocated cost **2,000,000**; managerial margin **400,000**. Official silver profit requires policy and is **not** claimed |
 | **E2F-T05 pools** | `silver:999` pool independent of `silver:925` | 999 quantity/carrying unchanged by 925 trades |
-| **E2F mithqal** | **2** mithqal `silver:925` | Until explicit owner approval, mithqal input is rejected and durable state is unchanged. After that approval only: canonical grams **9.2166**. Second conversion of already-gram quantity is forbidden |
+| **E2F mithqal** | **2** mithqal `silver:925` | Owner-approved: canonical grams **9.2166**. Second conversion of already-gram quantity is forbidden |
 | **E2F pricing preview** | Existing domain test: **100g** `silver:925` at **50,000**/g, reference **925** | Preview total **5,000,000**. Preview is not a posted event until agreement |
 | **E2F missing fineness** | New trade with omitted / `unknown` silver fineness | Reject; durable state unchanged. Silent factory default to `925` is not an acceptable posting identity |
 | **E2F disable** | Disable `silver` with remaining **100g** `silver:925` | Records/inventory/obligations preserved; new silver trading denied; existing obligations remain completable |
@@ -319,7 +322,7 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 - Historical silver carrying on `1400` credited to `1410`.
 - False gold `1400` reconciliation of mixed historical silver, or false silver `1410` reconciliation of carrying that remains on `1400`.
 - Weakening the accepted historical C4 shared-control assertion.
-- Mithqal silver posting before explicit owner approval.
+- Mithqal conversion applied twice, or mithqal confused with fineness conversion.
 - Rounded preview replacing the exact agreed integer Toman consideration.
 - Test-only duplicated command construction accepted as production purchase/sale submission.
 - Home/Cashbox/Reports figures compared without the Person consumer or without comparable explicit scope.
@@ -347,15 +350,15 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 
 ## 6. Policy decisions versus implementable engineering
 
-**Implementable engineering after owner confirmation (no new accounting policy invention):** native identities; exact grams; grams-only posting until mithqal is explicitly approved; five harness paths; independent fineness cost pools on the existing MWA machinery; Toman-legged silver purchase/sale; exact agreed consideration versus rounded preview; managerial realized margin; native same-identity settlement; partial delivery/payment/collection; unpaid partial receipt AP/executory split; original-cost sale returns; purchase returns without sales margin; dedicated `1410` new posts; historical `1400` hold covering lifecycle/returns/restore/sync; book vs market display; confirmed/operational/cutoff honesty; reversals/period lock/idempotency/audit; SQLite/PB recovery including H2, lost-ack, concurrent same-pool receipt and cost-only freeze; Simple/Pro identical figures; mixed gold+silver+FX+coin identity isolation; permission-gated structured and rendered financial readers; actual production submission and Home/Cashbox/Person/Reports consumers.
+**Owner-authorized implementable engineering (no new accounting policy invention):** native identities; exact grams; approved mithqal conversion `4.6083`; five harness paths; independent fineness cost pools on the existing MWA machinery; Toman-legged silver purchase/sale; exact agreed consideration versus rounded preview; managerial realized margin; native same-identity settlement; partial delivery/payment/collection; unpaid partial receipt AP/executory split; original-cost sale returns; purchase returns without sales margin; dedicated `1410` new posts; historical `1400` hold covering lifecycle/returns/restore/sync; book vs market display; confirmed/operational/cutoff honesty; reversals/period lock/idempotency/audit; SQLite/PB recovery including H2, lost-ack, concurrent same-pool receipt and cost-only freeze; Simple/Pro identical figures; mixed gold+silver+FX+coin identity isolation; permission-gated structured and rendered financial readers; actual production submission and Home/Cashbox/Person/Reports consumers.
 
 **Requires owner and/or specialist accountant approval; E2-F must not invent:**
 
 | Decision | IDs | Why blocked |
 | --- | --- | --- |
-| Bounded DEV WAC per `silver:<fineness>` pool | SLV-02, ACC-15, ACC-20 | Cost method is policy; proposal only; still pending owner approval |
-| Whether omitted UI fineness may prefill `925` while posting still requires an explicit confirmed value | SLV-02, ACC-13 | Master forbids silent unknown→default identity; visible prefill with explicit confirmation remains pending owner approval |
-| Silver use of mithqal `4.6083 g` | ACC-14, SLV-02 | ACC-14 wording is gold conversion; current code reuses it. Conversion is authorized only after explicit owner approval; otherwise grams-only |
+| Bounded DEV WAC per `silver:<fineness>` pool | SLV-02, ACC-15, ACC-20 | **Owner-approved** for bounded DEV on 2026-12-24; not statutory product policy |
+| Visible `925` prefill with explicit confirmation before posting | SLV-02, ACC-13 | **Owner-approved** for bounded DEV; silent unknown→default identity remains forbidden |
+| Silver use of mithqal `4.6083 g` | ACC-14, SLV-02 | **Owner-approved** for bounded DEV; `2 mithqal = 9.2166 g` |
 | Silver-bullion identity and unit | SLV-01, SLV-02 | No approved contract exists |
 | Manufactured-silver identity, wage, and relation to jewelry | SLV-01, SLV-02, TX-14, JWL-* | No approved piece/wage contract; do not fold into E2-G by inference |
 | Official silver valuation / NRV / statutory margin | SLV-03, ACC-20, ACC-21 | Register DECISION; managerial margin ≠ official P&L |
@@ -365,7 +368,7 @@ Opening cash unless a row states otherwise: **1,000,000,000**.
 | Silver-to-gold or silver-to-FX conversion | TX-16 | Remains PLANNED; out of this package |
 | Inflation / Rial migration | ACC-21 | Permanently out of this package; Rial migration rejected |
 
-Until those decisions exist, E2-F implementation — if later authorized — must label official silver reports unavailable and keep managerial figures distinct.
+Official silver reports remain unavailable. Managerial figures stay distinct from statutory valuation. Remaining blocked decisions above stay unauthorized.
 
 ---
 
@@ -373,10 +376,10 @@ Until those decisions exist, E2-F implementation — if later authorized — mus
 
 Do **not** split E2-F into artificial micro-phases.
 
-If later independently reviewed, owner-confirmed, and explicitly authorized, implement **one** bounded weight-metal silver five-path DEV package:
+The owner authorized **one** bounded weight-metal silver five-path DEV package:
 
-1. Identity fail-closed; grams-only unless mithqal is later approved; dedicated `inventorySilver` / `1410`; historical `1400` hold covering lifecycle, returns, restore and sync.  
-2. Independent per-fineness cost pools on the existing WAC machinery, after owner confirmation of that proposed DEV policy.  
+1. Identity fail-closed; gram primary unit plus approved mithqal conversion; dedicated `inventorySilver` / `1410`; historical `1400` hold covering lifecycle, returns, restore and sync.  
+2. Independent per-fineness cost pools on the existing WAC machinery under the owner-approved DEV policy.  
 3. Five harness paths on the existing writer and actual production submission/consumer paths: dashboard/Home, cashbox/inventory, purchase, sale, reports, plus Person.  
 4. Native obligation settlement, unpaid partial receipt AP/executory split, original-cost sale returns, purchase returns, full depletion residual.  
 5. Book vs market, managerial margin, Simple/Pro parity, exact agreed consideration versus rounded preview.  
@@ -398,17 +401,17 @@ Independent nonconflicting work that remains outside this mission: E2-G jewelry,
 - C4 commercial activation; D6/D7/D8; F16.
 - Reopening E2-E, E2-D, E2-C5, or E2-C4 without a concrete regression.
 - Merge, force-push, production, workflow change, Rial migration.
-- Any E2-F implementation before independent scope review and separate explicit owner authorization.
+- Any E2-F expansion beyond the owner-authorized bounded DEV scope, and any claim that bounded DEV implementation is product acceptance.
 
 ---
 
 ## 9. Authorization gate
 
 **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
+**E2-F — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
 
-This document proposes corrected scope only. Await independent review of this correction and separate explicit owner authorization. Do not self-accept. Do not implement. Proposed WAC, visible `925` prefill with explicit confirmation, and mithqal conversion remain pending owner approval.
+Corrected scope was independently accepted (`6494417062`). The owner approved the silver accounting policy and authorized integrated bounded DEV implementation. Implementation evidence is pending independent review. Do not self-accept. Do not start E2-G.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.**
+**STOP: E2-F — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
