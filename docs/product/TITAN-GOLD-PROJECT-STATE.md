@@ -215,6 +215,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-E closure / E2-F scope recording SHA | `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed pointer `ecc1b2c…`; not a recursive CI pin |
 | E2-F reviewed scope documentation HEAD | `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f` — review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) **SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED** |
 | E2-F independent scope review | [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — weight-metal silver boundary found sound; docs-only correction required; implementation not authorized |
+| E2-F corrected-scope recording SHA | `6bad93bed3d847acae73afe1671325633c7ba258` — docs-only vs reviewed documentation HEAD `3a025f8…`; not a recursive CI pin |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
 | E2-C4 prior docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |

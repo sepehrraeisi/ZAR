@@ -349,7 +349,7 @@ All five exact-SHA checks were independently verified SUCCESS at acceptance. Thi
 - Journal-only reversal of a coin sale return remains canonically rejected.
 - COIN-01 remains DESIGN. COIN-02 remains PARTIAL. COIN-03 remains PLANNED. COIN-04 remains BASELINE. Integer Toman is preserved.
 - Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) and CI pin Draft [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remain Draft/unmerged.
-- E2-F corrected scope is pending independent review and owner authorization. Implementation is not authorized.
+- E2-F corrected scope is pending independent review and owner authorization. Implementation is not authorized. Corrected-scope recording SHA `6bad93bed3d847acae73afe1671325633c7ba258`.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
