@@ -1,9 +1,10 @@
 # E2-H — Bank / POS / Check Corrected Design and Proposed Bounded DEV Implementation Scope
 
-**Package status:** **E2-H — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**Engineering status:** **E2-H ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
+**Package status:** **E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
+**Engineering status:** **E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
 **Date:** 2026-12-26  
-**This document:** corrected proposed design and bounded DEV implementation-scope contract only. It is **not** independent scope acceptance, **not** owner implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** independently accepted corrected design/scope contract. Accounting policy text below is preserved and is **not** rewritten to match implementation. Status/cross-references only were updated after independent acceptance `6516408994` and owner implementation authorization. It is **not** product acceptance and **not** a merge/production authorization.  
+**Independent corrected-scope acceptance:** [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) on pointer `803334e7baab1d2a1c5e9799e151c0859f7e6346`. Accepted scope blob at independent review: `8401207a501068aa5f226231872387b71ec9773a`.  
 **Predecessor:** E2-G **ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY** (accepted engineering `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`; tree `1479814da3224ef7e1bd498dc958dfa08191093b`; reviewed evidence `029fc76d8eee03a687fcac0080146c9780b2f31f`; reviewed pointer `4cc86df6c577d90f3f044ddc94986ea14e2642ca`; acceptance review [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225)). E2-G formal closure is independently verified and is **not** reopened.  
 **Accepted engineering baseline:** unchanged `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`. Documentation-only correction must not modify this engineering tree.  
 **Formal E2-G closure documentation SHA:** `349c7001ed38b08028f6d5b62d01b4e719402a2a`.  
@@ -15,7 +16,7 @@
 **Directly applicable dependencies (registry IDs only):** **ACC-01/02/03/04/06/07/08/09/10/12**, **ACC-22/23/24**, **TX-01/02/03/04/05/06/07/09/10/11/12/13/19**, **RPT-01/13**, **CAP-01/02**, **PRD-02/03/05**, **MIX-01**, **SYS-03/04/05/07/08/11/12/13/14/15/17**, **GATE-07**.  
 **Remain product-incomplete / open:** **TX-17** and **TX-18** stay PLANNED. This correction does **not** change those statuses. **JWL-01** DESIGN; **JWL-02/03/04** PLANNED. **TX-14/15/16** PLANNED. **GATE-06** OPEN. **GATE-07** PLANNED. **RPT-13** remains PARTIAL.
 
-No recommendation in this document is owner-approved. Independent corrected-scope review remains required. Owner implementation authorization remains separately required.
+Historical sentence preserved: at the independently reviewed snapshot, no recommendation in this document was yet owner-approved. Independent review `6516408994` later accepted the corrected bounded DEV scope. The owner then approved H-D1 through H-D22, selected H-D7-R, and authorized bounded DEV implementation. That later authorization does not rewrite the accounting policy body and is not product acceptance.
 
 ---
 
@@ -473,9 +474,9 @@ This documentation task executed **no** E2-H tests. Unexecuted tests are **NOT E
 
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**STOP: E2-H — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**STOP: E2-H ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
+**STOP: E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent review of this corrected E2-H design/scope document. Do not implement. Do not self-accept. Do not merge.
+Next authorized action: independent E2-H DEV implementation review. Do not self-accept. Do not merge. Accounting policy body above remains the accepted scope contract.
