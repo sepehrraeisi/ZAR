@@ -47,6 +47,8 @@ class ZarQuickAddCompoundPlan {
     required this.deliveredQuantityExact,
     required this.settledToman,
     this.pricingSnapshotId,
+    this.meltedLotId,
+    this.meltedQuotationBind,
   });
 
   final String root;
@@ -65,6 +67,12 @@ class ZarQuickAddCompoundPlan {
 
   /// Authoritative B2 snapshot id — required for manufactured unique pieces.
   final String? pricingSnapshotId;
+
+  /// Authoritative C3 lot id for melted gold delivery.
+  final String? meltedLotId;
+
+  /// Accepted C2/C3 quotation bind payload for melted trade agreements.
+  final Map<String, Object?>? meltedQuotationBind;
 
   bool get hasDelivery => deliveredQuantityExact.isNotEmpty;
   bool get hasMoneyChild => !hasDelivery && settledToman > BigInt.zero;
@@ -98,6 +106,7 @@ class ZarQuickAddCompoundPlan {
           if (pricingSnapshotId != null &&
               pricingSnapshotId!.trim().isNotEmpty)
             'pricingSnapshotId': pricingSnapshotId!.trim(),
+          if (meltedQuotationBind != null) ...meltedQuotationBind!,
         },
       );
 
@@ -113,6 +122,8 @@ class ZarQuickAddCompoundPlan {
           if (settledToman > BigInt.zero)
             'settleAmountToman': settledToman.toString(),
           'settleCashboxId': cashboxId,
+          if (meltedLotId != null && meltedLotId!.trim().isNotEmpty)
+            'meltedLotId': meltedLotId!.trim(),
         },
       );
 
@@ -225,6 +236,8 @@ abstract final class ZarQuickAddCompoundPlanner {
     String deliveredQuantity = '',
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
+    Map<String, Object?>? meltedQuotationBind,
   }) {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
@@ -264,6 +277,8 @@ abstract final class ZarQuickAddCompoundPlanner {
       deliveredQuantityExact: qtyToDeliver,
       settledToman: settledToman ?? BigInt.zero,
       pricingSnapshotId: asset.isManufacturedPiece ? snap : null,
+      meltedLotId: meltedLotId,
+      meltedQuotationBind: asset.isMeltedGold ? meltedQuotationBind : null,
     );
   }
 
