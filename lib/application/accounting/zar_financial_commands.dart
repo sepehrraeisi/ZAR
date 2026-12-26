@@ -676,6 +676,7 @@ class ZarFinancialCommands {
     String? settleCashboxId,
     String? idempotencyKey,
     String? meltedLotId,
+    Map<String, Object?>? jewelryAttributes,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
@@ -740,6 +741,7 @@ class ZarFinancialCommands {
         settleCashboxId: settleCashboxId,
         idempotencyKey: idempotencyKey,
         meltedLotId: meltedLotId,
+        jewelryAttributes: jewelryAttributes,
       ),
     );
   }
@@ -884,6 +886,13 @@ class ZarFinancialCommands {
     String? meltedLotId,
     ZarMeltedQuotationEnvelope? acceptedQuotation,
     bool silverFinenessConfirmed = false,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
+    String? jewelrySerial,
+    String? jewelryCertificate,
+    String? jewelrySku,
+    bool jewelryCustody = false,
     void Function()? opsWriter,
     void Function()? beforePost,
     String? debugFailAt,
@@ -974,6 +983,9 @@ class ZarFinancialCommands {
         pricingSnapshotId: pricingSnapshotId,
         meltedLotId: meltedLotId,
         meltedQuotationBind: quoteBind,
+        jewelryMetalNetGrams: jewelryMetalNetGrams,
+        jewelryStoneCarats: jewelryStoneCarats,
+        jewelryMetalFineness: jewelryMetalFineness,
       );
       if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
@@ -1032,6 +1044,13 @@ class ZarFinancialCommands {
         pricingSnapshotId: pricingSnapshotId,
         meltedLotId: meltedLotId,
         meltedQuotationBind: quoteBind,
+        jewelryMetalNetGrams: jewelryMetalNetGrams,
+        jewelryStoneCarats: jewelryStoneCarats,
+        jewelryMetalFineness: jewelryMetalFineness,
+        jewelrySerial: jewelrySerial,
+        jewelryCertificate: jewelryCertificate,
+        jewelrySku: jewelrySku,
+        jewelryCustody: jewelryCustody,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
         beforePost: suppressOpsWriterForCompleteReplay ? null : beforePost,
         debugFailAt: debugFailAt,
@@ -1079,6 +1098,9 @@ class ZarFinancialCommands {
     String? pricingSnapshotId,
     String? meltedLotId,
     Map<String, Object?>? meltedQuotationBind,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
   }) {
     // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
     // require the broad manufacturedFinancialPostingEnabled flag. SKU and
@@ -1139,6 +1161,16 @@ class ZarFinancialCommands {
         pricingSnapshotId: pricingSnapshotId,
         meltedLotId: meltedLotId,
         meltedQuotationBind: meltedQuotationBind,
+        jewelryAttributes: asset.isJewelryPiece
+            ? {
+                if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+                  'metalNetGrams': jewelryMetalNetGrams!.trim(),
+                if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+                  'stoneCarats': jewelryStoneCarats!.trim(),
+                if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+                  'metalFineness': jewelryMetalFineness!.trim(),
+              }
+            : null,
       );
     } on FormatException catch (e) {
       return (

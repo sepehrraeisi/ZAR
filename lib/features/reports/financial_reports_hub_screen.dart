@@ -28,6 +28,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
     this.fxReportsFa,
     this.coinReportsFa,
     this.silverReportsFa,
+    this.jewelryReportsFa,
   });
 
   final ZarAccountingLedgerStore store;
@@ -40,6 +41,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
   final String? fxReportsFa;
   final String? coinReportsFa;
   final String? silverReportsFa;
+  final String? jewelryReportsFa;
 
   @override
   State<FinancialReportsHubScreen> createState() =>
@@ -249,6 +251,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
             ..._fxSummaryCards(context),
             ..._coinSummaryCards(context),
             ..._silverSummaryCards(context),
+            ..._jewelrySummaryCards(context),
             if (!definitive)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -580,6 +583,23 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(overlay, key: const ValueKey('silver-report-canonical')),
+      ),
+    ];
+  }
+
+  List<Widget> _jewelrySummaryCards(BuildContext context) {
+    final overlay = (widget.jewelryReportsFa ?? '').trim();
+    if (overlay.isEmpty || overlay == 'ناموجود') return const [];
+    return [
+      const SizedBox(height: 8),
+      Text(
+        'جواهر (دفتر یکتا)',
+        key: const ValueKey('jewelry-report-section'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(overlay, key: const ValueKey('jewelry-report-canonical')),
       ),
     ];
   }

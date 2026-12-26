@@ -139,6 +139,16 @@ class ZarCanonicalCashProjector {
             quantity: 1,
           ),
         ]);
+      case ZarAssetType.jewelry:
+        final pieceId = id.key.substring('jewelry:piece:'.length).trim();
+        return ZarJewelryAssetAmount(
+          ZarJewelryQuantity(
+            pieceId: pieceId.isEmpty ? 'unknown' : pieceId,
+            metalNetGrams: '1',
+            stoneCarats: '0',
+            metalFineness: '750',
+          ),
+        );
     }
   }
 }

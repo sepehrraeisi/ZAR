@@ -27,7 +27,7 @@ class CashboxScreen extends StatefulWidget {
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
     this.canonicalCashProjection, this.financialUnavailable = false,
     this.meltedInventoryFa, this.fxInventoryFa, this.coinCanonicalInventoryFa,
-    this.silverCanonicalInventoryFa});
+    this.silverCanonicalInventoryFa, this.jewelryCanonicalInventoryFa});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -55,6 +55,7 @@ class CashboxScreen extends StatefulWidget {
   final String Function(String cashboxId)? coinCanonicalInventoryFa;
   /// Canonical silver native-quantity overlay; display only.
   final String Function(String cashboxId)? silverCanonicalInventoryFa;
+  final String Function(String cashboxId)? jewelryCanonicalInventoryFa;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -360,6 +361,14 @@ class _CashboxScreenState extends State<CashboxScreen>
             child: Text(
               widget.silverCanonicalInventoryFa!(_activeCashboxId),
               key: const ValueKey('cashbox-silver-inventory'),
+            ),
+          ),
+        if (widget.jewelryCanonicalInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.jewelryCanonicalInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-jewelry-inventory'),
             ),
           ),
         if (_hasActiveFilters) ...[

@@ -275,6 +275,17 @@ class ZarCanonicalCustomerBalance {
         sourceCount: 1,
       );
     }
+    if (key.startsWith('jewelry:piece:')) {
+      return ZarCustomerBalanceAssetBucket(
+        direction: o.direction == ZarObligationDirection.receive
+            ? ZarSettlementDirection.receive
+            : ZarSettlementDirection.deliver,
+        assetType: ZarAssetType.jewelry,
+        amount: remaining,
+        displayName: key.substring('jewelry:piece:'.length),
+        sourceCount: 1,
+      );
+    }
     return ZarCustomerBalanceAssetBucket(
       direction: o.direction == ZarObligationDirection.receive
           ? ZarSettlementDirection.receive

@@ -49,6 +49,7 @@ class ZarQuickAddCompoundPlan {
     this.pricingSnapshotId,
     this.meltedLotId,
     this.meltedQuotationBind,
+    this.jewelryAttributes,
   });
 
   final String root;
@@ -73,6 +74,9 @@ class ZarQuickAddCompoundPlan {
 
   /// Accepted C2/C3 quotation bind payload for melted trade agreements.
   final Map<String, Object?>? meltedQuotationBind;
+
+  /// Unique-piece jewelry catalog attributes posted with the trade agreement.
+  final Map<String, Object?>? jewelryAttributes;
 
   bool get hasDelivery => deliveredQuantityExact.isNotEmpty;
   bool get hasMoneyChild => !hasDelivery && settledToman > BigInt.zero;
@@ -107,6 +111,9 @@ class ZarQuickAddCompoundPlan {
               pricingSnapshotId!.trim().isNotEmpty)
             'pricingSnapshotId': pricingSnapshotId!.trim(),
           if (meltedQuotationBind != null) ...meltedQuotationBind!,
+          if (jewelryAttributes != null) ...jewelryAttributes!,
+          if (asset.isJewelryPiece) 'cashboxId': cashboxId,
+          if (asset.isJewelryPiece) 'unit': 'piece',
         },
       );
 
@@ -124,6 +131,8 @@ class ZarQuickAddCompoundPlan {
           'settleCashboxId': cashboxId,
           if (meltedLotId != null && meltedLotId!.trim().isNotEmpty)
             'meltedLotId': meltedLotId!.trim(),
+          if (jewelryAttributes != null) ...jewelryAttributes!,
+          if (asset.isJewelryPiece) 'unit': 'piece',
         },
       );
 
@@ -238,6 +247,7 @@ abstract final class ZarQuickAddCompoundPlanner {
     String? pricingSnapshotId,
     String? meltedLotId,
     Map<String, Object?>? meltedQuotationBind,
+    Map<String, Object?>? jewelryAttributes,
   }) {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
@@ -279,6 +289,7 @@ abstract final class ZarQuickAddCompoundPlanner {
       pricingSnapshotId: asset.isManufacturedPiece ? snap : null,
       meltedLotId: meltedLotId,
       meltedQuotationBind: asset.isMeltedGold ? meltedQuotationBind : null,
+      jewelryAttributes: asset.isJewelryPiece ? jewelryAttributes : null,
     );
   }
 

@@ -9,6 +9,7 @@ import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
 import 'zar_default_coa.dart';
 import 'zar_journal.dart';
+import 'zar_jewelry_piece.dart';
 import 'zar_manufactured_purchase_authority.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
@@ -54,6 +55,9 @@ class ZarAccountingLedgerStore {
 
   /// Session permissions for authoritative manufactured catalog/pricing reads.
   ZarUserPermissionSnapshot? manufacturedAuthSession;
+
+  /// Workspace-scoped unique jewelry piece catalog.
+  final ZarJewelryCatalog jewelryCatalog = ZarJewelryCatalog();
 
   /// Durable C4 lab authorization hydrated from SQLite. Default fail-closed.
   bool c4LabAuthorized = false;
@@ -222,6 +226,115 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
+  /// Assigns inventory_jewelry on existing 1430 rows that predate the role.
+  /// Does not rewrite journals or move historical 1400 balances.
+  bool ensureInventoryJewelryRole() {
+    ZarAccount? jewelry;
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.code == '1430') {
+        jewelry = a;
+        break;
+      }
+    }
+    if (jewelry == null) {
+      throw const FormatException(
+        'حساب موجودی جواهر ۱۴۳۰ یافت نشد؛ ثبت موجودی جواهر مسدود است.',
+      );
+    }
+    if (jewelry.accountType != ZarAccountType.asset ||
+        jewelry.normalBalance != ZarNormalBalance.debit ||
+        jewelry.name.trim() != 'موجودی جواهر' ||
+        (jewelry.parentAccountId ?? '') != 'acct-1000') {
+      throw const FormatException(
+        'حساب ۱۴۳۰ با نگاشت موجودی جواهر ناسازگار است؛ ثبت مسدود شد.',
+      );
+    }
+    final role = (jewelry.systemRole ?? '').trim();
+    if (role == ZarAccountSystemRole.inventoryJewelry) return false;
+    if (role.isNotEmpty) {
+      throw const FormatException(
+        'حساب ۱۴۳۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+      );
+    }
+    accounts[jewelry.accountId] = ZarAccount(
+      accountId: jewelry.accountId,
+      workspaceId: jewelry.workspaceId,
+      code: jewelry.code,
+      name: jewelry.name,
+      accountType: jewelry.accountType,
+      normalBalance: jewelry.normalBalance,
+      parentAccountId: jewelry.parentAccountId,
+      controlAccount: jewelry.controlAccount,
+      systemRole: ZarAccountSystemRole.inventoryJewelry,
+      postingAllowed: jewelry.postingAllowed,
+      active: jewelry.active,
+    );
+    return true;
+  }
+
+  /// Ensures dedicated jewelry sales account 4600. Fail-closed on conflict.
+  bool ensureJewelryRevenueAccount() {
+    ZarAccount? byCode;
+    ZarAccount? byRole;
+    for (final a in accounts.values) {
+      if (a.workspaceId != workspaceId) continue;
+      if (a.code == '4600') byCode = a;
+      if ((a.systemRole ?? '').trim() == ZarAccountSystemRole.revenueJewelry) {
+        byRole = a;
+      }
+    }
+    if (byRole != null && byRole.code != '4600') {
+      throw const FormatException(
+        'نقش فروش جواهر به حساب دیگری نگاشت شده؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode != null) {
+      if (byCode.accountType != ZarAccountType.revenue ||
+          byCode.normalBalance != ZarNormalBalance.credit ||
+          byCode.name.trim() != 'فروش جواهر' ||
+          (byCode.parentAccountId ?? '') != 'acct-4000') {
+        throw const FormatException(
+          'حساب ۴۶۰۰ با نگاشت فروش جواهر ناسازگار است؛ ثبت مسدود شد.',
+        );
+      }
+      final role = (byCode.systemRole ?? '').trim();
+      if (role == ZarAccountSystemRole.revenueJewelry) return false;
+      if (role.isNotEmpty) {
+        throw const FormatException(
+          'حساب ۴۶۰۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+        );
+      }
+      accounts[byCode.accountId] = ZarAccount(
+        accountId: byCode.accountId,
+        workspaceId: byCode.workspaceId,
+        code: byCode.code,
+        name: byCode.name,
+        accountType: byCode.accountType,
+        normalBalance: byCode.normalBalance,
+        parentAccountId: byCode.parentAccountId,
+        controlAccount: byCode.controlAccount,
+        systemRole: ZarAccountSystemRole.revenueJewelry,
+        postingAllowed: byCode.postingAllowed,
+        active: byCode.active,
+      );
+      return true;
+    }
+    accounts['acct-4600'] = ZarAccount(
+      accountId: 'acct-4600',
+      workspaceId: workspaceId,
+      code: '4600',
+      name: 'فروش جواهر',
+      accountType: ZarAccountType.revenue,
+      normalBalance: ZarNormalBalance.credit,
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: ZarAccountSystemRole.revenueJewelry,
+      postingAllowed: true,
+      active: true,
+    );
+    return true;
+  }
+
   /// True when a coin movement journal still hits inventory gold (`1400`).
   /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
   /// until carrying can be proven. No silent migration.
@@ -251,6 +364,25 @@ class ZarAccountingLedgerStore {
     if (gold == null) return false;
     for (final m in movements.values) {
       if (m.assetIdentity.assetType != ZarAssetType.silver) continue;
+      for (final j in journals.values) {
+        if (j.eventId != m.eventId) continue;
+        for (final line in j.lines) {
+          if (line.accountId != gold.accountId) continue;
+          if (line.debitToman > BigInt.zero || line.creditToman > BigInt.zero) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /// True when a jewelry movement journal still hits inventory gold (`1400`).
+  bool historicalJewelryCarryingOnGoldUnproven() {
+    final gold = findRole(ZarAccountSystemRole.inventoryGold);
+    if (gold == null) return false;
+    for (final m in movements.values) {
+      if (m.assetIdentity.assetType != ZarAssetType.jewelry) continue;
       for (final j in journals.values) {
         if (j.eventId != m.eventId) continue;
         for (final line in j.lines) {
@@ -437,6 +569,7 @@ class ZarAccountingLedgerStore {
     'c4LabWorkspaceId': c4LabWorkspaceId,
     'c4PolicyId': c4PolicyId,
     'c4PolicyVersion': c4PolicyVersion,
+    'jewelryCatalog': jewelryCatalog.toMap(),
     'c4Provenance': c4Provenance.map((k, v) => MapEntry(k, v.toSqlRow())),
     'openPeriod': openPeriod == null
         ? null
@@ -532,6 +665,11 @@ class ZarAccountingLedgerStore {
           ),
         ),
       );
+    jewelryCatalog.restore(
+      snap['jewelryCatalog'] is Map
+          ? Map<String, Object?>.from(snap['jewelryCatalog'] as Map)
+          : null,
+    );
     audits
       ..clear()
       ..addAll(

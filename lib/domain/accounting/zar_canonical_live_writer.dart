@@ -409,6 +409,21 @@ class ZarCanonicalLiveWriter {
           if (pricingSnapshotId != null) 'pricingSnapshotId': pricingSnapshotId,
           if (catalogPiece != null) 'catalogPiece': catalogPiece,
           if (pricingSnapshot != null) 'pricingSnapshot': pricingSnapshot,
+          if (asset.isJewelryPiece) 'unit': unit ?? 'piece',
+          if (asset.isJewelryPiece && catalogPiece != null) ...{
+            if (catalogPiece['metalNetGrams'] != null)
+              'metalNetGrams': catalogPiece['metalNetGrams'],
+            if (catalogPiece['stoneCarats'] != null)
+              'stoneCarats': catalogPiece['stoneCarats'],
+            if (catalogPiece['metalFineness'] != null)
+              'metalFineness': catalogPiece['metalFineness'],
+            if (catalogPiece['cashboxId'] != null)
+              'cashboxId': catalogPiece['cashboxId'],
+            if (catalogPiece['serial'] != null) 'serial': catalogPiece['serial'],
+            if (catalogPiece['certificate'] != null)
+              'certificate': catalogPiece['certificate'],
+            if (catalogPiece['sku'] != null) 'sku': catalogPiece['sku'],
+          },
         },
       ),
     );
@@ -426,6 +441,7 @@ class ZarCanonicalLiveWriter {
     String? unit,
     String? idempotencyKey,
     String? meltedLotId,
+    Map<String, Object?>? jewelryAttributes,
   }) {
     return repo.post(
       ZarPostAccountingCommand(
@@ -445,6 +461,7 @@ class ZarCanonicalLiveWriter {
           if (settleCashboxId != null) 'settleCashboxId': settleCashboxId,
           if (meltedLotId != null && meltedLotId.trim().isNotEmpty)
             'meltedLotId': meltedLotId.trim(),
+          if (jewelryAttributes != null) ...jewelryAttributes,
         },
       ),
     );

@@ -59,6 +59,13 @@ class ZarQuickAddCanonicalBridge {
     /// Runs after BEGIN and before accounting posts (lot create).
     void Function()? beforePost,
     String? debugFailAt,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
+    String? jewelrySerial,
+    String? jewelryCertificate,
+    String? jewelrySku,
+    bool jewelryCustody = false,
   }) {
     final settled = settledToman ?? BigInt.zero;
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
@@ -176,7 +183,8 @@ class ZarQuickAddCanonicalBridge {
 
     // Non-TOMAN receive/deliver → fulfill open asset obligation (gold/USD).
     if (isReceive || isDeliver) {
-      if (assetLabel == 'جواهر') {
+      if (assetLabel == 'جواهر' &&
+        !ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled) {
         throw FormatException(
           'مسیر $assetLabel در Accounting Core فعلاً غیرفعال است.',
         );
@@ -279,10 +287,22 @@ class ZarQuickAddCanonicalBridge {
                 'obligationId': candidates.single.obligationId,
                 'quantity': qty,
                 'cashboxId': cashbox,
-                'transferControl': true,
+                'transferControl': jewelryCustody ? false : true,
                 if (settled > BigInt.zero)
                   'settleAmountToman': settled.toString(),
                 'settleCashboxId': cashbox,
+                if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+                  'metalNetGrams': jewelryMetalNetGrams!.trim(),
+                if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+                  'stoneCarats': jewelryStoneCarats!.trim(),
+                if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+                  'metalFineness': jewelryMetalFineness!.trim(),
+                if ((jewelrySerial ?? '').trim().isNotEmpty)
+                  'serial': jewelrySerial!.trim(),
+                if ((jewelryCertificate ?? '').trim().isNotEmpty)
+                  'certificate': jewelryCertificate!.trim(),
+                if ((jewelrySku ?? '').trim().isNotEmpty)
+                  'sku': jewelrySku!.trim(),
               },
             ),
           );
@@ -325,6 +345,19 @@ class ZarQuickAddCanonicalBridge {
       pricingSnapshotId: pricingSnapshotId,
       meltedLotId: meltedLotId,
       meltedQuotationBind: meltedQuotationBind,
+      jewelryAttributes: {
+        if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+          'metalNetGrams': jewelryMetalNetGrams!.trim(),
+        if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+          'stoneCarats': jewelryStoneCarats!.trim(),
+        if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+          'metalFineness': jewelryMetalFineness!.trim(),
+        if ((jewelrySerial ?? '').trim().isNotEmpty)
+          'serial': jewelrySerial!.trim(),
+        if ((jewelryCertificate ?? '').trim().isNotEmpty)
+          'certificate': jewelryCertificate!.trim(),
+        if ((jewelrySku ?? '').trim().isNotEmpty) 'sku': jewelrySku!.trim(),
+      },
     );
 
     final receipts = writer.runAtomic(
@@ -469,6 +502,16 @@ class ZarQuickAddCanonicalBridge {
     if (assetLabel == 'نقره') {
       ZarSilverIdentityGate.requireExplicitFinenessInput(goldFineness);
       return ZarAssetIdentity.silver(fineness: goldFineness);
+    }
+    if (assetLabel == 'جواهر' || assetLabel.startsWith('jewelry:piece:')) {
+      if (assetLabel.startsWith('jewelry:')) {
+        return ZarAssetIdentity.parse(assetLabel);
+      }
+      final pieceId = goldFineness?.trim();
+      if (pieceId == null || pieceId.isEmpty) {
+        throw const FormatException('شناسه قطعه جواهر الزامی است.');
+      }
+      return ZarAssetIdentity.jewelryPiece(pieceId);
     }
     // Manufactured intent must never fall through to melted `gold:<fineness>`.
     if (assetLabel == 'طلای ساخته‌شده' ||

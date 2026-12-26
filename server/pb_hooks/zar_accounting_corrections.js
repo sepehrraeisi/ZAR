@@ -23,6 +23,8 @@ const BLOCKED_MANUAL_IDS = {
   'acct-1400': true,
   'acct-1410': true,
   'acct-1420': true,
+  'acct-1430': true,
+  'acct-4600': true,
   'acct-1500': true,
   'acct-1600': true,
   'acct-2100': true,
@@ -382,7 +384,7 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
         originalCost = math.zarAcctAddIntString(originalCost, debit);
         sawCost = true;
       }
-      if ((role === 'inventory_gold' || role === 'inventory_fx' || role === 'inventory_coin' || role === 'inventory_silver') && debit !== '0') {
+      if ((role === 'inventory_gold' || role === 'inventory_fx' || role === 'inventory_coin' || role === 'inventory_silver' || role === 'inventory_jewelry') && debit !== '0') {
         originalCost = math.zarAcctAddIntString(originalCost, debit);
         sawCost = true;
       }
@@ -393,9 +395,11 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
           line.accountId === 'acct-4200' ||
           line.accountId === 'acct-4300' ||
           line.accountId === 'acct-4400' ||
+          line.accountId === 'acct-4600' ||
           line.account_id === 'acct-4200' ||
           line.account_id === 'acct-4300' ||
-          line.account_id === 'acct-4400')
+          line.account_id === 'acct-4400' ||
+          line.account_id === 'acct-4600')
       ) {
         originalConsideration = math.zarAcctAddIntString(originalConsideration, credit);
       }

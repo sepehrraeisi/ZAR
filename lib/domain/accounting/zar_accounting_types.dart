@@ -124,6 +124,10 @@ abstract final class ZarAccountSystemRole {
   static const inventoryCoin = 'inventory_coin';
   /// Weight-metal silver inventory. Mapped to CoA 1410, never 1400.
   static const inventorySilver = 'inventory_silver';
+  /// Unique jewelry-piece inventory. Mapped to CoA 1430, never 1400/1410/1420.
+  static const inventoryJewelry = 'inventory_jewelry';
+  /// Dedicated jewelry sales revenue. Mapped to CoA 4600, never 4100/4400/4500.
+  static const revenueJewelry = 'revenue_jewelry';
 
   static String cashbox(String cashboxId) => '$cashboxPrefix$cashboxId';
 }

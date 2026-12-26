@@ -952,6 +952,14 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       backup,
       workspaceId: targetWorkspaceId,
     );
+    _validateJewelryInventoryAgainstCostLayers(
+      backup,
+      workspaceId: targetWorkspaceId,
+    );
+    _validateJewelryCarryingAgainstGl(
+      backup,
+      workspaceId: targetWorkspaceId,
+    );
     _validateMeltedBackupBlocks(
       backup,
       workspaceId: targetWorkspaceId,
@@ -974,6 +982,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         restoreC4LabPermitAuthority: false,
       );
       validateDurableMeltedBindings(targetWorkspaceId);
+      _validateDurableJewelryInventoryCostAndGl(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -1893,6 +1902,108 @@ WHERE account_id IN (
   }
 
   bool _isSilverKey(String key) => key.startsWith('silver:');
+
+  bool _isJewelryKey(String key) => key.startsWith('jewelry:piece:');
+
+  void _hydrateJewelryCatalog(ZarAccountingLedgerStore store, String workspaceId) {
+    final eventRows = _db.select(
+      'SELECT event_id, payload_json FROM zar_acct_events WHERE workspace_id = ? ORDER BY posting_seq ASC',
+      [workspaceId],
+    );
+    for (final r in eventRows) {
+      final raw = r['payload_json'] as String?;
+      if (raw == null || raw.trim().isEmpty) continue;
+      final payload = Map<String, Object?>.from(jsonDecode(raw) as Map);
+      final key = '${payload['assetIdentityKey'] ?? ''}'.trim();
+      final pieceId = key.startsWith('jewelry:piece:')
+          ? key.substring('jewelry:piece:'.length)
+          : '${payload['jewelryPieceId'] ?? payload['pieceId'] ?? ''}'.trim();
+      if (pieceId.isEmpty) continue;
+      final metal = '${payload['metalNetGrams'] ?? ''}'.trim();
+      final stone = '${payload['stoneCarats'] ?? ''}'.trim();
+      final fineness =
+          '${payload['metalFineness'] ?? payload['fineness'] ?? ''}'.trim();
+      if (metal.isEmpty || stone.isEmpty || fineness.isEmpty) continue;
+      store.jewelryCatalog.upsert(
+        ZarJewelryPieceRecord(
+          workspaceId: workspaceId,
+          pieceId: pieceId,
+          metalNetGrams: metal,
+          stoneCarats: stone,
+          metalFineness: fineness,
+          ownership: ZarOwnershipKind.owned,
+          cashboxId: '${payload['cashboxId'] ?? 'main'}',
+          serial: payload['serial'] as String?,
+          certificate: payload['certificate'] as String?,
+          sku: payload['sku'] as String?,
+          active: false,
+        ),
+      );
+    }
+    for (final m in store.movements.values) {
+      if (!m.assetIdentity.isJewelryPiece) continue;
+      final pieceId = m.assetIdentity.jewelryPieceId ?? '';
+      final existing = store.jewelryCatalog.lookup(pieceId);
+      if (existing == null) continue;
+      final qty = store.cashboxQuantity(
+        cashboxId: m.cashboxId,
+        identity: m.assetIdentity,
+      );
+      final active = ZarExactDecimal.parse(qty).unscaled > BigInt.zero;
+      store.jewelryCatalog.upsert(
+        existing.copyWith(
+          active: active,
+          cashboxId: active ? m.cashboxId : existing.cashboxId,
+          ownership: m.ownership,
+        ),
+      );
+    }
+  }
+
+  void _validateDurableJewelryInventoryCostAndGl(String workspaceId) {
+    final backup = exportBackup(workspaceId);
+    _validateJewelryInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateJewelryCarryingAgainstGl(backup, workspaceId: workspaceId);
+  }
+
+  BigInt? _jewelryJournalCarrying(String workspaceId, String assetKey) {
+    final jewelryId = () {
+      final rows = _db.select(
+        '''SELECT account_id FROM zar_acct_accounts
+           WHERE workspace_id = ? AND (system_role = ? OR code = ?) LIMIT 1''',
+        [workspaceId, ZarAccountSystemRole.inventoryJewelry, '1430'],
+      );
+      if (rows.isEmpty) return 'acct-1430';
+      return '${rows.first['account_id'] ?? 'acct-1430'}';
+    }();
+    var net = BigInt.zero;
+    var saw = false;
+    for (final event in _db.select(
+      'SELECT event_id FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    )) {
+      final eventId = '${event['event_id'] ?? ''}';
+      final moved = _db.select(
+        '''SELECT 1 AS ok FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?
+           LIMIT 1''',
+        [workspaceId, eventId, assetKey],
+      );
+      if (moved.isEmpty) continue;
+      for (final line in _db.select(
+        '''SELECT l.debit_toman, l.credit_toman
+           FROM zar_acct_journal_lines l
+           JOIN zar_acct_journals j ON j.journal_id = l.journal_id
+           WHERE l.workspace_id = ? AND j.event_id = ? AND l.account_id = ?''',
+        [workspaceId, eventId, jewelryId],
+      )) {
+        saw = true;
+        net += BigInt.parse('${line['debit_toman'] ?? '0'}');
+        net -= BigInt.parse('${line['credit_toman'] ?? '0'}');
+      }
+    }
+    return saw ? net : null;
+  }
 
   void _validateSilverInventoryAgainstCostLayers(
     Map<String, Object?> backup, {
@@ -2831,6 +2942,529 @@ WHERE account_id IN (
     }
   }
 
+  void _validateJewelryInventoryAgainstCostLayers(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final owned = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) {
+        throw const FormatException('حرکت خارج از فضای کاری در بک‌آپ');
+      }
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(
+        ZarExactDecimal.parseSigned('${row['quantity_delta'] ?? '0'}'),
+      );
+    }
+    for (final e in owned.entries) {
+      if (e.value.unscaled != BigInt.zero && e.value.toString() != '1') {
+        throw FormatException(
+          'مقدار فیزیکی قطعه جواهر باید ۰ یا ۱ باشد (${e.key}).',
+        );
+      }
+    }
+    final layers = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      if (layers.containsKey(key)) {
+        throw FormatException('لایه بهای جواهر تکراری است ($key).');
+      }
+      final payload = _costPayload(row);
+      layers[key] = ZarExactDecimal.parse(
+        '${payload['remainingQuantity'] ?? row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+    }
+    final keys = {...owned.keys, ...layers.keys};
+    for (final key in keys) {
+      final qty = owned[key] ?? ZarExactDecimal.parse('0');
+      final layer = layers[key] ?? ZarExactDecimal.parse('0');
+      final delta = qty.add(ZarExactDecimal.parseSigned('-${layer.toString()}'));
+      if (delta.unscaled != BigInt.zero) {
+        throw FormatException(
+          'مانده موجودی جواهر با لایه بهای تمام‌شده هم‌خوان نیست ($key).',
+        );
+      }
+    }
+  }
+
+  Map<String, Set<String>> _backupJewelryIdentitiesByEvent(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final out = <String, Set<String>>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      final eventId = '${row['event_id'] ?? ''}'.trim();
+      if (eventId.isEmpty) continue;
+      (out[eventId] ??= <String>{}).add(key);
+    }
+    return out;
+  }
+
+  bool _backupHistoricalJewelryOnGold(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    String? goldId;
+    for (final raw
+        in ((backup['accounts'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      if ('${row['system_role'] ?? ''}' == ZarAccountSystemRole.inventoryGold ||
+          '${row['code'] ?? ''}' == '1400') {
+        goldId = '${row['account_id'] ?? ''}'.trim();
+        break;
+      }
+    }
+    goldId ??= 'acct-1400';
+    final jewelryEvents = <String>{
+      for (final raw
+          in ((backup['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            _isJewelryKey('${raw['asset_identity_key'] ?? ''}'))
+          '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    if (jewelryEvents.isEmpty) return false;
+    final journalToEvent = <String, String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map)
+          '${raw['journal_id'] ?? ''}'.trim(): '${raw['event_id'] ?? ''}'.trim(),
+    };
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['account_id'] ?? ''}' != goldId) continue;
+      final eventId = journalToEvent['${row['journal_id'] ?? ''}'.trim()] ?? '';
+      if (!jewelryEvents.contains(eventId)) continue;
+      final debit = BigInt.parse('${row['debit_toman'] ?? '0'}');
+      final credit = BigInt.parse('${row['credit_toman'] ?? '0'}');
+      if (debit > BigInt.zero || credit > BigInt.zero) return true;
+    }
+    return false;
+  }
+
+  Map<String, BigInt> _reconstructJewelryCarryingFromJournals(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Set<String> inventoryAccountIds,
+  }) {
+    final identitiesByEvent = _backupJewelryIdentitiesByEvent(
+      backup,
+      workspaceId: workspaceId,
+    );
+    final journalToEvent = <String, String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['status'] ?? 'posted'}' == 'posted')
+          '${raw['journal_id'] ?? ''}'.trim(): '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((journalId, eventId) => journalId.isEmpty || eventId.isEmpty);
+    final reconstructed = <String, BigInt>{};
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if (!inventoryAccountIds.contains('${row['account_id'] ?? ''}'.trim())) {
+        continue;
+      }
+      final journalId = '${row['journal_id'] ?? ''}'.trim();
+      final eventId = journalToEvent[journalId] ?? '';
+      if (eventId.isEmpty) continue;
+      final eventKeys = identitiesByEvent[eventId];
+      if (eventKeys == null || eventKeys.isEmpty) continue;
+      var lineAsset = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (lineAsset.isEmpty) {
+        if (eventKeys.length != 1) {
+          throw const FormatException(
+            'تخصیص دفترکل جواهر بدون هویت مستقل قابل اثبات نیست.',
+          );
+        }
+        lineAsset = eventKeys.single;
+      }
+      if (!_isJewelryKey(lineAsset) || !eventKeys.contains(lineAsset)) {
+        throw FormatException(
+          'تخصیص دفترکل جواهر با هویت رویداد هم‌خوان نیست ($lineAsset).',
+        );
+      }
+      reconstructed[lineAsset] =
+          (reconstructed[lineAsset] ?? BigInt.zero) +
+          BigInt.parse('${row['debit_toman'] ?? '0'}') -
+          BigInt.parse('${row['credit_toman'] ?? '0'}');
+    }
+    return reconstructed;
+  }
+
+  void _validateJewelryCarryingAgainstGl(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final jewelryId = _backupAccountIdForRoleOrCode(
+      backup,
+      workspaceId: workspaceId,
+      role: ZarAccountSystemRole.inventoryJewelry,
+      code: '1430',
+      fallback: 'acct-1430',
+    );
+    final layerCount = <String, int>{};
+    final layerCarry = <String, BigInt>{};
+    final remainingByKey = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      layerCount[key] = (layerCount[key] ?? 0) + 1;
+      if ((layerCount[key] ?? 0) > 1) {
+        throw FormatException('لایه بهای جواهر تکراری است ($key).');
+      }
+      final payload = _costPayload(row);
+      final remaining = ZarExactDecimal.parse(
+        '${payload['remainingQuantity'] ?? row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+      remainingByKey[key] = remaining;
+      final rawCarry = payload['carryingCostToman'];
+      final carryMissing =
+          !payload.containsKey('carryingCostToman') ||
+          rawCarry == null ||
+          '$rawCarry'.trim().isEmpty;
+      if (carryMissing && remaining.unscaled != BigInt.zero) {
+        throw FormatException(
+          'بهای لایه جواهر موجود نیست؛ صفر مستند از شاهد مفقود جدا است ($key).',
+        );
+      }
+      if (carryMissing) {
+        layerCarry[key] = BigInt.zero;
+        continue;
+      }
+      final carrying = BigInt.parse('$rawCarry');
+      if (remaining.unscaled > BigInt.zero && carrying <= BigInt.zero) {
+        throw FormatException('بهای قطعه جواهر باید مثبت باشد ($key).');
+      }
+      layerCarry[key] = carrying;
+    }
+    final historical = _backupHistoricalJewelryOnGold(
+      backup,
+      workspaceId: workspaceId,
+    );
+    final goldId = _backupAccountIdForRoleOrCode(
+      backup,
+      workspaceId: workspaceId,
+      role: ZarAccountSystemRole.inventoryGold,
+      code: '1400',
+      fallback: 'acct-1400',
+    );
+    final reconstructed = _reconstructJewelryCarryingFromJournals(
+      backup,
+      workspaceId: workspaceId,
+      inventoryAccountIds: {jewelryId, if (historical) goldId},
+    );
+    final reconstructed1430 = historical
+        ? _reconstructJewelryCarryingFromJournals(
+            backup,
+            workspaceId: workspaceId,
+            inventoryAccountIds: {jewelryId},
+          )
+        : reconstructed;
+    final keys = {...layerCarry.keys, ...reconstructed.keys};
+    var carryingSum = BigInt.zero;
+    var fresh1430Sum = BigInt.zero;
+    for (final key in keys) {
+      final layer = layerCarry[key];
+      final remaining = remainingByKey[key] ?? ZarExactDecimal.parse('0');
+      final hasProvenance = reconstructed.containsKey(key);
+      if (!hasProvenance) {
+        if (remaining.unscaled != BigInt.zero ||
+            (layer != null && layer != BigInt.zero)) {
+          throw FormatException(
+            'شاهد دفترکل موجودی جواهر برای اثبات بهای هویت موجود نیست ($key).',
+          );
+        }
+        continue;
+      }
+      final proven = reconstructed[key]!;
+      if (layer == null) {
+        if (proven != BigInt.zero) {
+          throw FormatException(
+            'بهای دفترکل جواهر بدون لایه مستقل قابل اثبات نیست ($key).',
+          );
+        }
+        continue;
+      }
+      if (layer != proven) {
+        throw FormatException(
+          'بهای تمام‌شده جواهر با تخصیص دفترکل هویت هم‌خوان نیست ($key).',
+        );
+      }
+      if (remaining.unscaled > BigInt.zero) {
+        carryingSum += layer;
+        fresh1430Sum += reconstructed1430[key] ?? BigInt.zero;
+      }
+    }
+    var gl = BigInt.zero;
+    var sawGl = false;
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['account_id'] ?? ''}' != jewelryId) continue;
+      sawGl = true;
+      gl += BigInt.parse('${row['debit_toman'] ?? '0'}');
+      gl -= BigInt.parse('${row['credit_toman'] ?? '0'}');
+    }
+    if (historical) {
+      if (!sawGl) {
+        if (fresh1430Sum != BigInt.zero) {
+          throw const FormatException(
+            'شاهد دفترکل موجودی جواهر در اسنپ‌شات موجود نیست.',
+          );
+        }
+        return;
+      }
+      if (gl != fresh1430Sum) {
+        throw const FormatException(
+          'بهای تمام‌شده جواهر تازه با دفترکل ۱۴۳۰ هم‌خوان نیست.',
+        );
+      }
+      return;
+    }
+    if (!sawGl) {
+      if (carryingSum != BigInt.zero) {
+        throw const FormatException(
+          'شاهد دفترکل موجودی جواهر در اسنپ‌شات موجود نیست.',
+        );
+      }
+      return;
+    }
+    if (gl != carryingSum) {
+      throw const FormatException(
+        'مانده ۱۴۳۰ با جمع بهای قطعات جواهر هم‌خوان نیست.',
+      );
+    }
+  }
+
+  void _stripConflictingPendingJewelrySaleEffects({
+    required String workspaceId,
+    required Map<String, Object?> backup,
+    required Map<String, Object?> keep,
+  }) {
+    final serverOwned = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      serverOwned[key] = (serverOwned[key] ?? ZarExactDecimal.parse('0')).add(
+        ZarExactDecimal.parseSigned('${row['quantity_delta'] ?? '0'}'),
+      );
+    }
+    final conflictEventIds = <String>{};
+    for (final raw
+        in ((keep['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isJewelryKey(key)) continue;
+      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
+      final delta = ZarExactDecimal.parseSigned(
+        '${row['quantity_delta'] ?? '0'}',
+      );
+      if (delta.unscaled >= BigInt.zero) continue;
+      final owned = serverOwned[key] ?? ZarExactDecimal.parse('0');
+      if (owned.unscaled == BigInt.zero) {
+        final eventId = '${row['event_id'] ?? ''}'.trim();
+        if (eventId.isNotEmpty) conflictEventIds.add(eventId);
+      }
+    }
+    if (conflictEventIds.isEmpty) return;
+
+    void stripBlock(String block, String eventField) {
+      final container = keep[block];
+      if (container is! Map) return;
+      final rows = container['rows'];
+      if (rows is! List) return;
+      container['rows'] = [
+        for (final raw in rows)
+          if (raw is Map &&
+              !conflictEventIds.contains('${raw[eventField] ?? ''}'.trim()))
+            Map<String, Object?>.from(raw),
+      ];
+    }
+
+    final journalIds = <String>{
+      for (final raw
+          in ((keep['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            conflictEventIds.contains('${raw['event_id'] ?? ''}'.trim()))
+          '${raw['journal_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    stripBlock('journals', 'event_id');
+    stripBlock('movements', 'event_id');
+    stripBlock('fulfilments', 'event_id');
+    stripBlock('receipts', 'event_id');
+    stripBlock('audits', 'event_id');
+    final lines = keep['lines'];
+    if (lines is Map) {
+      final rows = lines['rows'];
+      if (rows is List) {
+        lines['rows'] = [
+          for (final raw in rows)
+            if (raw is Map &&
+                !journalIds.contains('${raw['journal_id'] ?? ''}'.trim()))
+              Map<String, Object?>.from(raw),
+        ];
+      }
+    }
+  }
+
+  void _reconcilePendingJewelryCostLayers({
+    required String workspaceId,
+    required Map<String, Object?> keep,
+  }) {
+    final pendingEventIds = <String>{
+      for (final raw
+          in ((keep['events'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            '${raw['sync_status'] ?? ''}' != 'rejected' &&
+            '${raw['sync_status'] ?? ''}' != 'conflict')
+          '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((id) => id.isEmpty);
+    if (pendingEventIds.isEmpty) return;
+
+    final pendingAssets = <String>{
+      for (final raw
+          in ((keep['movements'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map &&
+            pendingEventIds.contains('${raw['event_id'] ?? ''}'.trim()) &&
+            _isJewelryKey('${raw['asset_identity_key'] ?? ''}'))
+          '${raw['asset_identity_key'] ?? ''}'.trim(),
+    };
+    if (pendingAssets.isEmpty) return;
+
+    for (final key in pendingAssets) {
+      var owned = ZarExactDecimal.parse('0');
+      for (final mv in _db.select(
+        '''SELECT quantity_delta, ownership FROM zar_acct_movements
+           WHERE workspace_id = ? AND asset_identity_key = ?''',
+        [workspaceId, key],
+      )) {
+        if ('${mv['ownership'] ?? 'owned'}' != 'owned') continue;
+        owned = owned.add(
+          ZarExactDecimal.parseSigned('${mv['quantity_delta'] ?? '0'}'),
+        );
+      }
+      if (owned.unscaled != BigInt.zero && owned.toString() != '1') {
+        throw FormatException(
+          'مقدار فیزیکی قطعه جواهر معلق باید ۰ یا ۱ باشد ($key).',
+        );
+      }
+      final proven = _jewelryJournalCarrying(workspaceId, key);
+      if (owned.toString() == '1') {
+        if (proven == null || proven <= BigInt.zero) {
+          throw FormatException(
+            'بهای قطعه جواهر معلق با شاهد دفترکل مستقل هم‌خوان نیست ($key).',
+          );
+        }
+      }
+      final remaining = owned.toString() == '1' ? '1' : '0';
+      final carrying = remaining == '1' ? proven! : BigInt.zero;
+      final layerRows = _db.select(
+        '''SELECT * FROM zar_acct_cost_basis
+           WHERE workspace_id = ? AND asset_identity_key = ?''',
+        [workspaceId, key],
+      );
+      if (layerRows.length > 1) {
+        throw FormatException('لایه بهای جواهر تکراری است ($key).');
+      }
+      final existingPayload = layerRows.isEmpty
+          ? <String, Object?>{}
+          : Map<String, Object?>.from(
+              jsonDecode('${layerRows.single['payload_json']}') as Map,
+            );
+      final acquisitionEventId =
+          '${existingPayload['acquisitionEventId'] ?? ''}'.trim().isNotEmpty
+          ? '${existingPayload['acquisitionEventId']}'
+          : pendingEventIds.first;
+      final effectiveAt =
+          '${existingPayload['effectiveAt'] ?? ''}'.trim().isNotEmpty
+          ? '${existingPayload['effectiveAt']}'
+          : DateTime.now().toUtc().toIso8601String();
+      final payload = <String, Object?>{
+        ...existingPayload,
+        'layerId': layerRows.isEmpty
+            ? 'pending-$key'
+            : '${layerRows.single['basis_id']}',
+        'workspaceId': workspaceId,
+        'assetIdentityKey': key,
+        'originalQuantity': '1',
+        'remainingQuantity': remaining,
+        'carryingCostToman': carrying.toString(),
+        'method': 'specific_identification',
+        'policyVersion':
+            '${existingPayload['policyVersion'] ?? 'lab-default'}',
+        'acquisitionEventId': acquisitionEventId,
+        'effectiveAt': effectiveAt,
+        'originalCurrencyCode':
+            existingPayload['originalCurrencyCode'] ?? 'TOMAN',
+      };
+      if (layerRows.isEmpty) {
+        _db.execute(
+          '''INSERT INTO zar_acct_cost_basis(
+               basis_id, workspace_id, asset_identity_key, quantity,
+               unit_cost_toman, method, payload_json
+             ) VALUES (?,?,?,?,?,?,?)''',
+          [
+            payload['layerId'],
+            workspaceId,
+            key,
+            remaining,
+            carrying.toString(),
+            'specific_identification',
+            jsonEncode(payload),
+          ],
+        );
+      } else {
+        _db.execute(
+          '''UPDATE zar_acct_cost_basis
+             SET quantity = ?, unit_cost_toman = ?, payload_json = ?
+             WHERE workspace_id = ? AND basis_id = ?''',
+          [
+            remaining,
+            carrying.toString(),
+            jsonEncode({
+              ...Map<String, Object?>.from(
+                jsonDecode('${layerRows.single['payload_json']}') as Map,
+              ),
+              ...payload,
+            }),
+            workspaceId,
+            layerRows.single['basis_id'],
+          ],
+        );
+      }
+    }
+  }
+
   int _compareCanonicalEvents(Map<String, Object?> a, Map<String, Object?> b) {
     final ae = '${a['effective_at'] ?? ''}';
     final be = '${b['effective_at'] ?? ''}';
@@ -3182,6 +3816,8 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     store.ensureInventoryCoinRole();
     store.ensureInventorySilverRole();
+    store.ensureInventoryJewelryRole();
+    store.ensureJewelryRevenueAccount();
 
     final policyRows = _db.select(
       'SELECT payload_json FROM zar_acct_policies WHERE workspace_id = ? ORDER BY version DESC LIMIT 1',
@@ -3408,6 +4044,8 @@ WHERE obligation_id = ? AND workspace_id = ?
         ),
       );
     }
+
+    _hydrateJewelryCatalog(store, ws);
 
     if (local != null) {
       final codes = _db.select(
@@ -7448,6 +8086,8 @@ WHERE obligation_id = ? AND workspace_id = ?
     _validateCoinCarryingAgainstGl(backup, workspaceId: workspaceId);
     _validateSilverInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
     _validateSilverCarryingAgainstGl(backup, workspaceId: workspaceId);
+    _validateJewelryInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
+    _validateJewelryCarryingAgainstGl(backup, workspaceId: workspaceId);
     final keepWithNativeFulfilments =
         _rewriteKeepFulfilmentsOntoProvenSnapshotObligations(
           workspaceId: workspaceId,
@@ -7477,6 +8117,11 @@ WHERE obligation_id = ? AND workspace_id = ?
       c4Keep: c4Keep,
     );
     _stripHeldEventsFromServerBackup(
+      workspaceId: workspaceId,
+      backup: backup,
+      keep: keep,
+    );
+    _stripConflictingPendingJewelrySaleEffects(
       workspaceId: workspaceId,
       backup: backup,
       keep: keep,
@@ -7587,6 +8232,11 @@ WHERE obligation_id = ? AND workspace_id = ?
         keep: keep,
       );
       _validateDurableSilverInventoryCostAndGl(workspaceId);
+      _reconcilePendingJewelryCostLayers(
+        workspaceId: workspaceId,
+        keep: keep,
+      );
+      _validateDurableJewelryInventoryCostAndGl(workspaceId);
       // Preserve independently established local permit only on a trusted
       // disposable fixture; never import authority from the server map.
       if (disposableC4LabFixture) {

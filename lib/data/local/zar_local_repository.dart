@@ -1247,6 +1247,20 @@ class ZarLocalRepository
         ),
       );
     }
+    if (type == ZarAssetType.jewelry) {
+      if (goldPurity == null || goldPurity.trim().isEmpty) {
+        throw const FormatException('Invalid persisted jewelry amount.');
+      }
+      return ZarJewelryAssetAmount(
+        ZarJewelryQuantity(
+          pieceId: goldPurity,
+          pieceCount: goldDecimal ?? '1',
+          metalNetGrams: '1',
+          stoneCarats: '0',
+          metalFineness: '750',
+        ),
+      );
+    }
     if (type == ZarAssetType.silver) {
       if (goldDecimal == null || goldUnit == null) {
         throw const FormatException('Invalid persisted silver amount.');
@@ -1291,6 +1305,11 @@ class ZarLocalRepository
         currencyMinorUnitScale: value.minorUnitScale,
       ),
       ZarCoinBundleAmount() => const _AmountColumns(),
+      ZarJewelryAssetAmount(:final value) => _AmountColumns(
+        goldDecimal: value.pieceCount,
+        goldUnit: 'piece',
+        goldPurity: value.pieceId,
+      ),
     };
   }
 

@@ -40,6 +40,7 @@ class ZarCustomerBalanceAssetBucket {
         ZarAssetType.silver =>
           'silver:${silverFineness ?? zarDefaultSilverFineness}',
         ZarAssetType.coin => 'coin:${coinIdentity ?? ''}',
+        ZarAssetType.jewelry => 'jewelry:piece:${displayName ?? ''}',
       };
 
   bool get isToman =>
