@@ -40,6 +40,7 @@
 | Draft implementation PR | [#228](https://github.com/sepehrraeisi/ZAR/pull/228) — **Draft/unmerged** |
 | Original CI pin (do not merge; preserved) | Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ original engineering SHA `63ee521…`, base `feature/e2c2-exact-weight-quotation` |
 | Corrected CI pin (do not merge) | Draft [#230](https://github.com/sepehrraeisi/ZAR/pull/230) @ exact corrected engineering SHA `3b307d8…`, base `feature/e2c2-exact-weight-quotation` |
+| Correction evidence documentation SHA | `e7f2d15903d8445e4a288fd01560408721ac787c` — docs-only vs corrected engineering `3b307d8…`; not a recursive CI pin |
 | Preserved E2-E Draft | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) remains Draft at `79e8bb6…` |
 | Preserved E2-E CI pin | [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remains at `4b2bcef…` |
 | Preserved E2-D Draft / pin | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) at `ab19e22…`; [#225](https://github.com/sepehrraeisi/ZAR/pull/225) at `ae37d91…` |
