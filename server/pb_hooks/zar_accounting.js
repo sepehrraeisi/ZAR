@@ -141,10 +141,47 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
 }
 
 function zarAccountingAssertJewelryFullIdentity(assetKey) {
-  const key = String(assetKey || '').trim();
-  if (key.indexOf('jewelry:') !== 0) return;
+  const raw = String(assetKey || '');
+  const key = raw.trim();
+  if (key.indexOf('jewelry:') !== 0 && raw.indexOf('jewelry:') < 0) return;
+  if (raw !== key) {
+    throw new BadRequestError('jewelry identity must be jewelry:piece:<pieceId>.');
+  }
   if (!/^jewelry:piece:[^:\s]+$/.test(key)) {
     throw new BadRequestError('jewelry identity must be jewelry:piece:<pieceId>.');
+  }
+}
+
+function zarAccountingAssertJewelryIntentParity(payload, assetKey) {
+  const raw = payload && payload.assetIdentityKey != null
+    ? String(payload.assetIdentityKey)
+    : '';
+  const type = String((payload && payload.assetType) || '')
+    .trim()
+    .toLowerCase();
+  if (
+    raw &&
+    raw !== raw.trim() &&
+    (raw.indexOf('jewelry') >= 0 || type === 'jewelry')
+  ) {
+    throw new BadRequestError('jewelry identity must be jewelry:piece:<pieceId>.');
+  }
+  const key = String(assetKey || '');
+  if (type === 'jewelry') {
+    if (!key) {
+      throw new BadRequestError('jewelry identity must be jewelry:piece:<pieceId>.');
+    }
+    if (key.indexOf('jewelry:piece:') !== 0) {
+      throw new BadRequestError(
+        'jewelry intent does not match explicit non-jewelry identity.',
+      );
+    }
+    zarAccountingAssertJewelryFullIdentity(raw || key);
+  }
+  if (key.indexOf('jewelry:') === 0 && type && type !== 'jewelry') {
+    throw new BadRequestError(
+      'jewelry identity does not match non-jewelry assetType.',
+    );
   }
 }
 
@@ -1738,26 +1775,55 @@ function zarAccountingJewelryAccountField(data, camel, snake) {
   return data[snake];
 }
 
+function zarAccountingFindWorkspaceJewelryAccountRecord(
+  app,
+  workspaceId,
+  logicalAccountId,
+) {
+  const listed = zarAccountingListCollection(
+    app,
+    'zar_accounting_accounts',
+    workspaceId,
+  );
+  if (listed.truncated || zarAccountingForcedHistoryTruncation(app)) {
+    throw new BadRequestError(
+      'jewelry account mapping history is incomplete; posting blocked.',
+    );
+  }
+  const wanted = String(logicalAccountId || '');
+  for (const row of listed.rows) {
+    const data = zarAccountingPlainData(row.data);
+    const accountId = String(
+      zarAccountingJewelryAccountField(data, 'accountId', 'account_id') || '',
+    );
+    if (accountId === wanted) {
+      return row;
+    }
+  }
+  return null;
+}
+
 function zarAccountingSaveJewelryAccount(app, workspaceId, data) {
   const col = app.findCollectionByNameOrId('zar_accounting_accounts');
   if (!col) {
     throw new BadRequestError('zar_accounting_accounts collection missing.');
   }
-  const id = String(data.accountId);
+  const logicalId = String(data.accountId);
+  const existing = zarAccountingFindWorkspaceJewelryAccountRecord(
+    app,
+    workspaceId,
+    logicalId,
+  );
   let rec = null;
-  try {
-    rec = app.findRecordById('zar_accounting_accounts', id);
-  } catch (_) {
-    rec = null;
-  }
-  if (rec && String(rec.get('workspace') || '') !== String(workspaceId)) {
-    throw new BadRequestError(
-      'jewelry account identity is occupied; overwrite is forbidden.',
-    );
-  }
-  if (!rec) {
+  if (existing) {
+    rec = app.findRecordById('zar_accounting_accounts', existing.id);
+    if (String(rec.get('workspace') || '') !== String(workspaceId)) {
+      throw new BadRequestError(
+        'jewelry account identity is occupied; overwrite is forbidden.',
+      );
+    }
+  } else {
     rec = new Record(col);
-    rec.set('id', id);
     rec.set('workspace', workspaceId);
     rec.set('revision', 1);
   }
@@ -1804,9 +1870,7 @@ function zarAccountingAssertJewelryMapping(app, workspaceId, assetKey) {
     for (const row of rows) {
       const data = zarAccountingPlainData(row.data);
       const accountId = String(
-        zarAccountingJewelryAccountField(data, 'accountId', 'account_id') ||
-          row.id ||
-          '',
+        zarAccountingJewelryAccountField(data, 'accountId', 'account_id') || '',
       );
       const accountCode = String(
         zarAccountingJewelryAccountField(data, 'code', 'code') || '',
@@ -1889,6 +1953,11 @@ function zarAccountingAssertJewelryMapping(app, workspaceId, assetKey) {
       parent: 'acct-1000',
       role: 'inventory_jewelry',
     });
+    if (inv.byCode.accountId !== 'acct-1430') {
+      throw new BadRequestError(
+        'jewelry inventory account identity does not match the validated mapping; posting blocked.',
+      );
+    }
     if (!inv.byCode.systemRole) {
       const next = Object.assign({}, inv.byCode.data, {
         accountId: inv.byCode.accountId,
@@ -1924,6 +1993,11 @@ function zarAccountingAssertJewelryMapping(app, workspaceId, assetKey) {
       parent: 'acct-4000',
       role: 'revenue_jewelry',
     });
+    if (rev.byCode.accountId !== 'acct-4600') {
+      throw new BadRequestError(
+        'jewelry sales account identity does not match the validated mapping; posting blocked.',
+      );
+    }
     if (!rev.byCode.systemRole) {
       const next = Object.assign({}, rev.byCode.data, {
         accountId: rev.byCode.accountId,
@@ -2163,6 +2237,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         );
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
+      zarAccountingAssertJewelryIntentParity(payload, assetKey);
       const finenessHint = String(payload.fineness || '').trim();
       const mgOpts = {
         economicType: 'openingInventory',
@@ -2283,6 +2358,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         throw new BadRequestError('side must be buy or sell.');
       }
       let assetKey = String(payload.assetIdentityKey || '').trim();
+      zarAccountingAssertJewelryIntentParity(payload, assetKey);
       let qty = String(payload.quantity || payload.goldGrams || '').trim();
       const finenessHint = String(payload.fineness || '').trim();
       const mgOpts = { economicType: 'tradeAgreement' };
@@ -2655,6 +2731,24 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       }
       const odata = zarAccountingPlainData(target.get('data'));
       const assetKeyEarly = String(odata.assetIdentityKey || '');
+      if (zarAccountingIsJewelryAssetKey(assetKeyEarly)) {
+        const requestedKey = payload.assetIdentityKey == null
+          ? ''
+          : String(payload.assetIdentityKey);
+        if (requestedKey && requestedKey !== requestedKey.trim()) {
+          throw new BadRequestError(
+            'jewelry identity must be jewelry:piece:<pieceId>.',
+          );
+        }
+        if (
+          requestedKey.trim() &&
+          requestedKey.trim() !== assetKeyEarly
+        ) {
+          throw new BadRequestError(
+            'jewelry delivery piece does not match the original obligation.',
+          );
+        }
+      }
       const isManufacturedPiece =
         zarAcctManufactured.zarManufacturedIsPieceKey(assetKeyEarly);
       if (isManufacturedPiece) {
@@ -4610,6 +4704,35 @@ function injectCorruption(e) {
       parentAccountId: inventory ? 'acct-1000' : 'acct-4000',
       controlAccount: false,
       systemRole: inventory ? 'inventory_jewelry' : 'revenue_jewelry',
+      postingAllowed: true,
+      active: true,
+    });
+    return e.json(200, { injected: true, kind: kind });
+  }
+  if (kind === 'jewelryAlternateCompatibleOccupiedRevenue') {
+    zarAccountingSaveJewelryAccount(e.app, workspaceId, {
+      accountId: 'acct-4600-alt',
+      workspaceId: workspaceId,
+      code: '4600',
+      name: 'فروش جواهر',
+      accountType: 'revenue',
+      normalBalance: 'credit',
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: 'revenue_jewelry',
+      postingAllowed: true,
+      active: true,
+    });
+    zarAccountingSaveJewelryAccount(e.app, workspaceId, {
+      accountId: 'acct-4600',
+      workspaceId: workspaceId,
+      code: '4699',
+      name: 'حساب اشغال‌شده',
+      accountType: 'revenue',
+      normalBalance: 'credit',
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: '',
       postingAllowed: true,
       active: true,
     });

@@ -297,8 +297,12 @@ class ZarAccountingLedgerStore {
         'حساب موجودی جواهر ۱۴۳۰ یافت نشد؛ ثبت موجودی جواهر مسدود است.',
       );
     }
-    if (jewelry.accountId != 'acct-1430' &&
-        accounts.containsKey('acct-1430') &&
+    if (jewelry.accountId != 'acct-1430') {
+      throw const FormatException(
+        'شناسه حساب ۱۴۳۰ با نگاشت موجودی جواهر هم‌خوان نیست؛ ثبت مسدود شد.',
+      );
+    }
+    if (accounts.containsKey('acct-1430') &&
         accounts['acct-1430']!.code != '1430') {
       throw const FormatException(
         'شناسه حساب ۱۴۳۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
@@ -358,6 +362,17 @@ class ZarAccountingLedgerStore {
       );
     }
     if (byCode != null) {
+      if (byCode.accountId != 'acct-4600') {
+        throw const FormatException(
+          'شناسه حساب ۴۶۰۰ با نگاشت فروش جواهر هم‌خوان نیست؛ ثبت مسدود شد.',
+        );
+      }
+      if (accounts.containsKey('acct-4600') &&
+          accounts['acct-4600']!.code != '4600') {
+        throw const FormatException(
+          'شناسه حساب ۴۶۰۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
+        );
+      }
       if (byCode.accountType != ZarAccountType.revenue ||
           byCode.normalBalance != ZarNormalBalance.credit ||
           byCode.name.trim() != 'فروش جواهر' ||

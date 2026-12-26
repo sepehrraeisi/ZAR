@@ -63,6 +63,13 @@ class ZarAssetIdentity {
     if (k.isEmpty) {
       throw const FormatException('شناسه دارایی خالی است.');
     }
+    // Raw canonical jewelry identity must not hide unauthorized whitespace.
+    if (key != k &&
+        (key.contains('jewelry:') || k.startsWith('jewelry:'))) {
+      throw FormatException(
+        'شناسه جواهر نباید فاصلهٔ ابتدا/انتها داشته باشد.',
+      );
+    }
     if (k.startsWith(manufacturedPiecePrefix)) {
       final id = k.substring(manufacturedPiecePrefix.length);
       return ZarAssetIdentity.manufacturedPiece(id);

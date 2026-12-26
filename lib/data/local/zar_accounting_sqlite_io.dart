@@ -9449,8 +9449,10 @@ WHERE obligation_id = ? AND workspace_id = ?
 
     final serverAccounts = blockFrom(server['accounts'] as List?, (row) {
       final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+      // Ledger identity is the logical accountId. PocketBase record id is a
+      // workspace-local physical key and must not replace the journal account.
       final accountId = requireNonEmpty(
-        row['id'] ?? data['accountId'] ?? data['account_id'],
+        data['accountId'] ?? data['account_id'] ?? row['id'],
         'account.id',
       );
       final code = requireNonEmpty(data['code'], 'account.code');

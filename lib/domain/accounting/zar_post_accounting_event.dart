@@ -634,6 +634,10 @@ class ZarPostAccountingEvent {
   bool _commandTouchesJewelry(ZarPostAccountingCommand command) {
     bool jewelryKey(Object? raw) =>
         '${raw ?? ''}'.trim().startsWith(ZarAssetIdentity.jewelryPiecePrefix);
+    if ('${command.payload['assetType'] ?? ''}'.trim().toLowerCase() ==
+        'jewelry') {
+      return true;
+    }
     if (jewelryKey(command.payload['assetIdentityKey'])) return true;
     if (jewelryKey(command.payload['jewelryPieceId'])) return true;
     final pieceId = '${command.payload['pieceId'] ?? ''}'.trim();
@@ -712,7 +716,8 @@ class ZarPostAccountingEvent {
           a.code == preferredCode &&
           a.postingAllowed) {
         if (asset.assetType == ZarAssetType.jewelry) {
-          if (a.accountType != ZarAccountType.revenue ||
+          if (a.accountId != 'acct-4600' ||
+              a.accountType != ZarAccountType.revenue ||
               a.normalBalance != ZarNormalBalance.credit ||
               a.name.trim() != 'فروش جواهر') {
             throw const FormatException(
@@ -1610,16 +1615,40 @@ class ZarPostAccountingEvent {
     final qtyRaw = command.payload['quantity']! as String;
     final cashboxId = command.payload['cashboxId']! as String;
     final target = store.obligations[obligationId];
-    final transferControl =
-        (target != null &&
-            target.economicKind == ZarObligationEconomicKind.custody)
-        ? false
-        : command.payload['transferControl'] != false; // Simple Mode default
     if (target == null ||
         target.workspaceId != event.workspaceId ||
         !target.isOpen) {
       throw const FormatException('تعهد تحویل معتبر یافت نشد.');
     }
+    final requestedTransfer = command.payload['transferControl'];
+    if (target.assetIdentity.isJewelryPiece &&
+        target.economicKind == ZarObligationEconomicKind.custody &&
+        requestedTransfer == true) {
+      throw const FormatException(
+        'امانت جواهر با ادعای انتقال کنترل به موجودی مالکیتی تبدیل نمی‌شود.',
+      );
+    }
+    if (target.assetIdentity.isJewelryPiece &&
+        target.economicKind != ZarObligationEconomicKind.custody &&
+        target.direction == ZarObligationDirection.deliver &&
+        requestedTransfer == false) {
+      throw const FormatException(
+        'تحویل مالکیتی جواهر با transferControl به امانت تبدیل نمی‌شود.',
+      );
+    }
+    final requestedAssetKey =
+        '${command.payload['assetIdentityKey'] ?? ''}'.trim();
+    if (target.assetIdentity.isJewelryPiece &&
+        requestedAssetKey.isNotEmpty &&
+        requestedAssetKey != target.assetIdentity.key) {
+      throw const FormatException(
+        'قطعه تحویل با تعهد اصلی جواهر هم‌خوان نیست.',
+      );
+    }
+    final transferControl =
+        (target.economicKind == ZarObligationEconomicKind.custody)
+        ? false
+        : command.payload['transferControl'] != false; // Simple Mode default
     if (target.direction == ZarObligationDirection.receive) {
       ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
         target.assetIdentity,
@@ -3027,8 +3056,9 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   final type = (payload['assetType'] as String?)?.toLowerCase();
   final manufacturedIntent =
       type == 'manufactured' || type == 'manufacturedgold' || type == 'mgold';
+  final jewelryIntent = type == 'jewelry';
   final key = payload['assetIdentityKey'] as String?;
-  if (key != null && key.trim().isNotEmpty) {
+  if (key != null && key.isNotEmpty) {
     final parsed = ZarAssetIdentity.parse(key);
     if (manufacturedIntent && !parsed.isManufacturedGold) {
       throw const FormatException(
@@ -3042,6 +3072,19 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
         parsed.isManufacturedGold) {
       throw const FormatException(
         'هویت mgold با نوع دارایی غیرساخته‌شده هم‌خوان نیست.',
+      );
+    }
+    if (jewelryIntent && !parsed.isJewelryPiece) {
+      throw const FormatException(
+        'نیت جواهر با هویت صریح خانواده دیگر هم‌خوان نیست.',
+      );
+    }
+    if (parsed.isJewelryPiece &&
+        type != null &&
+        type.isNotEmpty &&
+        type != 'jewelry') {
+      throw const FormatException(
+        'هویت جواهر با نوع دارایی غیرجواهر هم‌خوان نیست.',
       );
     }
     ZarAccountingFeatureFlags.assertManufacturedPurchaseReceiveAllowed(
