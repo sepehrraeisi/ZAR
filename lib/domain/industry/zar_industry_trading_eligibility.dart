@@ -1,3 +1,4 @@
+import '../accounting/zar_accounting_feature_flags.dart';
 import '../accounting/zar_accounting_ledger_store.dart';
 import '../accounting/zar_asset_identity.dart';
 import 'zar_feature_registry.dart';
@@ -10,13 +11,22 @@ abstract final class ZarIndustryTradingEligibility {
     required ZarWorkspaceCapabilities capabilities,
     required Set<ZarBusinessActivity> operationalActivities,
   }) {
-    final hasOperationalTrading = operationalActivities
-        .intersection(ZarBusinessActivityCore.tradingSix)
-        .isNotEmpty;
+    final jewelryDev =
+        ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled &&
+        capabilities.enabledActivities.contains(ZarBusinessActivity.jewelry);
+    final hasOperationalTrading =
+        operationalActivities
+            .intersection(ZarBusinessActivityCore.tradingSix)
+            .isNotEmpty ||
+        jewelryDev;
     if (!hasOperationalTrading) return const [];
     final out = <ZarAssetIdentity>[];
     for (final asset in capabilities.tradingAssets.orderedForUi()) {
-      if (assetCompatibleWithOperational(asset, operationalActivities)) {
+      if (assetCompatibleWithOperational(
+        asset,
+        operationalActivities,
+        configuredActivities: capabilities.enabledActivities,
+      )) {
         out.add(asset);
       }
     }
@@ -25,8 +35,9 @@ abstract final class ZarIndustryTradingEligibility {
 
   static bool assetCompatibleWithOperational(
     ZarAssetIdentity asset,
-    Set<ZarBusinessActivity> operational,
-  ) {
+    Set<ZarBusinessActivity> operational, {
+    Set<ZarBusinessActivity>? configuredActivities,
+  }) {
     final key = asset.key;
     if (key.startsWith('currency:')) {
       return operational.contains(ZarBusinessActivity.currencyFx);
@@ -45,7 +56,11 @@ abstract final class ZarIndustryTradingEligibility {
       return operational.contains(ZarBusinessActivity.coinsBars);
     }
     if (key.startsWith('jewelry:')) {
-      return operational.contains(ZarBusinessActivity.jewelry);
+      if (operational.contains(ZarBusinessActivity.jewelry)) return true;
+      return ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled &&
+          (configuredActivities ?? operational).contains(
+            ZarBusinessActivity.jewelry,
+          );
     }
     return false;
   }
