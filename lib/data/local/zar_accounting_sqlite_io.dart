@@ -2116,13 +2116,21 @@ WHERE account_id IN (
       final remaining = ZarExactDecimal.parse(
         '${payload['remainingQuantity'] ?? row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
       );
-      if (!payload.containsKey('carryingCostToman') &&
-          remaining.unscaled != BigInt.zero) {
+      final rawCarry = payload['carryingCostToman'];
+      final carryMissing =
+          !payload.containsKey('carryingCostToman') ||
+          rawCarry == null ||
+          '$rawCarry'.trim().isEmpty;
+      if (carryMissing && remaining.unscaled != BigInt.zero) {
         throw FormatException(
           'بهای لایه نقره موجود نیست؛ صفر مستند از شاهد مفقود جدا است ($key).',
         );
       }
-      final carrying = BigInt.parse('${payload['carryingCostToman'] ?? '0'}');
+      if (carryMissing) {
+        layerCarry[key] = BigInt.zero;
+        continue;
+      }
+      final carrying = BigInt.parse('$rawCarry');
       if (carrying < BigInt.zero) {
         throw FormatException('بهای لایه نقره نامعتبر است ($key).');
       }
@@ -2145,9 +2153,33 @@ WHERE account_id IN (
             inventoryAccountIds: {silverId},
           )
         : reconstructed;
+    final remainingByKey = <String, ZarExactDecimal>{};
+    for (final raw
+        in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isSilverKey(key)) continue;
+      final payload = _costPayload(row);
+      remainingByKey[key] = ZarExactDecimal.parse(
+        '${payload['remainingQuantity'] ?? row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+    }
     for (final key in keys) {
       final layer = layerCarry[key];
-      final proven = reconstructed[key] ?? BigInt.zero;
+      final remaining = remainingByKey[key] ?? ZarExactDecimal.parse('0');
+      final hasProvenance = reconstructed.containsKey(key);
+      if (!hasProvenance) {
+        if (remaining.unscaled != BigInt.zero ||
+            (layer != null && layer != BigInt.zero)) {
+          throw FormatException(
+            'شاهد دفترکل موجودی نقره برای اثبات بهای هویت موجود نیست ($key).',
+          );
+        }
+        continue;
+      }
+      final proven = reconstructed[key]!;
       if (layer == null) {
         if (proven != BigInt.zero) {
           throw FormatException(

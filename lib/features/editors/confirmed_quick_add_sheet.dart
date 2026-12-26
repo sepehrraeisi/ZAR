@@ -607,6 +607,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
+    if (_isSilver &&
+        (_operation == 'خرید' || _operation == 'فروش') &&
+        _agreedConsideration.text.trim().isNotEmpty) {
+      final agreed = normalizeDecimal(_agreedConsideration.text.trim());
+      if (agreed.contains('.') &&
+          RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
+        setState(() {
+          _error = 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
+        });
+        return;
+      }
+    }
     final pricing = _pricing();
     final coinData = _coinData();
     final cashboxId = zarRecordSupportsCashboxAttribution(assetLabel: _asset)
@@ -783,6 +795,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     final unit = _isWeightMetal
         ? (_weightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال')
         : zarCurrencyCodeLabel(_currencyCode);
+    if (_isSilver) {
+      final fineness = normalizeGoldFineness(_fineness.text);
+      final posted = _postedGoldConsideration(pricing);
+      final postedWhole = int.tryParse(
+            normalizeDecimal(posted ?? '').split('.').first,
+          ) ??
+          pricing?.totalToman.wholeTomans ??
+          0;
+      return '${_person!.name}\n${toPersianDigits(normalizeDecimal(_amount.text))} $unit'
+          '\nعیار: ${toPersianNumberText(fineness)}'
+          '\nمبلغ توافق‌شده: ${_toman(postedWhole)} تومان';
+    }
     return '${_person!.name}\n${toPersianDigits(normalizeDecimal(_amount.text))} $unit'
         '${pricing == null ? '' : '\nمبلغ کل: ${_toman(pricing.totalToman.wholeTomans)} تومان'}';
   }
@@ -1510,7 +1534,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
         keyboardType: TextInputType.number,
         inputFormatters: [
-          PersianNumericInputFormatter(decimal: false, group: true),
+          PersianNumericInputFormatter(decimal: _isSilver, group: true),
         ],
         onChanged: (_) {
           _markStarted();

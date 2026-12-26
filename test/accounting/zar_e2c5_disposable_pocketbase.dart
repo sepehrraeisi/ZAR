@@ -97,6 +97,9 @@ class ZarE2c5DisposablePocketBase {
         .writeAsStringSync('1');
     File('${dataDir.path}${Platform.pathSeparator}zar_accounting_test_inject.enabled')
         .writeAsStringSync('1');
+    File(
+      '${dataDir.path}${Platform.pathSeparator}zar_accounting_test_truncate_history',
+    ).writeAsStringSync('0');
 
     final superSecret = _disposableLabSecret('Su', _hex(12));
     final upsert = await Process.run(

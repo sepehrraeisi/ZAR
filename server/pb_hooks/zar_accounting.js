@@ -130,12 +130,64 @@ function zarAccountingAssertSilverFullIdentity(assetKey) {
   }
 }
 
-function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
+function zarAccountingReadMarkerText(path) {
+  const raw = $os.readFile(path);
+  if (raw == null) return '';
+  if (typeof raw === 'string') return raw;
+  try {
+    return String(toString(raw) || '');
+  } catch (_) {
+    if (typeof raw.length === 'number') {
+      let out = '';
+      for (let i = 0; i < raw.length; i++) {
+        out += String.fromCharCode(raw[i]);
+      }
+      return out;
+    }
+    return String(raw || '');
+  }
+}
+
+function zarAccountingForcedHistoryTruncation(app) {
+  // Disposable-lab marker only. Production never sets this file.
+  try {
+    const marker = app.dataDir() + '/zar_accounting_test_truncate_history';
+    const raw = zarAccountingReadMarkerText(marker);
+    return raw.trim() === '1' || raw.trim().toLowerCase() === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+function zarAccountingRequireCompleteSilverHistoryScan(app, workspaceId) {
   const movements = zarAccountingListCollection(
     app,
     'zar_accounting_movements',
     workspaceId,
-  ).rows;
+  );
+  const journals = zarAccountingListCollection(
+    app,
+    'zar_accounting_journals',
+    workspaceId,
+  );
+  if (
+    movements.truncated ||
+    journals.truncated ||
+    zarAccountingForcedHistoryTruncation(app)
+  ) {
+    throw new BadRequestError(
+      'تاریخچه حسابداری ناقص/truncated است؛ ثبت موجودی نقره مسدود است.',
+    );
+  }
+  return { movements: movements.rows, journals: journals.rows };
+}
+
+function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
+  const complete = zarAccountingRequireCompleteSilverHistoryScan(
+    app,
+    workspaceId,
+  );
+  const movements = complete.movements;
   const silverEvents = {};
   for (const row of movements) {
     const data = zarAccountingPlainData(row.data);
@@ -145,11 +197,7 @@ function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
     if (eventId) silverEvents[eventId] = true;
   }
   if (Object.keys(silverEvents).length === 0) return false;
-  const journals = zarAccountingListCollection(
-    app,
-    'zar_accounting_journals',
-    workspaceId,
-  ).rows;
+  const journals = complete.journals;
   for (const row of journals) {
     const data = zarAccountingPlainData(row.data);
     const eventId = String(data.eventId || '').trim();
@@ -3652,6 +3700,22 @@ function injectCorruption(e) {
       kind: kind,
       remappedJournals: remapped,
     });
+  }
+  if (kind === 'forceTruncatedAccountingHistory') {
+    // Disposable-lab witness only: mark authoritative history incomplete
+    // without requiring a production-scale 20,000-row fixture.
+    const marker = e.app.dataDir() + '/zar_accounting_test_truncate_history';
+    try {
+      $os.writeFile(marker, '1', 420);
+    } catch (_) {
+      // Dart lab fixture may already have written the marker.
+    }
+    if (!zarAccountingForcedHistoryTruncation(e.app)) {
+      throw new BadRequestError(
+        'truncated-history lab marker was not visible to the hold scan.',
+      );
+    }
+    return e.json(200, { injected: true, kind: kind, truncated: true });
   }
   throw new BadRequestError('unsupported corruption injection kind.');
 }

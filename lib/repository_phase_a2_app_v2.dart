@@ -1147,30 +1147,23 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman: draft.totalToman,
         ).toInt();
       } else if (isSilver) {
-        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
-          final agreed = normalizeDecimal(draft.totalToman!);
-          if (agreed.contains('.') &&
-              RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
-            throw const FormatException(
-              'مبلغ توافق‌شده نقره باید تومان صحیح باشد.',
-            );
-          }
-          totalToman = int.parse(agreed.split('.').first);
-        } else {
-          totalToman = ZarSilverDealPricing.calculate(
-            fineness: draft.goldFineness!,
-            priceReferenceFineness:
-                draft.goldPriceReferenceFineness ?? draft.goldFineness!,
-            inputWeight: draft.amount,
-            inputWeightUnit: ZarGoldUnit.values.byName(
-              draft.goldInputUnit ?? ZarGoldUnit.gram.name,
-            ),
-            priceUnit: ZarGoldUnit.values.byName(
-              draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
-            ),
-            pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
-          ).totalToman.wholeTomans;
-        }
+        final preview = ZarSilverDealPricing.calculate(
+          fineness: draft.goldFineness!,
+          priceReferenceFineness:
+              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+          inputWeight: draft.amount,
+          inputWeightUnit: ZarGoldUnit.values.byName(
+            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+          ),
+          priceUnit: ZarGoldUnit.values.byName(
+            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+          ),
+          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
+        ).totalToman.wholeTomans;
+        totalToman = ZarSilverQuickAddSubmission.postedTradeToman(
+          agreedTotalToman: draft.totalToman,
+          previewFallback: BigInt.from(preview),
+        ).toInt();
       } else if (isManufactured) {
         // Manufactured unique-piece Quick Add uses sealed consideration
         // (tomanRate / totalToman) — not melted gold rate×weight pricing.
@@ -1511,7 +1504,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               )
             : (isSilver &&
                   (draft.operation == 'خرید' || draft.operation == 'فروش'))
-            ? const ZarSilverQuickAddSubmission().submit(
+            ? const ZarSilverQuickAddSubmission().submitPostedTrade(
                 cmds: cmds,
                 permissions: _resolveFinancialPermissions(),
                 workspaceId: widget.businessId,
@@ -1522,7 +1515,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 fineness: draft.goldFineness ?? '',
                 silverFinenessConfirmed: silverConfirmed,
                 silverConfirmedFineness: draft.silverConfirmedFineness,
-                totalToman: total,
+                agreedTotalToman: draft.totalToman,
+                previewFallback: total ?? BigInt.zero,
                 cashboxId: draft.cashboxId,
                 actorId: _actorId,
                 effectiveAt: effectiveAt,

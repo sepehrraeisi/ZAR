@@ -416,6 +416,8 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       idempotencyKey: 'r2z-tiny-buy',
       silverFinenessConfirmed: true,
     );
+    // Canonical opening/acquisition still requires positive Toman. This probe
+    // does not claim successful pending zero-cost acquisition replay.
     if (tinyBuy.allowed) {
       final tinyRecv = tiny.cmds.postDelivery(
         permissions: owner(),
@@ -433,25 +435,93 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
         effectiveAt: day,
         idempotencyKey: 'r2z-tiny-recv',
       );
-      if (tinyRecv.allowed) {
-        expect(carrying(tiny.repo, s925.key), BigInt.zero);
-        expect(owned(tiny.repo, s925.key), '1');
-      } else {
+      if (!tinyRecv.allowed) {
         expect(owned(tiny.repo, s925.key), '0');
+      } else {
+        expect(owned(tiny.repo, s925.key), '1');
+        expect(
+          carrying(tiny.repo, s925.key) == BigInt.zero ||
+              carrying(tiny.repo, s925.key) == BigInt.one,
+          isTrue,
+        );
       }
     } else {
       expect(tinyBuy.allowed, isFalse);
     }
     tiny.db.close();
+
+    final missing = await boot();
+    seedCash(missing.writer, BigInt.from(1000000000));
+    missing.writer.postOpeningInventory(
+      asset: s925,
+      quantity: '10',
+      carryingCostToman: BigInt.from(500000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'r2a-open',
+    );
+    final beforeMissing = financialIdentity(missing.db);
+    final backup = missing.db.exportBackup(ws);
+    final nullCarry = jsonDecode(jsonEncode(backup)) as Map<String, Object?>;
+    final costRows = [
+      for (final raw in ((nullCarry['costBasis'] as Map)['rows'] as List))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    for (final row in costRows) {
+      if ('${row['asset_identity_key']}' != s925.key) continue;
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json']}') as Map,
+      );
+      payload['carryingCostToman'] = null;
+      row['payload_json'] = jsonEncode(payload);
+    }
+    (nullCarry['costBasis'] as Map)['rows'] = costRows;
+    expect(
+      () => missing.db.restoreBackup(nullCarry, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(financialIdentity(missing.db), beforeMissing);
+
+    final zeroLayer = mutateLayerCarry(backup, s925.key, '0');
+    final stripped = jsonDecode(jsonEncode(zeroLayer)) as Map<String, Object?>;
+    final silverAccount = missing.repo.memoryStore
+        .requireRole(ZarAccountSystemRole.inventorySilver)
+        .accountId;
+    final cashAccount = missing.repo.memoryStore
+        .requireRole(ZarAccountSystemRole.cashbox(cash))
+        .accountId;
+    final lineRows = [
+      for (final raw in ((stripped['lines'] as Map)['rows'] as List))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    for (final row in lineRows) {
+      if ('${row['account_id']}' == silverAccount ||
+          '${row['account_id']}' == 'acct-1410') {
+        row['account_id'] = cashAccount;
+      }
+    }
+    (stripped['lines'] as Map)['rows'] = lineRows;
+    expect(
+      () => missing.db.restoreBackup(stripped, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(financialIdentity(missing.db), beforeMissing);
+    expect(carrying(missing.repo, s925.key), BigInt.from(500000));
+    missing.db.close();
   });
 
   test('R3 production shell wires canonical silver submission', () {
     final src = File('lib/repository_phase_a2_app_v2.dart').readAsStringSync();
     expect(src.contains('ZarSilverQuickAddSubmission'), isTrue);
+    expect(src.contains('.submitPostedTrade('), isTrue);
     expect(src.contains('.submitNativeSettlement('), isTrue);
     expect(src.contains('silverConfirmedFineness'), isTrue);
+    final submission = File(
+      'lib/application/accounting/zar_silver_quick_add_submission.dart',
+    ).readAsStringSync();
     expect(
-      src.contains('مبلغ توافق‌شده نقره باید تومان صحیح باشد.'),
+      submission.contains('مبلغ توافق‌شده نقره باید تومان صحیح باشد.'),
       isTrue,
     );
     expect(src.contains("draft.asset == 'نقره'"), isTrue);
@@ -600,18 +670,40 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     await tester.tap(find.text('ثبت خرید نقره'));
     await tester.pumpAndSettle();
     expect(saved, isNull);
+    expect(
+      find.text('مبلغ توافق‌شده نقره باید تومان صحیح باشد.'),
+      findsOneWidget,
+    );
+    expect(find.text('تأیید و ثبت'), findsNothing);
 
     await tester.enterText(
       find.byKey(const ValueKey('quick-add-agreed-consideration')),
       '499999',
     );
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('silver-fineness-confirm')),
-    );
-    await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ثبت خرید نقره'));
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('عیار:'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('۴۹۹٬۹۹۹'),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('۵۰۰٬۰۰۰'),
+      ),
+      findsNothing,
+    );
     await tester.tap(find.text('تأیید و ثبت'));
     await tester.pumpAndSettle();
     expect(saved, isNotNull);
@@ -619,6 +711,145 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     expect(saved!.silverFinenessConfirmed, isTrue);
     expect(saved!.silverConfirmedFineness, '925');
   });
+
+  testWidgets(
+    'R3a widget-to-canonical production callback persists exact 499999',
+    (tester) async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(1000000000));
+      QuickAddDraft? saved;
+      Object? saveError;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                key: const ValueKey('open-silver-buy-persist'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ConfirmedQuickAddSheet(
+                        people: [AppPerson(id: 'sup', name: 'علی')],
+                        preferenceStore: InMemoryQuickEntryPreferenceStore(),
+                        initialOperation: 'خرید',
+                        initialAsset: 'نقره',
+                        initialPersonId: 'sup',
+                        enabledTradingAssetLabels: const ['نقره'],
+                        onSave: (draft) async {
+                          saved = draft;
+                          try {
+                            final posted = const ZarSilverQuickAddSubmission()
+                                .submitPostedTrade(
+                                  cmds: h.cmds,
+                                  permissions: owner(),
+                                  workspaceId: ws,
+                                  opsDocumentId:
+                                      draft.operationIdentity ?? 'r3a-buy',
+                                  operation: draft.operation,
+                                  personId: draft.personId,
+                                  quantityGrams: draft.amount,
+                                  fineness: draft.goldFineness ?? '',
+                                  silverFinenessConfirmed:
+                                      draft.silverFinenessConfirmed,
+                                  silverConfirmedFineness:
+                                      draft.silverConfirmedFineness,
+                                  agreedTotalToman: draft.totalToman,
+                                  previewFallback: BigInt.from(500000),
+                                  cashboxId: cash,
+                                  actorId: actor,
+                                  effectiveAt: day,
+                                  deliveredQuantity:
+                                      draft.deliveredQuantity ?? draft.amount,
+                                  settledToman: ZarSilverQuickAddSubmission
+                                      .postedTradeToman(
+                                    agreedTotalToman:
+                                        draft.settledToman ?? draft.totalToman,
+                                    previewFallback: BigInt.from(500000),
+                                  ),
+                                );
+                            if (!posted.allowed) {
+                              throw FormatException(
+                                posted.denialFa ?? 'silver post denied',
+                              );
+                            }
+                          } catch (error) {
+                            saveError = error;
+                            rethrow;
+                          }
+                        },
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-silver-buy-persist')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'وزن'), '10');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'قیمت هر گرم (تومان)'),
+        '50000',
+      );
+      await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('quick-add-agreed-consideration')),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-agreed-consideration')),
+        '499999.5',
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('silver-fineness-confirm')),
+      );
+      await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ثبت خرید نقره'));
+      await tester.pumpAndSettle();
+      expect(saved, isNull);
+      expect(owned(h.repo, s925.key), '0');
+      expect(
+        find.text('مبلغ توافق‌شده نقره باید تومان صحیح باشد.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-agreed-consideration')),
+        '499999',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ثبت خرید نقره'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('۴۹۹٬۹۹۹'),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('۵۰۰٬۰۰۰'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('تأیید و ثبت'));
+      await tester.pumpAndSettle();
+      expect(saveError, isNull, reason: '$saveError');
+      expect(saved, isNotNull);
+      expect(saved!.totalToman, '499999');
+      h.repo.rehydrateFromSqlite();
+      expect(owned(h.repo, s925.key), '10');
+      expect(carrying(h.repo, s925.key), BigInt.from(499999));
+      expect(cashBal(h.repo), BigInt.from(999500001));
+      h.db.close();
+    },
+  );
 
   test('R3 production submission rejects unconfirmed, mismatch, mithqal', () async {
     final h = await boot();
@@ -966,8 +1197,21 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       ),
     );
     await tester.pumpAndSettle();
+    final restrictedCanonical = find.byKey(
+      const ValueKey('silver-report-canonical'),
+    );
+    if (restrictedCanonical.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(restrictedCanonical, 300);
+      final restrictedOverlay = tester.widget<Text>(restrictedCanonical).data;
+      expect(restrictedOverlay, isNot(contains('3000000')));
+      expect(restrictedOverlay, isNot(contains('400000')));
+      expect(restrictedOverlay, isNot(contains('۳۰۰۰۰۰۰')));
+      expect(restrictedOverlay, isNot(contains('۴۰۰۰۰۰')));
+    }
     expect(find.textContaining('3000000'), findsNothing);
     expect(find.textContaining('400000'), findsNothing);
+    expect(find.textContaining('۳٬۰۰۰٬۰۰۰'), findsNothing);
+    expect(find.textContaining('۴۰۰٬۰۰۰'), findsNothing);
     h.db.close();
   });
 

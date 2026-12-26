@@ -979,34 +979,50 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       };
 
       var precheckSawHundred = false;
+      List<String>? afterConcurrentIdentity;
       final previous = cloudA.debugAfterFxSalePreflight;
       cloudA.debugAfterFxSalePreflight = () async {
         final beforeConcurrent = await a.remote.fetchAccountingSnapshot();
         expect(serverCostLayer(beforeConcurrent, 'silver:925').remaining, '100');
         precheckSawHundred = true;
         await previous!();
+        final afterConcurrent = await a.remote.fetchAccountingSnapshot();
+        expect(serverCostLayer(afterConcurrent, 'silver:925').remaining, '200');
+        afterConcurrentIdentity = serverFinancialIdentity(afterConcurrent);
       };
 
       await cloudA.drainOutbox();
       a.repo.rehydrateFromSqlite();
       expect(precheckSawHundred, isTrue);
-      final after = await a.remote.fetchAccountingSnapshot();
-      final afterIdentity = serverFinancialIdentity(after);
+      expect(afterConcurrentIdentity, isNotNull);
+      final stalePosts = [
+        for (var i = 0; i < cloudA.debugAccountingPostBodies.length; i++)
+          if ('${cloudA.debugAccountingPostBodies[i]['expectedCogsToman'] ?? ''}'
+              .trim()
+              .isNotEmpty)
+            (
+              body: cloudA.debugAccountingPostBodies[i],
+              error: cloudA.debugAccountingPostErrors[i],
+            ),
+      ];
+      expect(stalePosts, isNotEmpty);
+      final stale = stalePosts.last;
+      expect('${stale.body['expectedCogsToman']}', '2000000');
+      expect(stale.error, isA<ZarPocketBaseException>());
+      expect(
+        (stale.error as ZarPocketBaseException).message,
+        contains('sale COGS precondition failed'),
+      );
+      final afterReject = await a.remote.fetchAccountingSnapshot();
+      expect(serverFinancialIdentity(afterReject), afterConcurrentIdentity);
       expect(
         [
-          for (final e in (after['events'] as List? ?? const []))
+          for (final e in (afterReject['events'] as List? ?? const []))
             '${(e as Map)['idempotencyKey'] ?? ''}',
         ].contains('atom-sd'),
         isFalse,
       );
-      expect(serverCostLayer(after, 'silver:925').remaining, '200');
-      expect(
-        [
-          for (final raw in (after['events'] as List? ?? const []))
-            '${(raw as Map)['idempotencyKey'] ?? ''}',
-        ].contains('atom-bd2'),
-        isTrue,
-      );
+      expect(serverCostLayer(afterReject, 'silver:925').remaining, '200');
       expect(
         a.repo.memoryStore.costLayerForAsset('silver:925')!.carryingCostToman,
         localCarry,
@@ -1067,12 +1083,6 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         ].contains('atom-sd'),
         isFalse,
       );
-      final continued = await a.remote.fetchAccountingSnapshot();
-      expect(
-        serverFinancialIdentity(continued).join('||').contains('atom-sd'),
-        isFalse,
-      );
-      expect(afterIdentity, isNot(equals(serverFinancialIdentity(continued))));
       a.db.close();
       b.db.close();
     },
@@ -1129,12 +1139,24 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         'assetIdentityKey': 'silver:925',
         'carryingCostToman': '1',
       });
+      final corruptSnap = await h.remote.fetchAccountingSnapshot();
+      expect(serverCostLayer(corruptSnap, 'silver:925').carrying, BigInt.one);
       final beforeSync = financialIdentity(h.db);
+      Object? pullError;
       try {
         await cloud.loadCompleteSnapshot();
-      } on Object {
-        // Freeze is required; the pull path may degrade instead of rethrowing.
+      } on Object catch (error) {
+        pullError = error;
       }
+      expect(
+        cloud.syncStatus.value == ZarCloudSyncStatus.degraded ||
+            pullError != null,
+        isTrue,
+      );
+      expect(
+        '${cloud.accountingSyncError.value ?? pullError ?? ''}',
+        isNotEmpty,
+      );
       h.repo.rehydrateFromSqlite();
       expectLifecycle(h.repo);
       expect(financialIdentity(h.db), beforeSync);
@@ -1308,20 +1330,6 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
           'cashboxId': cash,
         },
       });
-      await expectDenied({
-        'workspaceId': pb!.workspaceId,
-        'idempotencyKey': 'hist-silver-bad-unit-001',
-        'economicType': 'openingInventory',
-        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
-        'payload': {
-          'assetIdentityKey': 'silver:925',
-          'quantity': '1',
-          'unit': 'piece',
-          'carryingCostToman': '1000000',
-          'cashboxId': cash,
-        },
-      });
-
       final buyAgree = await h.remote.syncAccountingPost({
         'workspaceId': pb!.workspaceId,
         'idempotencyKey': 'hist-silver-buy-agree-0001',
@@ -1579,12 +1587,31 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         'assetIdentityKey': 'silver:999',
         'carryingCostToman': '800000',
       });
+      final corruptSnap = await h.remote.fetchAccountingSnapshot();
+      expect(
+        serverCostLayer(corruptSnap, 'silver:925').carrying,
+        BigInt.from(3100000),
+      );
+      expect(
+        serverCostLayer(corruptSnap, 'silver:999').carrying,
+        BigInt.from(800000),
+      );
       final before = financialIdentity(h.db);
+      Object? pullError;
       try {
         await cloud.loadCompleteSnapshot();
-      } on Object {
-        // Freeze required.
+      } on Object catch (error) {
+        pullError = error;
       }
+      expect(
+        cloud.syncStatus.value == ZarCloudSyncStatus.degraded ||
+            pullError != null,
+        isTrue,
+      );
+      expect(
+        '${cloud.accountingSyncError.value ?? pullError ?? ''}',
+        isNotEmpty,
+      );
       h.repo.rehydrateFromSqlite();
       expect(
         h.repo.memoryStore.costLayerForAsset('silver:925')!.carryingCostToman,
@@ -1595,6 +1622,133 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         BigInt.from(900000),
       );
       expect(financialIdentity(h.db), before);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'unsupported silver unit is rejected on a fresh eligible workspace',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('unit');
+      final before = await h.remote.fetchAccountingSnapshot();
+      final beforeIdentity = serverFinancialIdentity(before);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'unit-silver-piece-denied-01',
+          'economicType': 'openingInventory',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'assetIdentityKey': 'silver:925',
+            'quantity': '1',
+            'unit': 'piece',
+            'carryingCostToman': '1000000',
+            'cashboxId': cash,
+          },
+        }),
+        throwsA(
+          isA<ZarPocketBaseException>().having(
+            (e) => e.message,
+            'message',
+            contains('native unit must be gram or mithqal.'),
+          ),
+        ),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIdentity,
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'truncated silver history fail-closes new inventory and preserves gold/FX',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('trunc');
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'trunc-cash',
+      );
+      await cloudFor(db: h.db, repo: h.repo, remote: h.remote).drainOutbox();
+      File(
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_accounting_test_truncate_history',
+      ).writeAsStringSync('1');
+      expect(
+        File(
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_accounting_test_truncate_history',
+        ).readAsStringSync().trim(),
+        '1',
+      );
+      final injected = await injectLab({
+        'kind': 'forceTruncatedAccountingHistory',
+      });
+      expect(injected['injected'], isTrue);
+      expect(injected['truncated'], isTrue);
+      final beforeIdentity = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'trunc-silver-open-denied-01',
+          'economicType': 'openingInventory',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'assetIdentityKey': 'silver:925',
+            'quantity': '1',
+            'unit': 'gram',
+            'carryingCostToman': '1000000',
+            'cashboxId': cash,
+          },
+        }),
+        throwsA(
+          isA<ZarPocketBaseException>().having(
+            (e) => e.message.toLowerCase(),
+            'message',
+            contains('truncated'),
+          ),
+        ),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIdentity,
+      );
+      final gold = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'trunc-gold-open-continue-01',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '10',
+          'carryingCostToman': '10000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(gold['replayed'] == true, isFalse);
+      final fx = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'trunc-fx-open-continue-001',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'currency:USD',
+          'quantity': '10',
+          'carryingCostToman': '1000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(fx['replayed'] == true, isFalse);
       h.db.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),

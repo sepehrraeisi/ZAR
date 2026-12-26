@@ -1,5 +1,6 @@
 import '../../domain/accounting/zar_accounting.dart';
 import '../../domain/industry/zar_security_permissions.dart';
+import '../../domain/zar_domain_models.dart';
 import 'zar_financial_commands.dart';
 
 /// Production silver Quick Add submission shared by the real shell and tests.
@@ -8,6 +9,70 @@ import 'zar_financial_commands.dart';
 /// when [silverFinenessConfirmed] is true.
 class ZarSilverQuickAddSubmission {
   const ZarSilverQuickAddSubmission();
+
+  /// Exact agreed silver Toman. Fractional explicit consideration fail-closes;
+  /// it is never discarded in favour of the rounded preview.
+  static BigInt postedTradeToman({
+    required String? agreedTotalToman,
+    required BigInt previewFallback,
+  }) {
+    final raw = (agreedTotalToman ?? '').trim();
+    if (raw.isEmpty) return previewFallback;
+    final agreed = normalizeDecimal(raw);
+    if (agreed.contains('.') &&
+        RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
+      throw const FormatException(
+        'مبلغ توافق‌شده نقره باید تومان صحیح باشد.',
+      );
+    }
+    return BigInt.parse(agreed.split('.').first);
+  }
+
+  /// Shared production callback used by the Phase A.2 shell and widget witnesses.
+  ZarFinancialCommandResult<ZarQuickAddPostingSummary> submitPostedTrade({
+    required ZarFinancialCommands cmds,
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String opsDocumentId,
+    required String operation,
+    required String personId,
+    required String quantityGrams,
+    required String fineness,
+    required bool silverFinenessConfirmed,
+    String? silverConfirmedFineness,
+    required String? agreedTotalToman,
+    required BigInt previewFallback,
+    required String? cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    String deliveredQuantity = '',
+    BigInt? settledToman,
+    void Function()? opsWriter,
+  }) {
+    final total = postedTradeToman(
+      agreedTotalToman: agreedTotalToman,
+      previewFallback: previewFallback,
+    );
+    return submit(
+      cmds: cmds,
+      permissions: permissions,
+      workspaceId: workspaceId,
+      opsDocumentId: opsDocumentId,
+      operation: operation,
+      personId: personId,
+      quantityGrams: quantityGrams,
+      fineness: fineness,
+      silverFinenessConfirmed: silverFinenessConfirmed,
+      silverConfirmedFineness: silverConfirmedFineness,
+      totalToman: total,
+      cashboxId: cashboxId,
+      actorId: actorId,
+      effectiveAt: effectiveAt,
+      deliveredQuantity: deliveredQuantity,
+      settledToman: settledToman,
+      opsWriter: opsWriter,
+    );
+  }
 
   ZarFinancialCommandResult<ZarQuickAddPostingSummary> submit({
     required ZarFinancialCommands cmds,

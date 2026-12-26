@@ -90,6 +90,14 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   Future<void> Function()? debugAfterFxSalePreflight;
 
+  /// Lab-only capture of the actual accounting POST body and rejection.
+  @visibleForTesting
+  final List<Map<String, Object?>> debugAccountingPostBodies = [];
+
+  /// Lab-only capture of accounting POST errors; success records null.
+  @visibleForTesting
+  final List<Object?> debugAccountingPostErrors = [];
+
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
   static const people = 'zar_people';
@@ -666,7 +674,16 @@ class ZarCloudOfflineRepository
                   }
                   continue;
                 }
-                response = await _remote.syncAccountingPost(postBody);
+                debugAccountingPostBodies.add(
+                  Map<String, Object?>.from(postBody),
+                );
+                try {
+                  response = await _remote.syncAccountingPost(postBody);
+                  debugAccountingPostErrors.add(null);
+                } on ZarPocketBaseException catch (error) {
+                  debugAccountingPostErrors.add(error);
+                  rethrow;
+                }
               } on ZarPocketBaseException catch (error) {
                 final msg = error.message;
                 if (error.statusCode == 409 ||
