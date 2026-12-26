@@ -325,4 +325,4 @@ Exact corrected engineering SHA `4df3f697cf6174b08d86358d71664233e9aa7e3e` via D
 
 Green CI is not product acceptance and is not independent implementation acceptance. Residual limitations remain: JWL-01…04 product-incomplete; jewelry registry `roadmap`; D11-alt deferred; Device QA NOT EXECUTED; two live SKIPs not PASS. G-R4 production-path witnesses post through the real `ZarJewelryQuickAddSubmission` methods used by the shell, not a fake draft-only callback; they are not a full `ZarPhaseA2AppV2` shell navigation run. Device QA remains NOT EXECUTED.
 
-Corrected evidence documentation SHA is recorded by the following docs-only pointer commit. That pointer is not a recursive CI pin. Historical evidence `0953b90…` and historical pointer `875cf44…` remain preserved.
+Corrected evidence documentation SHA `9fbc2eada479987d01365fac2437d21dd8cd60bf` is recorded by this docs-only pointer. That pointer is not a recursive CI pin. Historical evidence `0953b90…` and historical pointer `875cf44…` remain preserved.
