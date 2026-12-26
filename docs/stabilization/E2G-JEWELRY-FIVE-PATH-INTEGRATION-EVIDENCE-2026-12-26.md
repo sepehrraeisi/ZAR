@@ -378,4 +378,6 @@ Green CI is not product acceptance and is not independent implementation accepta
 
 Preserved prior evidence, not re-claimed as new: T08/T09 SID returns; T14 missing/null/zero cost; T25 actual 1430/4600/5000/4190 lines; production Quick Add; integer agreed Toman and fractional reject; historical 1400 hold; ACC-22/23/24; real HTTP concurrency; three distinct H2 checkpoints; lost-ack replay; per-piece cost-only corruption 8M/11M → 9M/10M with unchanged 19M; backup/restore; E2-F regression.
 
+Residual evidence documentation SHA `a0ba9200a2786715ee85bcebf8d43063c408db14` is recorded by this docs-only pointer. That pointer is not a recursive CI pin. Historical evidence `0953b90…`, corrected evidence `9fbc2ea…`, and corrected pointer `7b37b4e…` remain preserved.
+
 **STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.**
