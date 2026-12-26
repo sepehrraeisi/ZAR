@@ -265,6 +265,104 @@ class ZarE2c5DisposablePocketBase {
     );
   }
 
+  /// Creates a second authorized user/workspace on this same PocketBase process.
+  /// Does not start or stop the server.
+  Future<({String token, String userId, String workspaceId})>
+  createAdditionalAuthorizedWorkspace({
+    required String cashboxId,
+    required List<String> personIds,
+  }) async {
+    final suffix = _hex(6);
+    final email = 'c5f9-ws2-$suffix@example.test';
+    final memberSecret = _disposableLabSecret('C5F9W2', suffix);
+    final user = await _json(
+      baseUrl,
+      'POST',
+      '/api/collections/users/records',
+      body: {
+        'email': email,
+        'password': memberSecret,
+        'passwordConfirm': memberSecret,
+      },
+    );
+    final otherUserId = '${user['id'] ?? ''}';
+    final auth = await _json(
+      baseUrl,
+      'POST',
+      '/api/collections/users/auth-with-password',
+      body: {'identity': email, 'password': memberSecret},
+    );
+    final otherToken = '${auth['token'] ?? ''}';
+    if (otherUserId.isEmpty || otherToken.isEmpty) {
+      throw StateError('second member signup failed: $user $auth');
+    }
+    final workspace = await _json(
+      baseUrl,
+      'POST',
+      '/api/zar/bootstrap/workspace',
+      token: otherToken,
+      body: {'displayName': 'E2-G WS2 $suffix'},
+    );
+    final otherWorkspaceId = '${workspace['workspaceId'] ?? ''}';
+    if (otherWorkspaceId.isEmpty) {
+      throw StateError('second workspace bootstrap failed: $workspace');
+    }
+    await _json(
+      baseUrl,
+      'POST',
+      '/api/zar/period/lock',
+      token: otherToken,
+      body: {
+        'workspaceId': otherWorkspaceId,
+        'id': 'period-e2g-ws2-$suffix',
+        'label': 'e2g ws2 open',
+        'startsAt': '2026-12-01T00:00:00.000Z',
+        'endsAt': '2026-12-31T23:59:59.000Z',
+        'locked': false,
+      },
+    );
+    Future<void> seed(String collection, String id, Map<String, Object?> data) {
+      return _json(
+        baseUrl,
+        'POST',
+        '/api/zar/write/upsert',
+        token: otherToken,
+        body: {
+          'collection': collection,
+          'id': id,
+          'workspaceId': otherWorkspaceId,
+          'expectedRevision': 0,
+          'idempotencyKey': 'seed-ws2-$collection-$id-$suffix',
+          'data': data,
+        },
+      );
+    }
+
+    await seed('zar_cashboxes', cashboxId, {
+      'id': cashboxId,
+      'name': cashboxId,
+      'archived': false,
+      'createdAt': '2026-12-01T00:00:00.000Z',
+      'updatedAt': '2026-12-01T00:00:00.000Z',
+      'createdBy': otherUserId,
+    });
+    for (final pid in personIds) {
+      await seed('zar_people', pid, {
+        'id': pid,
+        'displayName': pid,
+        'archived': false,
+        'createdAt': '2026-12-01T00:00:00.000Z',
+        'updatedAt': '2026-12-01T00:00:00.000Z',
+        'createdBy': otherUserId,
+      });
+    }
+    return (
+      token: otherToken,
+      userId: otherUserId,
+      workspaceId: otherWorkspaceId,
+    );
+  }
+
   Future<void> close() async {
     process.kill();
     try {

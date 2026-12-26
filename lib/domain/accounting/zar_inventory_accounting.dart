@@ -17,6 +17,8 @@ abstract final class ZarInventoryAccounting {
         return ZarAccountSystemRole.inventoryCoin;
       case ZarAssetType.silver:
         return ZarAccountSystemRole.inventorySilver;
+      case ZarAssetType.jewelry:
+        return ZarAccountSystemRole.inventoryJewelry;
       default:
         return ZarAccountSystemRole.inventoryGold;
     }
@@ -27,12 +29,16 @@ abstract final class ZarInventoryAccounting {
     if (key.startsWith('currency:')) return ZarAccountSystemRole.inventoryFx;
     if (key.startsWith('coin:')) return ZarAccountSystemRole.inventoryCoin;
     if (key.startsWith('silver:')) return ZarAccountSystemRole.inventorySilver;
+    if (key.startsWith('jewelry:')) return ZarAccountSystemRole.inventoryJewelry;
     return ZarAccountSystemRole.inventoryGold;
   }
 
   static bool isCoinKey(String key) => key.trim().startsWith('coin:');
 
   static bool isSilverKey(String key) => key.trim().startsWith('silver:');
+
+  static bool isJewelryKey(String key) =>
+      key.trim().startsWith(ZarAssetIdentity.jewelryPiecePrefix);
 
   static String coinCatalogId(ZarAssetIdentity asset) {
     if (asset.assetType != ZarAssetType.coin) {
@@ -280,6 +286,22 @@ abstract final class ZarCoinIdentityGate {
         'عیار کاتالوگ سکه پارسیان باید عیار پشتیبانی‌شده بین ۱ تا ۱۰۰۰ باشد.',
       );
     }
+  }
+}
+
+/// Fail-closed unique jewelry-piece identity.
+abstract final class ZarJewelryIdentityGate {
+  static void requireStructural(ZarAssetIdentity asset) {
+    if (asset.assetType != ZarAssetType.jewelry) return;
+    if (!asset.isJewelryPiece) {
+      throw FormatException(
+        'هویت جواهر باید jewelry:piece:<pieceId> باشد: ${asset.key}',
+      );
+    }
+    ZarAssetIdentity.assertJewelryIdSegment(
+      asset.jewelryPieceId ?? '',
+      label: 'pieceId',
+    );
   }
 }
 

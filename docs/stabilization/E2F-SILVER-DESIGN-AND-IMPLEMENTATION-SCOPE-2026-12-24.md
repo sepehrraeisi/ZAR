@@ -418,9 +418,10 @@ Independent nonconflicting work that remains outside this mission: E2-G jewelry,
 **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**
 
-Corrected scope was independently accepted (`6494417062`). The owner approved the silver accounting policy and authorized integrated bounded DEV implementation. Independent implementation review `6513481498` found E2-F **NOT ACCEPTED**. Residual independent review `6513746650` found corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` **NOT ACCEPTED**. Residual-corrected engineering `f2835521e5d21671ff1384d9e6c11172f7de2738` was reviewed `6514230939` **NOT ACCEPTED**. R3b/R4b-corrected engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260` was independently accepted by `6514459116`. Do not reopen without a material regression. E2-G design/scope preparation is a separate docs-only package; jewelry engineering is not authorized.
+Corrected scope was independently accepted (`6494417062`). The owner approved the silver accounting policy and authorized integrated bounded DEV implementation. Independent implementation review `6513481498` found E2-F **NOT ACCEPTED**. Residual independent review `6513746650` found corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` **NOT ACCEPTED**. Residual-corrected engineering `f2835521e5d21671ff1384d9e6c11172f7de2738` was reviewed `6514230939` **NOT ACCEPTED**. R3b/R4b-corrected engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260` was independently accepted by `6514459116`. Do not reopen without a material regression. E2-G design/scope was independently accepted (`6514581153`). Owner-authorized E2-G implementation is a separate package and is not accepted by this E2-F document.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**STOP: E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**
+**STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**STOP: E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**

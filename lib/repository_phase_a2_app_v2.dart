@@ -1114,6 +1114,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
     final isCurrency = draft.asset == 'ارز' || draft.asset == 'وجه نقد';
     final isSilver = draft.asset == 'نقره';
+    final isJewelry = draft.asset == 'جواهر';
     final isManufactured = draft.asset == 'طلای ساخته‌شده' ||
         draft.asset.startsWith('mgold:piece:') ||
         draft.asset.startsWith('mgold:sku:');
@@ -1129,9 +1130,21 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     int? totalToman;
     String? tomanRate;
     if (!isSettlement) {
-      if (draft.tomanRate == null) {
+      if (isJewelry) {
+        final agreed = (draft.totalToman ?? draft.tomanRate ?? '').trim();
+        if (agreed.isEmpty) {
+          throw const FormatException('مبلغ توافق‌شده جواهر الزامی است.');
+        }
+        tomanRate = normalizeDecimal(agreed);
+        if (tomanRate.contains('.') &&
+            RegExp(r'[1-9]').hasMatch(tomanRate.split('.').last)) {
+          throw const FormatException(
+            'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.',
+          );
+        }
+      } else if (draft.tomanRate == null) {
         throw const FormatException('نرخ یا مبلغ معامله را وارد کنید.');
-      }
+      } else {
       tomanRate = normalizeDecimal(draft.tomanRate!);
       if (!isCurrency && tomanRate.contains('.')) {
         throw FormatException(
@@ -1139,6 +1152,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               ? 'قیمت نقره باید تومان صحیح باشد.'
               : 'قیمت طلا باید تومان صحیح باشد.',
         );
+      }
       }
       if (isCurrency) {
         totalToman = ZarFxQuickAddConsideration.resolveAgreedToman(
@@ -1163,6 +1177,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         totalToman = ZarSilverQuickAddSubmission.postedTradeToman(
           agreedTotalToman: draft.totalToman,
           previewFallback: BigInt.from(preview),
+        ).toInt();
+      } else if (isJewelry) {
+        final preview = draft.tomanRate == null
+            ? BigInt.zero
+            : BigInt.parse(normalizeDecimal(draft.tomanRate!).split('.').first);
+        totalToman = ZarJewelryQuickAddSubmission.postedTradeToman(
+          agreedTotalToman: draft.totalToman ?? draft.tomanRate,
+          previewFallback: preview,
         ).toInt();
       } else if (isManufactured) {
         // Manufactured unique-piece Quick Add uses sealed consideration
@@ -1281,6 +1303,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
             throw const FormatException(
               'مبلغ تسویه نقره باید تومان صحیح باشد.',
+            );
+          }
+          if (isJewelry &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'ارزش اختیاری جواهر باید تومان صحیح باشد.',
             );
           }
           settled = BigInt.parse(settledRaw.split('.').first);
@@ -1500,6 +1529,58 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 effectiveAt: effectiveAt,
                 deliveredQuantity: deliveredCanonical,
                 settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isJewelry &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarJewelryQuickAddSubmission().submitPostedTrade(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? draft.goldFineness ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: draft.totalToman,
+                previewFallback: total ?? BigInt.zero,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                serial: draft.jewelrySerial,
+                certificate: draft.jewelryCertificate,
+                sku: draft.jewelrySku,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                custody: draft.jewelryCustody,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isJewelry &&
+                  (draft.operation == 'دریافت' || draft.operation == 'تحویل'))
+            ? const ZarJewelryQuickAddSubmission().submitNativeSettlement(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? draft.goldFineness ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                settledToman:
+                    (draft.settledToman == null ||
+                        draft.settledToman!.trim().isEmpty)
+                    ? null
+                    : settled,
+                custody: draft.jewelryCustody,
+                serial: draft.jewelrySerial,
+                certificate: draft.jewelryCertificate,
                 opsWriter: writeQuickAddOps,
               )
             : (isSilver &&
@@ -2574,6 +2655,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
+        jewelryPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarJewelryProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -3022,6 +3112,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
+          jewelryReportsFa: ZarJewelryProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
         ),
       ),
     );
@@ -3328,7 +3425,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             fxInventoryFa: fxFa,
             coinInventoryFa: coinFa,
             silverInventoryFa: silverFa,
-            jewelryCatalogFa: '—',
+            jewelryCatalogFa: (_accountingRepo != null && _accountingRepo!.isReady)
+                ? ZarJewelryProductionConsumers.home(
+                    accountingRepo: _accountingRepo!,
+                    permissions: permissions,
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                    quotes: _accountingRepo!.db.listMarketRateQuotes(
+                      widget.businessId,
+                    ),
+                  ).dashboardFa
+                : '—',
             financialUnavailable: financialUnavailable,
           ),
           permissions: permissions,
@@ -3566,6 +3674,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
                 return ZarSilverProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        jewelryCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarJewelryProductionConsumers.cashbox(
                   accountingRepo: _accountingRepo!,
                   permissions: _resolveFinancialPermissions(),
                   workspaceId: widget.businessId,

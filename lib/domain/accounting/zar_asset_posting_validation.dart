@@ -117,6 +117,22 @@ abstract final class ZarAssetPostingValidation {
         // Unique piece: quantity is sealed net alloy grams (design A–D).
         _requireMetalFinenessForManufactured(asset);
         return _canonicalMetalQuantity(parsed, unitLabel);
+      case ZarAssetType.jewelry:
+        ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+          asset,
+          actionFa: 'مقدارگذاری',
+        );
+        ZarJewelryIdentityGate.requireStructural(asset);
+        if (parsed.scale != 0 || parsed.toString() != '1') {
+          throw const FormatException(
+            'قطعه یکتای جواهر تفکیک‌ناپذیر است؛ تعداد باید دقیقاً ۱ باشد.',
+          );
+        }
+        return ZarCanonicalPostingQuantity(
+          quantity: '1',
+          unitLabel: 'piece',
+          sourceUnit: unitLabel,
+        );
     }
   }
 
@@ -174,6 +190,9 @@ abstract final class ZarAssetPostingValidation {
     if (asset.assetType == ZarAssetType.silver) {
       ZarSilverIdentityGate.requireStructural(asset);
     }
+    if (asset.assetType == ZarAssetType.jewelry) {
+      ZarJewelryIdentityGate.requireStructural(asset);
+    }
   }
 
   static void _requireMetalFineness(ZarAssetIdentity asset) {
@@ -227,6 +246,11 @@ abstract final class ZarAssetPostingValidation {
         if (!ok.contains(u) &&
             u != asset.key.substring('coin:'.length).toLowerCase()) {
           throw FormatException('واحد تعداد سکه نامعتبر است: $unitLabel');
+        }
+      case ZarAssetType.jewelry:
+        const ok = {'piece', 'pieces', 'count', 'عدد', 'قطعه'};
+        if (!ok.contains(u)) {
+          throw FormatException('واحد قطعه جواهر نامعتبر است: $unitLabel');
         }
     }
   }

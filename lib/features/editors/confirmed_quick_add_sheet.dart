@@ -111,11 +111,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   String _fulfillmentMode = 'کامل';
   final _deliveredQty = TextEditingController();
   final _settledToman = TextEditingController();
+  final _jewelryMetal = TextEditingController();
+  final _jewelryStone = TextEditingController();
+  final _jewelryFineness = TextEditingController(text: '750');
+  final _jewelrySerial = TextEditingController();
+  final _jewelryCertificate = TextEditingController();
+  bool _jewelryCustody = false;
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
   bool get _isTrade => _operation == 'خرید' || _operation == 'فروش';
   bool get _isGold => _asset == 'طلا';
   bool get _isSilver => _asset == 'نقره';
+  bool get _isJewelry => _asset == 'جواهر';
   bool get _isWeightMetal => _isGold || _isSilver;
   bool get _isCash => _asset == 'وجه نقد';
   bool get _isCurrency => _asset == 'ارز' || _isCash;
@@ -208,7 +215,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         }
         if (widget.initialAsset == 'نقره') {
           _fineness.text = toPersianNumberText(zarDefaultSilverFineness);
-        } else if (widget.initialAsset != 'طلا') {
+        } else if (widget.initialAsset != 'طلا' &&
+            widget.initialAsset != 'جواهر') {
           _fineness.text = toPersianNumberText(preferences.goldPurity);
         }
         _reference.text = preferences.priceUnit == ZarGoldUnit.gram
@@ -249,6 +257,11 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _agreedConsideration,
       _deliveredQty,
       _settledToman,
+      _jewelryMetal,
+      _jewelryStone,
+      _jewelryFineness,
+      _jewelrySerial,
+      _jewelryCertificate,
     ]) {
       controller.dispose();
     }
@@ -367,6 +380,23 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             row.weight.text.trim().isEmpty) {
           return false;
         }
+      }
+      return true;
+    }
+    if (_isJewelry) {
+      if (_fineness.text.trim().isEmpty) return false;
+      if (_jewelryMetal.text.trim().isEmpty ||
+          _jewelryStone.text.trim().isEmpty ||
+          _jewelryFineness.text.trim().isEmpty) {
+        return false;
+      }
+      if (_amount.text.trim().isEmpty) _amount.text = '1';
+      if (normalizeDecimal(_amount.text) != '1') return false;
+      if (_isTrade && _rateError() != null && _agreedConsideration.text.trim().isEmpty) {
+        return false;
+      }
+      if (_isSettlement && _settlementValue && _rate.text.trim().isEmpty) {
+        return false;
       }
       return true;
     }
@@ -610,14 +640,29 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
-    if (_isSilver &&
+    if ((_isSilver || _isJewelry) &&
         (_operation == 'خرید' || _operation == 'فروش') &&
         _agreedConsideration.text.trim().isNotEmpty) {
       final agreed = normalizeDecimal(_agreedConsideration.text.trim());
       if (agreed.contains('.') &&
           RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
         setState(() {
-          _error = 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
+          _error = _isJewelry
+              ? 'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.'
+              : 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
+        });
+        return;
+      }
+    }
+    if (_isJewelry &&
+        _isSettlement &&
+        _settlementValue &&
+        _rate.text.trim().isNotEmpty) {
+      final valued = normalizeDecimal(_rate.text.trim());
+      if (valued.contains('.') &&
+          RegExp(r'[1-9]').hasMatch(valued.split('.').last)) {
+        setState(() {
+          _error = 'ارزش اختیاری جواهر باید تومان صحیح باشد.';
         });
         return;
       }
@@ -638,9 +683,20 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       customReminderAt: _isSettlement ? _customReminderAt : null,
       note: _note.text.trim(),
       currencyCode: _isCurrency ? (_currencyCode ?? 'TOMAN') : null,
-      goldFineness: _isWeightMetal
+      goldFineness: _isJewelry
+          ? _fineness.text.trim()
+          : _isWeightMetal
           ? normalizeGoldFineness(_fineness.text)
           : null,
+      jewelryPieceId: _isJewelry ? _fineness.text.trim() : null,
+      jewelryMetalNetGrams: _isJewelry ? _jewelryMetal.text.trim() : null,
+      jewelryStoneCarats: _isJewelry ? _jewelryStone.text.trim() : null,
+      jewelryMetalFineness: _isJewelry
+          ? normalizeGoldFineness(_jewelryFineness.text)
+          : null,
+      jewelrySerial: _isJewelry ? _jewelrySerial.text.trim() : null,
+      jewelryCertificate: _isJewelry ? _jewelryCertificate.text.trim() : null,
+      jewelryCustody: _isJewelry && _jewelryCustody,
       goldPriceReferenceFineness: _isWeightMetal && pricing != null
           ? normalizeGoldFineness(
               _isSilver && _reference.text.trim().isEmpty
@@ -650,15 +706,27 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           : null,
       goldInputUnit: _isWeightMetal ? _weightUnit.name : null,
       goldPriceUnit: _isWeightMetal && pricing != null ? _priceUnit.name : null,
-      tomanRate: switch (pricing) {
-        ZarGoldDealPricing(:final pricePerUnitToman) ||
-        ZarSilverDealPricing(
-          :final pricePerUnitToman,
-        ) => pricePerUnitToman.wholeTomans.toString(),
-        ZarCurrencyDealPricing(:final tomanPerUnit) => tomanPerUnit,
-        _ => null,
-      },
-      totalToman: _postedGoldConsideration(pricing),
+      tomanRate: _isJewelry
+          ? (_agreedConsideration.text.trim().isNotEmpty
+                ? normalizeDecimal(_agreedConsideration.text.trim())
+                : (_rate.text.trim().isEmpty
+                      ? null
+                      : normalizeDecimal(_rate.text.trim())))
+          : switch (pricing) {
+              ZarGoldDealPricing(:final pricePerUnitToman) ||
+              ZarSilverDealPricing(
+                :final pricePerUnitToman,
+              ) => pricePerUnitToman.wholeTomans.toString(),
+              ZarCurrencyDealPricing(:final tomanPerUnit) => tomanPerUnit,
+              _ => null,
+            },
+      totalToman: _isJewelry
+          ? (_agreedConsideration.text.trim().isNotEmpty
+                ? normalizeDecimal(_agreedConsideration.text.trim())
+                : (_rate.text.trim().isEmpty
+                      ? null
+                      : normalizeDecimal(_rate.text.trim())))
+          : _postedGoldConsideration(pricing),
       coinLines: coinData?.lines ?? const [],
       coinDealPricing: coinData?.dealPricing,
       coinSettlementValuation: coinData?.settlementValuation,
@@ -677,7 +745,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
                 : _fulfillmentMode == 'بدون'
                 ? '0'
                 : _settledToman.text.trim())
-          : null,
+          : (_isJewelry &&
+                    _isSettlement &&
+                    _settlementValue &&
+                    _rate.text.trim().isNotEmpty
+                ? normalizeDecimal(_rate.text.trim())
+                : null),
       operationIdentity: _stableOperationId ??= zarNewId('n'),
       meltedLotId: _isGold && _operation == 'فروش'
           ? _meltedLotId.text.trim()
@@ -772,14 +845,15 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   }
 
   String? _postedGoldConsideration(ZarDealPricing? pricing) {
-    if ((_isGold || _isSilver || _asset == 'ارز') &&
+    if (((_isGold || _isSilver || _asset == 'ارز') || _isJewelry) &&
         (_operation == 'خرید' || _operation == 'فروش')) {
       final agreed = _agreedConsideration.text.trim();
       if (agreed.isNotEmpty) {
         final normalized = normalizeDecimal(agreed);
-        // Silver agreed consideration stays exact; fractional Toman is not
-        // silently truncated. The production shell fail-closes instead.
+        // Silver and jewelry agreed consideration stay exact; fractional Toman
+        // is not silently truncated. The production shell fail-closes instead.
         if (_isSilver) return normalized;
+        if (_isJewelry) return normalized;
         return normalized.split('.').first;
       }
     }
@@ -794,6 +868,24 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     final unit = _isWeightMetal
         ? (_weightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال')
         : zarCurrencyCodeLabel(_currencyCode);
+    if (_isJewelry) {
+      final pieceId = _fineness.text.trim();
+      final identity =
+          '${_person!.name}\nجواهر $pieceId\nتعداد: ۱ قطعه\nفلز ${_jewelryMetal.text.trim()} گرم\nسنگ ${_jewelryStone.text.trim()} قیراط';
+      if (_isTrade) {
+        final posted = (_postedGoldConsideration(pricing) ?? '').trim();
+        if (posted.isEmpty) {
+          throw const FormatException(
+            'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.',
+          );
+        }
+        return '$identity\nمبلغ توافق‌شده: ${toPersianNumberText(posted)} تومان';
+      }
+      if (_isSettlement && _settlementValue && pricing != null) {
+        return '$identity\nارزش اختیاری: ${toPersianNumberText(pricing.totalToman.wholeTomans.toString())} تومان';
+      }
+      return identity;
+    }
     if (_isSilver) {
       final fineness = normalizeGoldFineness(_fineness.text);
       final identity =
@@ -1027,8 +1119,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
 
   List<String> _filteredAssetChoices() {
     final base = _isSettlement
-        ? ['وجه نقد', 'طلا', 'نقره', 'سکه', 'ارز']
-        : ['طلا', 'نقره', 'سکه', 'ارز'];
+        ? ['وجه نقد', 'طلا', 'نقره', 'جواهر', 'سکه', 'ارز']
+        : ['طلا', 'نقره', 'جواهر', 'سکه', 'ارز'];
     final enabled = widget.enabledTradingAssetLabels;
     if (enabled == null || enabled.isEmpty) return base;
     final filtered = base
@@ -1250,6 +1342,71 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     else
       _amountField(),
     if (_isWeightMetal) _metalPurityPicker(),
+    if (_isJewelry) ...[
+      const SizedBox(height: 10),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-piece-id'),
+        controller: _fineness,
+        decoration: const InputDecoration(labelText: 'شناسه قطعه جواهر'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-metal'),
+        controller: _jewelryMetal,
+        decoration: const InputDecoration(labelText: 'وزن خالص فلز (گرم)'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-stone'),
+        controller: _jewelryStone,
+        decoration: const InputDecoration(labelText: 'سنگ (قیراط)'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-fineness'),
+        controller: _jewelryFineness,
+        decoration: const InputDecoration(labelText: 'عیار فلز'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-serial'),
+        controller: _jewelrySerial,
+        decoration: const InputDecoration(labelText: 'سریال (اختیاری)'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      TextField(
+        key: const ValueKey('quick-add-jewelry-certificate'),
+        controller: _jewelryCertificate,
+        decoration: const InputDecoration(labelText: 'شماره گواهی (اختیاری)'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+      if (_isSettlement)
+        SwitchListTile(
+          key: const ValueKey('quick-add-jewelry-custody'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('قطعه امانی'),
+          value: _jewelryCustody,
+          onChanged: (v) => setState(() => _jewelryCustody = v),
+        ),
+    ],
     if (_isGold && _operation == 'فروش') ...[
       const SizedBox(height: 10),
       TextField(
@@ -1532,7 +1689,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
       ),
     ],
-    if ((_isGold || _isSilver || _asset == 'ارز') &&
+    if (((_isGold || _isSilver || _asset == 'ارز') || _isJewelry) &&
         (_operation == 'خرید' || _operation == 'فروش')) ...[
       const SizedBox(height: 10),
       TextField(

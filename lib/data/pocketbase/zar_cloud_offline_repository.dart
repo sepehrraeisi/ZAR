@@ -716,6 +716,9 @@ class ZarCloudOfflineRepository
                     ) ||
                     msg.toLowerCase().contains(
                       'silver sale cogs precondition failed',
+                    ) ||
+                    msg.toLowerCase().contains(
+                      'jewelry sale cogs precondition failed',
                     )) {
                   await acctOutbox.markStatus(
                     entry.id,
@@ -2286,6 +2289,8 @@ class ZarCloudOfflineRepository
 
   bool _isSilverKey(String key) => key.startsWith('silver:');
 
+  bool _isJewelryKey(String key) => key.startsWith('jewelry:piece:');
+
   /// True when posting this pending native-FX sale would change immutable COGS
   /// because the server allocates from its current cost layer.
   Future<bool> _fxSaleWouldRepriceOnServerPost({
@@ -2422,11 +2427,47 @@ class ZarCloudOfflineRepository
     )) {
       return true;
     }
-    return _isPendingSilverSale(
+    if (await _isPendingSilverSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    )) {
+      return true;
+    }
+    return _isPendingJewelrySale(
       eventId: eventId,
       command: command,
       envelope: envelope,
     );
+  }
+
+  Future<bool> _isPendingJewelrySale({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    if ('${command['economicType'] ?? ''}' != 'delivery') return false;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final asset = await _deliveryAssetIdentity(
+      deliveryCommand: command,
+      deliveryEnvelope: envelope,
+    );
+    if (!_isJewelryKey(asset)) return false;
+    try {
+      final moves = accounting.rawDatabase.select(
+        '''SELECT quantity_delta FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+        [_remote.workspaceId, eventId, asset],
+      );
+      for (final row in moves) {
+        final delta = '${row['quantity_delta'] ?? '0'}'.trim();
+        if (delta.startsWith('-') && delta != '-0') return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
   }
 
   Future<bool> _isPendingSilverSale({
@@ -2537,7 +2578,12 @@ class ZarCloudOfflineRepository
       command: command,
       envelope: envelope,
     );
-    if (!pendingFx && !pendingCoin && !pendingSilver) {
+    final pendingJewelry = await _isPendingJewelrySale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    );
+    if (!pendingFx && !pendingCoin && !pendingSilver && !pendingJewelry) {
       return body;
     }
     final accounting = _accounting;
@@ -2557,6 +2603,8 @@ class ZarCloudOfflineRepository
               ? ZarAccountSystemRole.inventoryCoin
               : pendingSilver
               ? ZarAccountSystemRole.inventorySilver
+              : pendingJewelry
+              ? ZarAccountSystemRole.inventoryJewelry
               : ZarAccountSystemRole.inventoryFx,
         ],
       );

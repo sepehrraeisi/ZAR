@@ -93,6 +93,7 @@ List<ZarAccount> zarBootstrapDefaultChartOfAccounts({
       name: 'موجودی جواهر',
       type: ZarAccountType.asset,
       normal: ZarNormalBalance.debit,
+      role: ZarAccountSystemRole.inventoryJewelry,
       parent: 'acct-1000',
     ),
     acct(
@@ -256,6 +257,14 @@ List<ZarAccount> zarBootstrapDefaultChartOfAccounts({
       name: 'درآمد اجرت',
       type: ZarAccountType.revenue,
       normal: ZarNormalBalance.credit,
+      parent: 'acct-4000',
+    ),
+    acct(
+      code: '4600',
+      name: 'فروش جواهر',
+      type: ZarAccountType.revenue,
+      normal: ZarNormalBalance.credit,
+      role: ZarAccountSystemRole.revenueJewelry,
       parent: 'acct-4000',
     ),
     acct(

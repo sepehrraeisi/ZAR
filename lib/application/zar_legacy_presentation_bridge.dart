@@ -468,6 +468,8 @@ class ZarLegacyPresentationBridge {
                   '${toPersianDigits(line.quantity.toString())} × ${line.coinTypeNameSnapshot}',
             )
             .join(' • ');
+      case ZarJewelryAssetAmount(:final value):
+        return toPersianDigits(value.pieceCount);
     }
   }
 
@@ -477,6 +479,7 @@ class ZarLegacyPresentationBridge {
     ZarCurrencyAssetAmount(:final value) =>
       value.code == 'TOMAN' ? 'وجه نقد' : 'ارز',
     ZarCoinBundleAmount() => 'سکه',
+    ZarJewelryAssetAmount() => 'قطعه جواهر',
   };
 
   List<AppCoinLine> _coinLinesToUi(

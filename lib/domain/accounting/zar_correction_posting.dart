@@ -237,6 +237,20 @@ abstract final class ZarCorrectionPosting {
         );
       }
     }
+    if (asset.assetType == ZarAssetType.jewelry) {
+      ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+        asset,
+        actionFa: sale ? 'برگشت فروش جواهر' : 'برگشت خرید جواهر',
+      );
+      ZarJewelryIdentityGate.requireStructural(asset);
+      store.ensureInventoryJewelryRole();
+      store.ensureJewelryRevenueAccount();
+      if (store.historicalJewelryCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی جواهر روی حساب ۱۴۰۰ قابل اثبات نیست؛ برگشت جواهر مسدود است.',
+        );
+      }
+    }
     // B4 narrow sale/returns gate (not the broad manufactured QA flag).
     ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
       asset,
@@ -349,7 +363,7 @@ abstract final class ZarCorrectionPosting {
       );
     }
     // B4-R2: unique manufactured pieces are indivisible — reject before mutation.
-    if (asset.isManufacturedPiece) {
+    if (asset.isManufacturedPiece || asset.isJewelryPiece) {
       if (ZarExactDecimal.parse(alreadyQty).unscaled > BigInt.zero) {
         throw const FormatException(
           'برگشت تکراری قطعه یکتا رد شد.',
@@ -414,18 +428,20 @@ abstract final class ZarCorrectionPosting {
     late final ZarCostBasisLayer nextLayer;
     if (sale) {
       // Unique manufactured pieces restore SID only — never melted WAC fallback.
-      final restoreMethod = asset.isManufacturedPiece
+      final restoreMethod = (asset.isManufacturedPiece || asset.isJewelryPiece)
           ? 'specific_identification'
           : (layer?.method ?? store.policy.meltedGoldCostMethod);
-      if (asset.isManufacturedPiece &&
+      if ((asset.isManufacturedPiece || asset.isJewelryPiece) &&
           layer != null &&
           layer.method != 'specific_identification') {
         throw const FormatException(
-          'بازگردانی بهای قطعه ساخته‌شده فقط با شناسایی ویژه مجاز است.',
+          'بازگردانی بهای قطعه یکتا فقط با شناسایی ویژه مجاز است.',
         );
       }
       nextLayer = ZarMovingWeightedAverage.acquireOnto(
-        existing: asset.isManufacturedPiece ? null : layer,
+        existing: (asset.isManufacturedPiece || asset.isJewelryPiece)
+            ? null
+            : layer,
         workspaceId: event.workspaceId,
         asset: asset,
         acquiredQuantity: take,
@@ -512,6 +528,16 @@ abstract final class ZarCorrectionPosting {
     }
     final memo =
         'returnOf=$originalId;qty=$take;cost=$costPortion;consideration=$moneyPortion;reason=$reason';
+    if (asset.isJewelryPiece) {
+      final catalog = store.jewelryCatalog.require(asset.jewelryPieceId ?? '');
+      store.jewelryCatalog.upsert(
+        catalog.copyWith(
+          active: sale,
+          ownership: ZarOwnershipKind.owned,
+          cashboxId: cashboxId,
+        ),
+      );
+    }
     return ZarCorrectionEffects(
       journals: [
         _journal(
@@ -661,6 +687,8 @@ abstract final class ZarCorrectionPosting {
     ZarAccountSystemRole.inventoryFx,
     ZarAccountSystemRole.inventoryCoin,
     ZarAccountSystemRole.inventorySilver,
+    ZarAccountSystemRole.inventoryJewelry,
+    ZarAccountSystemRole.revenueJewelry,
     ZarAccountSystemRole.arControl,
     ZarAccountSystemRole.apControl,
     ZarAccountSystemRole.cogs,
@@ -943,7 +971,8 @@ abstract final class ZarCorrectionPosting {
     // sales-role tag on the default COA.
     return line.accountId == 'acct-4400' ||
         line.accountId == 'acct-4300' ||
-        line.accountId == 'acct-4200';
+        line.accountId == 'acct-4200' ||
+        line.accountId == 'acct-4600';
   }
 
   static ({String qty, BigInt cost, BigInt money}) _priorReturns(
