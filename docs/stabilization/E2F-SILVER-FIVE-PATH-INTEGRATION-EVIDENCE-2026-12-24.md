@@ -342,12 +342,12 @@ GitGuardian NEUTRAL, skipped, pending, or failed is not SUCCESS. Documentation-o
 - Zero-cost original-cost silver sale returns remain held.
 - Live backup drain SKIP is not PASS. Live disposable PB snapshot import SKIP is not PASS.
 - Draft [#228](https://github.com/sepehrraeisi/ZAR/pull/228), original CI pin Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229), corrected CI pin Draft [#230](https://github.com/sepehrraeisi/ZAR/pull/230), residual CI pin Draft [#231](https://github.com/sepehrraeisi/ZAR/pull/231), and R3b/R4b CI pin Draft [#232](https://github.com/sepehrraeisi/ZAR/pull/232) remain Draft/unmerged.
-- Next authorized action after E2-F acceptance: independent review of the prepared E2-G jewelry design/scope. Do not start E2-G engineering.
+- Next authorized action: independent review of the corrected E2-G jewelry design/scope after review `6514524062` found the uncorrected scope **NOT ACCEPTED YET**. Do not start E2-G engineering.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
-**STOP: E2-G ENGINEERING — NOT STARTED.**
+**STOP: E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E2-G ENGINEERING — NOT STARTED / NOT AUTHORIZED.**
 
 ---
 
@@ -552,8 +552,8 @@ Original Draft #229, corrected Draft #230, and residual Draft #231 remain unchan
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
-**STOP: E2-G ENGINEERING — NOT STARTED.**
+**STOP: E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E2-G ENGINEERING — NOT STARTED / NOT AUTHORIZED.**
 
 ---
 
@@ -575,5 +575,5 @@ Independent review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#p
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
-**STOP: E2-G ENGINEERING — NOT STARTED.**
+**STOP: E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E2-G ENGINEERING — NOT STARTED / NOT AUTHORIZED.**
