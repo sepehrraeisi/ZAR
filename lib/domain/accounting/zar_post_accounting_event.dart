@@ -1636,14 +1636,20 @@ class ZarPostAccountingEvent {
         'تحویل مالکیتی جواهر با transferControl به امانت تبدیل نمی‌شود.',
       );
     }
-    final requestedAssetKey =
-        '${command.payload['assetIdentityKey'] ?? ''}'.trim();
+    final rawRequestedAssetKey =
+        '${command.payload['assetIdentityKey'] ?? ''}';
     if (target.assetIdentity.isJewelryPiece &&
-        requestedAssetKey.isNotEmpty &&
-        requestedAssetKey != target.assetIdentity.key) {
-      throw const FormatException(
-        'قطعه تحویل با تعهد اصلی جواهر هم‌خوان نیست.',
-      );
+        rawRequestedAssetKey.isNotEmpty) {
+      if (rawRequestedAssetKey != rawRequestedAssetKey.trim()) {
+        throw const FormatException(
+          'شناسه جواهر نباید فاصلهٔ ابتدا/انتها داشته باشد.',
+        );
+      }
+      if (rawRequestedAssetKey != target.assetIdentity.key) {
+        throw const FormatException(
+          'قطعه تحویل با تعهد اصلی جواهر هم‌خوان نیست.',
+        );
+      }
     }
     final transferControl =
         (target.economicKind == ZarObligationEconomicKind.custody)
@@ -3054,9 +3060,10 @@ class ZarPostAccountingEvent {
 
 ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   final type = (payload['assetType'] as String?)?.toLowerCase();
+  final jewelryIntent =
+      '${payload['assetType'] ?? ''}'.trim().toLowerCase() == 'jewelry';
   final manufacturedIntent =
       type == 'manufactured' || type == 'manufacturedgold' || type == 'mgold';
-  final jewelryIntent = type == 'jewelry';
   final key = payload['assetIdentityKey'] as String?;
   if (key != null && key.isNotEmpty) {
     final parsed = ZarAssetIdentity.parse(key);
@@ -3080,9 +3087,8 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
       );
     }
     if (parsed.isJewelryPiece &&
-        type != null &&
-        type.isNotEmpty &&
-        type != 'jewelry') {
+        '${payload['assetType'] ?? ''}'.trim().isNotEmpty &&
+        !jewelryIntent) {
       throw const FormatException(
         'هویت جواهر با نوع دارایی غیرجواهر هم‌خوان نیست.',
       );
@@ -3102,7 +3108,7 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
     ZarSilverIdentityGate.requireExplicitFinenessInput(fineness);
     return ZarAssetIdentity.silver(fineness: fineness);
   }
-  if (type == 'jewelry') {
+  if (jewelryIntent) {
     final pieceId = (payload['jewelryPieceId'] as String?)?.trim() ??
         (payload['pieceId'] as String?)?.trim();
     if (pieceId == null || pieceId.isEmpty) {

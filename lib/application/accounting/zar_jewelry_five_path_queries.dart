@@ -61,6 +61,10 @@ class ZarJewelryFivePathSnapshot {
     this.gl1430,
     this.workspaceGl1430,
     this.workspaceCashToman,
+    this.custodyOpen = 0,
+    this.workspaceRecognizedAr,
+    this.workspaceRecognizedAp,
+    this.workspaceExecutoryToman,
   });
 
   factory ZarJewelryFivePathSnapshot.unavailable(String reason) =>
@@ -87,6 +91,10 @@ class ZarJewelryFivePathSnapshot {
         denialFa: reason,
         workspaceGl1430: null,
         workspaceCashToman: null,
+        custodyOpen: 0,
+        workspaceRecognizedAr: null,
+        workspaceRecognizedAp: null,
+        workspaceExecutoryToman: null,
       );
 
   final bool available;
@@ -112,6 +120,10 @@ class ZarJewelryFivePathSnapshot {
   final BigInt? gl1430;
   final BigInt? workspaceGl1430;
   final BigInt? workspaceCashToman;
+  final int custodyOpen;
+  final BigInt? workspaceRecognizedAr;
+  final BigInt? workspaceRecognizedAp;
+  final BigInt? workspaceExecutoryToman;
 }
 
 /// Canonical jewelry five-path read model. One ledger, one reporting engine.
@@ -164,6 +176,7 @@ class ZarJewelryFivePathQueries {
     }
 
     final pieces = <ZarJewelryPieceProjection>[];
+    final jewelryLocations = <String, String>{};
     var ownedCount = 0;
     var physicalCount = 0;
     var consignedCount = 0;
@@ -197,6 +210,9 @@ class ZarJewelryFivePathQueries {
         }
       }
       final catalogOnly = !sawVisibleMovement;
+      if (sawVisibleMovement) {
+        jewelryLocations[identity.key] = location;
+      }
       if (catalogOnly) {
         if (cashboxFilter.isNotEmpty || personFilter.isNotEmpty) {
           continue;
@@ -277,16 +293,14 @@ class ZarJewelryFivePathQueries {
     var recognizedAr = BigInt.zero;
     var recognizedAp = BigInt.zero;
     var executoryToman = BigInt.zero;
+    var workspaceRecognizedAr = BigInt.zero;
+    var workspaceRecognizedAp = BigInt.zero;
+    var workspaceExecutoryToman = BigInt.zero;
     var nativeOpen = 0;
     var custodyOpen = 0;
     for (final o in store.obligations.values) {
       if (!eventVisible(o.eventId)) continue;
       if (asOf != null && o.openedAt.toUtc().isAfter(asOfUtc)) continue;
-      if (personFilter.isNotEmpty && o.personId != personFilter) continue;
-      if (cashboxFilter.isNotEmpty) {
-        final intended = (o.intendedCashboxId ?? '').trim();
-        if (intended.isNotEmpty && intended != cashboxFilter) continue;
-      }
       final scoped = ZarObligationScope.remaining(
         store: store,
         obligation: o,
@@ -296,6 +310,35 @@ class ZarJewelryFivePathQueries {
       if (scoped.isUnsafe) incomplete = true;
       if (!scoped.isOpenForScope) continue;
       final jewelryNative = o.assetIdentity.isJewelryPiece;
+      final jewelryMoney = o.assetIdentity.key == 'currency:TOMAN' &&
+          _jewelryLinkedMoney(store, o);
+      final rem = BigInt.tryParse(scoped.remainingQuantity) ?? BigInt.zero;
+      if (jewelryMoney) {
+        if (o.economicKind == ZarObligationEconomicKind.recognizedReceivable) {
+          workspaceRecognizedAr += rem;
+        } else if (o.economicKind ==
+            ZarObligationEconomicKind.recognizedPayable) {
+          workspaceRecognizedAp += rem;
+        } else if (o.economicKind == ZarObligationEconomicKind.executoryTrade) {
+          workspaceExecutoryToman += rem;
+        }
+      }
+      if (personFilter.isNotEmpty && o.personId != personFilter) continue;
+      if (cashboxFilter.isNotEmpty) {
+        if (jewelryNative) {
+          final loc = (jewelryLocations[o.assetIdentity.key] ??
+                  o.intendedCashboxId ??
+                  '')
+              .trim();
+          if (loc != cashboxFilter) continue;
+        } else if (jewelryMoney) {
+          // Monetary jewelry AP/AR/executory remain workspace-level.
+          continue;
+        } else {
+          final intended = (o.intendedCashboxId ?? '').trim();
+          if (intended.isNotEmpty && intended != cashboxFilter) continue;
+        }
+      }
       if (jewelryNative && o.economicKind == ZarObligationEconomicKind.custody) {
         custodyOpen += 1;
         continue;
@@ -304,9 +347,7 @@ class ZarJewelryFivePathQueries {
         nativeOpen += 1;
         continue;
       }
-      if (o.assetIdentity.key != 'currency:TOMAN') continue;
-      if (!_jewelryLinkedMoney(store, o)) continue;
-      final rem = BigInt.tryParse(scoped.remainingQuantity) ?? BigInt.zero;
+      if (!jewelryMoney) continue;
       if (o.economicKind == ZarObligationEconomicKind.recognizedReceivable) {
         recognizedAr += rem;
       } else if (o.economicKind ==
@@ -432,7 +473,16 @@ class ZarJewelryFivePathQueries {
       '$cashLabel: ${canSensitive ? (personFilter.isNotEmpty && cashboxFilter.isEmpty ? '—' : cash.toString()) : '—'}',
       if (scopedView)
         'نقد کل فضای کاری: ${canSensitive ? workspaceCash.toString() : '—'}',
-      'تعهد اجرایی تومان: ${money(executoryToman)}',
+      if (cashboxFilter.isNotEmpty)
+        'تعهد اجرایی تومان این صندوق: ${money(executoryToman)}'
+      else
+        'تعهد اجرایی تومان: ${money(executoryToman)}',
+      if (cashboxFilter.isNotEmpty)
+        'AR فضای کاری: ${money(workspaceRecognizedAr)}',
+      if (cashboxFilter.isNotEmpty)
+        'AP فضای کاری: ${money(workspaceRecognizedAp)}',
+      if (cashboxFilter.isNotEmpty)
+        'تعهد اجرایی فضای کاری: ${money(workspaceExecutoryToman)}',
       'تعهد بومی قطعه: $nativeOpen',
       'تعهد امانی: $custodyOpen',
     ].join(' · ');
@@ -449,8 +499,15 @@ class ZarJewelryFivePathQueries {
     final personFa = [
       'تعهد بومی جواهر: $nativeOpen',
       'تعهد امانی جواهر: $custodyOpen',
-      'AR: ${money(recognizedAr)}',
-      'AP: ${money(recognizedAp)}',
+      if (cashboxFilter.isNotEmpty) ...[
+        'AR این صندوق: ${money(recognizedAr)}',
+        'AP این صندوق: ${money(recognizedAp)}',
+        'AR فضای کاری: ${money(workspaceRecognizedAr)}',
+        'AP فضای کاری: ${money(workspaceRecognizedAp)}',
+      ] else ...[
+        'AR: ${money(recognizedAr)}',
+        'AP: ${money(recognizedAp)}',
+      ],
     ].join(' · ');
     final reportsFa = [
       dashboardFa,
@@ -489,6 +546,10 @@ class ZarJewelryFivePathQueries {
       gl1430: canSensitive ? (scopedView ? workspaceGl : gl) : null,
       workspaceGl1430: canSensitive ? workspaceGl : null,
       workspaceCashToman: canSensitive ? workspaceCash : null,
+      custodyOpen: custodyOpen,
+      workspaceRecognizedAr: canSensitive ? workspaceRecognizedAr : null,
+      workspaceRecognizedAp: canSensitive ? workspaceRecognizedAp : null,
+      workspaceExecutoryToman: canSensitive ? workspaceExecutoryToman : null,
     );
   }
 

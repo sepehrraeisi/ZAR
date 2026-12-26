@@ -3110,4 +3110,245 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  test(
+    'HTTP G-R3b padded jewelry intent, delivery identity, custody and exact delivery',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('gr3b');
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'gr3b-cash',
+      );
+      await cloudFor(db: h.db, repo: h.repo, remote: h.remote).drainOutbox();
+      final beforeIntent = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'gr3b-padded-intent-0001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetType': ' jewelry ',
+            'assetIdentityKey': 'gold:750',
+            'quantity': '10',
+            'unit': 'gram',
+            'amountToman': '8000000',
+            'tradeId': 'gr3b-mix',
+            'cashboxId': cash,
+            'fineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIntent,
+      );
+
+      final buy = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'gr3b-buy-pa-000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-A',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '8000000',
+          'tradeId': 'gr3b-pa',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(buy['replayed'] == true, isFalse);
+      final recvId = await jewelryReceiveObligation(
+        h.remote,
+        'jewelry:piece:P-A',
+      );
+      final beforePad = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'gr3b-pad-deliv-0001',
+          'economicType': 'delivery',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'obligationId': recvId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'transferControl': true,
+            'assetIdentityKey': ' jewelry:piece:P-A ',
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'gr3b-wrong-piece-001',
+          'economicType': 'delivery',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'obligationId': recvId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'transferControl': true,
+            'assetIdentityKey': 'jewelry:piece:P-B',
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforePad,
+      );
+      final recv = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'gr3b-exact-deliv-001',
+        'economicType': 'delivery',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'obligationId': recvId,
+          'quantity': '1',
+          'unit': 'piece',
+          'cashboxId': cash,
+          'transferControl': true,
+          'assetIdentityKey': 'jewelry:piece:P-A',
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(recv['replayed'] == true, isFalse);
+      expect(
+        serverCostLayer(
+          await h.remote.fetchAccountingSnapshot(),
+          'jewelry:piece:P-A',
+        ).carrying,
+        BigInt.from(8000000),
+      );
+
+      final buyH = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'gr3b-buy-ph-000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'personId': 'person-h',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-H',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '1000000',
+          'tradeId': 'gr3b-ph',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(buyH['replayed'] == true, isFalse);
+      final recvHId = await jewelryReceiveObligation(
+        h.remote,
+        'jewelry:piece:P-H',
+      );
+      final recvH = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'gr3b-recv-ph-00001',
+        'economicType': 'delivery',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'obligationId': recvHId,
+          'quantity': '1',
+          'unit': 'piece',
+          'cashboxId': cash,
+          'transferControl': false,
+          'assetIdentityKey': 'jewelry:piece:P-H',
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(recvH['replayed'] == true, isFalse);
+      String? custodyId;
+      final afterRecvH = await h.remote.fetchAccountingSnapshot();
+      for (final raw in (afterRecvH['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['economicKind'] ?? ''}' == 'custody' &&
+            '${data['assetIdentityKey'] ?? ''}' == 'jewelry:piece:P-H') {
+          custodyId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(custodyId, isNotNull);
+      final beforeConvert = serverFinancialIdentity(afterRecvH);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'gr3b-convert-000001',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+          'payload': {
+            'obligationId': custodyId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'personId': 'person-h',
+            'transferControl': true,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeConvert,
+      );
+      final retH = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'gr3b-return-ph-0001',
+        'economicType': 'delivery',
+        'effectiveAt': day.add(const Duration(hours: 3)).toIso8601String(),
+        'payload': {
+          'obligationId': custodyId,
+          'quantity': '1',
+          'unit': 'piece',
+          'cashboxId': cash,
+          'personId': 'person-h',
+          'transferControl': false,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(retH['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 }
