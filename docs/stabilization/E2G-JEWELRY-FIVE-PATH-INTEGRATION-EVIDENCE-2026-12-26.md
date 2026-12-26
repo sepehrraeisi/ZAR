@@ -1,8 +1,11 @@
 # E2-G — Unique-Piece Jewelry Five-Path Integration (DEV)
 
-**Package status:** **E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Package status:** **E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF CORRECTED ENGINEERING.**  
 **Date:** 2026-12-26  
-**This document:** consolidated implementation evidence for the authorized bounded unique-piece jewelry DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** consolidated implementation evidence for the authorized bounded unique-piece jewelry DEV package, including the G-R1–G-R6 material correction. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Historical engineering (NOT ACCEPTED):** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921`. Historical evidence `0953b9094a6f7366a58bfe92fb5a83bb37535e4f`. Historical pointer `875cf4422cca481180ceb956eeffedb5520ac2b3`. Historical CI pin Draft [#234](https://github.com/sepehrraeisi/ZAR/pull/234) remains immutable at `e9632da…`.  
+**Independent implementation review:** [`6515172019`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515172019) — **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.** Historical review outcome is preserved and not rewritten.  
+**Corrected engineering:** `4df3f697cf6174b08d86358d71664233e9aa7e3e` / tree `b4c080686aa906f95339e1b55ccb4549e558e038`. Correction CI pin Draft [#235](https://github.com/sepehrraeisi/ZAR/pull/235).  
 **Independent corrected-scope acceptance:** [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) — **E2-G — INDEPENDENT CORRECTED DESIGN/SCOPE REVIEW — ACCEPTED (BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY).** Reviewed pointer `241229529eede09a17bb8e3693ee225d2ca5495a`. Accepted scope blob `4f467fe21cf6812d28ef207e465dda18d433ee63`.  
 **Historical uncorrected-scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
 **Explicit owner policy approval and implementation authorization:** relayed in the 2026-12-26 owner mission. Owner statement: «سیاست پیشنهادی حسابداری جواهرات D1 تا D16 با تعویق D11-alt را مطابق دامنه اصلاح‌شده E2-G روی pointer 241229529eede09a17bb8e3693ee225d2ca5495a و بازبینی مستقل 6514581153 تأیید می‌کنم و مجوز پیاده‌سازی یکپارچه E2-G در دامنه محدود DEV را صادر می‌کنم.» This supersedes the previous implementation-not-authorized hold exclusively for the approved bounded DEV scope.  
@@ -250,9 +253,76 @@ Known limitations:
 
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**STOP: E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF CORRECTED ENGINEERING.**  
 **STOP: E2-H — NOT STARTED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent review of the exact final engineering and documentation evidence. Do not self-accept. Do not merge. Do not start E2-H.
+Next authorized action: independent review of the exact corrected engineering and documentation evidence. Do not self-accept. Do not merge. Do not start E2-H.
+
+---
+
+## 11. Independent review 6515172019 and G-R1–G-R6 correction
+
+Independent review [`6515172019`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515172019) found historical engineering `e9632da…` **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED**. The reviewer confirmed no new accounting policy was required. Historical sections 1–10 above remain the record of the original implementation evidence and its admitted gaps.
+
+### G-R1 — Real account-role validation and isolation
+
+Source: `server/pb_hooks/zar_accounting.js` `zarAccountingAssertJewelryMapping`; `lib/domain/accounting/zar_accounting_ledger_store.dart`; `lib/domain/accounting/zar_post_accounting_event.dart`; `lib/domain/accounting/zar_correction_posting.dart`. Jewelry mapping is now validated against workspace account ID, code, role, type, normal balance, parent, name, active/postable state, and unique binding. Compatible provisioning is idempotent and transactional. Conflicting ID/role is not overwritten. Jewelry mapping is applied only on jewelry-relevant posts, including returns. Unrelated gold/FX/silver/coin traffic is not blocked by an incompatible jewelry account. The historical test marker remains a fault-injection utility and is not the sole proof.
+
+Witnesses: local incompatible 1430 and 4600; occupied `acct-1430`; duplicate role; compatible idempotent mapping; HTTP real incompatible 1430 and 4600; gold continues; disabled jewelry flag still allows gold and rejects jewelry; full durable identity unchanged on rejection.
+
+### G-R2 — Server returns, SID and unique-piece transfer
+
+Source: `server/pb_hooks/zar_accounting_corrections.js`; `server/pb_hooks/zar_accounting.js`. Jewelry returns use `inventory_jewelry` / 1430, exact quantity 1, original cashbox, original SID restore, historical 1400 hold, and complete-history fail-closed. Transfer requires quantity 1, exact owned source piece, empty destination, and preserves historical cost.
+
+HTTP T08: original P-B cost 11,000,000; restored total carrying 28,000,000; customer payable 14,000,000; cash 986,000,000 before refund and 972,000,000 after separate refund. Return lines: Dr 1430 11,000,000; Cr 5000 11,000,000; Dr 4190 14,000,000; Cr AP 14,000,000. Independent wrong-person/piece/box negatives ran before the successful return. HTTP T09: owned/carrying 0; supplier receivable 8,000,000; cash 992,000,000 until collection; final cash 1,000,000,000. Unauthorized accounts 1400/1410/1420/4100–4500 remain zero on the return journal. Full transfer quantity 1 succeeds; fractional transfer rejects with unchanged server identity. Historical hold is exercised on otherwise-valid jewelry buy, receipt and sale return after remapped 1400 carrying, not on jewelry openingInventory. Truncated history rejects jewelry buy and return. Unrelated gold/silver/FX continue.
+
+### G-R3 — Authoritative piece lifecycle, custody and persistence
+
+Source: jewelry identity whitespace reject; PocketBase jewelry intent no longer falls through to gold; complete serial/certificate scan; new-acquisition reject for pending, active, previously sold and previously purchase-returned pieces; exact replay remains idempotent; custody return binds the original custody obligation, owner, piece and location; request `transferControl` cannot convert consignment to owned inventory. Hydration reconstructs catalog attributes from original buy/delivery provenance. Operational persistence stores proven metal/stone/fineness and fails closed if missing. Restore/pull validates per-cashbox physical uniqueness including consigned quantity.
+
+Witnesses: same-workspace certificate clash; independent workspace isolation; pending duplicate; exact replay; reacquisition after sale or purchase return; HTTP custody receive/return with wrong owner/box/control reject; owned and consigned split backup restore fail-closed; P-G/P-B 4.5g and 1.25ct persist independently; later sale metadata cannot overwrite original catalog attributes.
+
+### G-R4 — Actual production Quick Add
+
+Source: `confirmed_quick_add_sheet.dart`; `zar_jewelry_quick_add_submission.dart`; `zar_financial_commands.dart`; `repository_phase_a2_app_v2.dart`. Fractional jewelry agreed Toman is rejected before confirmation. Draft no longer truncates via `split('.').first`. Missing agreed amount is rejected. Native omitted valuation stays omitted. Existing piece sale uses proven catalog attributes. Silver fractional guard remains.
+
+Production widget path posts through `ZarJewelryQuickAddSubmission` into the canonical writer and durable store: Buy 14,000,000 with distinct preview; Sell 14,000,000; native receipt without optional valuation; native delivery; optional native valuation 5,000,000; 14,000,000.5 rejected with zero durable mutation; missing agreed rejected; wrong piece and consigned sale rejected. Source-string wiring remains supplementary, not sole proof.
+
+### G-R5 — Scoped reports and historical carrying
+
+Source: `zar_jewelry_five_path_queries.dart`. Scoped ownership, quantity and location come from visible movements. Historical carrying is reconstructed from jewelry 1430 journal lineage. Current depleted carrying is not used for an earlier cutoff. Confirmed figures remain last-confirmed under pending sale/transfer/collection. Jewelry AR/AP require jewelry lineage. Person-scoped jewelry P&L no longer inherits another person's sale. Unavailable/degraded figures are not presented as definitive.
+
+Witnesses: T02 cutoff carrying 19,000,000 after later P-B sale; current remaining 8,000,000; ACC-23 confirmed AR 14,000,000 and cash 981,000,000 despite pending collection; ACC-24 later collection does not rewrite historical cutoff; Home/Cashbox/Person/Reports consume the same snapshot; restricted reports hide carrying; mixed gold AP is not attributed to jewelry.
+
+### G-R6 — Previously admitted evidence gaps
+
+T14 missing metal/null attributes and zero acquisition cost reject locally and on HTTP; jewelry-specific missing/zero original COGS return hold rejects locally with unchanged durable identity. T25 now asserts actual T08 return GL lines and zero leakage on 1400/1410/1420/4100–4500. T11 independent workspace isolation is executed locally and on HTTP. Preserved recovery evidence: stale POST / concurrent unique-piece sale with SID 11,000,000; H2 three checkpoints; same-device reopen/drain; lost-ACK exact replay; per-piece cost-only corruption 8M/11M → 9M/10M with unchanged aggregate 19M; backup and restore; conditional debug capture. D11-alt remains deferred. Zero-cost return hold remains.
+
+### Corrected verification
+
+| Command | Result |
+| --- | --- |
+| `flutter analyze --no-fatal-infos` | Exit 0; 29 infos; 0 errors/warnings |
+| `flutter test test/accounting/zar_e2g_jewelry_five_path_integration_test.dart` | **46 PASS** |
+| `$env:ZAR_C5_REQUIRE_SERVER_SNAPSHOT='1'; $env:ZAR_B5_REQUIRE_SYNC='1'; flutter test test/accounting/zar_e2g_jewelry_http_recovery_test.dart` | **21 PASS** |
+| `flutter test test/accounting/zar_e2f_silver_five_path_integration_test.dart test/accounting/zar_e2f_silver_review_correction_test.dart` | **All tests passed** |
+| `$env:ZAR_C5_REQUIRE_SERVER_SNAPSHOT='1'; $env:ZAR_B5_REQUIRE_SYNC='1'; flutter test test/accounting/zar_e2f_silver_http_recovery_test.dart` | **11 PASS** |
+| `$env:ZAR_C5_REQUIRE_SERVER_SNAPSHOT='1'; $env:ZAR_C5_RUN_DART_SYNC='1'; $env:ZAR_B5_REQUIRE_SYNC='1'; flutter test` | **1262 PASS / 2 SKIP** |
+
+SKIP classifications remain: live disposable PocketBase snapshot import; live v11 backup drain. Neither SKIP is PASS.
+
+Exact corrected engineering SHA `4df3f697cf6174b08d86358d71664233e9aa7e3e` via Draft #235:
+
+| Check | Conclusion | Check-run ID | Workflow run ID | Head SHA |
+| --- | --- | --- | --- | --- |
+| GitGuardian Security Checks | SUCCESS | `160683864629` | n/a | `4df3f697cf6174b08d86358d71664233e9aa7e3e` |
+| flutter-checks | SUCCESS | `160683754841` | `51970402081` | `4df3f697cf6174b08d86358d71664233e9aa7e3e` |
+| pocketbase-authorization | SUCCESS | `160683755126` | `51970402081` | `4df3f697cf6174b08d86358d71664233e9aa7e3e` |
+| secrets-scan | SUCCESS | `160683754406` | `51970401958` | `4df3f697cf6174b08d86358d71664233e9aa7e3e` |
+| dependency-sbom | SUCCESS | `160683754062` | `51970401958` | `4df3f697cf6174b08d86358d71664233e9aa7e3e` |
+
+Green CI is not product acceptance and is not independent implementation acceptance. Residual limitations remain: JWL-01…04 product-incomplete; jewelry registry `roadmap`; D11-alt deferred; Device QA NOT EXECUTED; two live SKIPs not PASS. G-R4 production-path witnesses post through the real `ZarJewelryQuickAddSubmission` methods used by the shell, not a fake draft-only callback; they are not a full `ZarPhaseA2AppV2` shell navigation run. Device QA remains NOT EXECUTED.
+
+Corrected evidence documentation SHA is recorded by the following docs-only pointer commit. That pointer is not a recursive CI pin. Historical evidence `0953b90…` and historical pointer `875cf44…` remain preserved.

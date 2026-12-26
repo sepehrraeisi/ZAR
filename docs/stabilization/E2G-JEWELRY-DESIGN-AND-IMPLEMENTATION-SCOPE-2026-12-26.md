@@ -1,6 +1,6 @@
 # E2-G — Jewelry Design and Proposed Bounded DEV Implementation Scope
 
-**Package status:** **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Implementation: **E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Package status:** **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Implementation: **E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF CORRECTED ENGINEERING.**  
 **Date:** 2026-12-26  
 **Prior scope recording SHA:** `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; not a recursive CI pin.  
 **Reviewed uncorrected pointer:** `5f271c7a987b2489d3a8de73daa78908eea8b145`. Reviewed uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834`.  
@@ -10,7 +10,8 @@
 **Owner policy/implementation authorization:** 2026-12-26 D1–D16 approved; D11-alt deferred; bounded DEV implementation authorized.  
 **This document:** independently accepted jewelry design and bounded DEV implementation-scope contract. Implementation evidence is recorded separately. This document is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Predecessor:** E2-F **ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY** (accepted engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`; tree `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`; reviewed evidence `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`; reviewed pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; acceptance review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514459116)).  
-**E2-G engineering:** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921` — **NOT ACCEPTED** pending independent review.  
+**Historical E2-G engineering:** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921` — independent review [`6515172019`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515172019) **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.**  
+**Corrected E2-G engineering:** `4df3f697cf6174b08d86358d71664233e9aa7e3e` / tree `b4c080686aa906f95339e1b55ccb4549e558e038` — **NOT ACCEPTED** pending independent review of the corrected engineering. Historical CI pin [#234](https://github.com/sepehrraeisi/ZAR/pull/234) remains at `e9632da…`. Correction CI pin [#235](https://github.com/sepehrraeisi/ZAR/pull/235).  
 **ECC:** FALLBACK.
 
 **Primary Requirement IDs:** **JWL-01**, **JWL-02**, **JWL-03**, **JWL-04**.  
@@ -426,13 +427,13 @@ These exclusions applied to the documentation-only scope mission. They remain in
 
 **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF CORRECTED ENGINEERING.**
 
-Do not self-accept this implementation. Independent review of the exact engineering and documentation evidence is required.
+Do not self-accept this implementation. Independent review of the exact corrected engineering and documentation evidence is required.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**STOP: E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF CORRECTED ENGINEERING.**  
 **STOP: E2-H — NOT STARTED.**  
 **STOP: GATE-06 — OPEN.**
