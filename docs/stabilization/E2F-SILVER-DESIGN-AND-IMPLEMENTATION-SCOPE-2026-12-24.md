@@ -10,6 +10,7 @@
 **Correction evidence documentation SHA:** `e7f2d15903d8445e4a288fd01560408721ac787c` — docs-only vs corrected engineering `3b307d8…`; not a recursive CI pin.  
 **Residual evidence documentation SHA:** `8d7daaacf453865b5592eebdc692539424c7a3ff` — docs-only vs residual engineering `f283552…`; not a recursive CI pin.  
 **Final independent review of residual engineering:** [`6514230939`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514230939) — **NOT ACCEPTED — TWO NARROW MATERIAL RESIDUAL REGRESSIONS.**  
+**R3b/R4b evidence documentation SHA:** `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` — docs-only vs R3b/R4b engineering `fd3ca02…`; not a recursive CI pin.  
 **Accepted corrected-scope pointer:** `79e8bb6bcad3a2286e95a89fa8f3ae1d851bfaa4`. Do **not** treat uncorrected HEAD `3a025f8…` as the accepted scope.  
 **Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.**  
 **Independent E2-F corrected-scope acceptance:** review [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) — **E2-F — CORRECTED SCOPE ACCEPTED — IMPLEMENTATION NOT AUTHORIZED UNTIL EXPLICIT OWNER POLICY AND IMPLEMENTATION APPROVAL.**  

@@ -54,6 +54,7 @@
 | R3b/R4b-corrected engineering SHA | `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260` |
 | R3b/R4b-corrected engineering tree | `81e83dc0160eb7bd14bcef11d139ae94a6dce24f` |
 | R3b/R4b CI pin (do not merge) | Draft [#232](https://github.com/sepehrraeisi/ZAR/pull/232) @ exact R3b/R4b engineering SHA `fd3ca02…`, base `feature/e2c2-exact-weight-quotation` |
+| R3b/R4b evidence documentation SHA | `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` — docs-only vs R3b/R4b engineering `fd3ca02…`; not a recursive CI pin |
 | Preserved E2-E Draft | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) remains Draft at `79e8bb6…` |
 | Preserved E2-E CI pin | [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remains at `4b2bcef…` |
 | Preserved E2-D Draft / pin | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) at `ab19e22…`; [#225](https://github.com/sepehrraeisi/ZAR/pull/225) at `ae37d91…` |
@@ -545,7 +546,7 @@ Failed intermediate runs during this correction, later closed:
 Phase A2 workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51947527092  
 Supply Chain workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51947527151  
 
-Original Draft #229, corrected Draft #230, and residual Draft #231 remain unchanged and unmerged. Do not self-accept E2-F. Do not start E2-G.
+Original Draft #229, corrected Draft #230, and residual Draft #231 remain unchanged and unmerged. R3b/R4b evidence documentation SHA `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` is recorded by the subsequent documentation pointer commit. Do not self-accept E2-F. Do not start E2-G.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3b/R4b.**  
