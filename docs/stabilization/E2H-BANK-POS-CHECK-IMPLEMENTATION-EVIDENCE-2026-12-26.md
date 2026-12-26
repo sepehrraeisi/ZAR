@@ -229,7 +229,7 @@ Five required checks SUCCESS on corrected engineering SHA `9115f2905ab9dca532918
 | secrets-scan | `160825203120` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
 | dependency-sbom | `160825202748` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
 
-A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. This correction evidence documentation SHA is recorded by the following docs-only pointer and is not a recursive CI pin.
+A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 

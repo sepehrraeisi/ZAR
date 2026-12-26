@@ -251,6 +251,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-H implementation evidence | `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md` — corrected bounded DEV; not independently accepted |
 | E2-H historical evidence documentation SHA | `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` — docs-only vs historical engineering `059bd2c…`; not a recursive CI pin |
 | E2-H historical documentation pointer | `9ca33a09e2d3770d42707a5ce40cd165174190f6` — docs-only; review `6516989977`; not a recursive CI pin |
+| E2-H correction evidence documentation SHA | `e604a4090a49e8670a7e8881498798aaa224ff38` — docs-only vs corrected engineering `9115f29…`; not a recursive CI pin |
 | E2-H independent implementation review of historical engineering | [`6516989977`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6516989977) — **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED**; preserved |
 | E2-G formal closure documentation SHA | `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only vs reviewed pointer `4cc86df…`; not a recursive CI pin |
 | E2-H historical uncorrected scope review | [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET** on pointer `17434a40e3e17b48679347daad554a13ce8a2762` / blob `cffe696e620a398854abe2955c77b2e32ad3e7cf`; H-S1–H-S5 required |

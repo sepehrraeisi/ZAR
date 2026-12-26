@@ -715,7 +715,7 @@ No merge / no force push / no production confirmed:
 
 ## پیوست اصلاح تجمیعی پیاده‌سازی بانک/POS/چک E2-H — ۲۰۲۶-۱۲-۲۷
 
-بازبینی مستقل `6516989977` پیاده‌سازی E2-H را روی SHA مهندسی `059bd2cdd8456612069c96205de8c59def44f17f` **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED** دانست. این حکم تاریخی حفظ شد. اصلاح یکپارچه H-R1 تا H-R6 روی SHA مهندسی `9115f2905ab9dca5329181fdf9479273621ac315` / درخت `d827104b7aa70acd53397768f13a492cc23caf8a` انجام شد. پین تاریخی #239 در `059bd2c…` تغییرناپذیر ماند. پین اصلاح Draft #240 روی SHA اصلاح‌شده است. وضعیت: **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.** TX-17/TX-18 PLANNED می‌مانند. SLV و JWL بدون تغییر. GATE-06 OPEN است. شواهد: `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md`. خودپذیرشی ممنوع است.
+بازبینی مستقل `6516989977` پیاده‌سازی E2-H را روی SHA مهندسی `059bd2cdd8456612069c96205de8c59def44f17f` **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED** دانست. این حکم تاریخی حفظ شد. اصلاح یکپارچه H-R1 تا H-R6 روی SHA مهندسی `9115f2905ab9dca5329181fdf9479273621ac315` / درخت `d827104b7aa70acd53397768f13a492cc23caf8a` انجام شد. پین تاریخی #239 در `059bd2c…` تغییرناپذیر ماند. پین اصلاح Draft #240 روی SHA اصلاح‌شده است. وضعیت: **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.** TX-17/TX-18 PLANNED می‌مانند. SLV و JWL بدون تغییر. GATE-06 OPEN است. شواهد: `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md`. SHA شواهد اصلاح `e604a4090a49e8670a7e8881498798aaa224ff38` فقط مستنداتی است و پین CI بازگشتی نیست. خودپذیرشی ممنوع است.
 
 ## پیوست نقشه راه مالک — ۲۰۲۶-۱۲-۲۱
 
