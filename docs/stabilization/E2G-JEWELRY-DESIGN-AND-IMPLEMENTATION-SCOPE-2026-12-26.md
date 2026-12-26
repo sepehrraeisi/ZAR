@@ -1,14 +1,16 @@
 # E2-G — Jewelry Design and Proposed Bounded DEV Implementation Scope
 
-**Package status:** **E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**Package status:** **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Implementation: **E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
 **Date:** 2026-12-26  
 **Prior scope recording SHA:** `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; not a recursive CI pin.  
 **Reviewed uncorrected pointer:** `5f271c7a987b2489d3a8de73daa78908eea8b145`. Reviewed uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834`.  
 **Corrected-scope recording SHA:** `2ed2d050913ddded367de0c930230541d4a95d47` — docs-only vs reviewed uncorrected pointer `5f271c7…`; not a recursive CI pin.  
 **Independent scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **E2-G — INDEPENDENT DESIGN/SCOPE REVIEW — NOT ACCEPTED YET (documentation-only corrections).**  
-**This document:** corrected proposed jewelry design and bounded DEV implementation-scope contract. It is **not** independent scope acceptance, **not** implementation authorization, **not** accounting-policy approval, **not** product acceptance, and **not** a merge/production authorization.  
+**Independent corrected-scope acceptance:** [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) on pointer `241229529eede09a17bb8e3693ee225d2ca5495a` / blob `4f467fe21cf6812d28ef207e465dda18d433ee63`.  
+**Owner policy/implementation authorization:** 2026-12-26 D1–D16 approved; D11-alt deferred; bounded DEV implementation authorized.  
+**This document:** independently accepted jewelry design and bounded DEV implementation-scope contract. Implementation evidence is recorded separately. This document is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Predecessor:** E2-F **ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY** (accepted engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`; tree `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`; reviewed evidence `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`; reviewed pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; acceptance review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514459116)).  
-**E2-G engineering:** **NOT STARTED / NOT AUTHORIZED.**  
+**E2-G engineering:** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921` — **NOT ACCEPTED** pending independent review.  
 **ECC:** FALLBACK.
 
 **Primary Requirement IDs:** **JWL-01**, **JWL-02**, **JWL-03**, **JWL-04**.  
@@ -375,7 +377,7 @@ If later authorized, reuse accepted harness patterns. Do not reopen predecessor 
 
 ## 6. Owner decisions
 
-None of these rows is approved by this document. Prior silver, coin, or gold policies are not implicit jewelry authorization. All recommendations remain unapproved.
+None of these rows was approved by this document at the time of independent corrected-scope acceptance `6514581153`. Prior silver, coin, or gold policies are not implicit jewelry authorization. Later, on 2026-12-26, the owner explicitly approved D1–D16 for bounded DEV implementation and explicitly deferred D11-alt. That later authorization does not accept the implementation, complete JWL product statuses, or close GATE-06.
 
 | ID | Decision | Existing verified behavior | Exact recommended bounded DEV policy | Alternatives and accounting consequences | Inclusion or deferral | Owner approval required |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -401,7 +403,9 @@ None of these rows is approved by this document. Prior silver, coin, or gold pol
 
 ## 7. Explicit exclusions
 
-- Jewelry accounting or UI implementation in this documentation mission.
+These exclusions applied to the documentation-only scope mission. They remain in force except where the later 2026-12-26 owner authorization permitted bounded DEV implementation of the accepted unique-piece jewelry contract.
+
+- Jewelry accounting or UI implementation in the original documentation mission.
 - Migration, schema change, account creation, new writer, production hook, or feature activation.
 - TX-14 wage/discount/ancillary posting unless separately scoped and authorized.
 - TX-16 multi-asset settlement.
@@ -421,12 +425,14 @@ None of these rows is approved by this document. Prior silver, coin, or gold pol
 ## 8. Authorization gate
 
 **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**E2-G ENGINEERING — NOT STARTED / NOT AUTHORIZED.**
+**E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
 
-Do not self-accept this corrected scope. Do not infer owner authorization. Do not start jewelry implementation. Independent corrected-scope review is required before any later owner policy or implementation authorization.
+Do not self-accept this implementation. Independent review of the exact engineering and documentation evidence is required.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
-**STOP: E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**STOP: E2-G ENGINEERING — NOT STARTED / NOT AUTHORIZED.**
+**STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**STOP: E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-H — NOT STARTED.**  
+**STOP: GATE-06 — OPEN.**
