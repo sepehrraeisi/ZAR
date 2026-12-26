@@ -571,6 +571,7 @@ Independent review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#p
 - Five exact-SHA checks SUCCESS on Draft #232: GitGuardian `160611741198`; flutter-checks `160611746761`; pocketbase-authorization `160611747080`; secrets-scan `160611747515`; dependency-sbom `160611746993`.
 - SLV-01 remains DESIGN; SLV-02 remains PARTIAL; SLV-03 remains PLANNED.
 - This is bounded DEV acceptance, not product completion, merge approval, production readiness, or accounting-policy expansion.
+- Formal documentation-only closure recording SHA `42f1ab26979c2c22509f0487a56d6202e47293c2` is recorded by the subsequent documentation pointer commit.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
