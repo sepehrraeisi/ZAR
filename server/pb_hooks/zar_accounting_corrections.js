@@ -324,6 +324,29 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   if (typeof h.assertNewSilverInventoryAllowed === 'function') {
     h.assertNewSilverInventoryAllowed(app, workspaceId, assetKey);
   }
+  const jewelry =
+    typeof h.isJewelryAssetKey === 'function'
+      ? h.isJewelryAssetKey(assetKey)
+      : String(assetKey).indexOf('jewelry:piece:') === 0;
+  if (jewelry) {
+    if (typeof h.assertJewelryMapping === 'function') {
+      h.assertJewelryMapping(app, workspaceId, assetKey);
+    }
+    if (typeof h.assertNewJewelryInventoryAllowed === 'function') {
+      h.assertNewJewelryInventoryAllowed(app, workspaceId, assetKey);
+    }
+    if (String(payload.quantity) !== '1') {
+      throw new BadRequestError('jewelry unique piece quantity must be exactly 1.');
+    }
+    if (zarCorrAbsDecimal(math, movement.quantityDelta) !== '1') {
+      throw new BadRequestError('jewelry original delivery quantity must be exactly 1.');
+    }
+    if (String(movement.cashboxId || '') !== String(cashboxId)) {
+      throw new BadRequestError(
+        'jewelry return cashbox does not match the original authorized location.',
+      );
+    }
+  }
   const originalQty = zarCorrAbsDecimal(math, movement.quantityDelta);
 
   const fulfilments = zarCorrRows(h, app, workspaceId, 'zar_accounting_fulfilments');
@@ -415,7 +438,9 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   }
   if (!sawCost || originalCost === '0') {
     throw new BadRequestError(
-      'original delivery cost is unavailable; a zero-COGS return is not supported.',
+      jewelry
+        ? 'original jewelry delivery cost is unavailable, null or zero; return is not supported.'
+        : 'original delivery cost is unavailable; a zero-COGS return is not supported.',
     );
   }
   if (sale && originalConsideration === '0') {
@@ -444,14 +469,14 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
       const credit = math.zarAcctNormalizeIntString(line.creditToman || '0', 'credit');
       if (
         sale &&
-        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver') &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver' || line.accountRole === 'inventory_jewelry') &&
         debit !== '0'
       ) {
         priorCost = math.zarAcctAddIntString(priorCost, debit);
       }
       if (
         !sale &&
-        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver') &&
+        (line.accountRole === 'inventory_gold' || line.accountRole === 'inventory_fx' || line.accountRole === 'inventory_coin' || line.accountRole === 'inventory_silver' || line.accountRole === 'inventory_jewelry') &&
         credit !== '0'
       ) {
         priorCost = math.zarAcctAddIntString(priorCost, credit);
@@ -529,16 +554,45 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
         ? 'inventory_coin'
         : assetKey.indexOf('silver:') === 0
           ? 'inventory_silver'
-          : 'inventory_gold';
+          : jewelry
+            ? 'inventory_jewelry'
+            : 'inventory_gold';
   let costLayers;
   if (sale) {
-    costLayers = [
-      h.acquire(app, workspaceId, assetKey, take, costPortion, null, effectiveAt),
-    ];
+    if (jewelry) {
+      if (typeof h.restoreJewelrySid !== 'function') {
+        throw new BadRequestError('jewelry SID restore helper is unavailable.');
+      }
+      costLayers = [
+        h.restoreJewelrySid(
+          app,
+          workspaceId,
+          assetKey,
+          take,
+          costPortion,
+          null,
+          effectiveAt,
+        ),
+      ];
+    } else {
+      costLayers = [
+        h.acquire(app, workspaceId, assetKey, take, costPortion, null, effectiveAt),
+      ];
+    }
   } else {
     const layer = h.findLayer(app, workspaceId, assetKey);
     if (!layer) throw new BadRequestError('purchase cost layer is unavailable.');
+    if (jewelry && String(layer.data.method || '') !== 'specific_identification') {
+      throw new BadRequestError(
+        'jewelry purchase return requires specific_identification SID layer.',
+      );
+    }
     const held = h.ownedQty(app, workspaceId, cashboxId, assetKey);
+    if (jewelry && held !== '1') {
+      throw new BadRequestError(
+        'jewelry purchase return requires the exact owned piece in the original cashbox.',
+      );
+    }
     try {
       math.zarAcctSubDecimal(held, take);
     } catch (_) {

@@ -271,6 +271,33 @@ void main() {
   int eventCount(ZarPersistentAccountingRepository repo) =>
       repo.memoryStore.events.length;
 
+  List<String> localIdentity(ZarPersistentAccountingRepository repo) {
+    final store = repo.memoryStore;
+    return [
+      for (final e in store.events.values)
+        '${e.eventId}|${e.idempotencyKey}|${e.payloadFingerprint}',
+      for (final j in store.journals.values)
+        '${j.journalId}|${j.eventId}|${j.lines.length}',
+      for (final m in store.movements.values)
+        '${m.movementId}|${m.eventId}|${m.assetIdentity.key}|${m.quantityDelta}|${m.cashboxId}',
+      for (final c in store.costLayers.values)
+        '${c.assetIdentityKey}|${c.remainingQuantity}|${c.carryingCostToman}',
+    ]..sort();
+  }
+
+  List<String> durableIdentity(
+    ZarAccountingSqlite db,
+    ZarPersistentAccountingRepository repo,
+  ) {
+    final outbox = [
+      for (final r in db.rawDatabase.select(
+        'SELECT id, status, payload_json FROM zar_sync_outbox_entries ORDER BY id',
+      ))
+        '${r['id']}|${r['status']}|${r['payload_json']}',
+    ];
+    return [...localIdentity(repo), ...outbox];
+  }
+
   void ackAll(ZarPersistentAccountingRepository repo) {
     for (final id in repo.memoryStore.events.keys) {
       repo.memoryStore.eventSyncStatus[id] =
@@ -811,6 +838,36 @@ void main() {
     expect(snap(h.repo).marginToman, BigInt.zero);
     expect(recognizedAp(h.repo), BigInt.from(14000000));
     expect(cashBal(h.repo), BigInt.from(986000000));
+    final retEvent = h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey == 't08-ret')
+        .eventId;
+    BigInt lineAmt(String role, {required bool debit}) {
+      var sum = BigInt.zero;
+      final acct = h.repo.memoryStore.requireRole(role).accountId;
+      for (final j in h.repo.memoryStore.journals.values) {
+        if (j.eventId != retEvent) continue;
+        for (final line in j.lines) {
+          if (line.accountId != acct) continue;
+          sum += debit ? line.debitToman : line.creditToman;
+        }
+      }
+      return sum;
+    }
+    expect(
+      lineAmt(ZarAccountSystemRole.inventoryJewelry, debit: true),
+      BigInt.from(11000000),
+    );
+    expect(lineAmt(ZarAccountSystemRole.cogs, debit: false), BigInt.from(11000000));
+    expect(
+      lineAmt(ZarAccountSystemRole.salesReturns, debit: true),
+      BigInt.from(14000000),
+    );
+    expect(
+      lineAmt(ZarAccountSystemRole.apControl, debit: false),
+      BigInt.from(14000000),
+    );
+    expect(roleBal(h.repo, ZarAccountSystemRole.inventoryGold), BigInt.zero);
+    expect(roleBal(h.repo, ZarAccountSystemRole.revenueSales), BigInt.zero);
     final refund = h.cmds.postPayment(
       permissions: owner(),
       workspaceId: ws,
@@ -1008,6 +1065,22 @@ void main() {
       'cert-1',
     );
     h.db.close();
+
+    final other = await boot();
+    seedCash(other.writer, BigInt.from(1000000000));
+    await buyPaid(
+      cmds: other.cmds,
+      pieceId: 'P-E',
+      amount: BigInt.from(7000000),
+      prefix: 't11-other',
+      certificate: 'CERT-1',
+      serial: 'SER 1',
+    );
+    expect(
+      other.repo.memoryStore.jewelryCatalog.lookup('P-E')!.normalizedCertificate,
+      'cert-1',
+    );
+    other.db.close();
   });
 
   test('E2G-T12 distinct stone and metal; 5.75 forbidden', () async {
@@ -1178,6 +1251,21 @@ void main() {
     );
     expect(missing.allowed, isFalse);
     expect(eventCount(h.repo), 1);
+    final missingMetal = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-z',
+      asset: ZarAssetIdentity.jewelryPiece('P-Z'),
+      quantity: '1',
+      amountToman: BigInt.from(8000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 't14-metal',
+      idempotencyKey: 't14-metal',
+      catalogPiece: pieceAttrs(metal: ''),
+    );
+    expect(missingMetal.allowed, isFalse);
+    expect(eventCount(h.repo), 1);
     await buyPaid(
       cmds: h.cmds,
       pieceId: 'P-A',
@@ -1185,6 +1273,69 @@ void main() {
       prefix: 't14-a',
     );
     expect(carrying(h.repo, 'P-A'), BigInt.from(8000000));
+    final sell = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 't14-sell',
+      operation: 'فروش',
+      personId: 'cust',
+      pieceId: 'P-A',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '9000000',
+      previewFallback: BigInt.from(8999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      deliveredQuantity: '1',
+    );
+    expect(sell.allowed, isTrue, reason: sell.denialFa);
+    final sellEvent = h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey.contains('t14-sell'))
+        .eventId;
+    final delivery = h.repo.memoryStore.events.values.firstWhere(
+      (e) =>
+          e.economicType == ZarSettlementEconomicType.delivery &&
+          h.repo.memoryStore.movements.values.any(
+            (m) =>
+                m.eventId == e.eventId &&
+                m.assetIdentity.key == 'jewelry:piece:P-A' &&
+                m.quantityDelta.startsWith('-'),
+          ),
+    );
+    final cogsId = h.repo.memoryStore
+        .requireRole(ZarAccountSystemRole.cogs)
+        .accountId;
+    final invId = h.repo.memoryStore
+        .requireRole(ZarAccountSystemRole.inventoryJewelry)
+        .accountId;
+    for (final journal in h.repo.memoryStore.journals.values) {
+      if (journal.eventId != delivery.eventId) continue;
+      journal.lines.removeWhere(
+        (line) =>
+            (line.accountId == cogsId && line.debitToman > BigInt.zero) ||
+            (line.accountId == invId && line.creditToman > BigInt.zero),
+      );
+    }
+    final beforeHold = localIdentity(h.repo);
+    final zeroHold = h.cmds.postSaleReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: delivery.eventId,
+      personId: 'cust',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      reason: 'بهای صفر',
+      assetIdentityKey: 'jewelry:piece:P-A',
+      idempotencyKey: 't14-zero-hold',
+    );
+    expect(zeroHold.allowed, isFalse);
+    expect(localIdentity(h.repo), beforeHold);
+    expect(sellEvent, isNotEmpty);
     h.db.close();
   });
 
@@ -1551,6 +1702,68 @@ void main() {
   });
 
   test('E2G-T24 repeated and wrong original linked returns rejected', () async {
+    Future<({dynamic h, String sellEventId})> soldFixture(String prefix) async {
+      final sold = await afterT03(collect: true);
+      return (h: sold.h, sellEventId: sold.sellEventId);
+    }
+
+    final wrongPersonFix = await soldFixture('t24-person');
+    final beforePerson = localIdentity(wrongPersonFix.h.repo);
+    final wrongPerson = wrongPersonFix.h.cmds.postSaleReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: wrongPersonFix.sellEventId,
+      personId: 'other',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 5)),
+      reason: 'طرف اشتباه',
+      assetIdentityKey: 'jewelry:piece:P-B',
+      idempotencyKey: 't24-wrong-person',
+    );
+    expect(wrongPerson.allowed, isFalse);
+    expect(localIdentity(wrongPersonFix.h.repo), beforePerson);
+    wrongPersonFix.h.db.close();
+
+    final wrongPieceFix = await soldFixture('t24-piece');
+    final beforePiece = localIdentity(wrongPieceFix.h.repo);
+    final wrongPieceEarly = wrongPieceFix.h.cmds.postSaleReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: wrongPieceFix.sellEventId,
+      personId: 'cust',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 5)),
+      reason: 'قطعه اشتباه',
+      assetIdentityKey: 'jewelry:piece:P-A',
+      idempotencyKey: 't24-wrong-piece',
+    );
+    expect(wrongPieceEarly.allowed, isFalse);
+    expect(localIdentity(wrongPieceFix.h.repo), beforePiece);
+    wrongPieceFix.h.db.close();
+
+    final wrongBoxFix = await soldFixture('t24-box');
+    final beforeBox = localIdentity(wrongBoxFix.h.repo);
+    final wrongBoxEarly = wrongBoxFix.h.cmds.postSaleReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: wrongBoxFix.sellEventId,
+      personId: 'cust',
+      quantity: '1',
+      cashboxId: cashB,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 5)),
+      reason: 'صندوق اشتباه',
+      assetIdentityKey: 'jewelry:piece:P-B',
+      idempotencyKey: 't24-wrong-box',
+    );
+    expect(wrongBoxEarly.allowed, isFalse);
+    expect(localIdentity(wrongBoxFix.h.repo), beforeBox);
+    wrongBoxFix.h.db.close();
+
     final sold = await afterT03(collect: true);
     final h = sold.h;
     await buyPaid(
@@ -1589,48 +1802,6 @@ void main() {
       idempotencyKey: 't24-rep',
     );
     expect(repeated.allowed, isFalse);
-    final wrongPiece = h.cmds.postSaleReturn(
-      permissions: owner(),
-      workspaceId: ws,
-      originalEventId: sold.sellEventId,
-      personId: 'cust',
-      quantity: '1',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 5)),
-      reason: 'قطعه اشتباه',
-      assetIdentityKey: 'jewelry:piece:P-A',
-      idempotencyKey: 't24-wrong-piece',
-    );
-    expect(wrongPiece.allowed, isFalse);
-    final wrongPerson = h.cmds.postSaleReturn(
-      permissions: owner(),
-      workspaceId: ws,
-      originalEventId: sold.sellEventId,
-      personId: 'other',
-      quantity: '1',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 5)),
-      reason: 'طرف اشتباه',
-      assetIdentityKey: 'jewelry:piece:P-B',
-      idempotencyKey: 't24-wrong-person',
-    );
-    expect(wrongPerson.allowed, isFalse);
-    final wrongBox = h.cmds.postSaleReturn(
-      permissions: owner(),
-      workspaceId: ws,
-      originalEventId: sold.sellEventId,
-      personId: 'cust',
-      quantity: '1',
-      cashboxId: cashB,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 5)),
-      reason: 'صندوق اشتباه',
-      assetIdentityKey: 'jewelry:piece:P-B',
-      idempotencyKey: 't24-wrong-box',
-    );
-    expect(wrongBox.allowed, isFalse);
     final missing = h.cmds.postSaleReturn(
       permissions: owner(),
       workspaceId: ws,
@@ -1646,6 +1817,7 @@ void main() {
     );
     expect(missing.allowed, isFalse);
     expect(eventCount(h.repo), before);
+    expect(localIdentity(h.repo), isNotEmpty);
     h.db.close();
   });
 
@@ -1735,6 +1907,85 @@ void main() {
     );
     expect(conflict.allowed, isFalse);
     h.db.close();
+
+    final returned = await afterT03(collect: true);
+    await buyPaid(
+      cmds: returned.h.cmds,
+      pieceId: 'P-D',
+      amount: BigInt.from(9000000),
+      prefix: 't25-d',
+      at: day.add(const Duration(hours: 3)),
+    );
+    final ret = returned.h.cmds.postSaleReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: returned.sellEventId,
+      personId: 'cust',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 4)),
+      reason: 'برگشت کامل فروش جواهر',
+      assetIdentityKey: 'jewelry:piece:P-B',
+      idempotencyKey: 't25-ret',
+    );
+    expect(ret.allowed, isTrue, reason: ret.denialFa);
+    final retEvent = returned.h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey == 't25-ret')
+        .eventId;
+    BigInt lineAmt(String role, {required bool debit}) {
+      var sum = BigInt.zero;
+      final acct = returned.h.repo.memoryStore.requireRole(role).accountId;
+      for (final j in returned.h.repo.memoryStore.journals.values) {
+        if (j.eventId != retEvent) continue;
+        for (final line in j.lines) {
+          if (line.accountId != acct) continue;
+          sum += debit ? line.debitToman : line.creditToman;
+        }
+      }
+      return sum;
+    }
+    expect(
+      lineAmt(ZarAccountSystemRole.inventoryJewelry, debit: true),
+      BigInt.from(11000000),
+    );
+    expect(lineAmt(ZarAccountSystemRole.cogs, debit: false), BigInt.from(11000000));
+    expect(
+      lineAmt(ZarAccountSystemRole.salesReturns, debit: true),
+      BigInt.from(14000000),
+    );
+    expect(
+      lineAmt(ZarAccountSystemRole.apControl, debit: false),
+      BigInt.from(14000000),
+    );
+    expect(
+      roleBal(returned.h.repo, ZarAccountSystemRole.inventoryGold),
+      BigInt.zero,
+    );
+    expect(
+      roleBal(returned.h.repo, ZarAccountSystemRole.inventorySilver),
+      BigInt.zero,
+    );
+    expect(
+      roleBal(returned.h.repo, ZarAccountSystemRole.inventoryCoin),
+      BigInt.zero,
+    );
+    expect(
+      roleBal(returned.h.repo, ZarAccountSystemRole.inventoryFx),
+      BigInt.zero,
+    );
+    expect(roleBal(returned.h.repo, ZarAccountSystemRole.revenueSales), BigInt.zero);
+    for (final code in const ['4100', '4200', '4300', '4400', '4500']) {
+      final matches = returned.h.repo.memoryStore.accounts.values.where(
+        (a) => a.code == code,
+      );
+      if (matches.isEmpty) continue;
+      expect(
+        returned.h.repo.memoryStore.accountBalanceToman(matches.first.accountId),
+        BigInt.zero,
+      );
+    }
+    returned.h.db.close();
   });
 
   test('ACC-22/23/24 consumers, pending collection, cutoff completeness', () async {
@@ -1999,6 +2250,1329 @@ void main() {
     );
     expect(hidden.reportsFa.contains('8000000'), isFalse);
     expect(hidden.reportsFa.contains('11000000'), isFalse);
+    sold.h.db.close();
+  });
+
+  test('G-R1 incompatible jewelry mapping does not block gold or FX', () async {
+    final h = await boot(caps: mixedCaps());
+    seedCash(h.writer, BigInt.from(1000000000));
+    h.repo.memoryStore.accounts['acct-1430'] = ZarAccount(
+      accountId: 'acct-1430',
+      workspaceId: ws,
+      code: '1430',
+      name: 'موجودی جعلی',
+      accountType: ZarAccountType.asset,
+      normalBalance: ZarNormalBalance.debit,
+      parentAccountId: 'acct-1000',
+      controlAccount: false,
+      systemRole: ZarAccountSystemRole.inventoryJewelry,
+      postingAllowed: true,
+      active: true,
+    );
+    final jewelry = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr1-j',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-A',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '8000000',
+      previewFallback: BigInt.from(7999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(8000000),
+    );
+    expect(jewelry.allowed, isFalse);
+    h.writer.postOpeningInventory(
+      asset: gold750,
+      quantity: '10',
+      carryingCostToman: BigInt.from(10000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'gr1-gold',
+    );
+    h.writer.postOpeningInventory(
+      asset: usd,
+      quantity: '10',
+      carryingCostToman: BigInt.from(1000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'gr1-fx',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: gold750),
+      '10',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: usd),
+      '10',
+    );
+    h.db.close();
+  });
+
+  test('G-R5 historical cutoff keeps original carrying after later sale', () async {
+    final h = await boot();
+    await afterT02(h);
+    final cutoff = day.add(const Duration(minutes: 30));
+    expect(snap(h.repo, asOf: cutoff).carryingToman, BigInt.from(19000000));
+    final sell = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr5-sell',
+      operation: 'فروش',
+      personId: 'cust',
+      pieceId: 'P-B',
+      metalNetGrams: '4.5',
+      stoneCarats: '1.25',
+      metalFineness: '750',
+      agreedTotalToman: '14000000',
+      previewFallback: BigInt.from(13999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      deliveredQuantity: '1',
+    );
+    expect(sell.allowed, isFalse);
+    final sellOk = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr5-sell-ok',
+      operation: 'فروش',
+      personId: 'cust',
+      pieceId: 'P-B',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '14000000',
+      previewFallback: BigInt.from(13999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      deliveredQuantity: '1',
+    );
+    expect(sellOk.allowed, isTrue, reason: sellOk.denialFa);
+    expect(snap(h.repo).carryingToman, BigInt.from(8000000));
+    expect(snap(h.repo, asOf: cutoff).carryingToman, BigInt.from(19000000));
+    expect(
+      h.repo.memoryStore.jewelryCatalog.require('P-B').metalNetGrams,
+      '1',
+    );
+    h.db.close();
+  });
+
+  testWidgets('G-R4 production widget posts exact jewelry buy through durable writer', (
+    tester,
+  ) async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'sup', name: 'تأمین')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'خرید',
+            initialAsset: 'جواهر',
+            initialPersonId: 'sup',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              final posted = submission.submitPostedTrade(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-buy',
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: draft.totalToman,
+                previewFallback: BigInt.from(13999999),
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day,
+                deliveredQuantity: '1',
+                settledToman: BigInt.parse(draft.totalToman ?? '0'),
+              );
+              expect(posted.allowed, isTrue, reason: posted.denialFa);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-B',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '4.5',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '1.25',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-fineness')),
+      '750',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-agreed-consideration')),
+      '14000000',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت خرید جواهر'));
+    await tester.tap(find.text('ثبت خرید جواهر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(owned(h.repo, 'P-B'), '1');
+    expect(carrying(h.repo, 'P-B'), BigInt.from(14000000));
+    expect(
+      h.repo.memoryStore.jewelryCatalog.require('P-B').metalNetGrams,
+      '4.5',
+    );
+    expect(
+      h.repo.memoryStore.jewelryCatalog.require('P-B').stoneCarats,
+      '1.25',
+    );
+    h.db.close();
+  });
+
+  test('G-R1 incompatible 4600 does not block gold or FX', () async {
+    final h = await boot(caps: mixedCaps());
+    seedCash(h.writer, BigInt.from(1000000000));
+    h.repo.memoryStore.accounts['acct-4600'] = ZarAccount(
+      accountId: 'acct-4600',
+      workspaceId: ws,
+      code: '4600',
+      name: 'فروش طلای جعلی',
+      accountType: ZarAccountType.revenue,
+      normalBalance: ZarNormalBalance.credit,
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: ZarAccountSystemRole.revenueJewelry,
+      postingAllowed: true,
+      active: true,
+    );
+    final jewelry = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr1-4600',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-A',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '8000000',
+      previewFallback: BigInt.from(7999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(8000000),
+    );
+    expect(jewelry.allowed, isFalse);
+    h.writer.postOpeningInventory(
+      asset: gold750,
+      quantity: '10',
+      carryingCostToman: BigInt.from(10000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'gr1-4600-gold',
+    );
+    h.writer.postOpeningInventory(
+      asset: usd,
+      quantity: '10',
+      carryingCostToman: BigInt.from(1000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      idempotencyKey: 'gr1-4600-fx',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: gold750),
+      '10',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: usd),
+      '10',
+    );
+    h.db.close();
+  });
+
+  test('G-R2 owned jewelry transfer quantity 1; fractional rejected', () async {
+    final h = await boot();
+    await afterT02(h);
+    final before = durableIdentity(h.db, h.repo);
+    final frac = h.cmds.postTransfer(
+      permissions: owner(),
+      workspaceId: ws,
+      fromCashboxId: cash,
+      toCashboxId: cashB,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      asset: ZarAssetIdentity.jewelryPiece('P-A'),
+      quantity: '0.5',
+      idempotencyKey: 'gr2-frac',
+    );
+    expect(frac.allowed, isFalse);
+    expect(durableIdentity(h.db, h.repo), before);
+    final moved = h.cmds.postTransfer(
+      permissions: owner(),
+      workspaceId: ws,
+      fromCashboxId: cash,
+      toCashboxId: cashB,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      asset: ZarAssetIdentity.jewelryPiece('P-A'),
+      quantity: '1',
+      idempotencyKey: 'gr2-xfer',
+    );
+    expect(moved.allowed, isTrue, reason: moved.denialFa);
+    expect(owned(h.repo, 'P-A', box: cashB), '1');
+    expect(owned(h.repo, 'P-A'), '0');
+    expect(carrying(h.repo, 'P-A'), BigInt.from(8000000));
+    expect(snap(h.repo).revenueToman, BigInt.zero);
+    expect(snap(h.repo).cogsToman, BigInt.zero);
+    h.db.close();
+  });
+
+  test('G-R3 reacquisition after sale or purchase return is rejected', () async {
+    final sold = await afterT03(collect: true);
+    final beforeSale = durableIdentity(sold.h.db, sold.h.repo);
+    final rebuySold = submission.submitPostedTrade(
+      cmds: sold.h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr3-rebuy-sold',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-B',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '11000000',
+      previewFallback: BigInt.from(10999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(11000000),
+    );
+    expect(rebuySold.allowed, isFalse);
+    expect(durableIdentity(sold.h.db, sold.h.repo), beforeSale);
+    sold.h.db.close();
+
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await buyPaid(
+      cmds: h.cmds,
+      pieceId: 'P-A',
+      amount: BigInt.from(8000000),
+      prefix: 'gr3-a',
+    );
+    final recvId = h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey.contains('gr3-a:delivery'))
+        .eventId;
+    final pret = h.cmds.postPurchaseReturn(
+      permissions: owner(),
+      workspaceId: ws,
+      originalEventId: recvId,
+      personId: 'sup',
+      quantity: '1',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      reason: 'برگشت خرید',
+      assetIdentityKey: 'jewelry:piece:P-A',
+      idempotencyKey: 'gr3-pret',
+    );
+    expect(pret.allowed, isTrue, reason: pret.denialFa);
+    final beforeRet = durableIdentity(h.db, h.repo);
+    final rebuyRet = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr3-rebuy-ret',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-A',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '8000000',
+      previewFallback: BigInt.from(7999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(8000000),
+    );
+    expect(rebuyRet.allowed, isFalse);
+    expect(durableIdentity(h.db, h.repo), beforeRet);
+    h.db.close();
+  });
+
+  test('G-R5 pending sale/transfer and mixed obligations stay jewelry-scoped', () async {
+    final h = await boot(caps: mixedCaps());
+    await afterT02(h);
+    ackAll(h.repo);
+    final pendingSale = h.cmds.postSaleAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'cust',
+      asset: ZarAssetIdentity.jewelryPiece('P-B'),
+      quantity: '1',
+      amountToman: BigInt.from(14000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      tradeId: 'gr5-pending-sell',
+      idempotencyKey: 'gr5-pending-sell',
+    );
+    expect(pendingSale.allowed, isTrue, reason: pendingSale.denialFa);
+    final confirmed = snap(h.repo, scope: ZarAccountingEffectScope.confirmed);
+    expect(confirmed.ownedCount, 2);
+    expect(confirmed.carryingToman, BigInt.from(19000000));
+    expect(
+      confirmed.pieces.firstWhere((p) => p.pieceId == 'P-B').cashboxId,
+      cash,
+    );
+    ackAll(h.repo);
+    final xfer = h.cmds.postTransfer(
+      permissions: owner(),
+      workspaceId: ws,
+      fromCashboxId: cash,
+      toCashboxId: cashB,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      asset: ZarAssetIdentity.jewelryPiece('P-A'),
+      quantity: '1',
+      idempotencyKey: 'gr5-pending-xfer',
+    );
+    expect(xfer.allowed, isTrue, reason: xfer.denialFa);
+    final confirmedXfer = snap(
+      h.repo,
+      scope: ZarAccountingEffectScope.confirmed,
+    );
+    expect(confirmedXfer.ownedCount, 2);
+    expect(
+      confirmedXfer.pieces.firstWhere((p) => p.pieceId == 'P-A').cashboxId,
+      cash,
+    );
+    expect(confirmedXfer.carryingToman, BigInt.from(19000000));
+    ackAll(h.repo);
+    h.writer.postOpeningInventory(
+      asset: gold750,
+      quantity: '10',
+      carryingCostToman: BigInt.from(10000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 3)),
+      idempotencyKey: 'gr5-gold-open',
+    );
+    final goldBuy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-gold',
+      asset: gold750,
+      quantity: '2',
+      amountToman: BigInt.from(3000000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 3)),
+      tradeId: 'gr5-gold-buy',
+      idempotencyKey: 'gr5-gold-buy',
+    );
+    expect(goldBuy.allowed, isTrue, reason: goldBuy.denialFa);
+    final goldRecv = h.cmds.postDelivery(
+      permissions: owner(),
+      workspaceId: ws,
+      obligationId: goldBuy.value!.obligationsCreated
+          .firstWhere(
+            (o) =>
+                o.assetIdentity.key == gold750.key &&
+                o.direction == ZarObligationDirection.receive,
+          )
+          .obligationId,
+      quantity: '2',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 3)),
+      idempotencyKey: 'gr5-gold-recv',
+    );
+    expect(goldRecv.allowed, isTrue, reason: goldRecv.denialFa);
+    expect(recognizedAp(h.repo), BigInt.from(3000000));
+    expect(snap(h.repo).recognizedAp, BigInt.zero);
+    h.db.close();
+  });
+
+  testWidgets('G-R4 production widget sell/native/fractional/negatives', (
+    tester,
+  ) async {
+    Future<void> fillJewelry({
+      required String pieceId,
+      String metal = '1',
+      String stone = '0',
+      String? agreed,
+    }) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+        pieceId,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-metal')),
+        metal,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-stone')),
+        stone,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-fineness')),
+        '750',
+      );
+      if (agreed != null) {
+        await tester.enterText(
+          find.byKey(const ValueKey('quick-add-agreed-consideration')),
+          agreed,
+        );
+      }
+      await tester.pumpAndSettle();
+    }
+
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await buyPaid(
+      cmds: h.cmds,
+      pieceId: 'P-B',
+      amount: BigInt.from(11000000),
+      prefix: 'gr4-own-b',
+      metal: '4.5',
+      stone: '1.25',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'cust', name: 'مشتری')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'فروش',
+            initialAsset: 'جواهر',
+            initialPersonId: 'cust',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              final posted = submission.submitPostedTrade(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-sell',
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: draft.totalToman,
+                previewFallback: BigInt.from(13999999),
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 1)),
+                deliveredQuantity: '1',
+              );
+              expect(posted.allowed, isTrue, reason: posted.denialFa);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await fillJewelry(pieceId: 'P-B', metal: '4.5', stone: '1.25', agreed: '14000000');
+    await tester.ensureVisible(find.text('ثبت فروش جواهر'));
+    await tester.tap(find.text('ثبت فروش جواهر'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('۱۴٬۰۰۰٬۰۰۰'), findsWidgets);
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(owned(h.repo, 'P-B'), '0');
+    expect(recognizedAr(h.repo), BigInt.from(14000000));
+    expect(
+      h.repo.memoryStore.jewelryCatalog.require('P-B').metalNetGrams,
+      '4.5',
+    );
+    final beforeWrong = durableIdentity(h.db, h.repo);
+    final wrong = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr4-wrong',
+      operation: 'فروش',
+      personId: 'cust',
+      pieceId: 'P-Z',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '1000000',
+      previewFallback: BigInt.from(999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 3)),
+      deliveredQuantity: '1',
+    );
+    expect(wrong.allowed, isFalse);
+    expect(durableIdentity(h.db, h.repo), beforeWrong);
+    h.db.close();
+  });
+
+  testWidgets('G-R4 fractional jewelry agreed Toman is rejected before posting', (
+    tester,
+  ) async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    final before = durableIdentity(h.db, h.repo);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'sup', name: 'تأمین')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'خرید',
+            initialAsset: 'جواهر',
+            initialPersonId: 'sup',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              fail('fractional jewelry amount must not reach submission');
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-A',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '1',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-agreed-consideration')),
+      '14000000.5',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت خرید جواهر'));
+    await tester.tap(find.text('ثبت خرید جواهر'));
+    await tester.pumpAndSettle();
+    expect(find.text('تأیید و ثبت'), findsNothing);
+    expect(durableIdentity(h.db, h.repo), before);
+    h.db.close();
+  });
+
+  testWidgets('G-R4 native jewelry receipt without optional valuation posts durable piece', (
+    tester,
+  ) async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'sup-c', name: 'تأمین')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'دریافت',
+            initialAsset: 'جواهر',
+            initialPersonId: 'sup-c',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              expect(draft.settledToman, anyOf(isNull, isEmpty, '0'));
+              final agreement = submission.submitPostedTrade(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-native-c',
+                operation: 'خرید',
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: '5000000',
+                previewFallback: BigInt.from(4999999),
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+              );
+              expect(agreement.allowed, isTrue, reason: agreement.denialFa);
+              final posted = submission.submitNativeSettlement(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-native-recv',
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                settledToman: null,
+              );
+              expect(posted.allowed, isTrue, reason: posted.denialFa);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-C',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '1',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '0',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت دریافت جواهر'));
+    await tester.tap(find.text('ثبت دریافت جواهر'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('۰ تومان'), findsNothing);
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(owned(h.repo, 'P-C'), '1');
+    expect(carrying(h.repo, 'P-C'), BigInt.from(5000000));
+    h.db.close();
+  });
+
+  test('G-R1 compatible mapping is idempotent and conflicting bindings reject', () async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await buyPaid(
+      cmds: h.cmds,
+      pieceId: 'P-A',
+      amount: BigInt.from(8000000),
+      prefix: 'gr1-ok',
+    );
+    expect(
+      h.repo.memoryStore.requireRole(ZarAccountSystemRole.inventoryJewelry).code,
+      '1430',
+    );
+    expect(
+      h.repo.memoryStore.requireRole(ZarAccountSystemRole.revenueJewelry).code,
+      '4600',
+    );
+    final again = h.repo.memoryStore.ensureInventoryJewelryRole();
+    expect(again, isFalse);
+    expect(h.repo.memoryStore.ensureJewelryRevenueAccount(), isFalse);
+
+    h.repo.memoryStore.accounts['acct-1430-dup'] = ZarAccount(
+      accountId: 'acct-1430-dup',
+      workspaceId: ws,
+      code: '1499',
+      name: 'موجودی جواهر تکراری',
+      accountType: ZarAccountType.asset,
+      normalBalance: ZarNormalBalance.debit,
+      parentAccountId: 'acct-1000',
+      controlAccount: false,
+      systemRole: ZarAccountSystemRole.inventoryJewelry,
+      postingAllowed: true,
+      active: true,
+    );
+    final beforeDup = durableIdentity(h.db, h.repo);
+    final dupRole = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr1-dup-role',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-C',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '5000000',
+      previewFallback: BigInt.from(4999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(5000000),
+    );
+    expect(dupRole.allowed, isFalse);
+    expect(durableIdentity(h.db, h.repo), beforeDup);
+    h.repo.memoryStore.accounts.remove('acct-1430-dup');
+
+    h.repo.memoryStore.accounts['acct-1430'] = ZarAccount(
+      accountId: 'acct-1430',
+      workspaceId: ws,
+      code: '1498',
+      name: 'حساب اشغال‌شده',
+      accountType: ZarAccountType.asset,
+      normalBalance: ZarNormalBalance.debit,
+      parentAccountId: 'acct-1000',
+      controlAccount: false,
+      postingAllowed: true,
+      active: true,
+    );
+    final occupied = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr1-occupied',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-C',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '5000000',
+      previewFallback: BigInt.from(4999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(5000000),
+    );
+    expect(occupied.allowed, isFalse);
+    expect(h.repo.memoryStore.accounts['acct-1430']!.code, '1498');
+    h.db.close();
+  });
+
+  testWidgets('G-R4 missing jewelry agreed Toman is rejected before posting', (
+    tester,
+  ) async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    final before = durableIdentity(h.db, h.repo);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'sup', name: 'تأمین')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'خرید',
+            initialAsset: 'جواهر',
+            initialPersonId: 'sup',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              fail('missing jewelry agreed amount must not reach submission');
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-A',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '1',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '0',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت خرید جواهر'));
+    await tester.tap(find.text('ثبت خرید جواهر'));
+    await tester.pumpAndSettle();
+    expect(find.text('تأیید و ثبت'), findsNothing);
+    expect(durableIdentity(h.db, h.repo), before);
+    expect(find.byKey(const ValueKey('quick-add-jewelry-piece-id')), findsOneWidget);
+    expect(
+      tester.widget<TextField>(
+        find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      ).controller!.text,
+      'P-A',
+    );
+    h.db.close();
+  });
+
+  testWidgets('G-R4 native jewelry delivery posts through durable writer', (
+    tester,
+  ) async {
+    final h = await boot();
+    seedCash(h.writer, BigInt.from(1000000000));
+    await buyPaid(
+      cmds: h.cmds,
+      pieceId: 'P-B',
+      amount: BigInt.from(11000000),
+      prefix: 'gr4-own-deliv',
+      metal: '4.5',
+      stone: '1.25',
+    );
+    final sell = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr4-sell-pending',
+      operation: 'فروش',
+      personId: 'cust',
+      pieceId: 'P-B',
+      metalNetGrams: '4.5',
+      stoneCarats: '1.25',
+      metalFineness: '750',
+      agreedTotalToman: '14000000',
+      previewFallback: BigInt.from(13999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+    );
+    expect(sell.allowed, isTrue, reason: sell.denialFa);
+    expect(owned(h.repo, 'P-B'), '1');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'cust', name: 'مشتری')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'تحویل',
+            initialAsset: 'جواهر',
+            initialPersonId: 'cust',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              expect(draft.settledToman, anyOf(isNull, isEmpty));
+              final posted = submission.submitNativeSettlement(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-native-deliv',
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                settledToman: null,
+              );
+              expect(posted.allowed, isTrue, reason: posted.denialFa);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-B',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '4.5',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '1.25',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت پرداخت جواهر'));
+    await tester.tap(find.text('ثبت پرداخت جواهر'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('۰ تومان'), findsNothing);
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(owned(h.repo, 'P-B'), '0');
+    expect(recognizedAr(h.repo), BigInt.from(14000000));
+    expect(
+      h.repo.memoryStore.jewelryCatalog.require('P-B').metalNetGrams,
+      '4.5',
+    );
+    h.db.close();
+  });
+
+  testWidgets(
+    'G-R4 native jewelry optional valuation is posted only when supplied',
+    (tester) async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(1000000000));
+      final buy = submission.submitPostedTrade(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'gr4-val-buy',
+        operation: 'خرید',
+        personId: 'sup-c',
+        pieceId: 'P-C',
+        metalNetGrams: '1',
+        stoneCarats: '0',
+        metalFineness: '750',
+        agreedTotalToman: '5000000',
+        previewFallback: BigInt.from(4999999),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ConfirmedQuickAddSheet(
+              people: [AppPerson(id: 'sup-c', name: 'تأمین')],
+              preferenceStore: InMemoryQuickEntryPreferenceStore(),
+              initialOperation: 'دریافت',
+              initialAsset: 'جواهر',
+              initialPersonId: 'sup-c',
+              enabledTradingAssetLabels: const ['جواهر'],
+              onSave: (draft) async {
+                expect(draft.settledToman, '5000000');
+                final posted = submission.submitNativeSettlement(
+                  cmds: h.cmds,
+                  permissions: owner(),
+                  workspaceId: ws,
+                  opsDocumentId: 'gr4-native-val',
+                  operation: draft.operation,
+                  personId: draft.personId,
+                  pieceId: draft.jewelryPieceId ?? '',
+                  metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                  stoneCarats: draft.jewelryStoneCarats ?? '',
+                  metalFineness: draft.jewelryMetalFineness ?? '',
+                  cashboxId: cash,
+                  actorId: actor,
+                  effectiveAt: day.add(const Duration(hours: 1)),
+                  settledToman: BigInt.parse(draft.settledToman!),
+                );
+                expect(posted.allowed, isTrue, reason: posted.denialFa);
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+        'P-C',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-metal')),
+        '1',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('quick-add-jewelry-stone')),
+        '0',
+      );
+      await tester.ensureVisible(find.text('محاسبه ارزش مالی'));
+      await tester.tap(find.text('محاسبه ارزش مالی'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), '1');
+      final rateField = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'نرخ هر واحد ارز (تومان)',
+      );
+      await tester.enterText(rateField, '5000000');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('ثبت دریافت جواهر'));
+      await tester.tap(find.text('ثبت دریافت جواهر'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('۵٬۰۰۰٬۰۰۰'), findsWidgets);
+      await tester.tap(find.text('تأیید و ثبت'));
+      await tester.pumpAndSettle();
+      expect(owned(h.repo, 'P-C'), '1');
+      expect(carrying(h.repo, 'P-C'), BigInt.from(5000000));
+      expect(cashBal(h.repo), BigInt.from(995000000));
+      expect(recognizedAp(h.repo), BigInt.zero);
+      h.db.close();
+    },
+  );
+
+  testWidgets('G-R4 consigned jewelry sale is rejected on the production path', (
+    tester,
+  ) async {
+    final h = await boot();
+    await afterT02(h);
+    final buyH = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr4-h',
+      operation: 'خرید',
+      personId: 'person-h',
+      pieceId: 'P-H',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '1000000',
+      previewFallback: BigInt.from(999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      custody: true,
+    );
+    expect(buyH.allowed, isTrue, reason: buyH.denialFa);
+    final recvH = submission.submitNativeSettlement(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr4-h-recv',
+      operation: 'دریافت',
+      personId: 'person-h',
+      pieceId: 'P-H',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      custody: true,
+    );
+    expect(recvH.allowed, isTrue, reason: recvH.denialFa);
+    final before = durableIdentity(h.db, h.repo);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConfirmedQuickAddSheet(
+            people: [AppPerson(id: 'cust', name: 'مشتری')],
+            preferenceStore: InMemoryQuickEntryPreferenceStore(),
+            initialOperation: 'فروش',
+            initialAsset: 'جواهر',
+            initialPersonId: 'cust',
+            enabledTradingAssetLabels: const ['جواهر'],
+            onSave: (draft) async {
+              final posted = submission.submitPostedTrade(
+                cmds: h.cmds,
+                permissions: owner(),
+                workspaceId: ws,
+                opsDocumentId: 'gr4-sell-consigned',
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: draft.totalToman,
+                previewFallback: BigInt.from(1999999),
+                cashboxId: cash,
+                actorId: actor,
+                effectiveAt: day.add(const Duration(hours: 2)),
+                deliveredQuantity: '1',
+              );
+              expect(posted.allowed, isFalse);
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-piece-id')),
+      'P-H',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-metal')),
+      '1',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-jewelry-stone')),
+      '0',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('quick-add-agreed-consideration')),
+      '2000000',
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت فروش جواهر'));
+    await tester.tap(find.text('ثبت فروش جواهر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(durableIdentity(h.db, h.repo), before);
+    expect(physical(h.repo, 'P-H'), '1');
+    h.db.close();
+  });
+
+  test('G-R3 backup restore rejects split and duplicate jewelry instances', () async {
+    final h = await boot();
+    await afterT02(h);
+    final backup = Map<String, Object?>.from(h.db.exportBackup(ws));
+    final movements = Map<String, Object?>.from(backup['movements'] as Map);
+    final rows = [
+      for (final raw in (movements['rows'] as List))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    Map<String, Object?>? ownedA;
+    for (final row in rows) {
+      if ('${row['asset_identity_key']}' == 'jewelry:piece:P-A' &&
+          '${row['quantity_delta']}' == '1') {
+        ownedA = row;
+      }
+    }
+    expect(ownedA, isNotNull);
+    rows.add({
+      ...ownedA!,
+      'movement_id': 'split-pa-vault',
+      'cashbox_id': cashB,
+    });
+    movements['rows'] = rows;
+    backup['movements'] = movements;
+    expect(
+      () => h.db.restoreBackup(backup, targetWorkspaceId: ws),
+      throwsA(isA<FormatException>()),
+    );
+    expect(owned(h.repo, 'P-A'), '1');
+    expect(carrying(h.repo, 'P-A'), BigInt.from(8000000));
+    h.db.close();
+
+    final consigned = await boot();
+    await afterT02(consigned);
+    final buyH = submission.submitPostedTrade(
+      cmds: consigned.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr3-consign-h',
+      operation: 'خرید',
+      personId: 'person-h',
+      pieceId: 'P-H',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '1000000',
+      previewFallback: BigInt.from(999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      custody: true,
+    );
+    expect(buyH.allowed, isTrue, reason: buyH.denialFa);
+    final recvH = submission.submitNativeSettlement(
+      cmds: consigned.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr3-consign-recv',
+      operation: 'دریافت',
+      personId: 'person-h',
+      pieceId: 'P-H',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 1)),
+      custody: true,
+    );
+    expect(recvH.allowed, isTrue, reason: recvH.denialFa);
+    final consignedBackup = Map<String, Object?>.from(
+      consigned.db.exportBackup(ws),
+    );
+    final consignedMovements = Map<String, Object?>.from(
+      consignedBackup['movements'] as Map,
+    );
+    final consignedRows = [
+      for (final raw in (consignedMovements['rows'] as List))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    Map<String, Object?>? consignMove;
+    for (final row in consignedRows) {
+      if ('${row['asset_identity_key']}' == 'jewelry:piece:P-H' &&
+          '${row['quantity_delta']}' == '1') {
+        consignMove = row;
+      }
+    }
+    expect(consignMove, isNotNull);
+    consignedRows.add({
+      ...consignMove!,
+      'movement_id': 'split-ph-vault',
+      'cashbox_id': cashB,
+    });
+    consignedMovements['rows'] = consignedRows;
+    consignedBackup['movements'] = consignedMovements;
+    expect(
+      () => consigned.db.restoreBackup(
+        consignedBackup,
+        targetWorkspaceId: ws,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    consigned.db.close();
+  });
+
+  test('G-R1 disabled jewelry posting still allows gold and FX', () async {
+    final h = await boot(caps: mixedCaps());
+    seedCash(h.writer, BigInt.from(1000000000));
+    ZarAccountingFeatureFlags.resetToSafeDefaults();
+    final gold = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'sup-gold',
+      asset: gold750,
+      quantity: '2',
+      amountToman: BigInt.from(3000000),
+      actorId: actor,
+      effectiveAt: day,
+      tradeId: 'gr1-gold-off',
+      idempotencyKey: 'gr1-gold-off',
+    );
+    expect(gold.allowed, isTrue, reason: gold.denialFa);
+    final jewelry = submission.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'gr1-jewelry-off',
+      operation: 'خرید',
+      personId: 'sup',
+      pieceId: 'P-A',
+      metalNetGrams: '1',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '8000000',
+      previewFallback: BigInt.from(7999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day,
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(8000000),
+    );
+    expect(jewelry.allowed, isFalse);
+    expect(h.repo.memoryStore.jewelryCatalog.lookup('P-A'), isNull);
+    ZarAccountingFeatureFlags.enableJewelryForIsolatedTests();
+    h.db.close();
+  });
+
+  test('G-R3 whitespace jewelry identity is rejected', () {
+    expect(
+      () => ZarAssetIdentity.jewelryPiece('P A'),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => ZarAssetIdentity.jewelryPiece(' P-A'),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  test('G-R5 person-scoped jewelry P&L does not inherit another person sale', () async {
+    final sold = await afterT03();
+    expect(snap(sold.h.repo, personId: 'cust').revenueToman, BigInt.from(14000000));
+    expect(snap(sold.h.repo, personId: 'sup').revenueToman, BigInt.zero);
+    expect(snap(sold.h.repo).revenueToman, BigInt.from(14000000));
     sold.h.db.close();
   });
 }

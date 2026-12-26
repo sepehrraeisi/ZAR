@@ -1907,18 +1907,26 @@ WHERE account_id IN (
 
   void _hydrateJewelryCatalog(ZarAccountingLedgerStore store, String workspaceId) {
     final eventRows = _db.select(
-      'SELECT event_id, payload_json FROM zar_acct_events WHERE workspace_id = ? ORDER BY posting_seq ASC',
+      'SELECT event_id, payload_json, economic_type FROM zar_acct_events WHERE workspace_id = ? ORDER BY posting_seq ASC',
       [workspaceId],
     );
+    final original = <String>{};
     for (final r in eventRows) {
       final raw = r['payload_json'] as String?;
       if (raw == null || raw.trim().isEmpty) continue;
       final payload = Map<String, Object?>.from(jsonDecode(raw) as Map);
+      final economic = '${r['economic_type'] ?? ''}'.trim();
+      if (economic != 'tradeAgreement' && economic != 'delivery') continue;
+      if (economic == 'tradeAgreement' &&
+          '${payload['side'] ?? 'buy'}'.trim() != 'buy') {
+        continue;
+      }
       final key = '${payload['assetIdentityKey'] ?? ''}'.trim();
       final pieceId = key.startsWith('jewelry:piece:')
           ? key.substring('jewelry:piece:'.length)
           : '${payload['jewelryPieceId'] ?? payload['pieceId'] ?? ''}'.trim();
       if (pieceId.isEmpty) continue;
+      if (original.contains(pieceId)) continue;
       final metal = '${payload['metalNetGrams'] ?? ''}'.trim();
       final stone = '${payload['stoneCarats'] ?? ''}'.trim();
       final fineness =
@@ -1939,22 +1947,50 @@ WHERE account_id IN (
           active: false,
         ),
       );
+      original.add(pieceId);
     }
+    final lastMove = <String, ZarPhysicalAssetMovement>{};
     for (final m in store.movements.values) {
       if (!m.assetIdentity.isJewelryPiece) continue;
       final pieceId = m.assetIdentity.jewelryPieceId ?? '';
-      final existing = store.jewelryCatalog.lookup(pieceId);
-      if (existing == null) continue;
-      final qty = store.cashboxQuantity(
-        cashboxId: m.cashboxId,
-        identity: m.assetIdentity,
-      );
-      final active = ZarExactDecimal.parse(qty).unscaled > BigInt.zero;
+      lastMove[pieceId] = m;
+    }
+    for (final e in lastMove.entries) {
+      final existing = store.jewelryCatalog.lookup(e.key);
+      if (existing == null) {
+        throw FormatException(
+          'منشأ تحصیل قطعه جواهر برای بازسازی کاتالوگ موجود نیست: ${e.key}',
+        );
+      }
+      var physical = ZarExactDecimal.parse('0');
+      String? location;
+      ZarOwnershipKind? ownership;
+      final boxes = <String>{
+        for (final m in store.movements.values)
+          if (m.assetIdentity.jewelryPieceId == e.key) m.cashboxId,
+      };
+      for (final cashboxId in boxes) {
+        final qty = store.cashboxQuantity(
+          cashboxId: cashboxId,
+          identity: ZarAssetIdentity.jewelryPiece(e.key),
+        );
+        final parsed = ZarExactDecimal.parse(qty);
+        if (parsed.unscaled > BigInt.zero) {
+          physical = physical.add(parsed);
+          location = cashboxId;
+          ownership = lastMove[e.key]?.ownership;
+        }
+      }
+      if (physical.unscaled > BigInt.one) {
+        throw FormatException(
+          'نمونه فیزیکی تکراری یا تقسیم‌شده قطعه جواهر رد شد: ${e.key}',
+        );
+      }
       store.jewelryCatalog.upsert(
         existing.copyWith(
-          active: active,
-          cashboxId: active ? m.cashboxId : existing.cashboxId,
-          ownership: m.ownership,
+          active: physical.unscaled == BigInt.one,
+          cashboxId: location ?? existing.cashboxId,
+          ownership: ownership ?? existing.ownership,
         ),
       );
     }
@@ -2947,6 +2983,7 @@ WHERE account_id IN (
     required String workspaceId,
   }) {
     final owned = <String, ZarExactDecimal>{};
+    final physicalByBox = <String, Map<String, ZarExactDecimal>>{};
     for (final raw
         in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
       if (raw is! Map) continue;
@@ -2956,15 +2993,44 @@ WHERE account_id IN (
       }
       final key = '${row['asset_identity_key'] ?? ''}'.trim();
       if (!_isJewelryKey(key)) continue;
-      if ('${row['ownership'] ?? 'owned'}' != 'owned') continue;
-      owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(
-        ZarExactDecimal.parseSigned('${row['quantity_delta'] ?? '0'}'),
-      );
+      final delta = ZarExactDecimal.parseSigned('${row['quantity_delta'] ?? '0'}');
+      if ('${row['ownership'] ?? 'owned'}' == 'owned') {
+        owned[key] = (owned[key] ?? ZarExactDecimal.parse('0')).add(delta);
+      }
+      final box = '${row['cashbox_id'] ?? ''}'.trim();
+      physicalByBox.putIfAbsent(key, () => <String, ZarExactDecimal>{});
+      physicalByBox[key]![box] =
+          (physicalByBox[key]![box] ?? ZarExactDecimal.parse('0')).add(delta);
     }
     for (final e in owned.entries) {
       if (e.value.unscaled != BigInt.zero && e.value.toString() != '1') {
         throw FormatException(
           'مقدار فیزیکی قطعه جواهر باید ۰ یا ۱ باشد (${e.key}).',
+        );
+      }
+    }
+    for (final e in physicalByBox.entries) {
+      var activeBoxes = 0;
+      var total = ZarExactDecimal.parse('0');
+      for (final qty in e.value.values) {
+        if (qty.unscaled < BigInt.zero) {
+          throw FormatException(
+            'مقدار فیزیکی قطعه جواهر منفی است (${e.key}).',
+          );
+        }
+        total = total.add(qty);
+        if (qty.unscaled > BigInt.zero) {
+          if (qty.toString() != '1') {
+            throw FormatException(
+              'تقسیم قطعه جواهر بین صندوق‌ها رد شد (${e.key}).',
+            );
+          }
+          activeBoxes += 1;
+        }
+      }
+      if (total.unscaled > BigInt.one || activeBoxes > 1) {
+        throw FormatException(
+          'نمونه فیزیکی تکراری قطعه جواهر در بک‌آپ رد شد (${e.key}).',
         );
       }
     }
@@ -3816,8 +3882,6 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     store.ensureInventoryCoinRole();
     store.ensureInventorySilverRole();
-    store.ensureInventoryJewelryRole();
-    store.ensureJewelryRevenueAccount();
 
     final policyRows = _db.select(
       'SELECT payload_json FROM zar_acct_policies WHERE workspace_id = ? ORDER BY version DESC LIMIT 1',

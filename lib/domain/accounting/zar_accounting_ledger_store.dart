@@ -226,9 +226,65 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
+  void _assertUniqueJewelryAccountBinding({
+    required String code,
+    required String role,
+    required String expectedAccountId,
+  }) {
+    final byCode = <ZarAccount>[];
+    final byRole = <ZarAccount>[];
+    final byId = <ZarAccount>[];
+    for (final a in accounts.values) {
+      if (a.workspaceId != workspaceId) continue;
+      if (a.code == code) byCode.add(a);
+      if ((a.systemRole ?? '').trim() == role) byRole.add(a);
+      if (a.accountId == expectedAccountId) byId.add(a);
+    }
+    if (byCode.length > 1) {
+      throw FormatException(
+        'کد حساب $code در این فضای کاری یکتا نیست؛ ثبت جواهر مسدود شد.',
+      );
+    }
+    if (byRole.length > 1) {
+      throw FormatException(
+        'نقش $role در این فضای کاری یکتا نیست؛ ثبت جواهر مسدود شد.',
+      );
+    }
+    if (byId.length > 1) {
+      throw FormatException(
+        'شناسه حساب $expectedAccountId در این فضای کاری یکتا نیست؛ ثبت جواهر مسدود شد.',
+      );
+    }
+    if (byRole.isNotEmpty && byRole.single.code != code) {
+      throw FormatException(
+        'نقش $role به حساب دیگری نگاشت شده؛ ثبت جواهر مسدود شد.',
+      );
+    }
+    if (byCode.isNotEmpty &&
+        byRole.isNotEmpty &&
+        byCode.single.accountId != byRole.single.accountId) {
+      throw FormatException(
+        'پیوند حساب و نقش $code/$role ناسازگار است؛ ثبت جواهر مسدود شد.',
+      );
+    }
+  }
+
+  void _assertJewelryAccountPostable(ZarAccount account, String code) {
+    if (!account.active || !account.postingAllowed) {
+      throw FormatException(
+        'حساب $code غیرفعال یا غیرقابل‌ثبت است؛ ثبت جواهر مسدود شد.',
+      );
+    }
+  }
+
   /// Assigns inventory_jewelry on existing 1430 rows that predate the role.
   /// Does not rewrite journals or move historical 1400 balances.
   bool ensureInventoryJewelryRole() {
+    _assertUniqueJewelryAccountBinding(
+      code: '1430',
+      role: ZarAccountSystemRole.inventoryJewelry,
+      expectedAccountId: 'acct-1430',
+    );
     ZarAccount? jewelry;
     for (final a in accounts.values) {
       if (a.workspaceId == workspaceId && a.code == '1430') {
@@ -241,6 +297,13 @@ class ZarAccountingLedgerStore {
         'حساب موجودی جواهر ۱۴۳۰ یافت نشد؛ ثبت موجودی جواهر مسدود است.',
       );
     }
+    if (jewelry.accountId != 'acct-1430' &&
+        accounts.containsKey('acct-1430') &&
+        accounts['acct-1430']!.code != '1430') {
+      throw const FormatException(
+        'شناسه حساب ۱۴۳۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
+      );
+    }
     if (jewelry.accountType != ZarAccountType.asset ||
         jewelry.normalBalance != ZarNormalBalance.debit ||
         jewelry.name.trim() != 'موجودی جواهر' ||
@@ -249,6 +312,7 @@ class ZarAccountingLedgerStore {
         'حساب ۱۴۳۰ با نگاشت موجودی جواهر ناسازگار است؛ ثبت مسدود شد.',
       );
     }
+    _assertJewelryAccountPostable(jewelry, '1430');
     final role = (jewelry.systemRole ?? '').trim();
     if (role == ZarAccountSystemRole.inventoryJewelry) return false;
     if (role.isNotEmpty) {
@@ -274,6 +338,11 @@ class ZarAccountingLedgerStore {
 
   /// Ensures dedicated jewelry sales account 4600. Fail-closed on conflict.
   bool ensureJewelryRevenueAccount() {
+    _assertUniqueJewelryAccountBinding(
+      code: '4600',
+      role: ZarAccountSystemRole.revenueJewelry,
+      expectedAccountId: 'acct-4600',
+    );
     ZarAccount? byCode;
     ZarAccount? byRole;
     for (final a in accounts.values) {
@@ -297,6 +366,7 @@ class ZarAccountingLedgerStore {
           'حساب ۴۶۰۰ با نگاشت فروش جواهر ناسازگار است؛ ثبت مسدود شد.',
         );
       }
+      _assertJewelryAccountPostable(byCode, '4600');
       final role = (byCode.systemRole ?? '').trim();
       if (role == ZarAccountSystemRole.revenueJewelry) return false;
       if (role.isNotEmpty) {
@@ -318,6 +388,19 @@ class ZarAccountingLedgerStore {
         active: byCode.active,
       );
       return true;
+    }
+    final occupied = accounts['acct-4600'];
+    if (occupied != null) {
+      throw const FormatException(
+        'شناسه حساب ۴۶۰۰ اشغال شده است؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+      );
+    }
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.accountId == 'acct-4600') {
+        throw const FormatException(
+          'شناسه حساب ۴۶۰۰ اشغال شده است؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+        );
+      }
     }
     accounts['acct-4600'] = ZarAccount(
       accountId: 'acct-4600',

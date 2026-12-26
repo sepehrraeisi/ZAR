@@ -250,7 +250,7 @@ function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
 }
 
 function zarAccountingHistoricalJewelryOnGoldUnproven(app, workspaceId) {
-  const complete = zarAccountingRequireCompleteSilverHistoryScan(app, workspaceId);
+  const complete = zarAccountingRequireCompleteJewelryHistoryScan(app, workspaceId);
   const jewelryEvents = {};
   for (const row of complete.movements) {
     const data = zarAccountingPlainData(row.data);
@@ -309,10 +309,17 @@ function zarAccountingCorrectionHelpers() {
     list: zarAccountingListCollection,
     math: zarAcctMath,
     acquire: zarAccountingAcquireCostLayerEffect,
+    acquireJewelrySid: zarAccountingAcquireJewelrySidCostLayerEffect,
+    restoreJewelrySid: zarAccountingRestoreJewelrySidCostLayerEffect,
     findLayer: zarAccountingFindCostLayer,
     ownedQty: zarAccountingOwnedQuantity,
+    jewelryOwnedQty: zarAccountingJewelryOwnedQuantity,
+    jewelryPhysicalQty: zarAccountingJewelryPhysicalQuantity,
     roleToAccountId: zarAccountingRoleToAccountId,
     assertNewSilverInventoryAllowed: zarAccountingAssertNewSilverInventoryAllowed,
+    assertNewJewelryInventoryAllowed: zarAccountingAssertNewJewelryInventoryAllowed,
+    assertJewelryMapping: zarAccountingAssertJewelryMapping,
+    isJewelryAssetKey: zarAccountingIsJewelryAssetKey,
   };
 }
 
@@ -783,7 +790,40 @@ function zarAccountingBuildTransfer(app, workspaceId, payload) {
 
   // Multi-asset physical transfer (gold/USD) — custody move only, no P&L.
   if (assetKey && assetKey !== 'currency:TOMAN' && qtyRaw) {
-    const qty = zarAcctMath.zarAcctRequirePositiveDecimal(qtyRaw, 'quantity');
+    let qty = zarAcctMath.zarAcctRequirePositiveDecimal(qtyRaw, 'quantity');
+    if (zarAccountingIsJewelryAssetKey(assetKey) || String(assetKey).indexOf('jewelry:') === 0) {
+      zarAccountingAssertJewelryFullIdentity(assetKey);
+      zarAccountingAssertJewelryMapping(app, workspaceId, assetKey);
+      qty = zarAccountingCanonicalQuantity(
+        app,
+        assetKey,
+        qtyRaw,
+        payload.unit || payload.unitLabel || 'piece',
+        { economicType: 'transfer' },
+      );
+      const ownedSource = zarAccountingOwnedQuantity(
+        app,
+        workspaceId,
+        fromId,
+        assetKey,
+      );
+      if (ownedSource !== '1') {
+        throw new BadRequestError(
+          'jewelry transfer requires the exact owned piece in the source cashbox.',
+        );
+      }
+      const destOwned = zarAccountingOwnedQuantity(
+        app,
+        workspaceId,
+        toId,
+        assetKey,
+      );
+      if (destOwned !== '0') {
+        throw new BadRequestError(
+          'jewelry transfer destination already holds a conflicting piece.',
+        );
+      }
+    }
     const available = zarAccountingOwnedQuantity(
       app,
       workspaceId,
@@ -1135,12 +1175,12 @@ function zarAccountingAcquireJewelrySidCostLayerEffect(
     throw new BadRequestError('jewelry unique piece quantity must be exactly 1.');
   }
   const existing = zarAccountingFindCostLayer(app, workspaceId, assetIdentityKey);
-  if (existing && String(existing.data.remainingQuantity || '0') !== '0') {
+  if (existing) {
     throw new BadRequestError('conflicting jewelry unique-piece acquisition.');
   }
   return {
     assetIdentityKey: assetIdentityKey,
-    create: !existing,
+    create: true,
     data: {
       assetIdentityKey: assetIdentityKey,
       originalQuantity: '1',
@@ -1149,6 +1189,58 @@ function zarAccountingAcquireJewelrySidCostLayerEffect(
       method: 'specific_identification',
       policyVersion: 'lab-default',
       acquisitionEventId: eventIdHint || null,
+      effectiveAt: effectiveAt,
+      originalCurrencyCode: 'TOMAN',
+    },
+  };
+}
+
+function zarAccountingRestoreJewelrySidCostLayerEffect(
+  app,
+  workspaceId,
+  assetIdentityKey,
+  acquiredQty,
+  acquisitionCost,
+  eventIdHint,
+  effectiveAt,
+) {
+  const cost = zarAcctMath.zarAcctNormalizeIntString(
+    acquisitionCost,
+    'acquisitionCost',
+  );
+  if (zarAcctMath.zarAcctCmpIntString(cost, '0') <= 0) {
+    throw new BadRequestError(
+      'jewelry sale return requires the original positive proven SID cost.',
+    );
+  }
+  if (String(acquiredQty) !== '1') {
+    throw new BadRequestError('jewelry unique piece quantity must be exactly 1.');
+  }
+  const existing = zarAccountingFindCostLayer(app, workspaceId, assetIdentityKey);
+  if (existing && String(existing.data.remainingQuantity || '0') !== '0') {
+    throw new BadRequestError(
+      'jewelry sale return cannot restore onto an active SID layer.',
+    );
+  }
+  if (existing && String(existing.data.method || '') !== 'specific_identification') {
+    throw new BadRequestError(
+      'jewelry sale return requires specific_identification SID restore.',
+    );
+  }
+  return {
+    assetIdentityKey: assetIdentityKey,
+    create: !existing,
+    layerId: existing ? existing.row.id : null,
+    data: {
+      assetIdentityKey: assetIdentityKey,
+      originalQuantity: '1',
+      remainingQuantity: '1',
+      carryingCostToman: cost,
+      method: 'specific_identification',
+      policyVersion: 'lab-default',
+      acquisitionEventId: existing
+        ? existing.data.acquisitionEventId || eventIdHint || null
+        : eventIdHint || null,
       effectiveAt: effectiveAt,
       originalCurrencyCode: 'TOMAN',
     },
@@ -1504,11 +1596,52 @@ function zarAccountingJewelryPhysicalQuantity(app, workspaceId, assetIdentityKey
   return unscaled.toString();
 }
 
+function zarAccountingRequireCompleteJewelryHistoryScan(app, workspaceId) {
+  const movements = zarAccountingListCollection(
+    app,
+    'zar_accounting_movements',
+    workspaceId,
+  );
+  const journals = zarAccountingListCollection(
+    app,
+    'zar_accounting_journals',
+    workspaceId,
+  );
+  const events = zarAccountingListCollection(
+    app,
+    'zar_accounting_events',
+    workspaceId,
+  );
+  const obligations = zarAccountingListCollection(
+    app,
+    'zar_accounting_obligations',
+    workspaceId,
+  );
+  if (
+    movements.truncated ||
+    journals.truncated ||
+    events.truncated ||
+    obligations.truncated ||
+    zarAccountingForcedHistoryTruncation(app)
+  ) {
+    throw new BadRequestError(
+      'تاریخچه حسابداری ناقص/truncated است؛ ثبت موجودی جواهر مسدود است.',
+    );
+  }
+  return {
+    movements: movements.rows,
+    journals: journals.rows,
+    events: events.rows,
+    obligations: obligations.rows,
+  };
+}
+
 function zarAccountingAssertJewelryUniqueIdentifiers(app, workspaceId, payload, pieceKey) {
   const serial = zarAccountingNormalizeOptionalJewelryId(payload.serial);
   const certificate = zarAccountingNormalizeOptionalJewelryId(payload.certificate);
   if (!serial && !certificate) return;
-  const events = zarAccountingListCollection(app, 'zar_accounting_events', workspaceId).rows;
+  const complete = zarAccountingRequireCompleteJewelryHistoryScan(app, workspaceId);
+  const events = complete.events;
   for (const row of events) {
     const data = zarAccountingPlainData(
       app.findRecordById('zar_accounting_events', row.id).get('data'),
@@ -1533,6 +1666,105 @@ function zarAccountingAssertJewelryUniqueIdentifiers(app, workspaceId, payload, 
   }
 }
 
+function zarAccountingRequireJewelryAttributes(payload) {
+  const metal = String(payload.metalNetGrams || '').trim();
+  const stone = String(payload.stoneCarats || '').trim();
+  const fineness = String(payload.metalFineness || payload.fineness || '').trim();
+  if (!metal || !stone || !fineness) {
+    throw new BadRequestError(
+      'jewelry catalog metal grams, stone carats and fineness are required.',
+    );
+  }
+  zarAcctMath.zarAcctRequirePositiveDecimal(metal, 'metalNetGrams');
+  const stoneNorm = zarAcctMath.zarAcctRequirePositiveDecimal
+    ? String(stone)
+    : String(stone);
+  if (stoneNorm.startsWith('-')) {
+    throw new BadRequestError('jewelry stone carats cannot be negative.');
+  }
+  if (!/^\d+(\.\d+)?$/.test(stoneNorm)) {
+    throw new BadRequestError('jewelry stone carats must be an exact decimal.');
+  }
+  if (!/^\d{3,4}$/.test(fineness)) {
+    throw new BadRequestError('jewelry metal fineness is invalid.');
+  }
+  const finenessValue = Number(fineness);
+  if (finenessValue < 1 || finenessValue > 1000) {
+    throw new BadRequestError('jewelry metal fineness is out of range.');
+  }
+}
+
+function zarAccountingAssertJewelryNewAcquisitionAllowed(
+  app,
+  workspaceId,
+  assetKey,
+  excludeObligationId,
+) {
+  const complete = zarAccountingRequireCompleteJewelryHistoryScan(app, workspaceId);
+  for (const row of complete.obligations) {
+    const data = zarAccountingPlainData(row.data);
+    if (String(data.assetIdentityKey || '') !== assetKey) continue;
+    const obligationId = String(row.id || data.obligationId || '');
+    if (excludeObligationId && obligationId === String(excludeObligationId)) {
+      continue;
+    }
+    const rem = String(data.remainingQuantity || '0');
+    if (rem !== '0' && rem !== '0.0') {
+      throw new BadRequestError(
+        'conflicting pending jewelry unique-piece agreement.',
+      );
+    }
+  }
+  for (const row of complete.movements) {
+    const data = zarAccountingPlainData(row.data);
+    if (String(data.assetIdentityKey || '') === assetKey) {
+      throw new BadRequestError(
+        'jewelry unique-piece reacquisition after a completed lifecycle is rejected.',
+      );
+    }
+  }
+  const layer = zarAccountingFindCostLayer(app, workspaceId, assetKey);
+  if (layer) {
+    throw new BadRequestError(
+      'jewelry unique-piece reacquisition after a completed lifecycle is rejected.',
+    );
+  }
+}
+
+function zarAccountingJewelryAccountField(data, camel, snake) {
+  if (data[camel] !== undefined && data[camel] !== null && data[camel] !== '') {
+    return data[camel];
+  }
+  return data[snake];
+}
+
+function zarAccountingSaveJewelryAccount(app, workspaceId, data) {
+  const col = app.findCollectionByNameOrId('zar_accounting_accounts');
+  if (!col) {
+    throw new BadRequestError('zar_accounting_accounts collection missing.');
+  }
+  const id = String(data.accountId);
+  let rec = null;
+  try {
+    rec = app.findRecordById('zar_accounting_accounts', id);
+  } catch (_) {
+    rec = null;
+  }
+  if (rec && String(rec.get('workspace') || '') !== String(workspaceId)) {
+    throw new BadRequestError(
+      'jewelry account identity is occupied; overwrite is forbidden.',
+    );
+  }
+  if (!rec) {
+    rec = new Record(col);
+    rec.set('id', id);
+    rec.set('workspace', workspaceId);
+    rec.set('revision', 1);
+  }
+  rec.set('data', data);
+  app.save(rec);
+}
+
 function zarAccountingNormalizeOptionalJewelryId(raw) {
   const collapsed = String(raw == null ? '' : raw)
     .trim()
@@ -1553,6 +1785,170 @@ function zarAccountingAssertJewelryMapping(app, workspaceId, assetKey) {
     }
   } catch (err) {
     if (err instanceof BadRequestError) throw err;
+  }
+  const listed = zarAccountingListCollection(
+    app,
+    'zar_accounting_accounts',
+    workspaceId,
+  );
+  if (listed.truncated || zarAccountingForcedHistoryTruncation(app)) {
+    throw new BadRequestError(
+      'jewelry account mapping history is incomplete; posting blocked.',
+    );
+  }
+  const rows = listed.rows;
+  function scan(code, role, expectedId) {
+    const byCode = [];
+    const byRole = [];
+    const byId = [];
+    for (const row of rows) {
+      const data = zarAccountingPlainData(row.data);
+      const accountId = String(
+        zarAccountingJewelryAccountField(data, 'accountId', 'account_id') ||
+          row.id ||
+          '',
+      );
+      const accountCode = String(
+        zarAccountingJewelryAccountField(data, 'code', 'code') || '',
+      );
+      const systemRole = String(
+        zarAccountingJewelryAccountField(data, 'systemRole', 'system_role') ||
+          '',
+      ).trim();
+      const item = {
+        row: row,
+        data: data,
+        accountId: accountId,
+        code: accountCode,
+        systemRole: systemRole,
+      };
+      if (accountCode === code) byCode.push(item);
+      if (systemRole === role) byRole.push(item);
+      if (accountId === expectedId) byId.push(item);
+    }
+    if (byCode.length > 1 || byRole.length > 1 || byId.length > 1) {
+      throw new BadRequestError(
+        'jewelry account or role binding is not unique; posting blocked.',
+      );
+    }
+    if (byRole.length === 1 && byRole[0].code !== code) {
+      throw new BadRequestError(
+        'jewelry role is bound to an incompatible account; posting blocked.',
+      );
+    }
+    return { byCode: byCode[0] || null, byRole: byRole[0] || null, byId: byId[0] || null };
+  }
+  function compatible(item, spec) {
+    const data = item.data;
+    const name = String(zarAccountingJewelryAccountField(data, 'name', 'name') || '').trim();
+    const type = String(
+      zarAccountingJewelryAccountField(data, 'accountType', 'account_type') || '',
+    );
+    const normal = String(
+      zarAccountingJewelryAccountField(data, 'normalBalance', 'normal_balance') ||
+        '',
+    );
+    const parent = String(
+      zarAccountingJewelryAccountField(data, 'parentAccountId', 'parent_account_id') ||
+        '',
+    );
+    const active = zarAccountingJewelryAccountField(data, 'active', 'active');
+    const posting = zarAccountingJewelryAccountField(
+      data,
+      'postingAllowed',
+      'posting_allowed',
+    );
+    const role = String(item.systemRole || '').trim();
+    if (
+      name !== spec.name ||
+      type !== spec.type ||
+      normal !== spec.normal ||
+      parent !== spec.parent
+    ) {
+      throw new BadRequestError(
+        'jewelry inventory or sales mapping is incompatible; posting blocked.',
+      );
+    }
+    if (active === false || active === 0 || posting === false || posting === 0) {
+      throw new BadRequestError(
+        'jewelry account is inactive or not postable; posting blocked.',
+      );
+    }
+    if (role && role !== spec.role) {
+      throw new BadRequestError(
+        'jewelry account role is incompatible; overwrite is forbidden.',
+      );
+    }
+  }
+  const inv = scan('1430', 'inventory_jewelry', 'acct-1430');
+  if (inv.byCode) {
+    compatible(inv.byCode, {
+      name: 'موجودی جواهر',
+      type: 'asset',
+      normal: 'debit',
+      parent: 'acct-1000',
+      role: 'inventory_jewelry',
+    });
+    if (!inv.byCode.systemRole) {
+      const next = Object.assign({}, inv.byCode.data, {
+        accountId: inv.byCode.accountId,
+        systemRole: 'inventory_jewelry',
+      });
+      zarAccountingSaveJewelryAccount(app, workspaceId, next);
+    }
+  } else if (inv.byId && inv.byId.code !== '1430') {
+    throw new BadRequestError(
+      'jewelry account identity acct-1430 is occupied; overwrite is forbidden.',
+    );
+  } else if (!inv.byCode) {
+    zarAccountingSaveJewelryAccount(app, workspaceId, {
+      accountId: 'acct-1430',
+      workspaceId: workspaceId,
+      code: '1430',
+      name: 'موجودی جواهر',
+      accountType: 'asset',
+      normalBalance: 'debit',
+      parentAccountId: 'acct-1000',
+      controlAccount: false,
+      systemRole: 'inventory_jewelry',
+      postingAllowed: true,
+      active: true,
+    });
+  }
+  const rev = scan('4600', 'revenue_jewelry', 'acct-4600');
+  if (rev.byCode) {
+    compatible(rev.byCode, {
+      name: 'فروش جواهر',
+      type: 'revenue',
+      normal: 'credit',
+      parent: 'acct-4000',
+      role: 'revenue_jewelry',
+    });
+    if (!rev.byCode.systemRole) {
+      const next = Object.assign({}, rev.byCode.data, {
+        accountId: rev.byCode.accountId,
+        systemRole: 'revenue_jewelry',
+      });
+      zarAccountingSaveJewelryAccount(app, workspaceId, next);
+    }
+  } else if (rev.byId && rev.byId.code !== '4600') {
+    throw new BadRequestError(
+      'jewelry account identity acct-4600 is occupied; overwrite is forbidden.',
+    );
+  } else {
+    zarAccountingSaveJewelryAccount(app, workspaceId, {
+      accountId: 'acct-4600',
+      workspaceId: workspaceId,
+      code: '4600',
+      name: 'فروش جواهر',
+      accountType: 'revenue',
+      normalBalance: 'credit',
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: 'revenue_jewelry',
+      postingAllowed: true,
+      active: true,
+    });
   }
 }
 
@@ -1784,6 +2180,15 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         if (String(payload.assetType || '') === 'silver') {
           throw new BadRequestError('silver assetIdentityKey required.');
         }
+        if (
+          String(payload.assetType || '') === 'jewelry' ||
+          payload.jewelryPieceId ||
+          payload.metalNetGrams
+        ) {
+          throw new BadRequestError(
+            'jewelry identity must be jewelry:piece:<pieceId>.',
+          );
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1893,6 +2298,15 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         if (String(payload.assetType || '') === 'silver') {
           throw new BadRequestError('silver assetIdentityKey required.');
         }
+        if (
+          String(payload.assetType || '') === 'jewelry' ||
+          payload.jewelryPieceId ||
+          payload.metalNetGrams
+        ) {
+          throw new BadRequestError(
+            'jewelry identity must be jewelry:piece:<pieceId>.',
+          );
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1936,12 +2350,19 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           assetKey,
         );
         if (side === 'buy') {
+          zarAccountingRequireJewelryAttributes(payload);
           zarAccountingAssertJewelryUniqueIdentifiers(
             app,
             workspaceId,
             payload,
             assetKey,
           );
+          zarAccountingAssertJewelryNewAcquisitionAllowed(
+            app,
+            workspaceId,
+            assetKey,
+          );
+          zarAccountingAssertNewJewelryInventoryAllowed(app, workspaceId, assetKey);
           if (physical !== '0') {
             throw new BadRequestError(
               'conflicting jewelry unique-piece acquisition.',
@@ -2252,7 +2673,28 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.unit || payload.unitLabel,
         { economicType: 'delivery' },
       );
-      const owned = payload.transferControl !== false;
+      let owned = payload.transferControl !== false;
+      if (zarAccountingIsJewelryAssetKey(assetKeyEarly)) {
+        const custodyObligation = String(odata.economicKind || '') === 'custody';
+        const jewelryReceive = String(odata.direction || 'receive') === 'receive';
+        if (custodyObligation && payload.transferControl === true) {
+          throw new BadRequestError(
+            'jewelry custody cannot be converted to owned inventory by transferControl.',
+          );
+        }
+        if (
+          !custodyObligation &&
+          !jewelryReceive &&
+          payload.transferControl === false
+        ) {
+          throw new BadRequestError(
+            'jewelry owned delivery cannot be converted to custody by transferControl.',
+          );
+        }
+        owned =
+          !custodyObligation &&
+          payload.transferControl !== false;
+      }
       if (isManufacturedPiece && !owned) {
         throw new BadRequestError(
           'manufactured custody acquisition is not supported; transferControl required.',
@@ -2267,20 +2709,98 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
               'jewelry unique piece quantity must be exactly 1.',
             );
           }
+          zarAccountingAssertJewelryMapping(app, workspaceId, assetKeyEarly);
           const physical = zarAccountingJewelryPhysicalQuantity(
             app,
             workspaceId,
             assetKeyEarly,
           );
-          if (dir === 'receive' && physical !== '0') {
+          const ownedQty = zarAccountingJewelryOwnedQuantity(
+            app,
+            workspaceId,
+            assetKeyEarly,
+          );
+          if (ownedQty !== '0') {
             throw new BadRequestError(
-              'conflicting jewelry unique-piece physical instance.',
+              'jewelry custody cannot move an owned unique piece.',
             );
           }
-          if (dir === 'deliver' && physical !== '1') {
-            throw new BadRequestError(
-              'jewelry custody return requires the exact active consigned piece.',
+          if (dir === 'receive') {
+            zarAccountingRequireJewelryAttributes(payload);
+            zarAccountingAssertJewelryUniqueIdentifiers(
+              app,
+              workspaceId,
+              payload,
+              assetKeyEarly,
             );
+            zarAccountingAssertJewelryNewAcquisitionAllowed(
+              app,
+              workspaceId,
+              assetKeyEarly,
+              payload.obligationId,
+            );
+            if (physical !== '0') {
+              throw new BadRequestError(
+                'conflicting jewelry unique-piece physical instance.',
+              );
+            }
+          }
+          if (dir === 'deliver') {
+            zarAccountingRequireCompleteJewelryHistoryScan(app, workspaceId);
+            if (String(odata.economicKind || '') !== 'custody') {
+              throw new BadRequestError(
+                'jewelry custody return must attach to the original custody obligation.',
+              );
+            }
+            if (physical !== '1') {
+              throw new BadRequestError(
+                'jewelry custody return requires the exact active consigned piece.',
+              );
+            }
+            const boxPhysical = (function () {
+              let unscaled = 0n;
+              let consigned = 0n;
+              const listed = zarAccountingListCollection(
+                app,
+                'zar_accounting_movements',
+                workspaceId,
+              );
+              if (listed.truncated || zarAccountingForcedHistoryTruncation(app)) {
+                throw new BadRequestError(
+                  'تاریخچه حسابداری ناقص/truncated است؛ ثبت موجودی جواهر مسدود است.',
+                );
+              }
+              for (const row of listed.rows) {
+                const data = zarAccountingPlainData(row.data);
+                if (data.assetIdentityKey !== assetKeyEarly) continue;
+                if (String(data.cashboxId || '') !== String(payload.cashboxId)) {
+                  continue;
+                }
+                const d = String(data.quantityDelta || '0');
+                const signed = d.startsWith('-')
+                  ? -BigInt(d.substring(1) || '0')
+                  : BigInt(d || '0');
+                unscaled += signed;
+                if (String(data.ownership || '') === 'consignment') {
+                  consigned += signed;
+                }
+              }
+              if (consigned.toString() !== '1') return '0';
+              return unscaled.toString();
+            })();
+            if (boxPhysical !== '1') {
+              throw new BadRequestError(
+                'jewelry custody return cashbox does not hold the consigned piece.',
+              );
+            }
+            if (
+              payload.personId &&
+              String(odata.personId || '') !== String(payload.personId)
+            ) {
+              throw new BadRequestError(
+                'jewelry custody return person does not match the original owner.',
+              );
+            }
           }
           const effects = {
             journals: [],
@@ -2310,18 +2830,6 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
               linkedTradeId: odata.linkedTradeId || null,
               unitLabel: 'piece',
             });
-          } else {
-            const open = zarAccountingListWorkspaceObligations(app, workspaceId);
-            for (const item of open) {
-              if (item.data.economicKind !== 'custody') continue;
-              if (item.data.assetIdentityKey !== assetKeyEarly) continue;
-              const rem = String(item.data.remainingQuantity || '0');
-              if (rem === '0') continue;
-              effects.obligations.push({
-                obligationId: item.row.id,
-                quantityDelta: '-' + rem,
-              });
-            }
           }
           return effects;
         }
@@ -4085,6 +4593,26 @@ function injectCorruption(e) {
   if (kind === 'jewelryMappingConflict') {
     const marker = e.app.dataDir() + '/zar_accounting_test_jewelry_mapping_conflict';
     $os.writeFile(marker, '1', 420);
+    return e.json(200, { injected: true, kind: kind });
+  }
+  if (
+    kind === 'jewelryIncompatibleInventoryAccount' ||
+    kind === 'jewelryIncompatibleRevenueAccount'
+  ) {
+    const inventory = kind === 'jewelryIncompatibleInventoryAccount';
+    zarAccountingSaveJewelryAccount(e.app, workspaceId, {
+      accountId: inventory ? 'acct-1430' : 'acct-4600',
+      workspaceId: workspaceId,
+      code: inventory ? '1430' : '4600',
+      name: inventory ? 'موجودی جعلی' : 'فروش طلای جعلی',
+      accountType: inventory ? 'asset' : 'revenue',
+      normalBalance: inventory ? 'debit' : 'credit',
+      parentAccountId: inventory ? 'acct-1000' : 'acct-4000',
+      controlAccount: false,
+      systemRole: inventory ? 'inventory_jewelry' : 'revenue_jewelry',
+      postingAllowed: true,
+      active: true,
+    });
     return e.json(200, { injected: true, kind: kind });
   }
   if (kind === 'historicalJewelryCarryingOnGold') {

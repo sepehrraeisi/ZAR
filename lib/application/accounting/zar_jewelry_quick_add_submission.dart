@@ -12,7 +12,11 @@ class ZarJewelryQuickAddSubmission {
     required BigInt previewFallback,
   }) {
     final raw = (agreedTotalToman ?? '').trim();
-    if (raw.isEmpty) return previewFallback;
+    if (raw.isEmpty) {
+      throw const FormatException(
+        'مبلغ توافق‌شده جواهر برای ثبت معامله الزامی است.',
+      );
+    }
     final agreed = normalizeDecimal(raw);
     if (agreed.contains('.') &&
         RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
@@ -164,6 +168,9 @@ class ZarJewelryQuickAddSubmission {
     required DateTime effectiveAt,
     BigInt? settledToman,
     bool custody = false,
+    String? serial,
+    String? certificate,
+    String? sku,
     void Function()? opsWriter,
   }) {
     if (operation != 'دریافت' && operation != 'تحویل') {
@@ -187,6 +194,9 @@ class ZarJewelryQuickAddSubmission {
       cashboxId: cashboxId,
       actorId: actorId,
       effectiveAt: effectiveAt,
+      serial: serial,
+      certificate: certificate,
+      sku: sku,
       deliveredQuantity: '1',
       settledToman: settledToman,
       custody: custody,

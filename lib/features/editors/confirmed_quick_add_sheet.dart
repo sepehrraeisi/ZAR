@@ -215,7 +215,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         }
         if (widget.initialAsset == 'نقره') {
           _fineness.text = toPersianNumberText(zarDefaultSilverFineness);
-        } else if (widget.initialAsset != 'طلا') {
+        } else if (widget.initialAsset != 'طلا' &&
+            widget.initialAsset != 'جواهر') {
           _fineness.text = toPersianNumberText(preferences.goldPurity);
         }
         _reference.text = preferences.priceUnit == ZarGoldUnit.gram
@@ -392,6 +393,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       if (_amount.text.trim().isEmpty) _amount.text = '1';
       if (normalizeDecimal(_amount.text) != '1') return false;
       if (_isTrade && _rateError() != null && _agreedConsideration.text.trim().isEmpty) {
+        return false;
+      }
+      if (_isSettlement && _settlementValue && _rate.text.trim().isEmpty) {
         return false;
       }
       return true;
@@ -636,14 +640,29 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
-    if (_isSilver &&
+    if ((_isSilver || _isJewelry) &&
         (_operation == 'خرید' || _operation == 'فروش') &&
         _agreedConsideration.text.trim().isNotEmpty) {
       final agreed = normalizeDecimal(_agreedConsideration.text.trim());
       if (agreed.contains('.') &&
           RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
         setState(() {
-          _error = 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
+          _error = _isJewelry
+              ? 'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.'
+              : 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
+        });
+        return;
+      }
+    }
+    if (_isJewelry &&
+        _isSettlement &&
+        _settlementValue &&
+        _rate.text.trim().isNotEmpty) {
+      final valued = normalizeDecimal(_rate.text.trim());
+      if (valued.contains('.') &&
+          RegExp(r'[1-9]').hasMatch(valued.split('.').last)) {
+        setState(() {
+          _error = 'ارزش اختیاری جواهر باید تومان صحیح باشد.';
         });
         return;
       }
@@ -689,10 +708,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       goldPriceUnit: _isWeightMetal && pricing != null ? _priceUnit.name : null,
       tomanRate: _isJewelry
           ? (_agreedConsideration.text.trim().isNotEmpty
-                ? normalizeDecimal(_agreedConsideration.text.trim()).split('.').first
+                ? normalizeDecimal(_agreedConsideration.text.trim())
                 : (_rate.text.trim().isEmpty
                       ? null
-                      : normalizeDecimal(_rate.text.trim()).split('.').first))
+                      : normalizeDecimal(_rate.text.trim())))
           : switch (pricing) {
               ZarGoldDealPricing(:final pricePerUnitToman) ||
               ZarSilverDealPricing(
@@ -703,10 +722,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             },
       totalToman: _isJewelry
           ? (_agreedConsideration.text.trim().isNotEmpty
-                ? normalizeDecimal(_agreedConsideration.text.trim()).split('.').first
+                ? normalizeDecimal(_agreedConsideration.text.trim())
                 : (_rate.text.trim().isEmpty
                       ? null
-                      : normalizeDecimal(_rate.text.trim()).split('.').first))
+                      : normalizeDecimal(_rate.text.trim())))
           : _postedGoldConsideration(pricing),
       coinLines: coinData?.lines ?? const [],
       coinDealPricing: coinData?.dealPricing,
@@ -726,7 +745,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
                 : _fulfillmentMode == 'بدون'
                 ? '0'
                 : _settledToman.text.trim())
-          : null,
+          : (_isJewelry &&
+                    _isSettlement &&
+                    _settlementValue &&
+                    _rate.text.trim().isNotEmpty
+                ? normalizeDecimal(_rate.text.trim())
+                : null),
       operationIdentity: _stableOperationId ??= zarNewId('n'),
       meltedLotId: _isGold && _operation == 'فروش'
           ? _meltedLotId.text.trim()
@@ -856,6 +880,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           );
         }
         return '$identity\nمبلغ توافق‌شده: ${toPersianNumberText(posted)} تومان';
+      }
+      if (_isSettlement && _settlementValue && pricing != null) {
+        return '$identity\nارزش اختیاری: ${toPersianNumberText(pricing.totalToman.wholeTomans.toString())} تومان';
       }
       return identity;
     }

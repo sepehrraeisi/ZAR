@@ -105,8 +105,11 @@ class ZarPostAccountingEvent {
     store.assertPeriodOpen(command.effectiveAt);
     store.ensureInventoryCoinRole();
     store.ensureInventorySilverRole();
-    store.ensureInventoryJewelryRole();
-    store.ensureJewelryRevenueAccount();
+    if (_commandTouchesJewelry(command) &&
+        ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled) {
+      store.ensureInventoryJewelryRole();
+      store.ensureJewelryRevenueAccount();
+    }
 
     final now = DateTime.now().toUtc();
     final event = ZarAccountingEvent(
@@ -626,6 +629,38 @@ class ZarPostAccountingEvent {
       obligationsCreated: const [],
       obligationsUpdated: const [],
     );
+  }
+
+  bool _commandTouchesJewelry(ZarPostAccountingCommand command) {
+    bool jewelryKey(Object? raw) =>
+        '${raw ?? ''}'.trim().startsWith(ZarAssetIdentity.jewelryPiecePrefix);
+    if (jewelryKey(command.payload['assetIdentityKey'])) return true;
+    if (jewelryKey(command.payload['jewelryPieceId'])) return true;
+    final pieceId = '${command.payload['pieceId'] ?? ''}'.trim();
+    final assetKey = '${command.payload['assetIdentityKey'] ?? ''}'.trim();
+    if (pieceId.isNotEmpty &&
+        (jewelryKey(assetKey) ||
+            jewelryKey('${command.payload['jewelryPieceId'] ?? ''}') ||
+            '${command.payload['assetLabel'] ?? ''}' == 'جواهر')) {
+      return true;
+    }
+    final obligationId = '${command.payload['obligationId'] ?? ''}'.trim();
+    if (obligationId.isNotEmpty) {
+      final obligation = store.obligations[obligationId];
+      if (obligation != null && obligation.assetIdentity.isJewelryPiece) {
+        return true;
+      }
+    }
+    final originalId = '${command.payload['originalEventId'] ?? ''}'.trim();
+    if (originalId.isNotEmpty) {
+      for (final movement in store.movements.values) {
+        if (movement.eventId == originalId &&
+            movement.assetIdentity.isJewelryPiece) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   void _assertNewCoinInventoryAllowed(ZarAssetIdentity asset) {
@@ -3288,6 +3323,11 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
     final existing = store.jewelryCatalog.lookup(pieceId);
     final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
     if (side == 'buy') {
+      if (store.historicalJewelryCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی جواهر روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی جواهر جدید مسدود است.',
+        );
+      }
       if (existing != null && existing.active) {
         throw const FormatException(
           'تحصیل متعارض قطعه جواهر فعال رد شد.',
@@ -3386,6 +3426,14 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
           'نمونه فیزیکی فعال دوم برای قطعه جواهر رد شد.',
         );
       }
+      final hadPhysical = store.movements.values.any(
+        (m) => m.assetIdentity.key == target.assetIdentity.key,
+      );
+      if (existing != null && !existing.active && hadPhysical) {
+        throw const FormatException(
+          'تحصیل مجدد قطعه جواهر پس از بستن چرخه اصلی در این بسته موکول است.',
+        );
+      }
       if (existing == null) {
         final metal =
             (command.payload['metalNetGrams'] as String?)?.trim() ?? '';
@@ -3466,20 +3514,23 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
         'صندوق بازگشت امانی با مکان فعلی قطعه هم‌خوان نیست.',
       );
     }
-    store.jewelryCatalog.upsert(catalog.copyWith(active: false));
-    final openCustody = store.obligations.values.where(
-      (o) =>
-          o.workspaceId == event.workspaceId &&
-          o.assetIdentity.key == target.assetIdentity.key &&
-          o.economicKind == ZarObligationEconomicKind.custody &&
-          o.isOpen,
-    );
-    final updated = <ZarTradeObligation>[updatedAsset];
-    for (final o in openCustody) {
-      updated.add(
-        o.copyWithRemaining('0', closedAt: event.effectiveAt),
+    if (target.economicKind != ZarObligationEconomicKind.custody) {
+      throw const FormatException(
+        'بازگشت امانی باید به تعهد امانی اصلی همان قطعه وصل شود.',
       );
     }
+    final claimedPerson = '${command.payload['personId'] ?? ''}'.trim();
+    if (claimedPerson.isNotEmpty && claimedPerson != target.personId) {
+      throw const FormatException(
+        'بازگشت امانی برای مالک اصلی دیگری رد شد.',
+      );
+    }
+    store.jewelryCatalog.upsert(catalog.copyWith(active: false));
+    final updated = <ZarTradeObligation>[
+      updatedAsset,
+      if (target.isOpen)
+        target.copyWithRemaining('0', closedAt: event.effectiveAt),
+    ];
     return _BuiltEffects(
       journals: const [],
       movements: [

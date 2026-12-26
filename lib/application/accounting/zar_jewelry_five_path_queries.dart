@@ -160,52 +160,74 @@ class ZarJewelryFivePathQueries {
     var carrying = BigInt.zero;
     var carryingAvailable = true;
     for (final piece in store.jewelryCatalog.pieces.values) {
-      if (cashboxFilter.isNotEmpty &&
-          piece.active &&
-          piece.cashboxId.trim() != cashboxFilter) {
-        continue;
-      }
       final identity = piece.identity;
       var qty = ZarExactDecimal.parse('0');
+      var ownedQty = ZarExactDecimal.parse('0');
+      var consignedQty = ZarExactDecimal.parse('0');
+      String location = piece.cashboxId;
+      DateTime? lastAt;
       for (final m in store.movements.values) {
         if (m.assetIdentity.key != identity.key) continue;
         if (!eventVisible(m.eventId)) continue;
-        if (cashboxFilter.isNotEmpty && m.cashboxId != cashboxFilter) continue;
-        qty = qty.add(ZarExactDecimal.parseSigned(m.quantityDelta));
+        final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
+        qty = qty.add(delta);
+        if (m.ownership == ZarOwnershipKind.owned) {
+          ownedQty = ownedQty.add(delta);
+        } else {
+          consignedQty = consignedQty.add(delta);
+        }
+        final event = store.events[m.eventId];
+        if (delta.unscaled > BigInt.zero &&
+            (lastAt == null ||
+                (event != null && !event.effectiveAt.toUtc().isBefore(lastAt)))) {
+          location = m.cashboxId;
+          lastAt = event?.effectiveAt.toUtc();
+        }
+      }
+      if (cashboxFilter.isNotEmpty &&
+          qty.unscaled > BigInt.zero &&
+          location.trim() != cashboxFilter) {
+        continue;
+      }
+      if (cashboxFilter.isNotEmpty && qty.unscaled <= BigInt.zero) {
+        // Catalog identity remains visible without claiming this cashbox.
       }
       final active = qty.unscaled > BigInt.zero;
-      if (!active && !piece.active) {
-        // Keep catalog identity visible even when not currently owned stock.
-      }
+      final ownedNow = ownedQty.unscaled > BigInt.zero;
+      final consignedNow = consignedQty.unscaled > BigInt.zero;
       if (active) {
         physicalCount += 1;
-        if (piece.ownership == ZarOwnershipKind.owned) {
+        if (ownedNow) {
           ownedCount += 1;
-        } else {
+        } else if (consignedNow) {
           consignedCount += 1;
         }
       }
       BigInt? pieceCarry;
       var pieceCarryOk = true;
-      if (piece.ownership == ZarOwnershipKind.owned && active) {
-        final layer = store.costLayerForAsset(identity.key);
-        if (layer == null || layer.carryingCostToman <= BigInt.zero) {
+      if (ownedNow && active) {
+        pieceCarry = _historicalJewelryCarrying(
+          store: store,
+          identityKey: identity.key,
+          eventVisible: eventVisible,
+        );
+        if (pieceCarry == null || pieceCarry <= BigInt.zero) {
           pieceCarryOk = false;
           carryingAvailable = false;
           incomplete = true;
+          pieceCarry = null;
         } else {
-          pieceCarry = layer.carryingCostToman;
-          carrying += layer.carryingCostToman;
+          carrying += pieceCarry;
         }
       }
       pieces.add(
         ZarJewelryPieceProjection(
           pieceId: piece.pieceId,
           identityKey: identity.key,
-          owned: piece.ownership == ZarOwnershipKind.owned,
-          consigned: piece.ownership == ZarOwnershipKind.consignment,
+          owned: ownedNow,
+          consigned: consignedNow,
           active: active,
-          cashboxId: piece.cashboxId,
+          cashboxId: location,
           metalNetGrams: piece.metalNetGrams,
           stoneCarats: piece.stoneCarats,
           metalFineness: piece.metalFineness,
@@ -242,6 +264,7 @@ class ZarJewelryFivePathQueries {
         continue;
       }
       if (o.assetIdentity.key != 'currency:TOMAN') continue;
+      if (!_jewelryLinkedMoney(store, o)) continue;
       final rem = BigInt.tryParse(scoped.remainingQuantity) ?? BigInt.zero;
       if (o.economicKind == ZarObligationEconomicKind.recognizedReceivable) {
         recognizedAr += rem;
@@ -265,6 +288,21 @@ class ZarJewelryFivePathQueries {
       final jewelryMove = store.movements.values.any(
         (m) => m.eventId == j.eventId && m.assetIdentity.isJewelryPiece,
       );
+      if (cashboxFilter.isNotEmpty &&
+          !store.movements.values.any(
+            (m) =>
+                m.eventId == j.eventId &&
+                m.assetIdentity.isJewelryPiece &&
+                m.cashboxId == cashboxFilter,
+          )) {
+        continue;
+      }
+      if (personFilter.isNotEmpty &&
+          !store.obligations.values.any(
+            (o) => o.eventId == j.eventId && o.personId == personFilter,
+          )) {
+        continue;
+      }
       for (final line in j.lines) {
         if (revAcct != null && line.accountId == revAcct.accountId) {
           jewelryRevenue += line.creditToman - line.debitToman;
@@ -379,5 +417,44 @@ class ZarJewelryFivePathQueries {
       sensitiveVisible: canSensitive,
       gl1430: canSensitive ? gl : null,
     );
+  }
+
+  bool _jewelryLinkedMoney(
+    ZarAccountingLedgerStore store,
+    ZarTradeObligation obligation,
+  ) {
+    final tradeId = (obligation.linkedTradeId ?? '').trim();
+    if (tradeId.isEmpty) return false;
+    for (final other in store.obligations.values) {
+      if ((other.linkedTradeId ?? '').trim() != tradeId) continue;
+      if (other.assetIdentity.isJewelryPiece) return true;
+    }
+    return false;
+  }
+
+  BigInt? _historicalJewelryCarrying({
+    required ZarAccountingLedgerStore store,
+    required String identityKey,
+    required bool Function(String eventId) eventVisible,
+  }) {
+    final inv = store.findRole(ZarAccountSystemRole.inventoryJewelry);
+    if (inv == null) return null;
+    var carrying = BigInt.zero;
+    var saw = false;
+    for (final journal in store.journals.values) {
+      if (!eventVisible(journal.eventId)) continue;
+      final moved = store.movements.values.any(
+        (m) =>
+            m.eventId == journal.eventId && m.assetIdentity.key == identityKey,
+      );
+      if (!moved) continue;
+      for (final line in journal.lines) {
+        if (line.accountId != inv.accountId) continue;
+        carrying += line.debitToman - line.creditToman;
+        saw = true;
+      }
+    }
+    if (!saw) return null;
+    return carrying;
   }
 }

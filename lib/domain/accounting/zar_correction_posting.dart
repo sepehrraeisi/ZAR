@@ -243,6 +243,8 @@ abstract final class ZarCorrectionPosting {
         actionFa: sale ? 'برگشت فروش جواهر' : 'برگشت خرید جواهر',
       );
       ZarJewelryIdentityGate.requireStructural(asset);
+      store.ensureInventoryJewelryRole();
+      store.ensureJewelryRevenueAccount();
       if (store.historicalJewelryCarryingOnGoldUnproven()) {
         throw const FormatException(
           'بهای تاریخی جواهر روی حساب ۱۴۰۰ قابل اثبات نیست؛ برگشت جواهر مسدود است.',

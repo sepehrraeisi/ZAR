@@ -155,6 +155,9 @@ class ZarAssetIdentity {
     if (id != raw) {
       throw FormatException('$label نباید فاصلهٔ ابتدا/انتها داشته باشد.');
     }
+    if (RegExp(r'\s').hasMatch(id)) {
+      throw FormatException('$label نباید فاصله داشته باشد.');
+    }
     if (id.contains(':')) {
       throw FormatException('$label نمی‌تواند شامل جداکننده : باشد.');
     }

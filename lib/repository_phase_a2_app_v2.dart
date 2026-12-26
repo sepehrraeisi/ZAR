@@ -1305,6 +1305,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               'مبلغ تسویه نقره باید تومان صحیح باشد.',
             );
           }
+          if (isJewelry &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'ارزش اختیاری جواهر باید تومان صحیح باشد.',
+            );
+          }
           settled = BigInt.parse(settledRaw.split('.').first);
         }
         final inputUnit = ZarGoldUnit.values.byName(
@@ -1560,14 +1567,20 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 operation: draft.operation,
                 personId: draft.personId,
                 pieceId: draft.jewelryPieceId ?? draft.goldFineness ?? '',
-                metalNetGrams: draft.jewelryMetalNetGrams ?? '1',
-                stoneCarats: draft.jewelryStoneCarats ?? '0',
-                metalFineness: draft.jewelryMetalFineness ?? '750',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
                 cashboxId: draft.cashboxId,
                 actorId: _actorId,
                 effectiveAt: effectiveAt,
-                settledToman: settled,
+                settledToman:
+                    (draft.settledToman == null ||
+                        draft.settledToman!.trim().isEmpty)
+                    ? null
+                    : settled,
                 custody: draft.jewelryCustody,
+                serial: draft.jewelrySerial,
+                certificate: draft.jewelryCertificate,
                 opsWriter: writeQuickAddOps,
               )
             : (isSilver &&

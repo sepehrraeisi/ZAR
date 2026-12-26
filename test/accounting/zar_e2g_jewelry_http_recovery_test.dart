@@ -28,6 +28,11 @@ void main() {
   ZarE2c5DisposablePocketBase? pb;
   final pA = ZarAssetIdentity.jewelryPiece('P-A');
   final pB = ZarAssetIdentity.jewelryPiece('P-B');
+  final pC = ZarAssetIdentity.jewelryPiece('P-C');
+  final pD = ZarAssetIdentity.jewelryPiece('P-D');
+  final pE = ZarAssetIdentity.jewelryPiece('P-E');
+  final pF = ZarAssetIdentity.jewelryPiece('P-F');
+  final pH = ZarAssetIdentity.jewelryPiece('P-H');
 
   bool requireLive() =>
       Platform.environment['ZAR_C5_REQUIRE_SERVER_SNAPSHOT'] == '1' ||
@@ -49,6 +54,49 @@ void main() {
       return;
     }
     pb = await ZarE2c5DisposablePocketBase.start();
+    final client = ZarPocketBaseClient(
+      baseUrl: pb!.baseUrl,
+      requireHttps: false,
+    );
+    client.authToken = pb!.token;
+    await client.requestJson(
+      'POST',
+      '/api/zar/write/upsert',
+      body: {
+        'collection': 'zar_cashboxes',
+        'id': 'vault',
+        'workspaceId': pb!.workspaceId,
+        'expectedRevision': 0,
+        'idempotencyKey': 'e2g-seed-vault-${pb!.workspaceId}',
+        'data': {
+          'id': 'vault',
+          'name': 'vault',
+          'archived': false,
+          'createdAt': '2026-12-01T00:00:00.000Z',
+          'updatedAt': '2026-12-01T00:00:00.000Z',
+          'createdBy': pb!.userId,
+        },
+      },
+    );
+    await client.requestJson(
+      'POST',
+      '/api/zar/write/upsert',
+      body: {
+        'collection': 'zar_people',
+        'id': 'person-h',
+        'workspaceId': pb!.workspaceId,
+        'expectedRevision': 0,
+        'idempotencyKey': 'e2g-seed-person-h-${pb!.workspaceId}',
+        'data': {
+          'id': 'person-h',
+          'displayName': 'person-h',
+          'archived': false,
+          'createdAt': '2026-12-01T00:00:00.000Z',
+          'updatedAt': '2026-12-01T00:00:00.000Z',
+          'createdBy': pb!.userId,
+        },
+      },
+    );
   }
 
   setUp(() {
@@ -76,9 +124,9 @@ void main() {
   ZarWorkspaceCapabilities jewelryCaps() => ZarWorkspaceCapabilities(
     enabledActivities: {ZarBusinessActivity.jewelry},
     tradingAssets: ZarEnabledTradingAssets(
-      identities: [pA, pB],
+      identities: [pA, pB, pC, pD, pE, pF, pH],
       defaultTradingAssetKey: pA.key,
-      displayOrderKeys: [pA.key, pB.key],
+      displayOrderKeys: [pA.key, pB.key, pC.key, pD.key, pE.key, pF.key, pH.key],
     ),
   );
 
@@ -109,8 +157,8 @@ void main() {
       workspaceId: lab.workspaceId,
       enqueueOutbox: true,
     );
-    repo.bootstrapLab(cashboxIds: const [cash], actorId: lab.userId);
-    for (final pid in const ['sup-f9', 'cust-f9']) {
+    repo.bootstrapLab(cashboxIds: const [cash, 'vault'], actorId: lab.userId);
+    for (final pid in const ['sup-f9', 'cust-f9', 'person-h']) {
       db.rawDatabase.execute('''
 INSERT OR IGNORE INTO zar_people
   (id, display_name, archived, created_at_micros, updated_at_micros, created_by)
@@ -310,6 +358,76 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       );
     }
     throw StateError('server cost layer missing for $assetKey');
+  }
+
+  Map<String, Object?> snapData(Map raw) {
+    final row = Map<String, Object?>.from(raw);
+    return Map<String, Object?>.from((row['data'] as Map?) ?? row);
+  }
+
+  BigInt serverCash(Map<String, Object?> snap) {
+    var qty = BigInt.zero;
+    for (final raw in (snap['movements'] as List? ?? const [])) {
+      final data = snapData(raw as Map);
+      if ('${data['assetIdentityKey'] ?? ''}' != 'currency:TOMAN') continue;
+      if ('${data['cashboxId'] ?? ''}' != cash) continue;
+      final delta = '${data['quantityDelta'] ?? '0'}';
+      if (delta.startsWith('-')) {
+        qty -= BigInt.parse(delta.substring(1));
+      } else {
+        qty += BigInt.parse(delta);
+      }
+    }
+    return qty;
+  }
+
+  BigInt serverOpenMoney(
+    Map<String, Object?> snap, {
+    required String kind,
+  }) {
+    var sum = BigInt.zero;
+    for (final raw in (snap['obligations'] as List? ?? const [])) {
+      final data = snapData(raw as Map);
+      if ('${data['economicKind'] ?? ''}' != kind) continue;
+      if ('${data['assetIdentityKey'] ?? ''}' != 'currency:TOMAN') continue;
+      final rem = '${data['remainingQuantity'] ?? '0'}';
+      if (rem == '0' || rem == '0.0') continue;
+      sum += BigInt.parse(rem.split('.').first);
+    }
+    return sum;
+  }
+
+  String serverEventId(Map<String, Object?> snap, String idempotencyKey) {
+    for (final raw in (snap['events'] as List? ?? const [])) {
+      final row = Map<String, Object?>.from(raw as Map);
+      final data = snapData(row);
+      if ('${row['idempotencyKey'] ?? data['idempotencyKey'] ?? ''}' ==
+          idempotencyKey) {
+        return '${row['id'] ?? data['eventId'] ?? ''}';
+      }
+    }
+    throw StateError('missing server event $idempotencyKey');
+  }
+
+  BigInt journalEventAccount(
+    Map<String, Object?> snap,
+    String eventId,
+    String accountId, {
+    required bool debit,
+  }) {
+    var sum = BigInt.zero;
+    for (final raw in (snap['journals'] as List? ?? const [])) {
+      final data = snapData(raw as Map);
+      if ('${data['eventId'] ?? ''}' != eventId) continue;
+      for (final lineRaw in (data['lines'] as List? ?? const [])) {
+        final line = Map<String, Object?>.from(lineRaw as Map);
+        if ('${line['accountId'] ?? ''}' != accountId) continue;
+        sum += BigInt.parse(
+          '${debit ? line['debitToman'] : line['creditToman'] ?? '0'}',
+        );
+      }
+    }
+    return sum;
   }
 
   BigInt journalAccountTotal(
@@ -1157,6 +1275,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
             identities: [
               pA,
               pB,
+              pD,
               ZarAssetIdentity.gold(fineness: '750'),
               ZarAssetIdentity.silver(fineness: '925'),
               ZarAssetIdentity.currency('USD'),
@@ -1165,6 +1284,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
             displayOrderKeys: [
               pA.key,
               pB.key,
+              pD.key,
               'gold:750',
               'silver:925',
               'currency:USD',
@@ -1204,15 +1324,21 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       await expectLater(
         h.remote.syncAccountingPost({
           'workspaceId': pb!.workspaceId,
-          'idempotencyKey': 'hist-jewelry-open-denied-01',
-          'economicType': 'openingInventory',
+          'idempotencyKey': 'hist-jewelry-buy-denied-01',
+          'economicType': 'tradeAgreement',
           'effectiveAt': day.toIso8601String(),
           'payload': {
-            'assetIdentityKey': 'jewelry:piece:P-A',
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-D',
             'quantity': '1',
             'unit': 'piece',
-            'carryingCostToman': '8000000',
+            'amountToman': '9000000',
+            'tradeId': 'hist-buy',
             'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
           },
         }),
         throwsA(isA<ZarPocketBaseException>()),
@@ -1352,14 +1478,17 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       await expectLater(
         h.remote.syncAccountingPost({
           'workspaceId': pb!.workspaceId,
-          'idempotencyKey': 'trunc-jewelry-open-denied-01',
-          'economicType': 'openingInventory',
+          'idempotencyKey': 'trunc-jewelry-buy-denied-01',
+          'economicType': 'tradeAgreement',
           'effectiveAt': day.toIso8601String(),
           'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
             'assetIdentityKey': 'jewelry:piece:P-A',
             'quantity': '1',
             'unit': 'piece',
-            'carryingCostToman': '8000000',
+            'amountToman': '8000000',
+            'tradeId': 'trunc-buy',
             'cashboxId': cash,
             'metalNetGrams': '1',
             'stoneCarats': '0',
@@ -1404,6 +1533,801 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
   );
 
   test(
+    'HTTP T08 jewelry sale return restores SID and refunds cash separately',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('t08');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await postPaidT02(h: h, prefix: 't08');
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: pB,
+        quantity: '1',
+        amountToman: BigInt.from(14000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 't08-sell',
+        idempotencyKey: 't08-sell',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      final delivered = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: jewelryObl(
+          sell.value!,
+          pB.key,
+          ZarObligationDirection.deliver,
+        ),
+        quantity: '1',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        jewelryAttributes: pieceAttrs(),
+        idempotencyKey: 't08-sd',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final collect = h.cmds.postCollection(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        cashboxId: cash,
+        amountToman: BigInt.from(14000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        obligationId: h.repo.memoryStore.obligations.values
+            .firstWhere(
+              (o) =>
+                  o.economicKind ==
+                      ZarObligationEconomicKind.recognizedReceivable &&
+                  o.isOpen,
+            )
+            .obligationId,
+        idempotencyKey: 't08-col',
+      );
+      expect(collect.allowed, isTrue, reason: collect.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      await buyPaidPiece(
+        h: h,
+        pieceId: 'P-D',
+        amount: BigInt.from(9000000),
+        prefix: 't08-d',
+      );
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final beforeSnap = await h.remote.fetchAccountingSnapshot();
+      expect(serverCash(beforeSnap), BigInt.from(986000000));
+      final saleDeliveryId = serverEventId(beforeSnap, 't08-sd');
+      final beforeNeg = serverFinancialIdentity(beforeSnap);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 't08-wrong-person-0001',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 4)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'sup-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'شخص اشتباه',
+            'assetIdentityKey': 'jewelry:piece:P-B',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 't08-wrong-piece-00001',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 4)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'cust-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'قطعه اشتباه',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 't08-wrong-box-000001',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 4)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'cust-f9',
+            'quantity': '1',
+            'cashboxId': 'vault',
+            'reason': 'صندوق اشتباه',
+            'assetIdentityKey': 'jewelry:piece:P-B',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeNeg,
+      );
+      final ret = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 't08-sale-return-0001',
+        'economicType': 'saleReturn',
+        'effectiveAt': day.add(const Duration(hours: 4)).toIso8601String(),
+        'payload': {
+          'originalEventId': saleDeliveryId,
+          'personId': 'cust-f9',
+          'quantity': '1',
+          'cashboxId': cash,
+          'reason': 'برگشت کامل فروش جواهر',
+          'assetIdentityKey': 'jewelry:piece:P-B',
+        },
+      });
+      expect(ret['replayed'] == true, isFalse);
+      final afterRet = await h.remote.fetchAccountingSnapshot();
+      expect(
+        serverCostLayer(afterRet, 'jewelry:piece:P-B').carrying,
+        BigInt.from(11000000),
+      );
+      expect(
+        serverCostLayer(afterRet, 'jewelry:piece:P-A').carrying +
+            serverCostLayer(afterRet, 'jewelry:piece:P-B').carrying +
+            serverCostLayer(afterRet, 'jewelry:piece:P-D').carrying,
+        BigInt.from(28000000),
+      );
+      expect(
+        serverOpenMoney(afterRet, kind: 'recognizedPayable'),
+        BigInt.from(14000000),
+      );
+      expect(serverCash(afterRet), BigInt.from(986000000));
+      final retEvent = serverEventId(afterRet, 't08-sale-return-0001');
+      expect(
+        journalEventAccount(afterRet, retEvent, 'acct-1430', debit: true),
+        BigInt.from(11000000),
+      );
+      expect(
+        journalEventAccount(afterRet, retEvent, 'acct-5000', debit: false),
+        BigInt.from(11000000),
+      );
+      expect(
+        journalEventAccount(afterRet, retEvent, 'acct-4190', debit: true),
+        BigInt.from(14000000),
+      );
+      expect(
+        journalEventAccount(afterRet, retEvent, 'acct-2100', debit: false),
+        BigInt.from(14000000),
+      );
+      for (final acct in const [
+        'acct-1400',
+        'acct-1410',
+        'acct-1420',
+        'acct-4100',
+        'acct-4200',
+        'acct-4300',
+        'acct-4400',
+        'acct-4500',
+      ]) {
+        expect(journalEventAccount(afterRet, retEvent, acct, debit: true), BigInt.zero);
+        expect(journalEventAccount(afterRet, retEvent, acct, debit: false), BigInt.zero);
+      }
+      String? apId;
+      for (final raw in (afterRet['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['economicKind'] ?? ''}' == 'recognizedPayable' &&
+            '${data['remainingQuantity'] ?? ''}' == '14000000') {
+          apId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(apId, isNotNull);
+      final refund = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 't08-refund-00000001',
+        'economicType': 'payablePayment',
+        'effectiveAt': day.add(const Duration(hours: 5)).toIso8601String(),
+        'payload': {
+          'personId': 'cust-f9',
+          'cashboxId': cash,
+          'amountToman': '14000000',
+          'obligationId': apId,
+        },
+      });
+      expect(refund['replayed'] == true, isFalse);
+      expect(
+        serverCash(await h.remote.fetchAccountingSnapshot()),
+        BigInt.from(972000000),
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'HTTP T09 paid jewelry purchase return keeps cash until collection',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('t09');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 't09-cash',
+      );
+      await buyPaidPiece(
+        h: h,
+        pieceId: 'P-A',
+        amount: BigInt.from(8000000),
+        prefix: 't09-a',
+      );
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final before = await h.remote.fetchAccountingSnapshot();
+      expect(serverCash(before), BigInt.from(992000000));
+      final recvId = serverEventId(before, 't09-a-bd');
+      final pret = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 't09-purchase-return-01',
+        'economicType': 'purchaseReturn',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'originalEventId': recvId,
+          'personId': 'sup-f9',
+          'quantity': '1',
+          'cashboxId': cash,
+          'reason': 'برگشت کامل خرید جواهر',
+          'assetIdentityKey': 'jewelry:piece:P-A',
+        },
+      });
+      expect(pret['replayed'] == true, isFalse);
+      final afterRet = await h.remote.fetchAccountingSnapshot();
+      expect(serverCostLayer(afterRet, 'jewelry:piece:P-A').remaining, '0');
+      expect(
+        serverCostLayer(afterRet, 'jewelry:piece:P-A').carrying,
+        BigInt.zero,
+      );
+      expect(
+        serverOpenMoney(afterRet, kind: 'recognizedReceivable'),
+        BigInt.from(8000000),
+      );
+      expect(serverCash(afterRet), BigInt.from(992000000));
+      expect(journalAccountTotal(afterRet, 'acct-4100', debit: false), BigInt.zero);
+      String? arId;
+      for (final raw in (afterRet['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['economicKind'] ?? ''}' == 'recognizedReceivable' &&
+            '${data['remainingQuantity'] ?? ''}' == '8000000') {
+          arId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(arId, isNotNull);
+      final collect = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 't09-collect-00000001',
+        'economicType': 'collection',
+        'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'cashboxId': cash,
+          'amountToman': '8000000',
+          'obligationId': arId,
+        },
+      });
+      expect(collect['replayed'] == true, isFalse);
+      expect(
+        serverCash(await h.remote.fetchAccountingSnapshot()),
+        BigInt.from(1000000000),
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'HTTP real incompatible jewelry accounts fail closed and gold continues',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('map2');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'map2-cash',
+      );
+      await cloud.drainOutbox();
+      final injected = await injectLab({
+        'kind': 'jewelryIncompatibleInventoryAccount',
+      });
+      expect(injected['injected'], isTrue);
+      final beforeIdentity = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'map2-jewelry-buy-denied-01',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '8000000',
+            'tradeId': 'map2-buy',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIdentity,
+      );
+      final gold = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'map2-gold-open-continue-01',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '10',
+          'carryingCostToman': '10000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(gold['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP real incompatible 4600 mapping fails closed and gold continues',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('map4600');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'map4600-cash',
+      );
+      await cloud.drainOutbox();
+      final injected = await injectLab({
+        'kind': 'jewelryIncompatibleRevenueAccount',
+      });
+      expect(injected['injected'], isTrue);
+      final beforeIdentity = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'map4600-jewelry-buy-denied',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '8000000',
+            'tradeId': 'map4600-buy',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIdentity,
+      );
+      final gold = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'map4600-gold-open-continue',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '10',
+          'carryingCostToman': '10000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(gold['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP jewelry transfer quantity 1 succeeds and fractional is rejected',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('xfer');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await postPaidT02(h: h, prefix: 'xfer');
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final before = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'xfer-frac-000000001',
+          'economicType': 'transfer',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'fromCashboxId': cash,
+            'toCashboxId': 'vault',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+            'quantity': '0.5',
+            'unit': 'piece',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        before,
+      );
+      final moved = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'xfer-full-000000001',
+        'economicType': 'transfer',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'fromCashboxId': cash,
+          'toCashboxId': 'vault',
+          'assetIdentityKey': 'jewelry:piece:P-A',
+          'quantity': '1',
+          'unit': 'piece',
+        },
+      });
+      expect(moved['replayed'] == true, isFalse);
+      final after = await h.remote.fetchAccountingSnapshot();
+      expect(
+        serverCostLayer(after, 'jewelry:piece:P-A').carrying,
+        BigInt.from(8000000),
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'HTTP jewelry lifecycle rejects reacquisition, serial clash, and isolates workspaces',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('life');
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'life-cash',
+      );
+      final first = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'life-buy-pe-0000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-E',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '7000000',
+          'tradeId': 'life-pe',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+          'certificate': 'CERT-1',
+          'serial': 'SER 1',
+        },
+      });
+      expect(first['replayed'] == true, isFalse);
+      final replay = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'life-buy-pe-0000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-E',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '7000000',
+          'tradeId': 'life-pe',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+          'certificate': 'CERT-1',
+          'serial': 'SER 1',
+        },
+      });
+      expect(replay['replayed'] == true, isTrue);
+      final beforeDup = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'life-pending-dup-0001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'cust-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-E',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '7000000',
+            'tradeId': 'life-pe-dup',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'life-cert-clash-0001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'cust-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-F',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '7000000',
+            'tradeId': 'life-pf',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+            'certificate': ' cert-1 ',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeDup,
+      );
+      h.db.close();
+      await pb?.close();
+      pb = null;
+
+      final other = await boot('life2');
+      final otherBuy = await other.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'life2-buy-pe-000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-E',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '7000000',
+          'tradeId': 'life2-pe',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+          'certificate': 'CERT-1',
+          'serial': 'SER 1',
+        },
+      });
+      expect(otherBuy['replayed'] == true, isFalse);
+      other.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'HTTP jewelry custody receive/return rejects wrong owner location and conversion',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('custd');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'custd-cash',
+      );
+      await cloud.drainOutbox();
+      final agree = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'custd-buy-ph-000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'personId': 'person-h',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-H',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '1000000',
+          'tradeId': 'custd-ph',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(agree['replayed'] == true, isFalse);
+      final snap = await h.remote.fetchAccountingSnapshot();
+      String? oblId;
+      for (final raw in (snap['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['assetIdentityKey'] ?? ''}' == 'jewelry:piece:P-H' &&
+            '${data['direction'] ?? ''}' == 'receive') {
+          oblId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(oblId, isNotNull);
+      final recv = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'custd-recv-ph-00001',
+        'economicType': 'delivery',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'obligationId': oblId,
+          'quantity': '1',
+          'unit': 'piece',
+          'cashboxId': cash,
+          'transferControl': false,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(recv['replayed'] == true, isFalse);
+      final afterRecv = await h.remote.fetchAccountingSnapshot();
+      expect(serverCash(afterRecv), BigInt.from(1000000000));
+      expect(
+        journalAccountTotal(afterRecv, 'acct-1430', debit: true),
+        BigInt.zero,
+      );
+      String? custodyId;
+      for (final raw in (afterRecv['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['economicKind'] ?? ''}' == 'custody' &&
+            '${data['assetIdentityKey'] ?? ''}' == 'jewelry:piece:P-H') {
+          custodyId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(custodyId, isNotNull);
+      final beforeNeg = serverFinancialIdentity(afterRecv);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'custd-wrong-owner-001',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'obligationId': custodyId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'personId': 'cust-f9',
+            'transferControl': false,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'custd-wrong-box-0001',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'obligationId': custodyId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': 'vault',
+            'personId': 'person-h',
+            'transferControl': false,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'custd-convert-000001',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'obligationId': custodyId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'personId': 'person-h',
+            'transferControl': true,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeNeg,
+      );
+      final ret = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'custd-return-ph-0001',
+        'economicType': 'delivery',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'obligationId': custodyId,
+          'quantity': '1',
+          'unit': 'piece',
+          'cashboxId': cash,
+          'personId': 'person-h',
+          'transferControl': false,
+        },
+      });
+      expect(ret['replayed'] == true, isFalse);
+      expect(
+        serverCash(await h.remote.fetchAccountingSnapshot()),
+        BigInt.from(1000000000),
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
     'ordinary cloud repository does not retain accounting POST payloads',
     () async {
       await skipOrFailIfNoPb();
@@ -1431,5 +2355,389 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       h.db.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP T14 missing jewelry cost and attributes fail closed',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('t14');
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 't14-cash',
+      );
+      await cloudFor(db: h.db, repo: h.repo, remote: h.remote).drainOutbox();
+      final before = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 't14-zero-amount-0001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '0',
+            'tradeId': 't14-zero',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 't14-missing-metal-001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetIdentityKey': 'jewelry:piece:P-A',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '8000000',
+            'tradeId': 't14-metal',
+            'cashboxId': cash,
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        before,
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP jewelry identity missing does not fall through to gold',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('idfb');
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'idfb-cash',
+      );
+      await cloudFor(db: h.db, repo: h.repo, remote: h.remote).drainOutbox();
+      final before = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'idfb-open-jewelry-0001',
+          'economicType': 'openingInventory',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'assetType': 'jewelry',
+            'fineness': '750',
+            'quantity': '10',
+            'carryingCostToman': '10000000',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'idfb-buy-jewelry-00001',
+          'economicType': 'tradeAgreement',
+          'effectiveAt': day.toIso8601String(),
+          'payload': {
+            'personId': 'sup-f9',
+            'side': 'buy',
+            'assetType': 'jewelry',
+            'fineness': '750',
+            'quantity': '1',
+            'unit': 'piece',
+            'amountToman': '8000000',
+            'tradeId': 'idfb-buy',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        before,
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP historical jewelry hold rejects otherwise-valid delivery and return',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('histd');
+      h.db.saveIndustryConfig(pb!.workspaceId, {
+        ...jewelryCaps().toMap(),
+        ...ZarWorkspaceCapabilities(
+          enabledActivities: {
+            ZarBusinessActivity.jewelry,
+            ZarBusinessActivity.meltedGold,
+            ZarBusinessActivity.currencyFx,
+          },
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [
+              pA,
+              pB,
+              pD,
+              ZarAssetIdentity.gold(fineness: '750'),
+              ZarAssetIdentity.currency('USD'),
+            ],
+            defaultTradingAssetKey: pA.key,
+            displayOrderKeys: [
+              pA.key,
+              pB.key,
+              pD.key,
+              'gold:750',
+              'currency:USD',
+            ],
+          ),
+        ).toMap(),
+      });
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await postPaidT02(h: h, prefix: 'histd');
+      await cloud.drainOutbox();
+      final pending = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'histd-buy-pd-000001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'jewelry:piece:P-D',
+          'quantity': '1',
+          'unit': 'piece',
+          'amountToman': '9000000',
+          'tradeId': 'histd-pd',
+          'cashboxId': cash,
+          'metalNetGrams': '1',
+          'stoneCarats': '0',
+          'metalFineness': '750',
+        },
+      });
+      expect(pending['replayed'] == true, isFalse);
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: pB,
+        quantity: '1',
+        amountToman: BigInt.from(14000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'histd-sell',
+        idempotencyKey: 'histd-sell',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      final delivered = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: jewelryObl(
+          sell.value!,
+          pB.key,
+          ZarObligationDirection.deliver,
+        ),
+        quantity: '1',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        jewelryAttributes: pieceAttrs(),
+        idempotencyKey: 'histd-sd',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final injected = await injectLab({
+        'kind': 'historicalJewelryCarryingOnGold',
+      });
+      expect(injected['injected'], isTrue);
+      final beforeSnap = await h.remote.fetchAccountingSnapshot();
+      h.db.applyServerAccountingSnapshot(
+        beforeSnap,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      final beforeIdentity = serverFinancialIdentity(beforeSnap);
+      String? recvId;
+      for (final raw in (beforeSnap['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = snapData(row);
+        if ('${data['assetIdentityKey'] ?? ''}' == 'jewelry:piece:P-D' &&
+            '${data['direction'] ?? ''}' == 'receive' &&
+            '${data['remainingQuantity'] ?? ''}' != '0') {
+          recvId = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(recvId, isNotNull);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'histd-recv-denied-001',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+          'payload': {
+            'obligationId': recvId,
+            'quantity': '1',
+            'unit': 'piece',
+            'cashboxId': cash,
+            'metalNetGrams': '1',
+            'stoneCarats': '0',
+            'metalFineness': '750',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final saleDeliveryId = serverEventId(
+        await h.remote.fetchAccountingSnapshot(),
+        'histd-sd',
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'histd-return-denied-01',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'cust-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'برگشت در تاریخچه ناقص',
+            'assetIdentityKey': 'jewelry:piece:P-B',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeIdentity,
+      );
+      final gold = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'histd-gold-open-continue',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '10',
+          'carryingCostToman': '10000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(gold['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'HTTP truncated jewelry history rejects otherwise-valid return',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('truncr');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await postPaidT02(h: h, prefix: 'truncr');
+      await cloud.drainOutbox();
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: pB,
+        quantity: '1',
+        amountToman: BigInt.from(14000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'truncr-sell',
+        idempotencyKey: 'truncr-sell',
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      final delivered = h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: jewelryObl(
+          sell.value!,
+          pB.key,
+          ZarObligationDirection.deliver,
+        ),
+        quantity: '1',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        jewelryAttributes: pieceAttrs(),
+        idempotencyKey: 'truncr-sd',
+      );
+      expect(delivered.allowed, isTrue, reason: delivered.denialFa);
+      await cloud.drainOutbox();
+      File(
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_accounting_test_truncate_history',
+      ).writeAsStringSync('1');
+      final injected = await injectLab({
+        'kind': 'forceTruncatedAccountingHistory',
+      });
+      expect(injected['truncated'], isTrue);
+      final before = serverFinancialIdentity(
+        await h.remote.fetchAccountingSnapshot(),
+      );
+      final saleDeliveryId = serverEventId(
+        await h.remote.fetchAccountingSnapshot(),
+        'truncr-sd',
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'truncr-return-denied-1',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'cust-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'برگشت با تاریخچه truncated',
+            'assetIdentityKey': 'jewelry:piece:P-B',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        before,
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 }

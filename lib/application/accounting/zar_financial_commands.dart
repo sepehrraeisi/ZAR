@@ -948,6 +948,46 @@ class ZarFinancialCommands {
           denialFa: 'مبلغ معامله برای ثبت مالی الزامی است.',
         );
       }
+      if (asset.isJewelryPiece && writer.repo.isReady) {
+        final existing = writer.repo.memoryStore.jewelryCatalog.lookup(
+          asset.jewelryPieceId ?? '',
+        );
+        if (existing != null) {
+          String keep(String? supplied, String proven, String label) {
+            final raw = (supplied ?? '').trim();
+            if (raw.isEmpty) return proven;
+            if (normalizeDecimal(raw) != normalizeDecimal(proven) &&
+                raw != proven) {
+              throw FormatException(
+                'ویژگی $label قطعه جواهر با منشأ اصلی هم‌خوان نیست.',
+              );
+            }
+            return proven;
+          }
+          try {
+            jewelryMetalNetGrams = keep(
+              jewelryMetalNetGrams,
+              existing.metalNetGrams,
+              'فلز',
+            );
+            jewelryStoneCarats = keep(
+              jewelryStoneCarats,
+              existing.stoneCarats,
+              'سنگ',
+            );
+            jewelryMetalFineness = keep(
+              jewelryMetalFineness,
+              existing.metalFineness,
+              'عیار',
+            );
+          } on FormatException catch (e) {
+            return ZarFinancialCommandResult.denied(
+              denialCode: 'domain_rejected',
+              denialFa: e.message,
+            );
+          }
+        }
+      }
       if (asset.isManufacturedGold) {
         writer.repo.bindManufacturedAuthSession(permissions);
       }
@@ -1023,6 +1063,34 @@ class ZarFinancialCommands {
             '$root:delivery',
           )) {
         suppressOpsWriterForCompleteReplay = true;
+      }
+      if (assetLabel == 'جواهر' && writer.repo.isReady) {
+        try {
+          final asset = ZarQuickAddCanonicalBridge.assetFromDraft(
+            assetLabel: assetLabel,
+            currencyCode: currencyCode,
+            goldFineness: goldFineness,
+          );
+          final existing = writer.repo.memoryStore.jewelryCatalog.lookup(
+            asset.jewelryPieceId ?? '',
+          );
+          if (existing != null) {
+            if ((jewelryMetalNetGrams ?? '').trim().isEmpty) {
+              jewelryMetalNetGrams = existing.metalNetGrams;
+            }
+            if ((jewelryStoneCarats ?? '').trim().isEmpty) {
+              jewelryStoneCarats = existing.stoneCarats;
+            }
+            if ((jewelryMetalFineness ?? '').trim().isEmpty) {
+              jewelryMetalFineness = existing.metalFineness;
+            }
+          }
+        } on FormatException catch (e) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: 'domain_rejected',
+            denialFa: e.message,
+          );
+        }
       }
     }
 

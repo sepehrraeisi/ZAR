@@ -31,7 +31,7 @@ class ZarCanonicalCashProjector {
       final key = m.assetIdentity.key;
       final delta = ZarExactDecimal.parseSigned(m.quantityDelta);
       totals[key] = (totals[key] ?? ZarExactDecimal.parse('0')).add(delta);
-      assetByKey.putIfAbsent(key, () => _toLegacyAsset(m.assetIdentity));
+      assetByKey.putIfAbsent(key, () => _toLegacyAsset(store, m.assetIdentity));
     }
 
     final balances = <ZarCashBalance>[];
@@ -96,7 +96,10 @@ class ZarCanonicalCashProjector {
     return ZarCanonicalCashBreakdown(rows);
   }
 
-  ZarAssetAmount _toLegacyAsset(ZarAssetIdentity id) {
+  ZarAssetAmount _toLegacyAsset(
+    ZarAccountingLedgerStore store,
+    ZarAssetIdentity id,
+  ) {
     switch (id.assetType) {
       case ZarAssetType.currency:
         final code = id.key.substring('currency:'.length);
@@ -141,12 +144,18 @@ class ZarCanonicalCashProjector {
         ]);
       case ZarAssetType.jewelry:
         final pieceId = id.key.substring('jewelry:piece:'.length).trim();
+        final catalog = store.jewelryCatalog.lookup(pieceId);
+        if (catalog == null) {
+          throw FormatException(
+            'ویژگی اثبات‌شده قطعه جواهر در کاتالوگ موجود نیست: $pieceId',
+          );
+        }
         return ZarJewelryAssetAmount(
           ZarJewelryQuantity(
-            pieceId: pieceId.isEmpty ? 'unknown' : pieceId,
-            metalNetGrams: '1',
-            stoneCarats: '0',
-            metalFineness: '750',
+            pieceId: pieceId.isEmpty ? catalog.pieceId : pieceId,
+            metalNetGrams: catalog.metalNetGrams,
+            stoneCarats: catalog.stoneCarats,
+            metalFineness: catalog.metalFineness,
           ),
         );
     }
