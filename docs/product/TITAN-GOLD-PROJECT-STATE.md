@@ -220,6 +220,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-G jewelry design and implementation scope | `docs/stabilization/E2G-JEWELRY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md` — corrected design/scope prepared only; implementation not authorized |
 | E2-F closure / E2-G scope recording SHA | `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4d…`; not a recursive CI pin |
 | E2-G reviewed uncorrected pointer | `5f271c7a987b2489d3a8de73daa78908eea8b145` — review [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) **NOT ACCEPTED YET**; uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834` |
+| E2-G corrected-scope recording SHA | `2ed2d050913ddded367de0c930230541d4a95d47` — docs-only vs reviewed uncorrected pointer `5f271c7…`; not a recursive CI pin |
 | E2-E closure / E2-F scope recording SHA | `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed pointer `ecc1b2c…`; not a recursive CI pin |
 | E2-F reviewed scope documentation HEAD | `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f` — review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) **SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED** |
 | E2-F independent scope review | [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — weight-metal silver boundary found sound; docs-only correction required; implementation not authorized |

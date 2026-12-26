@@ -572,6 +572,7 @@ Independent review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#p
 - SLV-01 remains DESIGN; SLV-02 remains PARTIAL; SLV-03 remains PLANNED.
 - This is bounded DEV acceptance, not product completion, merge approval, production readiness, or accounting-policy expansion.
 - Formal documentation-only closure recording SHA `42f1ab26979c2c22509f0487a56d6202e47293c2` is recorded by the subsequent documentation pointer commit.
+- E2-G corrected-scope recording SHA `2ed2d050913ddded367de0c930230541d4a95d47` is a later docs-only correction after independent review `6514524062`. E2-F engineering remains frozen.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  

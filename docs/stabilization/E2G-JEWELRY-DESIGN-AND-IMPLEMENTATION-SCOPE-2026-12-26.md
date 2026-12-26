@@ -4,6 +4,7 @@
 **Date:** 2026-12-26  
 **Prior scope recording SHA:** `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; not a recursive CI pin.  
 **Reviewed uncorrected pointer:** `5f271c7a987b2489d3a8de73daa78908eea8b145`. Reviewed uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834`.  
+**Corrected-scope recording SHA:** `2ed2d050913ddded367de0c930230541d4a95d47` — docs-only vs reviewed uncorrected pointer `5f271c7…`; not a recursive CI pin.  
 **Independent scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **E2-G — INDEPENDENT DESIGN/SCOPE REVIEW — NOT ACCEPTED YET (documentation-only corrections).**  
 **This document:** corrected proposed jewelry design and bounded DEV implementation-scope contract. It is **not** independent scope acceptance, **not** implementation authorization, **not** accounting-policy approval, **not** product acceptance, and **not** a merge/production authorization.  
 **Predecessor:** E2-F **ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY** (accepted engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`; tree `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`; reviewed evidence `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`; reviewed pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; acceptance review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514459116)).  
