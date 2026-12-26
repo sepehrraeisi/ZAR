@@ -1,13 +1,13 @@
 # E2-G — Unique-Piece Jewelry Five-Path Integration (DEV)
 
-**Package status:** **E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**  
+**Package status:** **E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
 **Date:** 2026-12-26  
-**This document:** consolidated implementation evidence for the authorized bounded unique-piece jewelry DEV package, including the G-R1–G-R6 material correction, the G-R1a/G-R3a/G-R5a residual correction, and the G-R3b/G-R5b final-narrow residual correction. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** consolidated implementation evidence for the authorized bounded unique-piece jewelry DEV package, including the G-R1–G-R6 material correction, the G-R1a/G-R3a/G-R5a residual correction, the G-R3b/G-R5b final-narrow residual correction, and independent bounded DEV acceptance `6516278225`. It is **not** product acceptance and **not** a merge/production authorization.  
 **Historical engineering (NOT ACCEPTED):** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921`. Historical evidence `0953b9094a6f7366a58bfe92fb5a83bb37535e4f`. Historical pointer `875cf4422cca481180ceb956eeffedb5520ac2b3`. Historical CI pin Draft [#234](https://github.com/sepehrraeisi/ZAR/pull/234) remains immutable at `e9632da…`.  
 **Independent implementation review:** [`6515172019`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515172019) — **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.** Historical review outcome is preserved and not rewritten.  
 **Corrected engineering (NOT ACCEPTED):** `4df3f697cf6174b08d86358d71664233e9aa7e3e` / tree `b4c080686aa906f95339e1b55ccb4549e558e038`. Correction CI pin Draft [#235](https://github.com/sepehrraeisi/ZAR/pull/235) remains immutable at `4df3f69…`. Independent residual review [`6515646826`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515646826) — **NOT ACCEPTED — MATERIAL RESIDUAL CORRECTIONS REQUIRED** on pointer `7b37b4e43d65ace985cfa5d584965a970eb985cb`.
 **Residual engineering (NOT ACCEPTED):** `cf16962df99108f77968aadbe2e4462f455a4769` / tree `a4c3b9caa144f92f4cea1884cc3a4fa6575aa08c`. Residual CI pin Draft [#236](https://github.com/sepehrraeisi/ZAR/pull/236) remains immutable at `cf16962…`. Independent residual review [`6515976495`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515976495) found residual engineering **NOT ACCEPTED** on pointer `b6634625c1c91908e3309f4bf17a52d9d690b30a`.
-**Final-narrow engineering:** `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb` / tree `1479814da3224ef7e1bd498dc958dfa08191093b`. Final-narrow CI pin Draft [#237](https://github.com/sepehrraeisi/ZAR/pull/237).  
+**Accepted engineering:** `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb` / tree `1479814da3224ef7e1bd498dc958dfa08191093b`. Independent acceptance [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225). Accepted CI pin Draft [#237](https://github.com/sepehrraeisi/ZAR/pull/237).  
 **Independent corrected-scope acceptance:** [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) — **E2-G — INDEPENDENT CORRECTED DESIGN/SCOPE REVIEW — ACCEPTED (BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY).** Reviewed pointer `241229529eede09a17bb8e3693ee225d2ca5495a`. Accepted scope blob `4f467fe21cf6812d28ef207e465dda18d433ee63`.  
 **Historical uncorrected-scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
 **Explicit owner policy approval and implementation authorization:** relayed in the 2026-12-26 owner mission. Owner statement: «سیاست پیشنهادی حسابداری جواهرات D1 تا D16 با تعویق D11-alt را مطابق دامنه اصلاح‌شده E2-G روی pointer 241229529eede09a17bb8e3693ee225d2ca5495a و بازبینی مستقل 6514581153 تأیید می‌کنم و مجوز پیاده‌سازی یکپارچه E2-G در دامنه محدود DEV را صادر می‌کنم.» This supersedes the previous implementation-not-authorized hold exclusively for the approved bounded DEV scope.  
@@ -462,3 +462,20 @@ Preserved prior evidence, not re-claimed as new: SID acquisition and returns; po
 Final-narrow evidence documentation SHA `029fc76d8eee03a687fcac0080146c9780b2f31f` is recorded by this docs-only pointer. That pointer is not a recursive CI pin. Historical evidence `0953b90…`, corrected evidence `9fbc2ea…`, corrected pointer `7b37b4e…`, residual evidence `a0ba920…`, and residual pointer `b663462…` remain preserved.
 
 **STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**
+
+---
+
+## 14. Independent acceptance 6516278225 and formal bounded DEV closure
+
+Independent review [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225) accepted exact engineering `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb` / tree `1479814da3224ef7e1bd498dc958dfa08191093b`, evidence `029fc76d8eee03a687fcac0080146c9780b2f31f`, and pointer `4cc86df6c577d90f3f044ddc94986ea14e2642ca` as **E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** G-R3b and G-R5b are CLOSED. Historical reviews `6515172019`, `6515646826` and `6515976495` remain **NOT ACCEPTED** for their original snapshots. The section 13 STOP that recorded pending review of G-R3b/G-R5b is preserved as the historical outcome of that snapshot.
+
+Independently verified five SUCCESS checks on the exact accepted engineering SHA via Draft #237: GitGuardian `160732851718`; flutter-checks `160732856759`; pocketbase-authorization `160732856370`; secrets-scan `160732856670`; dependency-sbom `160732856933`. Historical pins #234, #235 and #236 remain unchanged.
+
+Preserved evidence and limitations: full Flutter **1272 PASS / 2 SKIP**; E2-G local **52 PASS**; E2-G HTTP **25 PASS** after intermediate backup-witness **24 PASS / 1 FAIL** and successful rerun; E2-F local **24 PASS**; E2-F HTTP **11 PASS**; Device QA **NOT EXECUTED**; live SKIPs are not PASS; D11-alt deferred; G-R4 submission-path evidence is not complete production shell navigation; product completeness unclaimed. JWL-01 remains DESIGN; JWL-02/03/04 remain PLANNED.
+
+This acceptance is bounded DEV only. It is not product acceptance, production readiness, merge authorization, or accounting-policy expansion. E2-H design/scope is prepared separately and is not authorized for engineering. No new engineering CI pin was created for this documentation-only closure.
+
+**STOP: E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**STOP: E2-H — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-H ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: GATE-06 — OPEN.**

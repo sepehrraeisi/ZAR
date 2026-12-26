@@ -1,6 +1,6 @@
 # E2-G — Jewelry Design and Proposed Bounded DEV Implementation Scope
 
-**Package status:** **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Implementation: **E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**  
+**Package status:** **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Implementation: **E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Independent acceptance `6516278225`.  
 **Date:** 2026-12-26  
 **Prior scope recording SHA:** `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; not a recursive CI pin.  
 **Reviewed uncorrected pointer:** `5f271c7a987b2489d3a8de73daa78908eea8b145`. Reviewed uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834`.  
@@ -8,12 +8,12 @@
 **Independent scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **E2-G — INDEPENDENT DESIGN/SCOPE REVIEW — NOT ACCEPTED YET (documentation-only corrections).**  
 **Independent corrected-scope acceptance:** [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) on pointer `241229529eede09a17bb8e3693ee225d2ca5495a` / blob `4f467fe21cf6812d28ef207e465dda18d433ee63`.  
 **Owner policy/implementation authorization:** 2026-12-26 D1–D16 approved; D11-alt deferred; bounded DEV implementation authorized.  
-**This document:** independently accepted jewelry design and bounded DEV implementation-scope contract. Implementation evidence is recorded separately. This document is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** independently accepted jewelry design and bounded DEV implementation-scope contract. Implementation evidence is recorded separately. Independent implementation acceptance `6516278225` is bounded DEV only. This document is **not** product acceptance and **not** a merge/production authorization.  
 **Predecessor:** E2-F **ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY** (accepted engineering `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`; tree `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`; reviewed evidence `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`; reviewed pointer `d0eab4dcba332e8fa8440732d666ed95e2053c22`; acceptance review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514459116)).  
 **Historical E2-G engineering:** `e9632da36f595e8d955f14c5e5bb932bff3ac14e` / tree `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921` — independent review [`6515172019`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515172019) **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.**  
 **Corrected E2-G engineering:** `4df3f697cf6174b08d86358d71664233e9aa7e3e` / tree `b4c080686aa906f95339e1b55ccb4549e558e038` — independent review [`6515646826`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515646826) **NOT ACCEPTED — MATERIAL RESIDUAL CORRECTIONS REQUIRED.** Historical CI pin [#234](https://github.com/sepehrraeisi/ZAR/pull/234) remains at `e9632da…`. Correction CI pin [#235](https://github.com/sepehrraeisi/ZAR/pull/235) remains at `4df3f69…`. Corrected evidence documentation SHA `9fbc2eada479987d01365fac2437d21dd8cd60bf`. Corrected pointer `7b37b4e43d65ace985cfa5d584965a970eb985cb`.
 **Residual E2-G engineering:** `cf16962df99108f77968aadbe2e4462f455a4769` / tree `a4c3b9caa144f92f4cea1884cc3a4fa6575aa08c` — independent review [`6515976495`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6515976495) **NOT ACCEPTED**. Residual CI pin [#236](https://github.com/sepehrraeisi/ZAR/pull/236) remains at `cf16962…`. Residual evidence documentation SHA `a0ba9200a2786715ee85bcebf8d43063c408db14`. Residual pointer `b6634625c1c91908e3309f4bf17a52d9d690b30a`.
-**Final-narrow E2-G engineering:** `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb` / tree `1479814da3224ef7e1bd498dc958dfa08191093b` — **NOT ACCEPTED** pending independent review of G-R3b/G-R5b. Final-narrow CI pin [#237](https://github.com/sepehrraeisi/ZAR/pull/237). Final-narrow evidence documentation SHA `029fc76d8eee03a687fcac0080146c9780b2f31f`.  
+**Accepted E2-G engineering:** `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb` / tree `1479814da3224ef7e1bd498dc958dfa08191093b` — independent review [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225) **ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Final-narrow CI pin [#237](https://github.com/sepehrraeisi/ZAR/pull/237). Reviewed evidence `029fc76d8eee03a687fcac0080146c9780b2f31f`. Reviewed pointer `4cc86df6c577d90f3f044ddc94986ea14e2642ca`.  
 **ECC:** FALLBACK.
 
 **Primary Requirement IDs:** **JWL-01**, **JWL-02**, **JWL-03**, **JWL-04**.  
@@ -429,13 +429,14 @@ These exclusions applied to the documentation-only scope mission. They remain in
 
 **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**
+**E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.** Independent review `6516278225`. G-R3b and G-R5b CLOSED.
 
-Do not self-accept this implementation. Independent review of the exact G-R3b/G-R5b engineering and documentation evidence is required.
+This is bounded DEV acceptance only. It is not product acceptance, merge authorization, or E2-H implementation authorization.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
-**STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**  
-**STOP: E2-H — NOT STARTED.**  
+**STOP: E2-G IMPLEMENTATION — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**STOP: E2-H — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-H ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**
