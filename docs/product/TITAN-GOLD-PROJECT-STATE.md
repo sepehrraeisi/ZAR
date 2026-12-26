@@ -247,6 +247,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-H implementation Draft | [#238](https://github.com/sepehrraeisi/ZAR/pull/238) — stacked on `feature/e2g-jewelry-fivepath-integration`; Draft/unmerged |
 | E2-H exact-engineering CI pin (do not merge) | Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2cdd8456612069c96205de8c59def44f17f`; base `feature/e2c2-exact-weight-quotation` |
 | E2-H implementation evidence | `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md` — owner-authorized bounded DEV; not independently accepted |
+| E2-H evidence documentation SHA | `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` — docs-only vs engineering `059bd2c…`; not a recursive CI pin |
 | E2-G formal closure documentation SHA | `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only vs reviewed pointer `4cc86df…`; not a recursive CI pin |
 | E2-H historical uncorrected scope review | [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET** on pointer `17434a40e3e17b48679347daad554a13ce8a2762` / blob `cffe696e620a398854abe2955c77b2e32ad3e7cf`; H-S1–H-S5 required |
 | E2-H uncorrected scope pointer | `17434a40e3e17b48679347daad554a13ce8a2762` — historical; review `6516359487` |
