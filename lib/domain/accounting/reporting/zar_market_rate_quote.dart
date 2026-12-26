@@ -15,7 +15,12 @@ class ZarMarketRateQuote {
     this.unitLabel = 'g',
     this.sourceLabel,
     this.actorId,
+    this.direction,
   }) {
+    final dir = (direction ?? '').trim();
+    if (dir.isNotEmpty && dir != 'buy' && dir != 'sell') {
+      throw const FormatException('جهت نقل‌قول ارز باید خرید یا فروش باشد.');
+    }
     if (quoteId.trim().isEmpty || workspaceId.trim().isEmpty) {
       throw const FormatException('نقل‌قول نرخ بازار ناقص است.');
     }
@@ -35,6 +40,9 @@ class ZarMarketRateQuote {
   final String? sourceLabel;
   final String? actorId;
 
+  /// Optional FX board side. Display-only; never posts journals.
+  final String? direction;
+
   Map<String, Object?> toMap() => {
         'quoteId': quoteId,
         'workspaceId': workspaceId,
@@ -46,6 +54,7 @@ class ZarMarketRateQuote {
         'unitLabel': unitLabel,
         'sourceLabel': sourceLabel,
         'actorId': actorId,
+        if ((direction ?? '').trim().isNotEmpty) 'direction': direction,
       };
 
   factory ZarMarketRateQuote.fromMap(Map<String, Object?> map) =>
@@ -64,5 +73,47 @@ class ZarMarketRateQuote {
         unitLabel: (map['unitLabel'] as String?) ?? 'g',
         sourceLabel: map['sourceLabel'] as String?,
         actorId: map['actorId'] as String?,
+        direction: map['direction'] as String?,
       );
+
+  /// Persist source independently of direction. A source label that begins
+  /// with `fxdir:` must not override an explicit quote direction.
+  static String encodePersistedSourceLabel({
+    String? sourceLabel,
+    String? direction,
+  }) {
+    final decoded = decodePersistedSourceLabel(sourceLabel);
+    final cleaned = (decoded.sourceLabel ?? '').trim();
+    if (cleaned.isNotEmpty) return cleaned;
+    final raw = (sourceLabel ?? '').trim();
+    if (raw.startsWith('fxdir:')) return '';
+    return raw;
+  }
+
+  static ({String? direction, String? sourceLabel}) decodePersistedSourceLabel(
+    String? raw,
+  ) {
+    final value = (raw ?? '').trim();
+    if (!value.startsWith('fxdir:')) {
+      return (direction: null, sourceLabel: raw);
+    }
+    final rest = value.substring('fxdir:'.length);
+    final split = rest.split('|');
+    final dir = split.first.trim();
+    final label = split.length > 1 ? split.sublist(1).join('|') : null;
+    return (
+      direction: dir == 'buy' || dir == 'sell' ? dir : null,
+      sourceLabel: (label ?? '').trim().isEmpty ? null : label,
+    );
+  }
+
+  /// Dedicated persisted direction wins over any `fxdir:` source prefix.
+  static String? resolvePersistedDirection({
+    String? explicitDirection,
+    String? sourceLabel,
+  }) {
+    final explicit = (explicitDirection ?? '').trim();
+    if (explicit == 'buy' || explicit == 'sell') return explicit;
+    return decodePersistedSourceLabel(sourceLabel).direction;
+  }
 }

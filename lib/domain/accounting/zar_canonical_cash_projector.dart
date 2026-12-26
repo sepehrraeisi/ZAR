@@ -130,9 +130,15 @@ class ZarCanonicalCashProjector {
           ),
         );
       case ZarAssetType.coin:
-        throw const FormatException(
-          'سکه در پروژکتور صندوق یکپارچه پشتیبانی نشده.',
-        );
+        final catalogId = id.key.substring('coin:'.length).trim();
+        return ZarCoinBundleAmount([
+          ZarCoinLine(
+            id: 'cash-$catalogId',
+            coinTypeId: catalogId,
+            coinTypeNameSnapshot: catalogId,
+            quantity: 1,
+          ),
+        ]);
     }
   }
 }
