@@ -2665,7 +2665,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
-        bankPosCheckFa: (_accountingRepo != null && _accountingRepo!.isReady)
+        bankPosCheckFa: _e2hSurfaceAvailable()
             ? ZarE2hProductionConsumers.person(
                 accountingRepo: _accountingRepo!,
                 permissions: _resolveFinancialPermissions(),
@@ -3129,12 +3129,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
-          bankPosCheckReportsFa: ZarE2hProductionConsumers.reports(
+          bankPosCheckReportsFa: _e2hSurfaceAvailable()
+              ? ZarE2hProductionConsumers.reports(
             accountingRepo: accounting,
             permissions: permissions,
             workspaceId: widget.businessId,
             actorId: _actorId,
-          ).reportsFa,
+          ).reportsFa
+              : null,
         ),
       ),
     );
@@ -3453,7 +3455,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     ),
                   ).dashboardFa
                 : '—',
-            bankPosCheckFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            bankPosCheckFa: _e2hSurfaceAvailable()
                 ? ZarE2hProductionConsumers.home(
                     accountingRepo: _accountingRepo!,
                     permissions: permissions,
@@ -3484,6 +3486,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         ),
       ],
     );
+  }
+
+  bool _e2hSurfaceAvailable() {
+    if (!ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled) {
+      return false;
+    }
+    if (_accountingRepo == null || !_accountingRepo!.isReady) return false;
+    return ZarE2hCoa.isBankReady(_accountingRepo!.memoryStore);
   }
 
   @override
@@ -3720,7 +3730,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               }
             : null,
         bankPosCheckFa:
-            (_accountingRepo != null && _accountingRepo!.isReady)
+            _e2hSurfaceAvailable()
             ? (String cashboxId) {
                 return ZarE2hProductionConsumers.cashbox(
                   accountingRepo: _accountingRepo!,
@@ -3732,9 +3742,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               }
             : null,
         onOpenBankCheck:
-            (_accountingRepo != null &&
-                _accountingRepo!.isReady &&
-                _financialCommands != null)
+            (_e2hSurfaceAvailable() && _financialCommands != null)
             ? () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(

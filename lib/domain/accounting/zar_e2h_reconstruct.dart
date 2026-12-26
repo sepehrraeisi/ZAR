@@ -151,6 +151,7 @@ abstract final class ZarE2hReconstruct {
           cat.checks[id] = prior.copyWith(
             lifecycle: 'collected',
             clearanceEventId: eventId,
+            closingEventId: eventId,
             closedAt: effectiveAt,
           );
         }
@@ -161,6 +162,7 @@ abstract final class ZarE2hReconstruct {
           cat.checks[id] = prior.copyWith(
             lifecycle: 'paid',
             clearanceEventId: eventId,
+            closingEventId: eventId,
             closedAt: effectiveAt,
           );
         }
@@ -170,6 +172,7 @@ abstract final class ZarE2hReconstruct {
         if (prior != null) {
           cat.checks[id] = prior.copyWith(
             lifecycle: 'cancelled',
+            closingEventId: eventId,
             closedAt: effectiveAt,
           );
           cat.physicalChecks.remove(prior.physicalIdentity);
@@ -180,6 +183,7 @@ abstract final class ZarE2hReconstruct {
         if (prior != null) {
           cat.checks[id] = prior.copyWith(
             lifecycle: 'returned',
+            closingEventId: eventId,
             closedAt: effectiveAt,
           );
           cat.physicalChecks.remove(prior.physicalIdentity);
@@ -361,6 +365,136 @@ abstract final class ZarE2hReconstruct {
           'مانده هر بانک با بازپخش رویداد سازگار نیست؛ فریز شد.',
         );
       }
+    }
+  }
+
+  static void assertInstrumentLineage(
+    ZarAccountingLedgerStore store, {
+    required List<
+      ({
+        String eventId,
+        String economicType,
+        Map<String, Object?> payload,
+        DateTime effectiveAt,
+      })
+    >
+    events,
+  }) {
+    if (!store.accounts.values.any(
+      (a) => a.systemRole == ZarAccountSystemRole.bankControl,
+    )) {
+      return;
+    }
+    final journalsByEvent = <String, List<dynamic>>{};
+    for (final j in store.journals.values) {
+      journalsByEvent.putIfAbsent(j.eventId, () => []).add(j);
+    }
+    BigInt lineAmt(dynamic journal, String accountId, {required bool debit}) {
+      var total = BigInt.zero;
+      for (final line in journal.lines) {
+        if (line.accountId != accountId) continue;
+        total += debit ? line.debitToman as BigInt : line.creditToman as BigInt;
+      }
+      return total;
+    }
+
+    String? personOn(dynamic journal, String accountId) {
+      for (final line in journal.lines) {
+        if (line.accountId == accountId) return line.personId as String?;
+      }
+      return null;
+    }
+
+    final seen = <String>{};
+    for (final event in events) {
+      final p = event.payload;
+      final js = journalsByEvent[event.eventId] ?? const [];
+      switch (event.economicType) {
+        case 'checkReceive':
+        case 'checkIssue':
+          final id = '${p['checkId'] ?? ''}';
+          if (!seen.add('open:$id')) {
+            throw const FormatException(
+              'اثر مالی تکراری ابزار یافت شد؛ فریز شد.',
+            );
+          }
+          final amount = BigInt.parse('${p['amountToman'] ?? '0'}');
+          final notesId = event.economicType == 'checkReceive'
+              ? 'acct-1510'
+              : 'acct-2400';
+          final controlId = event.economicType == 'checkReceive'
+              ? 'acct-1500'
+              : 'acct-2100';
+          if (js.isEmpty) {
+            throw const FormatException(
+              'شاهد ژورنال ابزار ناقص است؛ فریز شد.',
+            );
+          }
+          final j = js.first;
+          final notesDebit = event.economicType == 'checkReceive';
+          if (lineAmt(j, notesId, debit: notesDebit) != amount ||
+              lineAmt(j, controlId, debit: !notesDebit) != amount ||
+              personOn(j, notesId) != '${p['personId'] ?? ''}') {
+            throw const FormatException(
+              'تخصیص ابزار با ژورنال اصلی هم‌خوان نیست؛ فریز شد.',
+            );
+          }
+        case 'posCapture':
+          final id = '${p['captureId'] ?? ''}';
+          if (!seen.add('pos:$id')) {
+            throw const FormatException(
+              'اثر مالی تکراری ابزار یافت شد؛ فریز شد.',
+            );
+          }
+          final gross = BigInt.parse(
+            '${p['grossToman'] ?? p['amountToman'] ?? '0'}',
+          );
+          if (js.isEmpty) {
+            throw const FormatException(
+              'شاهد ژورنال ابزار ناقص است؛ فریز شد.',
+            );
+          }
+          final j = js.first;
+          if (lineAmt(j, 'acct-1260', debit: true) != gross ||
+              lineAmt(j, 'acct-1500', debit: false) != gross ||
+              personOn(j, 'acct-1500') != '${p['personId'] ?? ''}') {
+            throw const FormatException(
+              'تخصیص کارتخوان با ژورنال اصلی هم‌خوان نیست؛ فریز شد.',
+            );
+          }
+        case 'bankTransferInitiate':
+          final id = '${p['transferId'] ?? ''}';
+          if (!seen.add('xfer:$id')) {
+            throw const FormatException(
+              'اثر مالی تکراری ابزار یافت شد؛ فریز شد.',
+            );
+          }
+          final amount = BigInt.parse('${p['amountToman'] ?? '0'}');
+          if (js.isEmpty ||
+              lineAmt(js.first, 'acct-1250', debit: true) != amount) {
+            throw const FormatException(
+              'تخصیص انتقال با ژورنال اصلی هم‌خوان نیست؛ فریز شد.',
+            );
+          }
+      }
+    }
+    for (final bank in store.e2hCatalog.banks.values) {
+      ZarE2hCoaLookup.child(store, bank.bankAccountId);
+    }
+  }
+}
+
+class ZarE2hCoaLookup {
+  static void child(ZarAccountingLedgerStore store, String bankAccountId) {
+    final account = store.accounts['acct-bank-$bankAccountId'];
+    if (account == null ||
+        account.systemRole != 'bank:$bankAccountId' ||
+        account.parentAccountId != 'acct-1200' ||
+        !account.postingAllowed ||
+        account.controlAccount) {
+      throw const FormatException(
+        'هویت حساب بانکی با دفتر سازگار نیست؛ فریز شد.',
+      );
     }
   }
 }

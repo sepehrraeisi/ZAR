@@ -145,6 +145,9 @@ function zarE2hEnsureChart(app, workspaceId, helpers) {
     if (spec.control && !(control === true || control === 1)) {
       throw new BadRequestError(HOLD);
     }
+    if (!spec.control && (control === true || control === 1)) {
+      throw new BadRequestError(HOLD);
+    }
     if (active === false || active === 0) {
       throw new BadRequestError(HOLD);
     }
@@ -250,9 +253,66 @@ function zarE2hEnsureChart(app, workspaceId, helpers) {
     type: 'expense',
     normal: 'debit',
     parent: 'acct-6000',
-    posting: true,
-    control: false,
+      posting: true,
+      control: false,
+    });
+  zarE2hAssertNoHistorical1200(app, workspaceId, helpers);
+}
+
+function zarE2hAssertNoHistorical1200(app, workspaceId, helpers) {
+  const journals = helpers.list(app, 'zar_accounting_journals', workspaceId);
+  if (journals.truncated) {
+    throw new BadRequestError('journal history is incomplete; posting blocked.');
+  }
+  for (let i = 0; i < journals.rows.length; i++) {
+    const data = helpers.plain(journals.rows[i].data);
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    for (let j = 0; j < lines.length; j++) {
+      const line = helpers.plain(lines[j]);
+      const lineId = String(line.accountId || '');
+      const lineRole = String(line.accountRole || '');
+      if (lineId === 'acct-1200' || lineRole === 'bank' || lineRole === '1200') {
+        throw new BadRequestError(HOLD);
+      }
+    }
+  }
+}
+
+function zarE2hAssertBankChild(app, workspaceId, helpers, bankAccountId) {
+  const rows = zarE2hListAccounts(app, workspaceId, helpers);
+  const expectedId = 'acct-bank-' + bankAccountId;
+  const expectedRole = 'bank:' + bankAccountId;
+  const expectedCode = '12B' + bankAccountId;
+  const hits = zarE2hFindBy(rows, helpers, function (data) {
+    return (
+      String(zarE2hAccountField(data, 'accountId', 'account_id') || '') === expectedId ||
+      String(zarE2hAccountField(data, 'systemRole', 'system_role') || '') === expectedRole ||
+      String(zarE2hAccountField(data, 'code', 'code') || '') === expectedCode
+    );
   });
+  if (hits.length !== 1) throw new BadRequestError(HOLD);
+  const data = hits[0].data;
+  const rowWorkspace = String(
+    (hits[0].row && (hits[0].row.workspace || (hits[0].row.get && hits[0].row.get('workspace')))) ||
+      data.workspaceId ||
+      '',
+  );
+  if (rowWorkspace && rowWorkspace !== String(workspaceId)) {
+    throw new BadRequestError(HOLD);
+  }
+  if (
+    String(zarE2hAccountField(data, 'accountId', 'account_id') || '') !== expectedId ||
+    String(zarE2hAccountField(data, 'systemRole', 'system_role') || '') !== expectedRole ||
+    String(zarE2hAccountField(data, 'code', 'code') || '') !== expectedCode ||
+    String(zarE2hAccountField(data, 'accountType', 'account_type') || '') !== 'asset' ||
+    String(zarE2hAccountField(data, 'normalBalance', 'normal_balance') || '') !== 'debit' ||
+    String(zarE2hAccountField(data, 'parentAccountId', 'parent_account_id') || '') !== 'acct-1200' ||
+    zarE2hAccountField(data, 'postingAllowed', 'posting_allowed') === false ||
+    zarE2hAccountField(data, 'controlAccount', 'control_account') === true ||
+    zarE2hAccountField(data, 'active', 'active') === false
+  ) {
+    throw new BadRequestError(HOLD);
+  }
 }
 
 function zarE2hEvents(app, workspaceId, helpers) {
@@ -368,7 +428,15 @@ function zarE2hInt(helpers, raw, field) {
   return helpers.math.zarAcctNormalizeIntString(raw == null || raw === '' ? '0' : raw, field);
 }
 
-function zarE2hSigned(app, workspaceId, helpers, role) {
+function zarE2hOnOrBefore(raw, asOf) {
+  if (!asOf) return true;
+  const left = new Date(String(raw || '')).getTime();
+  const right = new Date(String(asOf)).getTime();
+  if (isNaN(left) || isNaN(right)) return false;
+  return left <= right;
+}
+
+function zarE2hSigned(app, workspaceId, helpers, role, asOf) {
   const journals = helpers.list(app, 'zar_accounting_journals', workspaceId);
   if (journals.truncated) {
     throw new BadRequestError('journal history is incomplete; posting blocked.');
@@ -391,6 +459,7 @@ function zarE2hSigned(app, workspaceId, helpers, role) {
                 : '';
   for (let i = 0; i < journals.rows.length; i++) {
     const data = helpers.plain(journals.rows[i].data);
+    if (!zarE2hOnOrBefore(data.effectiveAt, asOf)) continue;
     const lines = Array.isArray(data.lines) ? data.lines : [];
     for (let j = 0; j < lines.length; j++) {
       const line = helpers.plain(lines[j]);
@@ -407,7 +476,7 @@ function zarE2hSigned(app, workspaceId, helpers, role) {
   return helpers.math.zarAcctSubIntString(debit, credit);
 }
 
-function zarE2hCash(app, workspaceId, helpers, cashboxId) {
+function zarE2hCash(app, workspaceId, helpers, cashboxId, asOf) {
   const moves = helpers.list(app, 'zar_accounting_movements', workspaceId);
   if (moves.truncated) {
     throw new BadRequestError('movement history is incomplete; posting blocked.');
@@ -416,6 +485,7 @@ function zarE2hCash(app, workspaceId, helpers, cashboxId) {
   let neg = '0';
   for (let i = 0; i < moves.rows.length; i++) {
     const data = helpers.plain(moves.rows[i].data);
+    if (!zarE2hOnOrBefore(data.effectiveAt, asOf)) continue;
     if (String(data.cashboxId || '') !== String(cashboxId)) continue;
     if (String(data.assetIdentityKey || '') !== 'currency:TOMAN') continue;
     const delta = String(data.quantityDelta || '0');
@@ -437,6 +507,60 @@ function zarE2hRequireBank(catalog, bankAccountId) {
     throw new BadRequestError('bank account not found in workspace.');
   }
   return id;
+}
+
+function zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, bankAccountId) {
+  const id = zarE2hRequireBank(catalog, bankAccountId);
+  zarE2hAssertBankChild(app, workspaceId, helpers, id);
+  return id;
+}
+
+function zarE2hRejectFailed(payload) {
+  const status = String(payload.status || payload.lifecycle || '').trim().toLowerCase();
+  if (
+    status === 'failed' ||
+    status === 'rejected' ||
+    payload.failedBeforeDebit === true ||
+    String(payload.failedBeforeDebit).toLowerCase() === 'true'
+  ) {
+    throw new BadRequestError('failed status is not financial evidence.');
+  }
+}
+
+function zarE2hRequireSourceDebit(payload) {
+  const dedicated = String(payload.sourceDebitEvidenceRef || '').trim();
+  const kind = String(payload.evidenceKind || '').trim().toLowerCase();
+  const shared = String(payload.evidenceRef || '').trim();
+  const confirmed =
+    payload.sourceDebitConfirmed === true ||
+    String(payload.sourceDebitConfirmed).toLowerCase() === 'true';
+  const witness = dedicated || ((kind === 'sourcedebit' || kind === 'remittance') ? shared : '');
+  if (!witness || !confirmed) {
+    throw new BadRequestError('manual source-debit or remittance witness required.');
+  }
+  return witness;
+}
+
+function zarE2hAssertTransferTerms(payload, transfer, workspaceId) {
+  if (String(payload.originalEventId || '') !== String(transfer.initiationEventId || '')) {
+    throw new BadRequestError('original transfer event linkage required.');
+  }
+  function match(key, expected) {
+    if (payload[key] == null || String(payload[key]).trim() === '') return;
+    if (String(payload[key]).trim() !== String(expected)) {
+      throw new BadRequestError('confirmation terms do not match original transfer.');
+    }
+  }
+  match('workspaceId', workspaceId);
+  match('sourceKind', transfer.sourceKind);
+  match('sourceId', transfer.sourceId);
+  match('destinationKind', transfer.destinationKind);
+  match('destinationId', transfer.destinationId);
+  if (payload.amountToman != null && String(payload.amountToman).trim() !== '') {
+    if (String(payload.amountToman) !== String(transfer.amountToman)) {
+      throw new BadRequestError('confirmation terms do not match original transfer.');
+    }
+  }
 }
 
 function zarE2hRequireObligation(app, workspaceId, helpers, obligationId, personId, kind) {
@@ -508,7 +632,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
   }
 
   if (economicType === 'bankOpening') {
-    const id = zarE2hRequireBank(catalog, payload.bankAccountId);
+    const id = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     const n = npos(payload.amountToman, 'amountToman');
     return {
       journals: [
@@ -539,17 +663,19 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (sourceKind === 'transit' || destKind === 'transit') {
       throw new BadRequestError('transit is not spendable.');
     }
+    zarE2hRejectFailed(payload);
+    zarE2hRequireSourceDebit(payload);
     const n = npos(payload.amountToman, 'amountToman');
     let sourceRole;
     if (sourceKind === 'cashbox') {
       helpers.requireCashbox(app, workspaceId, sourceId);
-      if (helpers.math.zarAcctCmpIntString(zarE2hCash(app, workspaceId, helpers, sourceId), n) < 0) {
+      if (helpers.math.zarAcctCmpIntString(zarE2hCash(app, workspaceId, helpers, sourceId, effectiveAt), n) < 0) {
         throw new BadRequestError('insufficient source cash.');
       }
       sourceRole = 'cashbox:' + sourceId;
     } else if (sourceKind === 'bank') {
-      zarE2hRequireBank(catalog, sourceId);
-      if (helpers.math.zarAcctCmpIntString(zarE2hSigned(app, workspaceId, helpers, 'bank:' + sourceId), n) < 0) {
+      zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, sourceId);
+      if (helpers.math.zarAcctCmpIntString(zarE2hSigned(app, workspaceId, helpers, 'bank:' + sourceId, effectiveAt), n) < 0) {
         throw new BadRequestError('insufficient confirmed bank funds.');
       }
       sourceRole = 'bank:' + sourceId;
@@ -557,7 +683,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       throw new BadRequestError('invalid transfer source.');
     }
     if (destKind === 'cashbox') helpers.requireCashbox(app, workspaceId, destId);
-    else if (destKind === 'bank') zarE2hRequireBank(catalog, destId);
+    else if (destKind === 'bank') zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, destId);
     else throw new BadRequestError('invalid transfer destination.');
     const movements = [];
     if (sourceKind === 'cashbox') {
@@ -595,6 +721,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (!String(payload.evidenceRef || '').trim()) {
       throw new BadRequestError('settlement evidence required.');
     }
+    zarE2hAssertTransferTerms(payload, transfer, workspaceId);
     const n = transfer.amountToman;
     let destRole;
     const movements = [];
@@ -657,6 +784,26 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
         });
       }
     } else if (transfer.businessState === 'confirmed_settlement') {
+      if (transfer.destinationKind === 'bank') {
+        zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, transfer.destinationId);
+        if (
+          helpers.math.zarAcctCmpIntString(
+            zarE2hSigned(app, workspaceId, helpers, 'bank:' + transfer.destinationId, effectiveAt),
+            n,
+          ) < 0
+        ) {
+          throw new BadRequestError('insufficient confirmed bank funds.');
+        }
+      } else if (transfer.destinationKind === 'cashbox') {
+        if (
+          helpers.math.zarAcctCmpIntString(
+            zarE2hCash(app, workspaceId, helpers, transfer.destinationId, effectiveAt),
+            n,
+          ) < 0
+        ) {
+          throw new BadRequestError('insufficient source cash.');
+        }
+      }
       const destRole =
         transfer.destinationKind === 'cashbox'
           ? 'cashbox:' + transfer.destinationId
@@ -701,6 +848,10 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     const captureId = String(payload.captureId || '').trim();
     if (!captureId) throw new BadRequestError('captureId required.');
     if (catalog.captures[captureId]) throw new BadRequestError('duplicate POS capture.');
+    zarE2hRejectFailed(payload);
+    if (payload.accepted === false || String(payload.accepted).toLowerCase() === 'false') {
+      throw new BadRequestError('failed POS capture has no financial effect.');
+    }
     const personId = String(payload.personId || '').trim();
     helpers.requirePerson(app, workspaceId, personId);
     const bankId = zarE2hRequireBank(catalog, payload.bankAccountId);
@@ -902,7 +1053,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (bankId !== check.bankAccountId) throw new BadRequestError('payment bank mismatch.');
     if (
       helpers.math.zarAcctCmpIntString(
-        zarE2hSigned(app, workspaceId, helpers, 'bank:' + bankId),
+        zarE2hSigned(app, workspaceId, helpers, 'bank:' + bankId, effectiveAt),
         check.amountToman,
       ) < 0
     ) {
@@ -933,13 +1084,27 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       check.lifecycle === 'received' ||
       check.lifecycle === 'issued' ||
       check.lifecycle === 'presented';
+    const cleared = check.lifecycle === 'collected' || check.lifecycle === 'paid';
     const journals = [];
     if (!outstanding) {
       if (economicType === 'checkCancel') {
         throw new BadRequestError('cleared check cannot be cancelled without return evidence.');
       }
+      if (!cleared) {
+        throw new BadRequestError('check cannot be returned in this state.');
+      }
       if (!String(payload.evidenceRef || '').trim() || !String(payload.bankEvidenceRef || '').trim()) {
         throw new BadRequestError('post-clearance return requires verified bank evidence.');
+      }
+      if (check.direction === 'receivable') {
+        if (
+          helpers.math.zarAcctCmpIntString(
+            zarE2hSigned(app, workspaceId, helpers, 'bank:' + check.bankAccountId, effectiveAt),
+            check.amountToman,
+          ) < 0
+        ) {
+          throw new BadRequestError('insufficient confirmed bank funds.');
+        }
       }
       if (check.direction === 'receivable') {
         journals.push({

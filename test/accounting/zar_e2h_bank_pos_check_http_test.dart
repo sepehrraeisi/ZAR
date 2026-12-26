@@ -100,6 +100,31 @@ void main() {
   Future<Map<String, Object?>> snap(ZarPocketBaseRepository remote) =>
       remote.fetchAccountingSnapshot();
 
+  String initiationEventId(Map<String, Object?> snapshot, String transferId) {
+    for (final raw in (snapshot['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+      if ('${data['economicType'] ?? ''}' != 'bankTransferInitiate') continue;
+      final payload = Map<String, Object?>.from(
+        (data['payload'] as Map?) ?? const {},
+      );
+      if ('${payload['transferId'] ?? ''}' == transferId) {
+        return '${map['id'] ?? data['eventId'] ?? ''}';
+      }
+    }
+    fail('initiation event for $transferId missing');
+  }
+
+  Map<String, Object?> confirmPayload(
+    Map<String, Object?> snapshot,
+    String transferId,
+    String evidence,
+  ) => {
+    'transferId': transferId,
+    'evidenceRef': evidence,
+    'originalEventId': initiationEventId(snapshot, transferId),
+  };
+
   BigInt journalRoleNet(Map<String, Object?> snapshot, String role) {
     var debit = BigInt.zero;
     var credit = BigInt.zero;
@@ -209,6 +234,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
     );
     var s = await snap(remote);
@@ -219,7 +246,7 @@ void main() {
       remote,
       key: 'ta-conf',
       type: 'bankTransferConfirm',
-      payload: {'transferId': 'TA', 'evidenceRef': 'stmt-ta'},
+      payload: confirmPayload(s, 'TA', 'stmt-ta'),
       at: day.add(const Duration(hours: 1)),
     );
     s = await snap(remote);
@@ -231,7 +258,7 @@ void main() {
       remote,
       key: 'ta-conf',
       type: 'bankTransferConfirm',
-      payload: {'transferId': 'TA', 'evidenceRef': 'stmt-ta'},
+      payload: confirmPayload(s, 'TA', 'stmt-ta'),
       at: day.add(const Duration(hours: 1)),
     );
     expect(replay['replayed'], isTrue);
@@ -412,20 +439,23 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '1000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
     );
+    final concSnap = await snap(remote);
     final results = await Future.wait([
       post(
         remote,
         key: 'conc-1',
         type: 'bankTransferConfirm',
-        payload: {'transferId': 'CONC', 'evidenceRef': 'c1'},
+        payload: confirmPayload(concSnap, 'CONC', 'c1'),
       ).then((v) => 'ok').catchError((_) => 'rej'),
       post(
         remote,
         key: 'conc-2',
         type: 'bankTransferConfirm',
-        payload: {'transferId': 'CONC', 'evidenceRef': 'c2'},
+        payload: confirmPayload(concSnap, 'CONC', 'c2'),
       ).then((v) => 'ok').catchError((_) => 'rej'),
     ]);
     expect(results.where((r) => r == 'ok').length, 1);
@@ -464,6 +494,8 @@ void main() {
         'destinationKind': 'cashbox',
         'destinationId': 'main',
         'amountToman': '8000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
     );
     var s = await snap(remote);
@@ -474,7 +506,7 @@ void main() {
       remote,
       key: 'ta2-conf',
       type: 'bankTransferConfirm',
-      payload: {'transferId': 'TA2', 'evidenceRef': 'stmt-ta2'},
+      payload: confirmPayload(s, 'TA2', 'stmt-ta2'),
     );
     s = await snap(remote);
     expect(cashNet(s, 'main'), BigInt.from(108000000));
@@ -495,6 +527,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'B',
         'amountToman': '5000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
     );
     s = await snap(remote3);
@@ -505,7 +539,7 @@ void main() {
       remote3,
       key: 'ta3-conf',
       type: 'bankTransferConfirm',
-      payload: {'transferId': 'TA3', 'evidenceRef': 'stmt-ta3'},
+      payload: confirmPayload(s, 'TA3', 'stmt-ta3'),
     );
     s = await snap(remote3);
     expect(journalRoleNet(s, 'bank:A'), BigInt.from(45000000));
@@ -524,6 +558,8 @@ void main() {
           'destinationKind': 'cashbox',
           'destinationId': 'main',
           'amountToman': '60000000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
       ),
       throwsA(anything),
@@ -921,6 +957,8 @@ void main() {
           'destinationKind': 'bank',
           'destinationId': 'B',
           'amountToman': '30000000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
       ).then((v) => 'ok').catchError((_) => 'rej'),
       post(
@@ -934,6 +972,8 @@ void main() {
           'destinationKind': 'bank',
           'destinationId': 'B',
           'amountToman': '30000000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
       ).then((v) => 'ok').catchError((_) => 'rej'),
     ]);
@@ -1046,6 +1086,8 @@ void main() {
       'destinationKind': 'bank',
       'destinationId': 'A',
       'amountToman': '1000',
+      'sourceDebitEvidenceRef': 'src-debit',
+      'sourceDebitConfirmed': true,
     });
     await reject('neg-transit', 'bankTransferInitiate', {
       'transferId': 'TRN',
@@ -1054,6 +1096,8 @@ void main() {
       'destinationKind': 'bank',
       'destinationId': 'A',
       'amountToman': '1000',
+      'sourceDebitEvidenceRef': 'src-debit',
+      'sourceDebitConfirmed': true,
     });
     await post(
       remote,
@@ -1066,24 +1110,28 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
     );
+    final negSnap = await snap(remote);
     await post(
       remote,
       key: 'neg-conf',
       type: 'bankTransferConfirm',
-      payload: {'transferId': 'NEG-TA', 'evidenceRef': 'stmt-neg'},
+      payload: confirmPayload(negSnap, 'NEG-TA', 'stmt-neg'),
     );
     await reject('neg-conf-2', 'bankTransferConfirm', {
       'transferId': 'NEG-TA',
       'evidenceRef': 'stmt-neg-2',
+      'originalEventId': initiationEventId(negSnap, 'NEG-TA'),
     });
     await expectLater(
       post(
         remote,
         key: 'neg-conf',
         type: 'bankTransferConfirm',
-        payload: {'transferId': 'NEG-TA', 'evidenceRef': 'changed'},
+        payload: confirmPayload(negSnap, 'NEG-TA', 'changed'),
       ),
       throwsA(anything),
     );

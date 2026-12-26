@@ -254,6 +254,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -265,7 +267,12 @@ void main() {
 
     h.writer.postE2h(
       economicType: ZarSettlementEconomicType.bankTransferConfirm,
-      payload: {'transferId': 'TA', 'evidenceRef': 'stmt-ta'},
+      payload: {
+        'transferId': 'TA',
+        'evidenceRef': 'stmt-ta',
+        'originalEventId':
+            h.repo.memoryStore.e2hCatalog.transfers['TA']!.initiationEventId,
+      },
       actorId: actor,
       effectiveAt: day.add(const Duration(hours: 1)),
       idempotencyKey: 'ta-conf',
@@ -285,6 +292,8 @@ void main() {
         'destinationKind': 'cashbox',
         'destinationId': cash,
         'amountToman': '8000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -294,7 +303,12 @@ void main() {
     expect(roleBal(h2.repo, ZarAccountSystemRole.fundsInTransit), BigInt.from(8000000));
     h2.writer.postE2h(
       economicType: ZarSettlementEconomicType.bankTransferConfirm,
-      payload: {'transferId': 'TA2', 'evidenceRef': 'stmt-ta2'},
+      payload: {
+        'transferId': 'TA2',
+        'evidenceRef': 'stmt-ta2',
+        'originalEventId':
+            h2.repo.memoryStore.e2hCatalog.transfers['TA2']!.initiationEventId,
+      },
       actorId: actor,
       effectiveAt: day.add(const Duration(hours: 1)),
     );
@@ -312,6 +326,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'B',
         'amountToman': '5000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -321,7 +337,12 @@ void main() {
     expect(roleBal(h3.repo, ZarAccountSystemRole.fundsInTransit), BigInt.from(5000000));
     h3.writer.postE2h(
       economicType: ZarSettlementEconomicType.bankTransferConfirm,
-      payload: {'transferId': 'TA3', 'evidenceRef': 'stmt-ta3'},
+      payload: {
+        'transferId': 'TA3',
+        'evidenceRef': 'stmt-ta3',
+        'originalEventId':
+            h3.repo.memoryStore.e2hCatalog.transfers['TA3']!.initiationEventId,
+      },
       actorId: actor,
       effectiveAt: day.add(const Duration(hours: 1)),
     );
@@ -340,6 +361,8 @@ void main() {
           'destinationKind': 'bank',
           'destinationId': 'A',
           'amountToman': '1000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
         actorId: actor,
         effectiveAt: day,
@@ -356,6 +379,8 @@ void main() {
           'destinationKind': 'cashbox',
           'destinationId': cash,
           'amountToman': '60000000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
         actorId: actor,
         effectiveAt: day,
@@ -372,6 +397,8 @@ void main() {
           'destinationKind': 'bank',
           'destinationId': 'A',
           'amountToman': '1000',
+          'sourceDebitEvidenceRef': 'src-debit',
+          'sourceDebitConfirmed': true,
         },
         actorId: actor,
         effectiveAt: day,
@@ -673,6 +700,9 @@ void main() {
         statementToman: BigInt.from(50000000),
         asOf: day,
         items: [BigInt.from(50000000)],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(50000000), direction: 'debit'),
+        ],
       ),
     );
     expect(match.structured['recon'], isA<Map>());
@@ -690,6 +720,9 @@ void main() {
         statementToman: BigInt.from(49800000),
         asOf: day,
         items: const [],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(49800000), direction: 'debit'),
+        ],
       ),
     );
     expect((disc.structured['recon'] as Map)['status'], 'discrepancy');
@@ -707,6 +740,10 @@ void main() {
         statementToman: BigInt.from(50000000),
         asOf: day,
         items: [BigInt.from(25000000), BigInt.from(25000000)],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(25000000), direction: 'debit'),
+          ZarE2hReconSignedItem(amountToman: BigInt.from(25000000), direction: 'debit'),
+        ],
       ),
     );
     expect((items.structured['recon'] as Map)['itemMismatch'], isTrue);
@@ -766,6 +803,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -901,6 +940,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -980,6 +1021,9 @@ void main() {
         statementToman: BigInt.from(50000000),
         asOf: day.add(const Duration(days: 1)),
         items: [BigInt.from(50000000)],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(50000000), direction: 'debit'),
+        ],
       ),
     );
     expect(cutoff.structured['confirmedBankToman'], '50000000');
@@ -1017,6 +1061,10 @@ void main() {
     repo.bootstrapLab(cashboxIds: const [cash], actorId: actor);
     final writer = ZarCanonicalLiveWriter(repo);
     seedOpening(writer);
+    for (final id in repo.memoryStore.events.keys) {
+      repo.memoryStore.eventSyncStatus[id] =
+          ZarAccountingLedgerStore.syncAcknowledged;
+    }
     writer.postE2h(
       economicType: ZarSettlementEconomicType.bankTransferInitiate,
       payload: {
@@ -1026,6 +1074,8 @@ void main() {
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: actor,
       effectiveAt: day,
@@ -1045,8 +1095,9 @@ void main() {
     );
     expect(operational.structured['cashToman'], '90000000');
     expect(operational.structured['transitToman'], '10000000');
-    expect(confirmed.structured['cashToman'], '0');
+    expect(confirmed.structured['cashToman'], '100000000');
     expect(confirmed.structured['transitToman'], '0');
+    expect(confirmed.structured['confirmedBankToman'], isNot('40000000'));
   });
 
   test('manual recon 30+20 book items versus 25+25 statement', () async {
@@ -1086,6 +1137,10 @@ void main() {
         statementToman: BigInt.from(50000000),
         asOf: day,
         items: [BigInt.from(25000000), BigInt.from(25000000)],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(25000000), direction: 'debit'),
+          ZarE2hReconSignedItem(amountToman: BigInt.from(25000000), direction: 'debit'),
+        ],
       ),
     );
     expect((items.structured['recon'] as Map)['itemMismatch'], isTrue);
@@ -1104,6 +1159,9 @@ void main() {
         statementToman: BigInt.from(70000000),
         asOf: day.add(const Duration(days: 2)),
         items: [BigInt.from(70000000)],
+        signedItems: [
+          ZarE2hReconSignedItem(amountToman: BigInt.from(70000000), direction: 'debit'),
+        ],
       ),
     );
     expect((later.structured['recon'] as Map)['status'], 'incomplete');
@@ -1210,6 +1268,7 @@ void main() {
     expect(find.byKey(const ValueKey('e2h-ops-canonical')), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'مبلغ تومان'), '10000000');
     await tester.enterText(find.widgetWithText(TextField, 'شناسه انتقال'), 'UI-TA');
+    await tester.enterText(find.widgetWithText(TextField, 'شاهد مالی'), 'src-ui');
     await tester.tap(find.byKey(const ValueKey('e2h-transfer-cash-bank')));
     await tester.pumpAndSettle();
     expect(cashBal(h.repo), BigInt.from(90000000));

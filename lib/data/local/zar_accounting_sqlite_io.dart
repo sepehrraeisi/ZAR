@@ -2050,8 +2050,10 @@ WHERE account_id IN (
       ));
     }
     ZarE2hReconstruct.into(store, events: events);
+    ZarE2hCoa.assertNoHistoricalPostingOnLegacy1200(store);
     ZarE2hReconstruct.assertCarryingMatchesGl(store);
     ZarE2hReconstruct.assertBankBalancesMatchReplay(store, events: events);
+    ZarE2hReconstruct.assertInstrumentLineage(store, events: events);
   }
 
   void _validateDurableE2hInstruments(String workspaceId) {

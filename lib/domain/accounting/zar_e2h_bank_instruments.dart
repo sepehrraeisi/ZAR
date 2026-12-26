@@ -262,6 +262,7 @@ class ZarE2hCheckRecord {
     this.dueDate,
     this.presented = false,
     this.clearanceEventId,
+    this.closingEventId,
     this.originAt,
     this.closedAt,
   });
@@ -279,6 +280,7 @@ class ZarE2hCheckRecord {
   final String? dueDate;
   final bool presented;
   final String? clearanceEventId;
+  final String? closingEventId;
 
   final DateTime? originAt;
   final DateTime? closedAt;
@@ -299,6 +301,7 @@ class ZarE2hCheckRecord {
     String? lifecycle,
     bool? presented,
     String? clearanceEventId,
+    String? closingEventId,
     DateTime? closedAt,
   }) => ZarE2hCheckRecord(
     workspaceId: workspaceId,
@@ -314,6 +317,7 @@ class ZarE2hCheckRecord {
     dueDate: dueDate,
     presented: presented ?? this.presented,
     clearanceEventId: clearanceEventId ?? this.clearanceEventId,
+    closingEventId: closingEventId ?? this.closingEventId,
     originAt: originAt,
     closedAt: closedAt ?? this.closedAt,
   );
@@ -332,6 +336,7 @@ class ZarE2hCheckRecord {
     'dueDate': dueDate,
     'presented': presented,
     'clearanceEventId': clearanceEventId,
+    'closingEventId': closingEventId,
     'originAt': originAt?.toUtc().toIso8601String(),
     'closedAt': closedAt?.toUtc().toIso8601String(),
   };
@@ -351,6 +356,7 @@ class ZarE2hCheckRecord {
         dueDate: map['dueDate'] as String?,
         presented: map['presented'] == true,
         clearanceEventId: map['clearanceEventId'] as String?,
+        closingEventId: map['closingEventId'] as String?,
         originAt: map['originAt'] is String
             ? DateTime.parse(map['originAt'] as String).toUtc()
             : null,
@@ -360,24 +366,49 @@ class ZarE2hCheckRecord {
       );
 }
 
+class ZarE2hReconSignedItem {
+  const ZarE2hReconSignedItem({
+    required this.amountToman,
+    required this.direction,
+  });
+
+  final BigInt amountToman;
+  /// `debit` = bank inflow; `credit` = bank outflow.
+  final String direction;
+
+  Map<String, Object?> toMap() => {
+    'amountToman': amountToman.toString(),
+    'direction': direction,
+  };
+
+  factory ZarE2hReconSignedItem.fromMap(Map<String, Object?> map) =>
+      ZarE2hReconSignedItem(
+        amountToman: BigInt.parse('${map['amountToman'] ?? map['amount'] ?? '0'}'),
+        direction: '${map['direction'] ?? ''}'.trim().toLowerCase(),
+      );
+}
+
 class ZarE2hReconEvidence {
   ZarE2hReconEvidence({
     required this.bankAccountId,
     required this.statementToman,
     required this.asOf,
     required this.items,
+    this.signedItems = const [],
   });
 
   final String bankAccountId;
   final BigInt? statementToman;
   final DateTime? asOf;
   final List<BigInt> items;
+  final List<ZarE2hReconSignedItem> signedItems;
 
   Map<String, Object?> toMap() => {
     'bankAccountId': bankAccountId,
     'statementToman': statementToman?.toString(),
     'asOf': asOf?.toUtc().toIso8601String(),
     'items': [for (final i in items) i.toString()],
+    'signedItems': [for (final i in signedItems) i.toMap()],
   };
 
   factory ZarE2hReconEvidence.fromMap(Map<String, Object?> map) =>
@@ -391,7 +422,12 @@ class ZarE2hReconEvidence {
             : null,
         items: [
           for (final raw in (map['items'] as List? ?? const []))
-            BigInt.parse('$raw'),
+            if (raw is! Map) BigInt.parse('$raw'),
+        ],
+        signedItems: [
+          for (final raw in (map['signedItems'] as List? ?? const []))
+            if (raw is Map)
+              ZarE2hReconSignedItem.fromMap(Map<String, Object?>.from(raw)),
         ],
       );
 }
@@ -480,6 +516,80 @@ class ZarE2hInstrumentCatalog {
     var total = BigInt.zero;
     for (final c in checks.values) {
       if (c.direction == 'payable' && c.outstandingAt(asOf)) {
+        total += c.amountToman;
+      }
+    }
+    return total;
+  }
+
+  bool _closedInScope({
+    required bool Function(String eventId) includesEvent,
+    required DateTime? closedAt,
+    required String? closingEventId,
+    DateTime? asOf,
+  }) {
+    if (closedAt == null) return false;
+    if (asOf != null && closedAt.isAfter(asOf)) return false;
+    if (closingEventId == null || closingEventId.isEmpty) return true;
+    return includesEvent(closingEventId);
+  }
+
+  bool checkOutstandingScoped(
+    ZarE2hCheckRecord check, {
+    required bool Function(String eventId) includesEvent,
+    DateTime? asOf,
+  }) {
+    if (!includesEvent(check.originEventId)) return false;
+    if (asOf != null && check.originAt != null && check.originAt!.isAfter(asOf)) {
+      return false;
+    }
+    return !_closedInScope(
+      includesEvent: includesEvent,
+      closedAt: check.closedAt,
+      closingEventId: check.closingEventId ?? check.clearanceEventId,
+      asOf: asOf,
+    );
+  }
+
+  BigInt outstandingNotesReceivableScoped({
+    required bool Function(String eventId) includesEvent,
+    DateTime? asOf,
+  }) {
+    var total = BigInt.zero;
+    for (final c in checks.values) {
+      if (c.direction == 'receivable' &&
+          checkOutstandingScoped(c, includesEvent: includesEvent, asOf: asOf)) {
+        total += c.amountToman;
+      }
+    }
+    return total;
+  }
+
+  BigInt outstandingNotesPayableScoped({
+    required bool Function(String eventId) includesEvent,
+    DateTime? asOf,
+  }) {
+    var total = BigInt.zero;
+    for (final c in checks.values) {
+      if (c.direction == 'payable' &&
+          checkOutstandingScoped(c, includesEvent: includesEvent, asOf: asOf)) {
+        total += c.amountToman;
+      }
+    }
+    return total;
+  }
+
+  BigInt personCheckExposureScoped(
+    String personId, {
+    required String direction,
+    required bool Function(String eventId) includesEvent,
+    DateTime? asOf,
+  }) {
+    var total = BigInt.zero;
+    for (final c in checks.values) {
+      if (c.personId == personId &&
+          c.direction == direction &&
+          checkOutstandingScoped(c, includesEvent: includesEvent, asOf: asOf)) {
         total += c.amountToman;
       }
     }

@@ -130,6 +130,33 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
   Future<int> pendingCount(ZarAccountingSqlite db) =>
       ZarSyncOutbox(db.local!).pendingCount();
 
+  int remapCorrelationCount(ZarAccountingSqlite db) {
+    var n = 0;
+    for (final r in db.rawDatabase.select(
+      'SELECT payload_json FROM zar_sync_outbox_entries',
+    )) {
+      if ('${r['payload_json'] ?? ''}'.contains('remapCorrelation')) n += 1;
+    }
+    return n;
+  }
+
+  Map<String, int> durableCounts(ZarAccountingSqlite db) {
+    int n(String sql) => (db.rawDatabase.select(sql).first['n'] as int?) ?? 0;
+    return {
+      'events': n('SELECT COUNT(*) AS n FROM zar_acct_events'),
+      'journals': n('SELECT COUNT(*) AS n FROM zar_acct_journals'),
+      'lines': n('SELECT COUNT(*) AS n FROM zar_acct_journal_lines'),
+      'movements': n('SELECT COUNT(*) AS n FROM zar_acct_movements'),
+      'obligations': n('SELECT COUNT(*) AS n FROM zar_acct_obligations'),
+      'fulfilments': n(
+        'SELECT COUNT(*) AS n FROM zar_acct_obligation_fulfilments',
+      ),
+      'pending': n(
+        "SELECT COUNT(*) AS n FROM zar_sync_outbox_entries WHERE status = 'pending'",
+      ),
+    };
+  }
+
   BigInt bankBal(ZarPersistentAccountingRepository repo, String id) {
     final account = repo.memoryStore.findRole(ZarAccountSystemRole.bank(id));
     if (account == null) return BigInt.zero;
@@ -239,12 +266,77 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
         expectPosB2(h.repo);
         expect(remaining(cloud), 0, reason: 'H2 inject did not fire for $label');
         expect(await pendingCount(h.db), greaterThan(0));
+        final posEvent = h.repo.memoryStore.events.values.firstWhere(
+          (e) => e.idempotencyKey == '$label-pos',
+        );
+        final posObl = h.repo.memoryStore.obligations.values.firstWhere(
+          (o) =>
+              o.personId == 'C1' &&
+              o.isRecognizedReceivable &&
+              o.remainingQuantity == '15000000',
+        );
+        final obligationIds = [
+          for (final r in h.db.rawDatabase.select(
+            'SELECT obligation_id FROM zar_acct_obligations',
+          ))
+            '${r['obligation_id'] ?? ''}',
+        ];
+        final outboxRows = [
+          for (final r in h.db.rawDatabase.select(
+            'SELECT id, entity_id, payload_json, status FROM zar_sync_outbox_entries',
+          ))
+            Map<String, Object?>.from(r),
+        ];
+        String? outboxObl;
+        String? outboxEvent;
+        String? outboxStatus;
+        String? outboxPrior;
+        for (final row in outboxRows) {
+          final payload = '${row['payload_json'] ?? ''}';
+          if (!payload.contains('$label-pos') && !payload.contains('POS-H2')) {
+            continue;
+          }
+          outboxEvent = '${row['id'] ?? row['entity_id'] ?? ''}';
+          outboxStatus = '${row['status'] ?? ''}';
+          final oblMatch = RegExp(
+            r'"obligationId"\s*:\s*"([^"]+)"',
+          ).firstMatch(payload);
+          outboxObl = oblMatch?.group(1);
+          final priorMatch = RegExp(
+            r'"localObligationIdPrior"\s*:\s*"([^"]+)"',
+          ).firstMatch(payload);
+          outboxPrior = priorMatch?.group(1);
+        }
         stages[label] = {
           'pending': await pendingCount(h.db),
+          'remapCorrelation': remapCorrelationCount(h.db),
           'ar': h.repo.memoryStore.personReceivableToman('C1').toString(),
           'pos': roleBal(h.repo, ZarAccountSystemRole.posClearing).toString(),
-          'localObl': ar.obligationsCreated.single.obligationId,
+          'posEventId': posEvent.eventId,
+          'posObligationId': posObl.obligationId,
+          'posSync': h.repo.memoryStore.eventSyncStatus[posEvent.eventId],
+          'outbox': outboxRows.length,
+          'outboxEvent': outboxEvent,
+          'outboxObligationId': outboxObl,
+          'outboxStatus': outboxStatus,
+          'outboxPrior': outboxPrior,
+          'localTobObligations': obligationIds
+              .where((id) => id.startsWith('tob-'))
+              .length,
+          'serverMintedObligations': obligationIds
+              .where((id) => id.length == 15)
+              .length,
+          'openingEventId': ar.event.eventId,
         };
+        expect(
+          stages[label]!['posEventId'],
+          isNot(stages[label]!['openingEventId']),
+        );
+        expect(posObl.remainingQuantity, '15000000');
+        expect(posEvent.economicType, ZarSettlementEconomicType.posCapture);
+        expect(outboxEvent, isNotNull);
+        expect(outboxStatus, 'pending');
+        expect(outboxObl, isNot(ar.event.eventId));
         h.db.close();
         final db2 = await ZarAccountingSqlite.openUnifiedFile(h.path);
         final repo2 = ZarPersistentAccountingRepository(
@@ -259,6 +351,11 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
         repo2.rehydrateFromSqlite();
         expectPosB2(repo2);
         expect(await pendingCount(db2), 0);
+        final recovered = durableCounts(db2);
+        await cloud.drainOutbox();
+        repo2.rehydrateFromSqlite();
+        expect(durableCounts(db2), recovered);
+        expectPosB2(repo2);
         db2.close();
       }
 
@@ -282,6 +379,66 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
       expect(stages['pre']!['ar'], '15000000');
       expect(stages['postsnap']!['pos'], '5000000');
       expect(stages['postcmt']!['ar'], '15000000');
+      expect(stages['pre']!['posEventId'], isNot(stages['pre']!['openingEventId']));
+      expect(
+        stages['postsnap']!['posEventId'],
+        isNot(stages['postsnap']!['openingEventId']),
+      );
+      expect(
+        stages['postcmt']!['posEventId'],
+        isNot(stages['postcmt']!['openingEventId']),
+      );
+      expect(stages['pre']!['pending'], greaterThan(0));
+      expect(stages['postsnap']!['pending'], greaterThan(0));
+      expect(stages['postcmt']!['pending'], greaterThan(0));
+      expect(stages['pre']!['posSync'], 'provisional');
+      expect(stages['postsnap']!['posSync'], 'provisional');
+      expect(stages['postcmt']!['posSync'], 'provisional');
+      expect(stages['pre']!['remapCorrelation'], 0);
+      expect(stages['postsnap']!['remapCorrelation'], 0);
+      expect(stages['postcmt']!['remapCorrelation'], 0);
+      expect(stages['pre']!['localTobObligations'], 1);
+      expect(stages['pre']!['serverMintedObligations'], 0);
+      expect(stages['postsnap']!['localTobObligations'], 0);
+      expect(stages['postsnap']!['serverMintedObligations'], 1);
+      expect(stages['postcmt']!['localTobObligations'], 0);
+      expect(stages['postcmt']!['serverMintedObligations'], 1);
+      expect(
+        '${stages['pre']!['posObligationId']}'.startsWith('tob-'),
+        isTrue,
+      );
+      expect(
+        stages['pre']!['outboxObligationId'],
+        stages['pre']!['posObligationId'],
+      );
+      expect(stages['pre']!['outboxPrior'], isNull);
+      expect('${stages['postsnap']!['posObligationId']}'.length, 15);
+      expect(
+        '${stages['postsnap']!['outboxObligationId']}'.startsWith('tob-'),
+        isTrue,
+      );
+      expect(
+        stages['postsnap']!['outboxObligationId'],
+        isNot(stages['postsnap']!['posObligationId']),
+      );
+      expect(stages['postsnap']!['outboxPrior'], isNull);
+      expect('${stages['postcmt']!['posObligationId']}'.length, 15);
+      expect(
+        stages['postcmt']!['outboxObligationId'],
+        stages['postcmt']!['posObligationId'],
+      );
+      expect(
+        '${stages['postcmt']!['outboxPrior']}'.startsWith('tob-'),
+        isTrue,
+      );
+      expect(
+        {
+          'pre|${stages['pre']!['posObligationId']}|${stages['pre']!['outboxObligationId']}|${stages['pre']!['outboxPrior']}|${stages['pre']!['localTobObligations']}',
+          'postsnap|${stages['postsnap']!['posObligationId']}|${stages['postsnap']!['outboxObligationId']}|${stages['postsnap']!['outboxPrior']}|${stages['postsnap']!['localTobObligations']}',
+          'postcmt|${stages['postcmt']!['posObligationId']}|${stages['postcmt']!['outboxObligationId']}|${stages['postcmt']!['outboxPrior']}|${stages['postcmt']!['localTobObligations']}',
+        }.length,
+        3,
+      );
     },
     timeout: const Timeout(Duration(minutes: 8)),
   );
@@ -375,6 +532,8 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
         'destinationKind': 'bank',
         'destinationId': 'A',
         'amountToman': '10000000',
+        'sourceDebitEvidenceRef': 'src-debit',
+        'sourceDebitConfirmed': true,
       },
       actorId: pb!.userId,
       effectiveAt: day,

@@ -44,7 +44,9 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
   final _series = TextEditingController();
   final _number = TextEditingController();
   final _originalEventId = TextEditingController();
+  final _dueDate = TextEditingController();
   final _statement = TextEditingController();
+  final _statementBankId = TextEditingController(text: 'A');
   final _statementItems = TextEditingController();
   String _status = '';
   ZarE2hReconEvidence? _appliedStatement;
@@ -67,7 +69,9 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
     _series.dispose();
     _number.dispose();
     _originalEventId.dispose();
+    _dueDate.dispose();
     _statement.dispose();
+    _statementBankId.dispose();
     _statementItems.dispose();
     super.dispose();
   }
@@ -130,18 +134,29 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
 
   void _applyRecon() {
     final amountText = _statement.text.trim();
-    final items = _statementItems.text
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .map(BigInt.parse)
-        .toList();
+    final signed = <ZarE2hReconSignedItem>[];
+    for (final raw in _statementItems.text.split(',')) {
+      final part = raw.trim();
+      if (part.isEmpty) continue;
+      final bits = part.split(':');
+      if (bits.length != 2) {
+        setState(() => _status = 'اقلام صورتحساب باید مبلغ:جهت باشند.');
+        return;
+      }
+      signed.add(
+        ZarE2hReconSignedItem(
+          amountToman: BigInt.parse(bits[0].trim()),
+          direction: bits[1].trim().toLowerCase(),
+        ),
+      );
+    }
     setState(() {
       _appliedStatement = ZarE2hReconEvidence(
-        bankAccountId: _bankId.text.trim(),
+        bankAccountId: _statementBankId.text.trim(),
         statementToman: amountText.isEmpty ? null : BigInt.parse(amountText),
         asOf: DateTime.now().toUtc(),
-        items: items,
+        items: const [],
+        signedItems: signed,
       );
       _status = 'شاهد تطبیق ثبت شد؛ اختلاف به‌عنوان ثبت مالی اعمال نشد.';
     });
@@ -176,8 +191,10 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
           TextField(controller: _series, decoration: const InputDecoration(labelText: 'سری')),
           TextField(controller: _number, decoration: const InputDecoration(labelText: 'شماره')),
           TextField(controller: _originalEventId, decoration: const InputDecoration(labelText: 'رویداد اصلی')),
+          TextField(controller: _dueDate, decoration: const InputDecoration(labelText: 'سررسید چک')),
           TextField(controller: _statement, decoration: const InputDecoration(labelText: 'مانده صورتحساب')),
-          TextField(controller: _statementItems, decoration: const InputDecoration(labelText: 'اقلام صورتحساب')),
+          TextField(controller: _statementBankId, decoration: const InputDecoration(labelText: 'بانک صورتحساب')),
+          TextField(controller: _statementItems, decoration: const InputDecoration(labelText: 'اقلام صورتحساب مبلغ:debit|credit')),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -216,6 +233,8 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                     'destinationKind': 'bank',
                     'destinationId': _bankId.text.trim(),
                     'amountToman': _gross(),
+                    'sourceDebitEvidenceRef': _evidence.text.trim(),
+                    'sourceDebitConfirmed': true,
                   },
                 ),
                 child: const Text('انتقال صندوق به بانک'),
@@ -231,6 +250,8 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                     'destinationKind': 'cashbox',
                     'destinationId': _cashboxId.text.trim(),
                     'amountToman': _gross(),
+                    'sourceDebitEvidenceRef': _evidence.text.trim(),
+                    'sourceDebitConfirmed': true,
                   },
                 ),
                 child: const Text('انتقال بانک به صندوق'),
@@ -246,6 +267,8 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                     'destinationKind': 'bank',
                     'destinationId': _destBankId.text.trim(),
                     'amountToman': _gross(),
+                    'sourceDebitEvidenceRef': _evidence.text.trim(),
+                    'sourceDebitConfirmed': true,
                   },
                 ),
                 child: const Text('انتقال بانک به بانک'),
@@ -256,6 +279,23 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                   ZarSettlementEconomicType.bankTransferConfirm,
                   {
                     'transferId': _transferId.text.trim(),
+                    'originalEventId': _originalForCancel(),
+                    'sourceKind': widget.accountingRepo.memoryStore.e2hCatalog
+                        .transfers[_transferId.text.trim()]
+                        ?.sourceKind,
+                    'sourceId': widget.accountingRepo.memoryStore.e2hCatalog
+                        .transfers[_transferId.text.trim()]
+                        ?.sourceId,
+                    'destinationKind': widget.accountingRepo.memoryStore.e2hCatalog
+                        .transfers[_transferId.text.trim()]
+                        ?.destinationKind,
+                    'destinationId': widget.accountingRepo.memoryStore.e2hCatalog
+                        .transfers[_transferId.text.trim()]
+                        ?.destinationId,
+                    'amountToman': widget.accountingRepo.memoryStore.e2hCatalog
+                        .transfers[_transferId.text.trim()]
+                        ?.amountToman
+                        .toString(),
                     'evidenceRef': _evidence.text.trim(),
                   },
                 ),
@@ -326,6 +366,7 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                     'drawerBank': _drawerBank.text.trim(),
                     'series': _series.text.trim(),
                     'number': _number.text.trim(),
+                    'dueDate': _dueDate.text.trim(),
                   },
                 ),
                 child: const Text('دریافت چک'),
@@ -344,6 +385,7 @@ class _ZarE2hBankCheckScreenState extends State<ZarE2hBankCheckScreen> {
                     'drawerBank': _drawerBank.text.trim(),
                     'series': _series.text.trim(),
                     'number': _number.text.trim(),
+                    'dueDate': _dueDate.text.trim(),
                   },
                 ),
                 child: const Text('صدور چک'),

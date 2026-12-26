@@ -63,8 +63,23 @@ class ZarE2hBankPosCheckQueries {
         sensitiveHidden: true,
       );
     }
+    if (!ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled ||
+        !ZarE2hCoa.isBankReady(accountingRepo.memoryStore)) {
+      return const ZarE2hConsumerSnapshot(
+        homeFa: 'ناموجود',
+        cashboxFa: 'ناموجود',
+        personFa: 'ناموجود',
+        reportsFa: 'ناموجود',
+        structured: {'available': false},
+        sensitiveHidden: true,
+      );
+    }
     final store = accountingRepo.memoryStore;
     final engine = ZarReportingEngine(store, scope: scope);
+    final confirmedEngine = ZarReportingEngine(
+      store,
+      scope: ZarAccountingEffectScope.confirmed,
+    );
     final hide = !permissions.canViewSensitiveFinancial;
     String money(BigInt? v) {
       if (hide) return 'مخفی';
@@ -73,17 +88,26 @@ class ZarE2hBankPosCheckQueries {
     }
 
     final cash = engine.cashOnHandToman(asOf: asOf);
-    BigInt? bankBal(String id) {
+    BigInt? bankBal(String id, ZarAccountingEffectScope useScope) {
       final acct = store.findRole(ZarAccountSystemRole.bank(id));
       if (acct == null) return null;
-      return _signed(store, acct.accountId, scope: scope, asOf: asOf);
+      return store.accountBalanceToman(
+        acct.accountId,
+        asOf: asOf,
+        scope: useScope,
+      );
     }
 
     final banks = store.e2hCatalog.banks.keys.toList()..sort();
     final selectedBank = (bankAccountId ?? '').trim();
-    final confirmedBank = selectedBank.isEmpty
-        ? banks.fold<BigInt>(BigInt.zero, (s, id) => s + (bankBal(id) ?? BigInt.zero))
-        : bankBal(selectedBank);
+    BigInt sumBanks(ZarAccountingEffectScope useScope) => selectedBank.isEmpty
+        ? banks.fold<BigInt>(
+            BigInt.zero,
+            (s, id) => s + (bankBal(id, useScope) ?? BigInt.zero),
+          )
+        : (bankBal(selectedBank, useScope) ?? BigInt.zero);
+    final confirmedBank = sumBanks(ZarAccountingEffectScope.confirmed);
+    final operationalBank = sumBanks(ZarAccountingEffectScope.operational);
     final transit = _signed(
       store,
       store.findRole(ZarAccountSystemRole.fundsInTransit)?.accountId,
@@ -114,41 +138,49 @@ class ZarE2hBankPosCheckQueries {
       scope: scope,
       asOf: asOf,
     );
-    final ar = personId == null
-        ? store.obligations.values
-              .where((o) => o.isRecognizedReceivable)
-              .fold<BigInt>(
-                BigInt.zero,
-                (s, o) => s + BigInt.parse(o.remainingQuantity),
-              )
-        : store.personReceivableToman(personId);
-    final ap = personId == null
-        ? store.obligations.values
-              .where((o) => o.isRecognizedPayable)
-              .fold<BigInt>(
-                BigInt.zero,
-                (s, o) => s + BigInt.parse(o.remainingQuantity),
-              )
-        : store.personPayableToman(personId);
+    final ar = _recognized(
+      store,
+      kind: ZarObligationEconomicKind.recognizedReceivable,
+      personId: personId,
+      scope: scope,
+      asOf: asOf,
+    );
+    final ap = _recognized(
+      store,
+      kind: ZarObligationEconomicKind.recognizedPayable,
+      personId: personId,
+      scope: scope,
+      asOf: asOf,
+    );
     final recvExposure = personId == null
-        ? store.e2hCatalog.outstandingNotesReceivable(asOf: asOf)
-        : store.e2hCatalog.personCheckExposure(
+        ? store.e2hCatalog.outstandingNotesReceivableScoped(
+            includesEvent: (id) => store.includesEvent(id, scope),
+            asOf: asOf,
+          )
+        : store.e2hCatalog.personCheckExposureScoped(
             personId,
             direction: 'receivable',
+            includesEvent: (id) => store.includesEvent(id, scope),
             asOf: asOf,
           );
     final payExposure = personId == null
-        ? store.e2hCatalog.outstandingNotesPayable(asOf: asOf)
-        : store.e2hCatalog.personCheckExposure(
+        ? store.e2hCatalog.outstandingNotesPayableScoped(
+            includesEvent: (id) => store.includesEvent(id, scope),
+            asOf: asOf,
+          )
+        : store.e2hCatalog.personCheckExposureScoped(
             personId,
             direction: 'payable',
+            includesEvent: (id) => store.includesEvent(id, scope),
             asOf: asOf,
           );
 
     final recon = _recon(
       store: store,
-      engine: engine,
-      bankAccountId: selectedBank.isEmpty ? (banks.isEmpty ? '' : banks.first) : selectedBank,
+      engine: confirmedEngine,
+      bankAccountId: selectedBank.isEmpty
+          ? (banks.isEmpty ? '' : banks.first)
+          : selectedBank,
       statement: statement,
       asOf: asOf,
       hide: hide,
@@ -156,14 +188,16 @@ class ZarE2hBankPosCheckQueries {
 
     final structured = <String, Object?>{
       'scope': scope.name,
+      'available': true,
       'cashToman': hide ? null : cash?.toString(),
-      'confirmedBankToman': hide ? null : confirmedBank?.toString(),
+      'confirmedBankToman': hide ? null : confirmedBank.toString(),
+      'operationalBankToman': hide ? null : operationalBank.toString(),
       'transitToman': hide ? null : transit?.toString(),
       'posClearingToman': hide ? null : pos?.toString(),
       'notesReceivableToman': hide ? null : nr?.toString(),
       'notesPayableToman': hide ? null : np?.toString(),
-      'recognizedArToman': hide ? null : ar.toString(),
-      'recognizedApToman': hide ? null : ap.toString(),
+      'recognizedArToman': hide ? null : ar?.toString(),
+      'recognizedApToman': hide ? null : ap?.toString(),
       'receivedCheckExposureToman': hide ? null : recvExposure.toString(),
       'issuedCheckExposureToman': hide ? null : payExposure.toString(),
       'merchantFeeToman': hide ? null : fee?.toString(),
@@ -174,7 +208,7 @@ class ZarE2hBankPosCheckQueries {
     };
 
     final home =
-        'نقد فیزیکی ${money(cash)} · بانک تأییدشده ${money(confirmedBank)} · در راه ${money(transit)} · کارتخوان تسویه‌نشده ${money(pos)} · چک دریافتی باز ${money(nr)} · چک پرداختی باز ${money(np)}';
+        'نقد فیزیکی ${money(cash)} · بانک تأییدشده ${money(confirmedBank)} · بانک عملیاتی ${money(operationalBank)} · در راه ${money(transit)} · کارتخوان تسویه‌نشده ${money(pos)} · چک دریافتی باز ${money(nr)} · چک پرداختی باز ${money(np)}';
     final cashbox =
         'صندوق ${cashboxId ?? '—'} نقد ${money(cashboxId == null ? cash : _cashbox(store, cashboxId, scope, asOf))} · بانک/درراه/کارتخوان از مانده صندوق جدا است';
     final person =
@@ -189,6 +223,33 @@ class ZarE2hBankPosCheckQueries {
       structured: structured,
       sensitiveHidden: hide,
     );
+  }
+
+  BigInt? _recognized(
+    ZarAccountingLedgerStore store, {
+    required ZarObligationEconomicKind kind,
+    required String? personId,
+    required ZarAccountingEffectScope scope,
+    DateTime? asOf,
+  }) {
+    var total = BigInt.zero;
+    for (final o in store.obligations.values) {
+      if (o.workspaceId != store.workspaceId) continue;
+      if (o.economicKind != kind) continue;
+      if (o.assetIdentity.key != 'currency:TOMAN') continue;
+      if (personId != null && o.personId != personId) continue;
+      if (!store.includesEvent(o.eventId, scope)) continue;
+      if (asOf != null && o.openedAt.isAfter(asOf)) continue;
+      final scoped = ZarObligationScope.remaining(
+        store: store,
+        obligation: o,
+        scope: scope,
+        asOf: asOf,
+      );
+      if (scoped.isUnsafe) return null;
+      total += scoped.remainingUnscaled;
+    }
+    return total;
   }
 
   Map<String, Object?> _recon({
@@ -209,7 +270,11 @@ class ZarE2hBankPosCheckQueries {
     final acct = store.findRole(ZarAccountSystemRole.bank(bankAccountId));
     final book = acct == null
         ? null
-        : _signed(store, acct.accountId, scope: engine.scope, asOf: asOf);
+        : store.accountBalanceToman(
+            acct.accountId,
+            asOf: asOf,
+            scope: ZarAccountingEffectScope.confirmed,
+          );
     if (statement == null || statement.statementToman == null) {
       return {
         'status': 'incomplete',
@@ -218,6 +283,16 @@ class ZarE2hBankPosCheckQueries {
         'differenceToman': null,
         'itemMismatch': false,
         'noteFa': 'شاهد صورتحساب موجود نیست؛ صفر فرض نشد.',
+      };
+    }
+    if (statement.bankAccountId.trim() != bankAccountId) {
+      return {
+        'status': 'discrepancy',
+        'bookToman': hide ? null : book?.toString(),
+        'statementToman': hide ? null : statement.statementToman.toString(),
+        'differenceToman': null,
+        'itemMismatch': true,
+        'noteFa': 'شاهد صورتحساب متعلق به بانک دیگری است.',
       };
     }
     if (asOf != null && statement.asOf != null && statement.asOf!.isAfter(asOf)) {
@@ -229,23 +304,48 @@ class ZarE2hBankPosCheckQueries {
         'noteFa': 'شاهد پس از مقطع تاریخی در این نما اعمال نشد.',
       };
     }
-    final bookItems = <BigInt>[];
+    if (statement.asOf == null || statement.signedItems.isEmpty) {
+      return {
+        'status': 'incomplete',
+        'bookToman': hide ? null : book?.toString(),
+        'statementToman': hide ? null : statement.statementToman.toString(),
+        'differenceToman': null,
+        'itemMismatch': false,
+        'noteFa': 'اقلام یا مقطع صورتحساب ناقص است؛ تطبیق موفق اعلام نشد.',
+      };
+    }
+    final bookItems = <String>[];
     if (acct != null) {
       for (final j in store.journals.values) {
         if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
         if (!store.includesEvent(j.eventId, engine.scope)) continue;
         for (final line in j.lines) {
           if (line.accountId != acct.accountId) continue;
-          if (line.debitToman > BigInt.zero) bookItems.add(line.debitToman);
-          if (line.creditToman > BigInt.zero) bookItems.add(line.creditToman);
+          if (line.debitToman > BigInt.zero) {
+            bookItems.add('debit:${line.debitToman}');
+          }
+          if (line.creditToman > BigInt.zero) {
+            bookItems.add('credit:${line.creditToman}');
+          }
         }
       }
     }
     bookItems.sort();
-    final stmtItems = [...statement.items]..sort();
-    final itemMismatch = stmtItems.isNotEmpty &&
-        (bookItems.length != stmtItems.length ||
-            !_sameItems(bookItems, stmtItems));
+    final stmtItems = [
+      for (final item in statement.signedItems)
+        '${item.direction}:${item.amountToman}',
+    ]..sort();
+    if (stmtItems.any((s) => !s.startsWith('debit:') && !s.startsWith('credit:'))) {
+      return {
+        'status': 'incomplete',
+        'bookToman': hide ? null : book?.toString(),
+        'statementToman': hide ? null : statement.statementToman.toString(),
+        'differenceToman': null,
+        'noteFa': 'جهت بدهکار/بستانکار اقلام صورتحساب ناقص است.',
+      };
+    }
+    final itemMismatch =
+        bookItems.length != stmtItems.length || !_sameItems(bookItems, stmtItems);
     final diff = book == null ? null : book - statement.statementToman!;
     final status = book == null
         ? 'incomplete'
@@ -262,7 +362,7 @@ class ZarE2hBankPosCheckQueries {
     };
   }
 
-  bool _sameItems(List<BigInt> a, List<BigInt> b) {
+  bool _sameItems(List<String> a, List<String> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
@@ -277,22 +377,7 @@ class ZarE2hBankPosCheckQueries {
     DateTime? asOf,
   }) {
     if (accountId == null) return null;
-    final account = store.accounts[accountId];
-    if (account == null) return null;
-    var debit = BigInt.zero;
-    var credit = BigInt.zero;
-    for (final j in store.journals.values) {
-      if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
-      if (!store.includesEvent(j.eventId, scope)) continue;
-      for (final line in j.lines) {
-        if (line.accountId != accountId) continue;
-        debit += line.debitToman;
-        credit += line.creditToman;
-      }
-    }
-    return account.normalBalance.name == 'debit'
-        ? debit - credit
-        : credit - debit;
+    return store.accountBalanceToman(accountId, asOf: asOf, scope: scope);
   }
 
   BigInt? _cashbox(

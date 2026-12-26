@@ -3952,6 +3952,18 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
         ? zarAcctMath.zarAcctSubIntString(before, deltaAbs)
         : zarAcctMath.zarAcctAddIntString(before, deltaAbs);
     }
+    const originalCap = String(data.originalQuantity || '');
+    if (
+      originalCap &&
+      originalCap.indexOf('.') === -1 &&
+      String(rem).indexOf('.') === -1 &&
+      zarAcctMath.zarAcctCmpIntString(
+        zarAcctMath.zarAcctNormalizeIntString(rem, 'remaining'),
+        zarAcctMath.zarAcctNormalizeIntString(originalCap, 'originalQuantity'),
+      ) > 0
+    ) {
+      throw new BadRequestError('obligation restore exceeds original allocation.');
+    }
     data.remainingQuantity = rem;
     data.lastEventId = eventId;
     if (obl.allocatedConsiderationToman != null) {

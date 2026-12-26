@@ -180,6 +180,9 @@ abstract final class ZarE2hCoa {
           !account.active) {
         throw const FormatException(holdMessage);
       }
+      if (posting && account.controlAccount) {
+        throw const FormatException(holdMessage);
+      }
       if (byCode(code)?.accountId != id || byRole(role)?.accountId != id) {
         throw const FormatException(holdMessage);
       }
@@ -257,6 +260,43 @@ abstract final class ZarE2hCoa {
         'acct-1500') {
       throw const FormatException(holdMessage);
     }
+    for (final bank in store.e2hCatalog.banks.values) {
+      assertBankChild(store, bank.bankAccountId);
+    }
+    for (final account in store.accounts.values) {
+      final role = (account.systemRole ?? '').trim();
+      if (!role.startsWith(ZarAccountSystemRole.bankPrefix)) continue;
+      final bankId = role.substring(ZarAccountSystemRole.bankPrefix.length);
+      assertBankChild(store, bankId);
+    }
+  }
+
+  static void assertBankChild(
+    ZarAccountingLedgerStore store,
+    String bankAccountId,
+  ) {
+    final id = bankAccountId.trim();
+    final account = store.accounts['acct-bank-$id'];
+    if (account == null ||
+        account.workspaceId != store.workspaceId ||
+        account.code != '12B$id' ||
+        account.systemRole != ZarAccountSystemRole.bank(id) ||
+        account.accountType != ZarAccountType.asset ||
+        account.normalBalance != ZarNormalBalance.debit ||
+        account.parentAccountId != 'acct-1200' ||
+        !account.postingAllowed ||
+        account.controlAccount ||
+        !account.active) {
+      throw const FormatException(holdMessage);
+    }
+    final sameRole = store.accounts.values
+        .where((a) => a.systemRole == ZarAccountSystemRole.bank(id))
+        .length;
+    final sameCode =
+        store.accounts.values.where((a) => a.code == '12B$id').length;
+    if (sameRole != 1 || sameCode != 1) {
+      throw const FormatException(holdMessage);
+    }
   }
 
   /// Compatible repeated initialization. Never rewrites a HOLD chart.
@@ -279,11 +319,15 @@ abstract final class ZarE2hCoa {
   static void assertNoHistoricalPostingOnLegacy1200(
     ZarAccountingLedgerStore store,
   ) {
-    final account = store.accounts['acct-1200'];
+    final account =
+        store.accounts['acct-1200'] ??
+        store.accounts.values.cast<ZarAccount?>().firstWhere(
+          (a) => a?.code == '1200',
+          orElse: () => null,
+        );
     if (account == null) return;
-    if (account.systemRole == ZarAccountSystemRole.bankControl &&
-        !account.postingAllowed) {
-      return;
+    if (store.journals.values.any((j) => j.workspaceId != store.workspaceId)) {
+      throw const FormatException(holdMessage);
     }
     final posted = store.journals.values.any(
       (j) => j.lines.any((l) => l.accountId == account.accountId),

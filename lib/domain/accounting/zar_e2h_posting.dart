@@ -198,6 +198,8 @@ class ZarE2hPosting {
     if (sourceKind == 'transit' || destKind == 'transit') {
       throw const FormatException('وجوه در راه قابل خرج نیست.');
     }
+    _rejectFailedStatus(command.payload);
+    final sourceDebit = _requireSourceDebitWitness(command.payload);
     final amount = _positive(command.payload['amountToman']);
     _assertSpendable(sourceKind, sourceId, amount, event.effectiveAt);
     final source = _endpointAccount(sourceKind, sourceId);
@@ -216,7 +218,7 @@ class ZarE2hPosting {
       amountToman: amount,
       businessState: 'pending_settlement',
       initiationEventId: event.eventId,
-      evidenceRef: command.payload['evidenceRef'] as String?,
+      evidenceRef: sourceDebit,
       effectiveAt: event.effectiveAt,
     );
     return ZarE2hBuiltEffects(
@@ -252,6 +254,7 @@ class ZarE2hPosting {
       throw const FormatException('تأیید انتقال در این وضعیت مجاز نیست.');
     }
     _requireEvidence(command.payload);
+    _assertTransferTerms(command.payload, transfer, event);
     final dest = _endpointAccount(
       transfer.destinationKind,
       transfer.destinationId,
@@ -321,6 +324,12 @@ class ZarE2hPosting {
         );
       }
     } else if (transfer.businessState == 'confirmed_settlement') {
+      _assertSpendable(
+        transfer.destinationKind,
+        transfer.destinationId,
+        transfer.amountToman,
+        event.effectiveAt,
+      );
       final dest = _endpointAccount(
         transfer.destinationKind,
         transfer.destinationId,
@@ -383,6 +392,11 @@ class ZarE2hPosting {
     final captureId = _req(command.payload, 'captureId');
     if (store.e2hCatalog.captures.containsKey(captureId)) {
       throw const FormatException('شناسه دریافت کارتخوان تکراری است.');
+    }
+    _rejectFailedStatus(command.payload);
+    if (command.payload['accepted'] == false ||
+        '${command.payload['accepted']}'.toLowerCase() == 'false') {
+      throw const FormatException('پذیرش ناموفق کارتخوان ثبت مالی ندارد.');
     }
     final personId = _req(command.payload, 'personId');
     final bankId = _requireBank(command.payload);
@@ -503,6 +517,9 @@ class ZarE2hPosting {
       throw const FormatException('تعهد اصلی کارتخوان یافت نشد.');
     }
     final restored = BigInt.parse(target.remainingQuantity) + capture.grossToman;
+    if (restored > BigInt.parse(target.originalQuantity)) {
+      throw const FormatException('بازگشت طلب از تخصیص اصلی بیشتر است.');
+    }
     final updated = target.copyWithRemaining(restored.toString());
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
     final clearing = store.requireRole(ZarAccountSystemRole.posClearing);
@@ -673,6 +690,7 @@ class ZarE2hPosting {
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: 'collected',
       clearanceEventId: event.eventId,
+      closingEventId: event.eventId,
       closedAt: event.effectiveAt,
     );
     return ZarE2hBuiltEffects(
@@ -713,6 +731,7 @@ class ZarE2hPosting {
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: 'paid',
       clearanceEventId: event.eventId,
+      closingEventId: event.eventId,
       closedAt: event.effectiveAt,
     );
     return ZarE2hBuiltEffects(
@@ -765,6 +784,14 @@ class ZarE2hPosting {
         'برگشت پس از وصول/پرداخت بدون شاهد بانکی رد شد.',
       );
     }
+    if (check.direction == 'receivable') {
+      _assertSpendable(
+        'bank',
+        check.bankAccountId,
+        check.amountToman,
+        event.effectiveAt,
+      );
+    }
     final bank = _bankAccount(check.bankAccountId);
     final notes = store.requireRole(
       check.direction == 'receivable'
@@ -802,6 +829,9 @@ class ZarE2hPosting {
       throw const FormatException('تعهد اصلی چک یافت نشد.');
     }
     final restored = BigInt.parse(target.remainingQuantity) + check.amountToman;
+    if (restored > BigInt.parse(target.originalQuantity)) {
+      throw const FormatException('بازگشت تعهد از تخصیص اصلی بیشتر است.');
+    }
     final updated = target.copyWithRemaining(restored.toString());
     final notes = store.requireRole(
       check.direction == 'receivable'
@@ -815,6 +845,7 @@ class ZarE2hPosting {
     );
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: lifecycle,
+      closingEventId: event.eventId,
       closedAt: event.effectiveAt,
     );
     store.e2hCatalog.physicalChecks.remove(check.physicalIdentity);
@@ -919,11 +950,7 @@ class ZarE2hPosting {
     var credit = BigInt.zero;
     for (final j in store.journals.values) {
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!store.isConfirmedEvent(j.eventId) &&
-          !store.isOperationalEvent(j.eventId)) {
-        continue;
-      }
-      if (!store.isOperationalEvent(j.eventId)) continue;
+      if (!store.isConfirmedEvent(j.eventId)) continue;
       if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
       for (final line in j.lines) {
         if (line.accountId != accountId) continue;
@@ -949,7 +976,12 @@ class ZarE2hPosting {
     if (rec == null || rec.workspaceId != store.workspaceId || !rec.active) {
       throw const FormatException('حساب بانکی در این فضای کاری یافت نشد.');
     }
-    return store.requireRole(ZarAccountSystemRole.bank(bankAccountId));
+    ZarE2hCoa.assertBankChild(store, bankAccountId);
+    final account = store.requireRole(ZarAccountSystemRole.bank(bankAccountId));
+    if (account.accountId != rec.accountId) {
+      throw const FormatException('هویت حساب بانکی با نگاشت دفتر هم‌خوان نیست.');
+    }
+    return account;
   }
 
   String _requireBank(Map<String, Object?> payload) {
@@ -989,6 +1021,67 @@ class ZarE2hPosting {
     final ref = '${payload['evidenceRef'] ?? ''}'.trim();
     if (ref.isEmpty) {
       throw const FormatException('شاهد مالی تأییدشده الزامی است.');
+    }
+  }
+
+  void _rejectFailedStatus(Map<String, Object?> payload) {
+    final status = '${payload['status'] ?? payload['lifecycle'] ?? ''}'
+        .trim()
+        .toLowerCase();
+    if (status == 'failed' ||
+        status == 'rejected' ||
+        payload['failedBeforeDebit'] == true ||
+        '${payload['failedBeforeDebit']}'.toLowerCase() == 'true') {
+      throw const FormatException(
+        'وضعیت ناموفق شاهد خروج واقعی وجوه نیست و ثبت مالی ندارد.',
+      );
+    }
+  }
+
+  String _requireSourceDebitWitness(Map<String, Object?> payload) {
+    final dedicated = '${payload['sourceDebitEvidenceRef'] ?? ''}'.trim();
+    final kind = '${payload['evidenceKind'] ?? ''}'.trim().toLowerCase();
+    final shared = '${payload['evidenceRef'] ?? ''}'.trim();
+    final confirmed =
+        payload['sourceDebitConfirmed'] == true ||
+        '${payload['sourceDebitConfirmed']}'.toLowerCase() == 'true';
+    final witness = dedicated.isNotEmpty
+        ? dedicated
+        : ((kind == 'sourcedebit' || kind == 'remittance') ? shared : '');
+    if (witness.isEmpty || !confirmed) {
+      throw const FormatException(
+        'شاهد دستی خروج وجوه از مبدأ برای ثبت مالی انتقال الزامی است.',
+      );
+    }
+    return witness;
+  }
+
+  void _assertTransferTerms(
+    Map<String, Object?> payload,
+    ZarE2hTransferRecord transfer,
+    ZarAccountingEvent event,
+  ) {
+    final original = '${payload['originalEventId'] ?? ''}'.trim();
+    if (original.isEmpty || original != transfer.initiationEventId) {
+      throw const FormatException('پیوند رویداد اصلی انتقال الزامی است.');
+    }
+    void match(String key, String expected) {
+      if (!payload.containsKey(key)) return;
+      final got = '${payload[key] ?? ''}'.trim();
+      if (got.isNotEmpty && got != expected) {
+        throw const FormatException('شرایط تأیید با انتقال اصلی هم‌خوان نیست.');
+      }
+    }
+
+    match('workspaceId', event.workspaceId);
+    match('sourceKind', transfer.sourceKind);
+    match('sourceId', transfer.sourceId);
+    match('destinationKind', transfer.destinationKind);
+    match('destinationId', transfer.destinationId);
+    if (payload.containsKey('amountToman') &&
+        '${payload['amountToman'] ?? ''}'.trim().isNotEmpty &&
+        BigInt.parse('${payload['amountToman']}') != transfer.amountToman) {
+      throw const FormatException('شرایط تأیید با انتقال اصلی هم‌خوان نیست.');
     }
   }
 
