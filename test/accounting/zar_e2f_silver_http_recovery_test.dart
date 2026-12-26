@@ -221,7 +221,71 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
            ORDER BY event_id, asset_identity_key, quantity_delta'''),
       dump('''SELECT basis_id, asset_identity_key, payload_json
            FROM zar_acct_cost_basis ORDER BY basis_id'''),
+      dump('''SELECT obligation_id, remaining_quantity, is_open
+           FROM zar_acct_obligations ORDER BY obligation_id'''),
+      dump('''SELECT fulfilment_id, obligation_id, quantity
+           FROM zar_acct_obligation_fulfilments ORDER BY fulfilment_id'''),
+      dump('''SELECT audit_id, event_id FROM zar_acct_audits ORDER BY audit_id'''),
+      dump('''SELECT id, status, payload_json FROM zar_sync_outbox_entries
+           ORDER BY id'''),
     ];
+  }
+
+  Object? canonicalize(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((k) => '$k').toList()..sort();
+      return {for (final k in keys) k: canonicalize(value[k])};
+    }
+    if (value is List) {
+      return [for (final item in value) canonicalize(item)];
+    }
+    return value;
+  }
+
+  List<String> serverFinancialIdentity(Map<String, Object?> snap) {
+    String dump(String key) {
+      final rows = [
+        for (final raw in (snap[key] as List? ?? const []))
+          jsonEncode(canonicalize(raw)),
+      ]..sort();
+      return rows.join(';');
+    }
+
+    return [
+      dump('events'),
+      dump('journals'),
+      dump('movements'),
+      dump('obligations'),
+      dump('fulfilments'),
+      dump('costBasis'),
+      dump('audits'),
+    ];
+  }
+
+  Future<Map<String, Object?>> injectLab(Map<String, Object?> body) async {
+    final client = ZarPocketBaseClient(
+      baseUrl: pb!.baseUrl,
+      requireHttps: false,
+    );
+    client.authToken = pb!.token;
+    return client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        ...body,
+      },
+    );
+  }
+
+  int remapCorrelationCount(ZarAccountingSqlite db) {
+    var n = 0;
+    for (final r in db.rawDatabase.select(
+      'SELECT payload_json FROM zar_sync_outbox_entries',
+    )) {
+      if ('${r['payload_json'] ?? ''}'.contains('remapCorrelation')) n += 1;
+    }
+    return n;
   }
 
   ({String remaining, BigInt carrying}) serverCostLayer(
@@ -494,11 +558,12 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     () async {
       await skipOrFailIfNoPb();
       if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-      final fingerprints = <String, String>{};
+      final stages = <String, Map<String, Object?>>{};
 
       Future<void> checkpoint({
         required String label,
         required void Function(ZarCloudOfflineRepository cloud) inject,
+        required int Function(ZarCloudOfflineRepository cloud) remaining,
       }) async {
         final h = await boot(label);
         var cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
@@ -508,21 +573,34 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         await cloud.drainOutbox();
         h.repo.rehydrateFromSqlite();
         expectLifecycle(h.repo);
+        expect(remaining(cloud), 0, reason: 'H2 inject did not fire for $label');
         expect(await pendingCount(h.db), greaterThan(0));
-        final midServer = await serverEvents(h.remote);
-        fingerprints[label] = [
-          midServer.map((e) => '${e['id']}').toList()..sort(),
-          [
-            for (final r in h.db.rawDatabase.select(
-              'SELECT event_id, sync_status, idempotency_key FROM zar_acct_events',
-            ))
-              '${r['event_id']}|${r['sync_status']}|${r['idempotency_key']}',
-          ]..sort(),
-          h.repo.memoryStore
+        final obligationIds = [
+          for (final r in h.db.rawDatabase.select(
+            'SELECT obligation_id FROM zar_acct_obligations',
+          ))
+            '${r['obligation_id'] ?? ''}',
+        ];
+        stages[label] = {
+          'pending': await pendingCount(h.db),
+          'remapCorrelation': remapCorrelationCount(h.db),
+          'serverEvents': (await serverEvents(h.remote)).length,
+          'localTobObligations': obligationIds
+              .where((id) => id.startsWith('tob-'))
+              .length,
+          'serverMintedObligations': obligationIds
+              .where((id) => id.length == 15)
+              .length,
+          'localOwned': h.repo.memoryStore.cashboxQuantity(
+            cashboxId: cash,
+            identity: s925,
+            ownershipFilter: ZarOwnershipKind.owned,
+          ),
+          'localCarry': h.repo.memoryStore
               .costLayerForAsset('silver:925')!
               .carryingCostToman
               .toString(),
-        ].join('||');
+        };
         h.db.close();
         final db2 = await ZarAccountingSqlite.openUnifiedFile(h.path);
         final repo2 = ZarPersistentAccountingRepository(
@@ -560,19 +638,32 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       await checkpoint(
         label: 'pre',
         inject: (cloud) => cloud.debugFailAuthoritativePullRemaining = 1,
+        remaining: (cloud) => cloud.debugFailAuthoritativePullRemaining,
       );
       await checkpoint(
         label: 'postsnap',
         inject: (cloud) =>
             cloud.debugFailAfterAuthoritativeSnapshotRemaining = 1,
+        remaining: (cloud) =>
+            cloud.debugFailAfterAuthoritativeSnapshotRemaining,
       );
       await checkpoint(
         label: 'postcmt',
         inject: (cloud) => cloud.debugFailAfterCommittedRemapRemaining = 1,
+        remaining: (cloud) => cloud.debugFailAfterCommittedRemapRemaining,
       );
-      expect(fingerprints['pre'], isNot(equals(fingerprints['postsnap'])));
-      expect(fingerprints['postsnap'], isNot(equals(fingerprints['postcmt'])));
-      expect(fingerprints['pre'], isNot(equals(fingerprints['postcmt'])));
+      expect(stages['pre']!['remapCorrelation'], greaterThan(0));
+      expect(stages['postsnap']!['remapCorrelation'], greaterThan(0));
+      expect(stages['postcmt']!['remapCorrelation'], 0);
+      expect(stages['pre']!['localTobObligations'], greaterThan(0));
+      expect(stages['postsnap']!['serverMintedObligations'], greaterThan(0));
+      expect(stages['postcmt']!['serverMintedObligations'], greaterThan(0));
+      expect(stages['pre']!['localOwned'], '60');
+      expect(stages['postsnap']!['localOwned'], '60');
+      expect(stages['postcmt']!['localOwned'], '60');
+      expect(stages['pre']!['localCarry'], '3000000');
+      expect(stages['postsnap']!['localCarry'], '3000000');
+      expect(stages['postcmt']!['localCarry'], '3000000');
     },
     timeout: const Timeout(Duration(minutes: 4)),
   );
@@ -887,9 +978,20 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         );
       };
 
+      var precheckSawHundred = false;
+      final previous = cloudA.debugAfterFxSalePreflight;
+      cloudA.debugAfterFxSalePreflight = () async {
+        final beforeConcurrent = await a.remote.fetchAccountingSnapshot();
+        expect(serverCostLayer(beforeConcurrent, 'silver:925').remaining, '100');
+        precheckSawHundred = true;
+        await previous!();
+      };
+
       await cloudA.drainOutbox();
       a.repo.rehydrateFromSqlite();
+      expect(precheckSawHundred, isTrue);
       final after = await a.remote.fetchAccountingSnapshot();
+      final afterIdentity = serverFinancialIdentity(after);
       expect(
         [
           for (final e in (after['events'] as List? ?? const []))
@@ -898,6 +1000,13 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         isFalse,
       );
       expect(serverCostLayer(after, 'silver:925').remaining, '200');
+      expect(
+        [
+          for (final raw in (after['events'] as List? ?? const []))
+            '${(raw as Map)['idempotencyKey'] ?? ''}',
+        ].contains('atom-bd2'),
+        isTrue,
+      );
       expect(
         a.repo.memoryStore.costLayerForAsset('silver:925')!.carryingCostToman,
         localCarry,
@@ -958,6 +1067,12 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         ].contains('atom-sd'),
         isFalse,
       );
+      final continued = await a.remote.fetchAccountingSnapshot();
+      expect(
+        serverFinancialIdentity(continued).join('||').contains('atom-sd'),
+        isFalse,
+      );
+      expect(afterIdentity, isNot(equals(serverFinancialIdentity(continued))));
       a.db.close();
       b.db.close();
     },
@@ -1007,6 +1122,478 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       );
       h.repo.rehydrateFromSqlite();
       expectLifecycle(h.repo);
+      expect(financialIdentity(h.db), before);
+
+      await injectLab({
+        'kind': 'costLayer',
+        'assetIdentityKey': 'silver:925',
+        'carryingCostToman': '1',
+      });
+      final beforeSync = financialIdentity(h.db);
+      try {
+        await cloud.loadCompleteSnapshot();
+      } on Object {
+        // Freeze is required; the pull path may degrade instead of rethrowing.
+      }
+      h.repo.rehydrateFromSqlite();
+      expectLifecycle(h.repo);
+      expect(financialIdentity(h.db), beforeSync);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'historical 1400 silver hold rejects new inventory posts atomically',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('hist');
+      h.db.saveIndustryConfig(pb!.workspaceId, {
+        ...silverCaps().toMap(),
+        ...ZarWorkspaceCapabilities(
+          enabledActivities: {
+            ZarBusinessActivity.silver,
+            ZarBusinessActivity.meltedGold,
+            ZarBusinessActivity.currencyFx,
+          },
+          tradingAssets: ZarEnabledTradingAssets(
+            identities: [
+              s925,
+              s999,
+              ZarAssetIdentity.gold(fineness: '750'),
+              ZarAssetIdentity.currency('USD'),
+            ],
+            defaultTradingAssetKey: s925.key,
+            displayOrderKeys: [
+              s925.key,
+              s999.key,
+              'gold:750',
+              'currency:USD',
+            ],
+          ),
+        ).toMap(),
+      });
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'hist-cash-open',
+      );
+      h.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '10',
+        carryingCostToman: BigInt.from(20000000),
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'hist-silver-open',
+      );
+      final histBuy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'sup-f9',
+        asset: s925,
+        quantity: '2',
+        amountToman: BigInt.from(100000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'hist-pre-buy',
+        idempotencyKey: 'hist-pre-buy',
+        silverFinenessConfirmed: true,
+      );
+      expect(histBuy.allowed, isTrue, reason: histBuy.denialFa);
+      h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: silverObl(
+          histBuy.value!,
+          s925.key,
+          ZarObligationDirection.receive,
+        ),
+        quantity: '2',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        settleAmountToman: BigInt.from(100000),
+        idempotencyKey: 'hist-pre-bd',
+      );
+      final histSell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        personId: 'cust-f9',
+        asset: s925,
+        quantity: '1',
+        amountToman: BigInt.from(60000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'hist-pre-sell',
+        idempotencyKey: 'hist-pre-sell',
+        silverFinenessConfirmed: true,
+      );
+      expect(histSell.allowed, isTrue, reason: histSell.denialFa);
+      h.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: pb!.workspaceId,
+        obligationId: silverObl(
+          histSell.value!,
+          s925.key,
+          ZarObligationDirection.deliver,
+        ),
+        quantity: '1',
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        settleAmountToman: BigInt.from(60000),
+        idempotencyKey: 'hist-pre-sd',
+      );
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      final injected = await injectLab({
+        'kind': 'historicalSilverCarryingOnGold',
+      });
+      expect(injected['injected'], isTrue);
+      expect((injected['remappedJournals'] as num?) ?? 0, greaterThan(0));
+      final beforeSnap = await h.remote.fetchAccountingSnapshot();
+      expect(journalAccountTotal(beforeSnap, 'acct-1410', debit: true), BigInt.zero);
+      expect(
+        journalAccountTotal(beforeSnap, 'acct-1400', debit: true) -
+            journalAccountTotal(beforeSnap, 'acct-1400', debit: false),
+        isNot(BigInt.zero),
+      );
+      h.db.applyServerAccountingSnapshot(
+        beforeSnap,
+        workspaceId: pb!.workspaceId,
+      );
+      h.repo.rehydrateFromSqlite();
+      expect(
+        h.repo.memoryStore.historicalSilverCarryingOnGoldUnproven(),
+        isTrue,
+      );
+      final beforeIdentity = serverFinancialIdentity(beforeSnap);
+
+      Future<void> expectDenied(Map<String, Object?> body) async {
+        await expectLater(
+          h.remote.syncAccountingPost(body),
+          throwsA(isA<ZarPocketBaseException>()),
+        );
+        final after = await h.remote.fetchAccountingSnapshot();
+        expect(serverFinancialIdentity(after), beforeIdentity);
+      }
+
+      await expectDenied({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-silver-open-denied-01',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'silver:925',
+          'quantity': '1',
+          'carryingCostToman': '1000000',
+          'cashboxId': cash,
+        },
+      });
+      await expectDenied({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-silver-bad-id-0001',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'silver:925.0',
+          'quantity': '1',
+          'unit': 'gram',
+          'carryingCostToman': '1000000',
+          'cashboxId': cash,
+        },
+      });
+      await expectDenied({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-silver-bad-unit-001',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'silver:925',
+          'quantity': '1',
+          'unit': 'piece',
+          'carryingCostToman': '1000000',
+          'cashboxId': cash,
+        },
+      });
+
+      final buyAgree = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-silver-buy-agree-0001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'personId': 'sup-f9',
+          'side': 'buy',
+          'assetIdentityKey': 'silver:925',
+          'quantity': '2',
+          'amountToman': '100000',
+          'tradeId': 'hist-silver-buy',
+        },
+      });
+      expect(buyAgree['replayed'] == true, isFalse);
+      final afterBuy = await h.remote.fetchAccountingSnapshot();
+      String? receiveObl;
+      for (final raw in (afterBuy['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+        if ('${data['assetIdentityKey'] ?? ''}' == 'silver:925' &&
+            '${data['direction'] ?? ''}' == 'receive' &&
+            '${data['linkedTradeId'] ?? data['tradeId'] ?? ''}' ==
+                'hist-silver-buy') {
+          receiveObl = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(receiveObl, isNotNull);
+      final beforeReceipt = serverFinancialIdentity(afterBuy);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'hist-silver-buy-recv-denied',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'obligationId': receiveObl,
+            'quantity': '2',
+            'cashboxId': cash,
+            'transferControl': true,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeReceipt,
+      );
+
+      final sellAgree = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-silver-sell-agree-001',
+        'economicType': 'tradeAgreement',
+        'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+        'payload': {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'silver:925',
+          'quantity': '1',
+          'amountToman': '60000',
+          'tradeId': 'hist-silver-sell',
+        },
+      });
+      expect(sellAgree['replayed'] == true, isFalse);
+      final afterSell = await h.remote.fetchAccountingSnapshot();
+      String? deliverObl;
+      for (final raw in (afterSell['obligations'] as List? ?? const [])) {
+        final row = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+        if ('${data['assetIdentityKey'] ?? ''}' == 'silver:925' &&
+            '${data['direction'] ?? ''}' == 'deliver' &&
+            '${data['linkedTradeId'] ?? data['tradeId'] ?? ''}' ==
+                'hist-silver-sell') {
+          deliverObl = '${row['id'] ?? data['obligationId'] ?? ''}';
+        }
+      }
+      expect(deliverObl, isNotNull);
+      final beforeSaleDelivery = serverFinancialIdentity(afterSell);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'hist-silver-sell-dlv-denied',
+          'economicType': 'delivery',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'obligationId': deliverObl,
+            'quantity': '1',
+            'cashboxId': cash,
+            'transferControl': true,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeSaleDelivery,
+      );
+
+      String? eventIdFor(Map<String, Object?> snap, String key) {
+        for (final raw in (snap['events'] as List? ?? const [])) {
+          final row = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+          if ('${row['idempotencyKey'] ?? data['idempotencyKey'] ?? ''}' ==
+              key) {
+            return '${row['id'] ?? data['eventId'] ?? ''}';
+          }
+        }
+        return null;
+      }
+
+      final remappedEvents = await h.remote.fetchAccountingSnapshot();
+      final buyDeliveryId = eventIdFor(remappedEvents, 'hist-pre-bd');
+      final saleDeliveryId = eventIdFor(remappedEvents, 'hist-pre-sd');
+      expect(buyDeliveryId, isNotNull);
+      expect(saleDeliveryId, isNotNull);
+      final beforeReturns = serverFinancialIdentity(remappedEvents);
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'hist-silver-pret-denied-01',
+          'economicType': 'purchaseReturn',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'originalEventId': buyDeliveryId,
+            'personId': 'sup-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'historical hold',
+            'assetIdentityKey': 'silver:925',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeReturns,
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'hist-silver-sret-denied-01',
+          'economicType': 'saleReturn',
+          'effectiveAt': day.add(const Duration(hours: 1)).toIso8601String(),
+          'payload': {
+            'originalEventId': saleDeliveryId,
+            'personId': 'cust-f9',
+            'quantity': '1',
+            'cashboxId': cash,
+            'reason': 'historical hold',
+            'assetIdentityKey': 'silver:925',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        serverFinancialIdentity(await h.remote.fetchAccountingSnapshot()),
+        beforeReturns,
+      );
+
+      final gold = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-gold-open-continue-01',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '10',
+          'carryingCostToman': '10000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(gold['replayed'] == true, isFalse);
+      final fx = await h.remote.syncAccountingPost({
+        'workspaceId': pb!.workspaceId,
+        'idempotencyKey': 'hist-fx-open-continue-001',
+        'economicType': 'openingInventory',
+        'effectiveAt': day.add(const Duration(hours: 2)).toIso8601String(),
+        'payload': {
+          'assetIdentityKey': 'currency:USD',
+          'quantity': '10',
+          'carryingCostToman': '1000000',
+          'cashboxId': cash,
+        },
+      });
+      expect(fx['replayed'] == true, isFalse);
+      final afterEligible = await h.remote.fetchAccountingSnapshot();
+      expect(
+        journalAccountTotal(afterEligible, 'acct-1400', debit: true),
+        greaterThan(BigInt.from(20000000)),
+      );
+      expect(
+        journalAccountTotal(afterEligible, 'acct-1300', debit: true),
+        BigInt.from(1000000),
+      );
+      expect(
+        journalAccountTotal(afterEligible, 'acct-1410', debit: true),
+        BigInt.zero,
+      );
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'offset 925/999 carrying corruption freezes through real sync',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('off');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'off-cash-open',
+      );
+      h.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '60',
+        carryingCostToman: BigInt.from(3000000),
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'off-silver-925',
+      );
+      h.writer.postOpeningInventory(
+        asset: s999,
+        quantity: '10',
+        carryingCostToman: BigInt.from(900000),
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'off-silver-999',
+      );
+      await cloud.drainOutbox();
+      h.repo.rehydrateFromSqlite();
+      expect(
+        serverCostLayer(await h.remote.fetchAccountingSnapshot(), 'silver:925')
+            .carrying,
+        BigInt.from(3000000),
+      );
+      expect(
+        serverCostLayer(await h.remote.fetchAccountingSnapshot(), 'silver:999')
+            .carrying,
+        BigInt.from(900000),
+      );
+      await injectLab({
+        'kind': 'costLayer',
+        'assetIdentityKey': 'silver:925',
+        'carryingCostToman': '3100000',
+      });
+      await injectLab({
+        'kind': 'costLayer',
+        'assetIdentityKey': 'silver:999',
+        'carryingCostToman': '800000',
+      });
+      final before = financialIdentity(h.db);
+      try {
+        await cloud.loadCompleteSnapshot();
+      } on Object {
+        // Freeze required.
+      }
+      h.repo.rehydrateFromSqlite();
+      expect(
+        h.repo.memoryStore.costLayerForAsset('silver:925')!.carryingCostToman,
+        BigInt.from(3000000),
+      );
+      expect(
+        h.repo.memoryStore.costLayerForAsset('silver:999')!.carryingCostToman,
+        BigInt.from(900000),
+      );
       expect(financialIdentity(h.db), before);
       h.db.close();
     },

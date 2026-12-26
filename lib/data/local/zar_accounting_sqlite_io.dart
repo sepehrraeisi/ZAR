@@ -1988,14 +1988,119 @@ WHERE account_id IN (
     return false;
   }
 
+  String _backupAccountIdForRoleOrCode(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required String role,
+    required String code,
+    required String fallback,
+  }) {
+    for (final raw
+        in ((backup['accounts'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      if ('${row['system_role'] ?? ''}' == role ||
+          '${row['code'] ?? ''}' == code) {
+        final id = '${row['account_id'] ?? ''}'.trim();
+        if (id.isNotEmpty) return id;
+      }
+    }
+    return fallback;
+  }
+
+  Map<String, Set<String>> _backupSilverIdentitiesByEvent(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final out = <String, Set<String>>{};
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
+      final key = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (!_isSilverKey(key)) continue;
+      final eventId = '${row['event_id'] ?? ''}'.trim();
+      if (eventId.isEmpty) continue;
+      (out[eventId] ??= <String>{}).add(key);
+    }
+    return out;
+  }
+
+  Map<String, BigInt> _reconstructSilverCarryingFromJournals(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Set<String> inventoryAccountIds,
+  }) {
+    final identitiesByEvent = _backupSilverIdentitiesByEvent(
+      backup,
+      workspaceId: workspaceId,
+    );
+    final journalToEvent = <String, String>{
+      for (final raw
+          in ((backup['journals'] as Map?)?['rows'] as List?) ?? const [])
+        if (raw is Map && '${raw['status'] ?? 'posted'}' == 'posted')
+          '${raw['journal_id'] ?? ''}'.trim(): '${raw['event_id'] ?? ''}'.trim(),
+    }..removeWhere((journalId, eventId) => journalId.isEmpty || eventId.isEmpty);
+    final reconstructed = <String, BigInt>{};
+    for (final raw
+        in ((backup['lines'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final accountId = '${row['account_id'] ?? ''}'.trim();
+      if (!inventoryAccountIds.contains(accountId)) continue;
+      final journalId = '${row['journal_id'] ?? ''}'.trim();
+      final eventId = journalToEvent[journalId] ?? '';
+      if (eventId.isEmpty) continue;
+      final eventKeys = identitiesByEvent[eventId];
+      if (eventKeys == null || eventKeys.isEmpty) continue;
+      var lineAsset = '${row['asset_identity_key'] ?? ''}'.trim();
+      if (lineAsset.isEmpty) {
+        if (eventKeys.length != 1) {
+          throw const FormatException(
+            'تخصیص دفترکل نقره بدون هویت مستقل قابل اثبات نیست.',
+          );
+        }
+        lineAsset = eventKeys.single;
+      }
+      if (!_isSilverKey(lineAsset) || !eventKeys.contains(lineAsset)) {
+        throw FormatException(
+          'تخصیص دفترکل نقره با هویت رویداد هم‌خوان نیست ($lineAsset).',
+        );
+      }
+      reconstructed[lineAsset] =
+          (reconstructed[lineAsset] ?? BigInt.zero) +
+          BigInt.parse('${row['debit_toman'] ?? '0'}') -
+          BigInt.parse('${row['credit_toman'] ?? '0'}');
+    }
+    return reconstructed;
+  }
+
   void _validateSilverCarryingAgainstGl(
     Map<String, Object?> backup, {
     required String workspaceId,
   }) {
-    if (_backupHistoricalSilverOnGold(backup, workspaceId: workspaceId)) {
-      return;
-    }
-    var carryingSum = BigInt.zero;
+    final historical = _backupHistoricalSilverOnGold(
+      backup,
+      workspaceId: workspaceId,
+    );
+    final silverId = _backupAccountIdForRoleOrCode(
+      backup,
+      workspaceId: workspaceId,
+      role: ZarAccountSystemRole.inventorySilver,
+      code: '1410',
+      fallback: 'acct-1410',
+    );
+    final goldId = _backupAccountIdForRoleOrCode(
+      backup,
+      workspaceId: workspaceId,
+      role: ZarAccountSystemRole.inventoryGold,
+      code: '1400',
+      fallback: 'acct-1400',
+    );
+    final layerCount = <String, int>{};
+    final layerCarry = <String, BigInt>{};
     for (final raw
         in ((backup['costBasis'] as Map?)?['rows'] as List?) ?? const []) {
       if (raw is! Map) continue;
@@ -2003,10 +2108,82 @@ WHERE account_id IN (
       if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) continue;
       final key = '${row['asset_identity_key'] ?? ''}'.trim();
       if (!_isSilverKey(key)) continue;
+      layerCount[key] = (layerCount[key] ?? 0) + 1;
+      if ((layerCount[key] ?? 0) > 1) {
+        throw FormatException('لایه بهای نقره تکراری است ($key).');
+      }
       final payload = _costPayload(row);
-      carryingSum += BigInt.parse('${payload['carryingCostToman'] ?? '0'}');
+      final remaining = ZarExactDecimal.parse(
+        '${payload['remainingQuantity'] ?? row['remaining_quantity'] ?? row['quantity'] ?? '0'}',
+      );
+      if (!payload.containsKey('carryingCostToman') &&
+          remaining.unscaled != BigInt.zero) {
+        throw FormatException(
+          'بهای لایه نقره موجود نیست؛ صفر مستند از شاهد مفقود جدا است ($key).',
+        );
+      }
+      final carrying = BigInt.parse('${payload['carryingCostToman'] ?? '0'}');
+      if (carrying < BigInt.zero) {
+        throw FormatException('بهای لایه نقره نامعتبر است ($key).');
+      }
+      layerCarry[key] = carrying;
     }
+
+    final inventoryAccounts = <String>{silverId, if (historical) goldId};
+    final reconstructed = _reconstructSilverCarryingFromJournals(
+      backup,
+      workspaceId: workspaceId,
+      inventoryAccountIds: inventoryAccounts,
+    );
+    final keys = {...layerCarry.keys, ...reconstructed.keys};
+    var carryingSum = BigInt.zero;
+    var fresh1410Sum = BigInt.zero;
+    final reconstructed1410 = historical
+        ? _reconstructSilverCarryingFromJournals(
+            backup,
+            workspaceId: workspaceId,
+            inventoryAccountIds: {silverId},
+          )
+        : reconstructed;
+    for (final key in keys) {
+      final layer = layerCarry[key];
+      final proven = reconstructed[key] ?? BigInt.zero;
+      if (layer == null) {
+        if (proven != BigInt.zero) {
+          throw FormatException(
+            'بهای دفترکل نقره بدون لایه مستقل قابل اثبات نیست ($key).',
+          );
+        }
+        continue;
+      }
+      if (layer != proven) {
+        throw FormatException(
+          'بهای تمام‌شده نقره با تخصیص دفترکل هویت هم‌خوان نیست ($key).',
+        );
+      }
+      carryingSum += layer;
+      fresh1410Sum += reconstructed1410[key] ?? BigInt.zero;
+    }
+
     final gl = _silverInventoryGlFromBackup(backup, workspaceId: workspaceId);
+    if (historical) {
+      // Historical 1400 carrying stays immutable. Fresh 1410 must still match
+      // independently; the hold is not an integrity-validation bypass.
+      if (gl == null) {
+        if (fresh1410Sum != BigInt.zero) {
+          throw const FormatException(
+            'شاهد دفترکل موجودی نقره در اسنپ‌شات موجود نیست.',
+          );
+        }
+        return;
+      }
+      if (gl != fresh1410Sum) {
+        throw const FormatException(
+          'بهای تمام‌شده نقره تازه با دفترکل ۱۴۱۰ هم‌خوان نیست.',
+        );
+      }
+      return;
+    }
     if (gl == null) {
       if (carryingSum != BigInt.zero) {
         throw const FormatException(
@@ -2368,6 +2545,15 @@ WHERE account_id IN (
       if (rows.isEmpty) return 'acct-1410';
       return '${rows.first['account_id'] ?? 'acct-1410'}';
     }();
+    final goldAccount = () {
+      final rows = _db.select(
+        '''SELECT account_id FROM zar_acct_accounts
+           WHERE workspace_id = ? AND (system_role = ? OR code = ?) LIMIT 1''',
+        [workspaceId, ZarAccountSystemRole.inventoryGold, '1400'],
+      );
+      if (rows.isEmpty) return 'acct-1400';
+      return '${rows.first['account_id'] ?? 'acct-1400'}';
+    }();
 
     for (final key in pendingAssets) {
       final events = [
@@ -2402,11 +2588,12 @@ WHERE account_id IN (
         var invNet = BigInt.zero;
         var sawInv = false;
         for (final line in _db.select(
-          '''SELECT l.debit_toman, l.credit_toman, l.asset_identity_key
+          '''SELECT l.debit_toman, l.credit_toman, l.asset_identity_key, l.account_id
              FROM zar_acct_journal_lines l
              JOIN zar_acct_journals j ON j.journal_id = l.journal_id
-             WHERE l.workspace_id = ? AND j.event_id = ? AND l.account_id = ?''',
-          [workspaceId, eventId, invAccount],
+             WHERE l.workspace_id = ? AND j.event_id = ?
+               AND (l.account_id = ? OR l.account_id = ?)''',
+          [workspaceId, eventId, invAccount, goldAccount],
         )) {
           var lineAsset = '${line['asset_identity_key'] ?? ''}'.trim();
           if (lineAsset.isEmpty) lineAsset = key;
@@ -2418,12 +2605,17 @@ WHERE account_id IN (
         final type = '${event['economic_type'] ?? ''}'.trim();
         final pending = pendingEventIds.contains(eventId);
         if (qtyDelta.unscaled > BigInt.zero) {
-          if (!sawInv || invNet <= BigInt.zero) {
+          if (!sawInv) {
             throw FormatException(
               'تحصیل نقره بدون بهای دفترکل قابل اثبات نیست ($key).',
             );
           }
           if (type == 'saleReturn') {
+            if (invNet <= BigInt.zero) {
+              throw FormatException(
+                'برگشت فروش نقره با بهای صفر یا مفقود مسدود است ($key).',
+              );
+            }
             if (layer == null) {
               throw FormatException(
                 'برگشت فروش نقره بدون لایه مبدأ رد شد ($key).',
@@ -2433,6 +2625,33 @@ WHERE account_id IN (
                 .add(qtyDelta);
             layer.remainingQuantity = nextQty.toString();
             layer.carryingCostToman += invNet;
+          } else if (invNet < BigInt.zero) {
+            throw FormatException(
+              'تحصیل نقره با بهای منفی رد شد ($key).',
+            );
+          } else if (invNet == BigInt.zero) {
+            // Documented zero acquisition: journal evidence exists and nets to
+            // zero. Missing journal evidence remains fail-closed above.
+            if (layer == null) {
+              layer = ZarCostBasisLayer(
+                layerId: 'pending-$eventId-$key',
+                workspaceId: workspaceId,
+                assetIdentityKey: key,
+                originalQuantity: qtyDelta.toString(),
+                remainingQuantity: qtyDelta.toString(),
+                carryingCostToman: BigInt.zero,
+                method: 'moving_weighted_average',
+                policyVersion: ZarAccountingPolicy.bootstrapV1.version,
+                acquisitionEventId: eventId,
+                effectiveAt: DateTime.parse(
+                  '${event['effective_at']}',
+                ).toUtc(),
+              );
+            } else {
+              final nextQty = ZarExactDecimal.parse(layer.remainingQuantity)
+                  .add(qtyDelta);
+              layer.remainingQuantity = nextQty.toString();
+            }
           } else {
             layer = ZarMovingWeightedAverage.acquireOnto(
               existing: layer,

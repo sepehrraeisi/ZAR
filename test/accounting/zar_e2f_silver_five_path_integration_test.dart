@@ -1507,7 +1507,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
   });
 
   test('native settlement, transfer, disable, cross-fineness, negatives', () async {
-    final h = await boot();
+    final h = await boot(caps: mixedCaps());
     seedCash(h.writer, BigInt.from(1000000000));
     final buy = h.cmds.postPurchaseAgreement(
       permissions: owner(),
@@ -1621,7 +1621,62 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       idempotencyKey: 'nat-sell',
       silverFinenessConfirmed: true,
     );
-    final cross = h.cmds.postDelivery(
+    expect(sell.allowed, isTrue, reason: sell.denialFa);
+    final before925 = owned(h.repo, s925.key);
+    final before999 = owned(h.repo, s999.key);
+    final beforeCarry925 = carrying(h.repo, s925.key);
+    final beforeCarry999 = carrying(h.repo, s999.key);
+    final crossWrongPool = const ZarSilverQuickAddSubmission().submitNativeSettlement(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'nat-cross-999',
+      operation: 'تحویل',
+      personId: 'cust',
+      quantityGrams: '10',
+      fineness: '999',
+      silverFinenessConfirmed: true,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+    );
+    expect(crossWrongPool.allowed, isFalse);
+    expect(owned(h.repo, s925.key), before925);
+    expect(owned(h.repo, s999.key), before999);
+    expect(carrying(h.repo, s925.key), beforeCarry925);
+    expect(carrying(h.repo, s999.key), beforeCarry999);
+    final goldQtyBefore = owned(h.repo, gold750.key);
+    final goldBuy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: 'gold-sup',
+      asset: gold750,
+      quantity: '1',
+      amountToman: BigInt.from(400000),
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+      tradeId: 'nat-gold-buy',
+      idempotencyKey: 'nat-gold-buy',
+    );
+    expect(goldBuy.allowed, isTrue, reason: goldBuy.denialFa);
+    final crossGold = const ZarSilverQuickAddSubmission().submitNativeSettlement(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'nat-cross-gold',
+      operation: 'دریافت',
+      personId: 'gold-sup',
+      quantityGrams: '1',
+      fineness: '925',
+      silverFinenessConfirmed: true,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: day.add(const Duration(hours: 2)),
+    );
+    expect(crossGold.allowed, isFalse);
+    expect(owned(h.repo, s925.key), before925);
+    expect(owned(h.repo, gold750.key), goldQtyBefore);
+    final fulfillCorrect = h.cmds.postDelivery(
       permissions: owner(),
       workspaceId: ws,
       obligationId: silverObl(
@@ -1633,9 +1688,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       cashboxId: cash,
       actorId: actor,
       effectiveAt: day.add(const Duration(hours: 2)),
-      idempotencyKey: 'nat-cross',
+      idempotencyKey: 'nat-correct-dlv',
     );
-    expect(cross.allowed, isTrue, reason: cross.denialFa);
+    expect(fulfillCorrect.allowed, isTrue, reason: fulfillCorrect.denialFa);
     expect(owned(h.repo, s925.key), '60');
     expect(owned(h.repo, s999.key), '10');
 
@@ -1712,7 +1767,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     final backup = h.db.exportBackup(ws);
     h.db.close();
     final restored = await ZarAccountingSqlite.openUnifiedMemory();
-    restored.saveIndustryConfig(ws, silverCaps().toMap());
+    restored.saveIndustryConfig(ws, mixedCaps().toMap());
     restored.restoreBackup(backup, targetWorkspaceId: ws);
     final repo2 = ZarPersistentAccountingRepository(
       db: restored,

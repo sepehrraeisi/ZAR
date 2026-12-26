@@ -319,6 +319,9 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   if (payload.assetIdentityKey && String(payload.assetIdentityKey) !== assetKey) {
     throw new BadRequestError('return asset does not match the original.');
   }
+  if (typeof h.assertNewSilverInventoryAllowed === 'function') {
+    h.assertNewSilverInventoryAllowed(app, workspaceId, assetKey);
+  }
   const originalQty = zarCorrAbsDecimal(math, movement.quantityDelta);
 
   const fulfilments = zarCorrRows(h, app, workspaceId, 'zar_accounting_fulfilments');
@@ -509,6 +512,12 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
   }
   zarCorrRequireLayerReconciled(math, h, app, workspaceId, assetKey);
 
+  if (
+    assetKey.indexOf('silver:') === 0 &&
+    typeof h.assertNewSilverInventoryAllowed === 'function'
+  ) {
+    h.assertNewSilverInventoryAllowed(app, workspaceId, assetKey);
+  }
   const invRole =
     assetKey.indexOf('currency:') === 0
       ? 'inventory_fx'

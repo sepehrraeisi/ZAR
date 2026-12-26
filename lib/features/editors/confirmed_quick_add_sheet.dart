@@ -87,6 +87,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _customPurity = false,
       _startedInput = false,
       _silverFinenessConfirmed = false;
+  String _silverConfirmedFineness = '';
   /// Kept across confirm retries so accounting idempotency roots stay stable.
   String? _stableOperationId;
   late Jalali _date;
@@ -422,6 +423,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         _reference.text = toPersianNumberText(zarDefaultSilverFineness);
         _weightUnit = ZarGoldUnit.gram;
         _priceUnit = ZarGoldUnit.gram;
+        _silverFinenessConfirmed = false;
+        _silverConfirmedFineness = '';
       } else if (value != 'طلا') {
         _fineness.text = '۷۵۰';
         _reference.text = '۷۵۰';
@@ -594,9 +597,13 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       }
       return;
     }
-    if (_isSilver && !_silverFinenessConfirmed) {
+    if (_isSilver &&
+        (!_silverFinenessConfirmed ||
+            normalizeGoldFineness(_silverConfirmedFineness) !=
+                normalizeGoldFineness(_fineness.text))) {
       setState(() {
         _error = 'عیار نقره پیش‌پر شده باید پیش از ثبت صریحاً تأیید شود.';
+        _silverFinenessConfirmed = false;
       });
       return;
     }
@@ -665,6 +672,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           ? _meltedLotId.text.trim()
           : null,
       silverFinenessConfirmed: _isSilver && _silverFinenessConfirmed,
+      silverConfirmedFineness: _isSilver && _silverFinenessConfirmed
+          ? normalizeGoldFineness(_silverConfirmedFineness)
+          : null,
     );
     final confirmed = await showDialog<bool>(
       context: context,
@@ -751,11 +761,15 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   }
 
   String? _postedGoldConsideration(ZarDealPricing? pricing) {
-    if ((_isGold || _asset == 'ارز') &&
+    if ((_isGold || _isSilver || _asset == 'ارز') &&
         (_operation == 'خرید' || _operation == 'فروش')) {
       final agreed = _agreedConsideration.text.trim();
       if (agreed.isNotEmpty) {
-        return normalizeDecimal(agreed).split('.').first;
+        final normalized = normalizeDecimal(agreed);
+        // Silver agreed consideration stays exact; fractional Toman is not
+        // silently truncated. The production shell fail-closes instead.
+        if (_isSilver) return normalized;
+        return normalized.split('.').first;
       }
     }
     return pricing?.totalToman.wholeTomans.toString();
@@ -1324,6 +1338,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             _fineness.text = toPersianNumberText(value);
             if (_isSilver) {
               _reference.text = toPersianNumberText(value);
+              _silverFinenessConfirmed = false;
+              _silverConfirmedFineness = '';
             }
           }),
         ),
@@ -1332,6 +1348,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           onPressed: () => setState(() {
             _startedInput = true;
             _customPurity = true;
+            if (_isSilver) {
+              _silverFinenessConfirmed = false;
+              _silverConfirmedFineness = '';
+            }
           }),
           child: Text(_customPurity ? 'عیار سفارشی' : 'عیار دیگر'),
         ),
@@ -1342,6 +1362,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             onChanged: (v) => setState(() {
               _startedInput = true;
               _silverFinenessConfirmed = v ?? false;
+              _silverConfirmedFineness = _silverFinenessConfirmed
+                  ? normalizeGoldFineness(_fineness.text)
+                  : '';
             }),
             title: const Text('عیار نقره را تأیید می‌کنم'),
             controlAffinity: ListTileControlAffinity.leading,
@@ -1360,6 +1383,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
             ),
             onChanged: (_) {
               _markStarted();
+              if (_isSilver) {
+                _silverFinenessConfirmed = false;
+                _silverConfirmedFineness = '';
+              }
               setState(() {});
             },
           ),
@@ -1470,7 +1497,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
       ),
     ],
-    if ((_isGold || _asset == 'ارز') &&
+    if ((_isGold || _isSilver || _asset == 'ارز') &&
         (_operation == 'خرید' || _operation == 'فروش')) ...[
       const SizedBox(height: 10),
       TextField(

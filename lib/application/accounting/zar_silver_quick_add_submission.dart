@@ -19,6 +19,7 @@ class ZarSilverQuickAddSubmission {
     required String quantityGrams,
     required String fineness,
     required bool silverFinenessConfirmed,
+    String? silverConfirmedFineness,
     required BigInt? totalToman,
     required String? cashboxId,
     required String actorId,
@@ -29,9 +30,11 @@ class ZarSilverQuickAddSubmission {
   }) {
     try {
       ZarSilverIdentityGate.requireExplicitFinenessInput(fineness);
+      final confirmedIdentity = (silverConfirmedFineness ?? fineness).trim();
       ZarSilverIdentityGate.requireConfirmedFineness(
         asset: ZarAssetIdentity.silver(fineness: fineness),
-        confirmed: silverFinenessConfirmed,
+        confirmed:
+            silverFinenessConfirmed && confirmedIdentity == fineness.trim(),
       );
     } on FormatException catch (e) {
       return ZarFinancialCommandResult.denied(
@@ -70,6 +73,7 @@ class ZarSilverQuickAddSubmission {
     required String quantityGrams,
     required String fineness,
     required bool silverFinenessConfirmed,
+    String? silverConfirmedFineness,
     required String? cashboxId,
     required String actorId,
     required DateTime effectiveAt,
@@ -92,6 +96,7 @@ class ZarSilverQuickAddSubmission {
       quantityGrams: quantityGrams,
       fineness: fineness,
       silverFinenessConfirmed: silverFinenessConfirmed,
+      silverConfirmedFineness: silverConfirmedFineness,
       totalToman: null,
       cashboxId: cashboxId,
       actorId: actorId,

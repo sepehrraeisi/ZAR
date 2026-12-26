@@ -300,6 +300,7 @@ class QuickAddDraft {
     this.operationIdentity,
     this.meltedLotId,
     this.silverFinenessConfirmed = false,
+    this.silverConfirmedFineness,
   });
 
   final String operation;
@@ -338,6 +339,9 @@ class QuickAddDraft {
 
   /// Visible 925 prefill is allowed; posting requires explicit confirmation.
   final bool silverFinenessConfirmed;
+
+  /// Exact fineness identity that was confirmed. A later edit must reconfirm.
+  final String? silverConfirmedFineness;
 }
 
 String formatJalaliDate(Jalali date) =>

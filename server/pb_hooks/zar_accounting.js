@@ -90,6 +90,21 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
     }
     return qty;
   }
+  if (key.indexOf('silver:') === 0) {
+    zarAccountingAssertSilverFullIdentity(key);
+    const silverUnit = String(unit == null ? '' : unit).trim().toLowerCase();
+    if (
+      silverUnit &&
+      silverUnit !== 'gram' &&
+      silverUnit !== 'g' &&
+      silverUnit !== 'گرم' &&
+      silverUnit !== 'mithqal' &&
+      silverUnit !== 'mesghal' &&
+      silverUnit !== 'مثقال'
+    ) {
+      throw new BadRequestError('silver native unit must be gram or mithqal.');
+    }
+  }
   if (key.indexOf('gold:') === 0 || key.indexOf('silver:') === 0) {
     const fineness = key.split(':')[1] || '';
     if (!/^\d{3,4}$/.test(fineness)) {
@@ -103,6 +118,70 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
   return zarAcctMath.zarAcctRequirePositiveDecimal(qty, 'quantity');
 }
 
+function zarAccountingAssertSilverFullIdentity(assetKey) {
+  const key = String(assetKey || '').trim();
+  if (key.indexOf('silver:') !== 0) return;
+  if (!/^silver:\d{3,4}$/.test(key)) {
+    throw new BadRequestError('silver identity must be silver:<fineness>.');
+  }
+  const finenessValue = Number(key.substring('silver:'.length));
+  if (finenessValue < 1 || finenessValue > 1000) {
+    throw new BadRequestError('metal fineness is out of range.');
+  }
+}
+
+function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
+  const movements = zarAccountingListCollection(
+    app,
+    'zar_accounting_movements',
+    workspaceId,
+  ).rows;
+  const silverEvents = {};
+  for (const row of movements) {
+    const data = zarAccountingPlainData(row.data);
+    const key = String(data.assetIdentityKey || '');
+    if (key.indexOf('silver:') !== 0) continue;
+    const eventId = String(data.eventId || '').trim();
+    if (eventId) silverEvents[eventId] = true;
+  }
+  if (Object.keys(silverEvents).length === 0) return false;
+  const journals = zarAccountingListCollection(
+    app,
+    'zar_accounting_journals',
+    workspaceId,
+  ).rows;
+  for (const row of journals) {
+    const data = zarAccountingPlainData(row.data);
+    const eventId = String(data.eventId || '').trim();
+    if (!silverEvents[eventId]) continue;
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    for (const raw of lines) {
+      const line = zarAccountingIsObject(raw) ? raw : {};
+      const role = String(line.accountRole || line.account_role || '');
+      let accountId = String(line.accountId || line.account_id || '');
+      if (!accountId && role) {
+        accountId = String(zarAccountingRoleToAccountId(role) || '');
+      }
+      if (accountId !== 'acct-1400' && role !== 'inventory_gold') continue;
+      const debit = String(line.debitToman || line.debit_toman || '0');
+      const credit = String(line.creditToman || line.credit_toman || '0');
+      if (debit !== '0' || credit !== '0') return true;
+    }
+  }
+  return false;
+}
+
+function zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey) {
+  const key = String(assetKey || '').trim();
+  if (key.indexOf('silver:') !== 0) return;
+  zarAccountingAssertSilverFullIdentity(key);
+  if (zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId)) {
+    throw new BadRequestError(
+      'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی نقره جدید مسدود است.',
+    );
+  }
+}
+
 function zarAccountingCorrectionHelpers() {
   return {
     plain: zarAccountingPlainData,
@@ -112,6 +191,7 @@ function zarAccountingCorrectionHelpers() {
     findLayer: zarAccountingFindCostLayer,
     ownedQty: zarAccountingOwnedQuantity,
     roleToAccountId: zarAccountingRoleToAccountId,
+    assertNewSilverInventoryAllowed: zarAccountingAssertNewSilverInventoryAllowed,
   };
 }
 
@@ -1377,6 +1457,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.assetType,
         mgOpts,
       );
+      zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey);
       const qty = zarAccountingCanonicalQuantity(
         app,
         assetKey,
@@ -1852,6 +1933,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         remAfter,
       );
       const assetKey = String(odata.assetIdentityKey || '');
+      zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey);
       const invRole = zarAccountingInventoryRoleForAssetKey(assetKey);
       const dir = odata.direction || 'receive';
       const isBuy = dir === 'receive';
@@ -3516,6 +3598,60 @@ function injectCorruption(e) {
     row.set('revision', rev + 1);
     e.app.save(row);
     return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'historicalSilverCarryingOnGold') {
+    // Disposable-lab fixture only: remap committed silver 1410 lines onto 1400
+    // so the historical combined-control witness can be reconstructed. Record
+    // API writes remain hook-denied; this is not a production migration.
+    const movements = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_movements',
+      workspaceId,
+    ).rows;
+    const silverEvents = {};
+    for (const row of movements) {
+      const data = zarAccountingIsObject(row.data) ? row.data : {};
+      const key = String(data.assetIdentityKey || '');
+      if (key.indexOf('silver:') !== 0) continue;
+      const eventId = String(data.eventId || '').trim();
+      if (eventId) silverEvents[eventId] = true;
+    }
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let remapped = 0;
+    for (const row of journals) {
+      const data = zarAccountingPlainData(
+        e.app.findRecordById('zar_accounting_journals', row.id).get('data'),
+      );
+      const eventId = String(data.eventId || '').trim();
+      if (!silverEvents[eventId]) continue;
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let changed = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const role = String(line.accountRole || line.account_role || '');
+        const accountId = String(line.accountId || line.account_id || '');
+        if (accountId !== 'acct-1410' && role !== 'inventory_silver') continue;
+        line.accountId = 'acct-1400';
+        line.accountRole = 'inventory_gold';
+        lines[i] = line;
+        changed = true;
+      }
+      if (!changed) continue;
+      data.lines = lines;
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      rec.set('data', data);
+      e.app.save(rec);
+      remapped += 1;
+    }
+    return e.json(200, {
+      injected: true,
+      kind: kind,
+      remappedJournals: remapped,
+    });
   }
   throw new BadRequestError('unsupported corruption injection kind.');
 }

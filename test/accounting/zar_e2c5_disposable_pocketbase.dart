@@ -9,6 +9,7 @@ class ZarE2c5DisposablePocketBase {
   ZarE2c5DisposablePocketBase._({
     required this.baseUrl,
     required this.token,
+    required this.adminToken,
     required this.workspaceId,
     required this.userId,
     required this.tempRoot,
@@ -17,6 +18,7 @@ class ZarE2c5DisposablePocketBase {
 
   final String baseUrl;
   final String token;
+  final String adminToken;
   final String workspaceId;
   final String userId;
   final Directory tempRoot;
@@ -252,6 +254,7 @@ class ZarE2c5DisposablePocketBase {
     return ZarE2c5DisposablePocketBase._(
       baseUrl: baseUrl,
       token: token,
+      adminToken: adminToken,
       workspaceId: workspaceId,
       userId: userId,
       tempRoot: tempRoot,

@@ -1148,9 +1148,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         ).toInt();
       } else if (isSilver) {
         if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
-          totalToman = int.parse(
-            normalizeDecimal(draft.totalToman!).split('.').first,
-          );
+          final agreed = normalizeDecimal(draft.totalToman!);
+          if (agreed.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(agreed.split('.').last)) {
+            throw const FormatException(
+              'مبلغ توافق‌شده نقره باید تومان صحیح باشد.',
+            );
+          }
+          totalToman = int.parse(agreed.split('.').first);
         } else {
           totalToman = ZarSilverDealPricing.calculate(
             fineness: draft.goldFineness!,
@@ -1277,9 +1282,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   : BigInt.parse(draft.totalToman!));
         BigInt settled = BigInt.zero;
         if (draft.settledToman != null && draft.settledToman!.trim().isNotEmpty) {
-          settled = BigInt.parse(
-            normalizeDecimal(draft.settledToman!).split('.').first,
-          );
+          final settledRaw = normalizeDecimal(draft.settledToman!);
+          if (isSilver &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'مبلغ تسویه نقره باید تومان صحیح باشد.',
+            );
+          }
+          settled = BigInt.parse(settledRaw.split('.').first);
         }
         final inputUnit = ZarGoldUnit.values.byName(
           draft.goldInputUnit ?? ZarGoldUnit.gram.name,
@@ -1473,6 +1484,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               cashboxId: draft.cashboxId,
             );
         }
+        final silverConfirmed =
+            draft.silverFinenessConfirmed &&
+            normalizeDecimal(draft.silverConfirmedFineness ?? '') ==
+                normalizeDecimal(draft.goldFineness ?? '');
         final posted = (draft.asset == 'ارز' &&
                 (draft.operation == 'خرید' || draft.operation == 'فروش'))
             ? const ZarFxQuickAddSubmission().submit(
@@ -1491,6 +1506,46 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 actorId: _actorId,
                 effectiveAt: effectiveAt,
                 deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarSilverQuickAddSubmission().submit(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                totalToman: total,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'دریافت' || draft.operation == 'تحویل'))
+            ? const ZarSilverQuickAddSubmission().submitNativeSettlement(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
                 settledToman: settled,
                 opsWriter: writeQuickAddOps,
               )
