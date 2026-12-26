@@ -1,7 +1,7 @@
 # E2-F — Silver Design and Implementation Scope
 
-**Package status:** **E2-F — OWNER-AUTHORIZED CORRECTED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
-**Independent implementation review of original engineering `63ee521…`:** [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498) — **NOT ACCEPTED**. Corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` remains pending independent DEV scope review. Accepted policy in this document is unchanged.  
+**Package status:** **E2-F — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV SCOPE REVIEW.**  
+**Independent implementation review of original engineering `63ee521…`:** [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498) — **NOT ACCEPTED**. Corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` was independently reviewed as **NOT ACCEPTED** by [`6513746650`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513746650). Residual-corrected engineering `f2835521e5d21671ff1384d9e6c11172f7de2738` remains pending final independent DEV scope review. Accepted policy in this document is unchanged.  
 **Date:** 2026-12-24  
 **Closure / scope recording SHA:** `82f7b9918a5e163ca55979f2438a56c9f75ebab8` — docs-only vs reviewed E2-E pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`; not a recursive CI pin.  
 **Reviewed documentation HEAD:** `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f`.  
@@ -411,10 +411,10 @@ Independent nonconflicting work that remains outside this mission: E2-G jewelry,
 ## 9. Authorization gate
 
 **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**E2-F — OWNER-AUTHORIZED CORRECTED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**E2-F — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV SCOPE REVIEW.**
 
-Corrected scope was independently accepted (`6494417062`). The owner approved the silver accounting policy and authorized integrated bounded DEV implementation. Independent implementation review `6513481498` found E2-F **NOT ACCEPTED**. Corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` is pending independent DEV scope review. Do not self-accept. Do not start E2-G.
+Corrected scope was independently accepted (`6494417062`). The owner approved the silver accounting policy and authorized integrated bounded DEV implementation. Independent implementation review `6513481498` found E2-F **NOT ACCEPTED**. Residual independent review `6513746650` found corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3` **NOT ACCEPTED**. Residual-corrected engineering `f2835521e5d21671ff1384d9e6c11172f7de2738` is pending final independent DEV scope review. Do not self-accept. Do not start E2-G.
 
 **STOP: E2-D — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — OWNER-AUTHORIZED CORRECTED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-F — NOT ACCEPTED — PENDING FINAL INDEPENDENT DEV SCOPE REVIEW.**
