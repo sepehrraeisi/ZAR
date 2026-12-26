@@ -23,6 +23,13 @@ try {
   zarAcctManufactured = require('./zar_accounting_manufactured.js');
 }
 
+let zarAcctE2h;
+try {
+  zarAcctE2h = require(`${__hooks}/zar_accounting_e2h.js`);
+} catch (_) {
+  zarAcctE2h = require('./zar_accounting_e2h.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -2227,6 +2234,23 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
 }
 
 function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effectiveAt) {
+  if (zarAcctE2h.zarE2hIsType(economicType)) {
+    return zarAcctE2h.zarE2hBuildEffects(
+      app,
+      workspaceId,
+      economicType,
+      payload,
+      effectiveAt,
+      {
+        plain: zarAccountingPlainData,
+        list: zarAccountingListCollection,
+        math: zarAcctMath,
+        requirePositiveToman: zarAccountingRequirePositiveToman,
+        requireCashbox: zarAccountingRequireCashbox,
+        requirePerson: zarAccountingRequirePerson,
+      },
+    );
+  }
   switch (economicType) {
     case 'opening':
       return zarAccountingBuildOpening(payload.amountToman, payload.cashboxId);
@@ -4274,6 +4298,9 @@ function zarAccountingRoleToAccountId(role) {
   if (r.indexOf('cashbox:') === 0) {
     return 'acct-cashbox-' + r.substring('cashbox:'.length);
   }
+  if (r.indexOf('bank:') === 0) {
+    return 'acct-bank-' + r.substring('bank:'.length);
+  }
   const map = {
     cash_control: 'acct-1100',
     inventory_fx: 'acct-1300',
@@ -4295,6 +4322,12 @@ function zarAccountingRoleToAccountId(role) {
     sales_returns: 'acct-4190',
     cogs: 'acct-5000',
     expense_operating: 'acct-6100',
+    bank_control: 'acct-1200',
+    funds_in_transit: 'acct-1250',
+    pos_clearing: 'acct-1260',
+    notes_receivable: 'acct-1510',
+    notes_payable: 'acct-2400',
+    merchant_fee_expense: 'acct-6110',
   };
   return map[r] || null;
 }

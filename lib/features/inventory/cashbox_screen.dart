@@ -27,7 +27,8 @@ class CashboxScreen extends StatefulWidget {
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
     this.canonicalCashProjection, this.financialUnavailable = false,
     this.meltedInventoryFa, this.fxInventoryFa, this.coinCanonicalInventoryFa,
-    this.silverCanonicalInventoryFa, this.jewelryCanonicalInventoryFa});
+    this.silverCanonicalInventoryFa, this.jewelryCanonicalInventoryFa,
+    this.bankPosCheckFa, this.onOpenBankCheck});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -56,6 +57,8 @@ class CashboxScreen extends StatefulWidget {
   /// Canonical silver native-quantity overlay; display only.
   final String Function(String cashboxId)? silverCanonicalInventoryFa;
   final String Function(String cashboxId)? jewelryCanonicalInventoryFa;
+  final String Function(String cashboxId)? bankPosCheckFa;
+  final VoidCallback? onOpenBankCheck;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -369,6 +372,23 @@ class _CashboxScreenState extends State<CashboxScreen>
             child: Text(
               widget.jewelryCanonicalInventoryFa!(_activeCashboxId),
               key: const ValueKey('cashbox-jewelry-inventory'),
+            ),
+          ),
+        if (widget.bankPosCheckFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.bankPosCheckFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-bank-pos-check'),
+            ),
+          ),
+        if (widget.onOpenBankCheck != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton(
+              key: const ValueKey('cashbox-open-bank-check'),
+              onPressed: widget.onOpenBankCheck,
+              child: const Text('بانک و چک'),
             ),
           ),
         if (_hasActiveFilters) ...[

@@ -983,6 +983,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       );
       validateDurableMeltedBindings(targetWorkspaceId);
       _validateDurableJewelryInventoryCostAndGl(targetWorkspaceId);
+      _validateDurableE2hInstruments(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -1994,6 +1995,70 @@ WHERE account_id IN (
         ),
       );
     }
+  }
+
+  bool _workspaceHasE2hActivity(String workspaceId) {
+    final chart = _db.select(
+      '''SELECT 1 AS ok FROM zar_acct_accounts
+         WHERE workspace_id = ? AND system_role = ? LIMIT 1''',
+      [workspaceId, ZarAccountSystemRole.bankControl],
+    );
+    if (chart.isNotEmpty) return true;
+    final events = _db.select(
+      '''SELECT 1 AS ok FROM zar_acct_events
+         WHERE workspace_id = ? AND economic_type IN (
+           'bankAccountRegister','bankOpening','bankTransferInitiate',
+           'bankTransferConfirm','bankTransferReturn','posCapture',
+           'posSettlement','posCancel','checkReceive','checkIssue',
+           'checkPresent','checkCollect','checkPay','checkCancel','checkReturn'
+         ) LIMIT 1''',
+      [workspaceId],
+    );
+    return events.isNotEmpty;
+  }
+
+  void _hydrateE2hCatalog(ZarAccountingLedgerStore store, String workspaceId) {
+    if (!_workspaceHasE2hActivity(workspaceId)) {
+      store.e2hCatalog.clear();
+      return;
+    }
+    final eventRows = _db.select(
+      'SELECT event_id, payload_json, economic_type, effective_at, sync_status FROM zar_acct_events WHERE workspace_id = ? ORDER BY posting_seq ASC',
+      [workspaceId],
+    );
+    final events =
+        <
+          ({
+            String eventId,
+            String economicType,
+            Map<String, Object?> payload,
+            DateTime effectiveAt,
+          })
+        >[];
+    for (final r in eventRows) {
+      final sync = '${r['sync_status'] ?? ''}';
+      if (sync == 'rejected' || sync == 'conflict') continue;
+      final raw = r['payload_json'] as String?;
+      final payload = raw == null || raw.trim().isEmpty
+          ? <String, Object?>{}
+          : Map<String, Object?>.from(jsonDecode(raw) as Map);
+      events.add((
+        eventId: '${r['event_id']}',
+        economicType: '${r['economic_type'] ?? ''}',
+        payload: payload,
+        effectiveAt: DateTime.parse('${r['effective_at']}').toUtc(),
+      ));
+    }
+    ZarE2hReconstruct.into(store, events: events);
+    ZarE2hReconstruct.assertCarryingMatchesGl(store);
+    ZarE2hReconstruct.assertBankBalancesMatchReplay(store, events: events);
+  }
+
+  void _validateDurableE2hInstruments(String workspaceId) {
+    if (!_workspaceHasE2hActivity(workspaceId)) return;
+    final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
+    hydrateInto(store);
+    ZarE2hReconstruct.assertCarryingMatchesGl(store);
   }
 
   void _validateDurableJewelryInventoryCostAndGl(String workspaceId) {
@@ -4110,6 +4175,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
 
     _hydrateJewelryCatalog(store, ws);
+    _hydrateE2hCatalog(store, ws);
 
     if (local != null) {
       final codes = _db.select(
@@ -7742,9 +7808,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       final economicType = '${command['economicType'] ?? ''}';
       if (economicType != 'delivery' &&
           economicType != 'payablePayment' &&
-          economicType != 'collection') {
+          economicType != 'collection' &&
+          economicType != 'posCapture' &&
+          economicType != 'checkReceive' &&
+          economicType != 'checkIssue') {
         throw FormatException(
-          'فقط فرمان delivery/payablePayment/collection قابل remap است: $economicType',
+          'فقط فرمان delivery/payablePayment/collection/posCapture/checkReceive/checkIssue قابل remap است: $economicType',
         );
       }
       final payload = Map<String, Object?>.from(command['payload'] as Map);
@@ -7784,9 +7853,12 @@ WHERE obligation_id = ? AND workspace_id = ?
       final eventType = '${ev['economic_type'] ?? ''}';
       if (eventType != 'delivery' &&
           eventType != 'payablePayment' &&
-          eventType != 'collection') {
+          eventType != 'collection' &&
+          eventType != 'posCapture' &&
+          eventType != 'checkReceive' &&
+          eventType != 'checkIssue') {
         throw FormatException(
-          'فقط رویداد delivery/payablePayment/collection قابل remap است: $eventType',
+          'فقط رویداد delivery/payablePayment/collection/posCapture/checkReceive/checkIssue قابل remap است: $eventType',
         );
       }
       final status = (ev['sync_status'] as String?) ?? '';
@@ -8301,6 +8373,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         keep: keep,
       );
       _validateDurableJewelryInventoryCostAndGl(workspaceId);
+      _validateDurableE2hInstruments(workspaceId);
       // Preserve independently established local permit only on a trusted
       // disposable fixture; never import authority from the server map.
       if (disposableC4LabFixture) {
@@ -8589,7 +8662,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     required Map<String, Object?> backup,
     required String localObligationId,
   }) {
-    final localKeys = _localObligationCorrelationMap(localObligationId);
+    final localKeys =
+        _localObligationCorrelationMap(localObligationId) ??
+        _localObligationCorrelationMap(
+          localObligationId,
+          allowOpeningWithoutTrade: true,
+        );
     if (localKeys == null) return null;
     final localOpening = obligationOpeningEventId(localObligationId);
     if (localOpening == null || localOpening.isEmpty) return null;
@@ -10407,7 +10485,12 @@ WHERE obligation_id = ? AND workspace_id = ?
     required String localObligationId,
     required String serverEventId,
   }) {
-    final localKeys = _localObligationCorrelationMap(localObligationId);
+    final localKeys =
+        _localObligationCorrelationMap(localObligationId) ??
+        _localObligationCorrelationMap(
+          localObligationId,
+          allowOpeningWithoutTrade: true,
+        );
     if (localKeys == null) return null;
     final localOpening = obligationOpeningEventId(localObligationId);
     if (localOpening == null || localOpening.isEmpty) return null;
@@ -10859,7 +10942,10 @@ WHERE obligation_id = ? AND workspace_id = ?
     return null;
   }
 
-  Map<String, String>? _localObligationCorrelationMap(String obligationId) {
+  Map<String, String>? _localObligationCorrelationMap(
+    String obligationId, {
+    bool allowOpeningWithoutTrade = false,
+  }) {
     final rows = _db.select(
       '''SELECT payload_json, person_id, asset_identity_key, direction
          FROM zar_acct_obligations
@@ -10888,7 +10974,11 @@ WHERE obligation_id = ? AND workspace_id = ?
             .trim();
     final person = '${payload['personId'] ?? rows.first['person_id'] ?? ''}'
         .trim();
-    if (linked.isEmpty ||
+    final openingKind =
+        kind == ZarObligationEconomicKind.recognizedReceivable.name ||
+        kind == ZarObligationEconomicKind.recognizedPayable.name;
+    if ((!allowOpeningWithoutTrade && linked.isEmpty) ||
+        (allowOpeningWithoutTrade && linked.isEmpty && !openingKind) ||
         asset.isEmpty ||
         direction.isEmpty ||
         kind.isEmpty ||

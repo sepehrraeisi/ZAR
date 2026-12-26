@@ -24,6 +24,7 @@ export 'zar_silver_quick_add_submission.dart';
 export 'zar_jewelry_five_path_queries.dart';
 export 'zar_jewelry_production_consumers.dart';
 export 'zar_jewelry_quick_add_submission.dart';
+export 'zar_e2h_bank_pos_check_queries.dart';
 export 'zar_melted_quick_add_submission.dart';
 export 'zar_financial_read_models.dart';
 export '../industry/zar_industry_configuration_commands.dart';
