@@ -144,6 +144,21 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     ),
   );
 
+  String nativeRem(
+    ZarPersistentAccountingRepository repo,
+    String key,
+    ZarObligationDirection dir,
+  ) {
+    var sum = ZarExactDecimal.parse('0');
+    for (final o in repo.memoryStore.obligations.values) {
+      if (o.assetIdentity.key != key || o.direction != dir || !o.isOpen) {
+        continue;
+      }
+      sum = sum.add(ZarExactDecimal.parseSigned(o.remainingQuantity));
+    }
+    return sum.toString();
+  }
+
   void ackAll(ZarPersistentAccountingRepository repo) {
     for (final id in repo.memoryStore.events.keys) {
       repo.memoryStore.eventSyncStatus[id] =
@@ -157,7 +172,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
         r.values.map((v) => '$v').join('|'),
     ].join(';');
     return [
-      dump('SELECT event_id, economic_type FROM zar_acct_events ORDER BY event_id'),
+      dump(
+        'SELECT event_id, economic_type FROM zar_acct_events ORDER BY event_id',
+      ),
       dump(
         'SELECT journal_id, account_id, debit_toman, credit_toman FROM zar_acct_journal_lines ORDER BY journal_id, account_id',
       ),
@@ -237,14 +254,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     expect(carrying(h.repo, s999.key), BigInt.from(900000));
 
     expect(
-      () => h.db.applyServerAccountingSnapshot(
-        {
-          'workspaceId': ws,
-          'complete': false,
-          'truncated': true,
-        },
-        workspaceId: ws,
-      ),
+      () => h.db.applyServerAccountingSnapshot({
+        'workspaceId': ws,
+        'complete': false,
+        'truncated': true,
+      }, workspaceId: ws),
       throwsFormatException,
     );
     h.repo.rehydrateFromSqlite();
@@ -292,224 +306,236 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     h.db.close();
   });
 
-  test('R2 historical 1400 plus fresh 1410 still proves per identity', () async {
-    final h = await boot(caps: mixedCaps());
-    seedCash(h.writer, BigInt.from(1000000000));
-    h.writer.postOpeningInventory(
-      asset: gold750,
-      quantity: '10',
-      carryingCostToman: BigInt.from(10000000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      idempotencyKey: 'r2h-gold',
-    );
-    h.writer.postOpeningInventory(
-      asset: s925,
-      quantity: '10',
-      carryingCostToman: BigInt.from(20000000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      idempotencyKey: 'r2h-silver',
-    );
-    final goldId = h.repo.memoryStore
-        .requireRole(ZarAccountSystemRole.inventoryGold)
-        .accountId;
-    final silverId = h.repo.memoryStore
-        .requireRole(ZarAccountSystemRole.inventorySilver)
-        .accountId;
-    h.db.rawDatabase.execute(
-      'UPDATE zar_acct_journal_lines SET account_id = ? WHERE account_id = ?',
-      [goldId, silverId],
-    );
-    h.repo.rehydrateFromSqlite();
-    expect(h.repo.memoryStore.historicalSilverCarryingOnGoldUnproven(), isTrue);
-    final backup = h.db.exportBackup(ws);
-    h.db.restoreBackup(backup, targetWorkspaceId: ws);
-    h.repo.rehydrateFromSqlite();
-    expect(carrying(h.repo, s925.key), BigInt.from(20000000));
-    final before = financialIdentity(h.db);
-    final corrupted = mutateLayerCarry(backup, s925.key, '19000000');
-    expect(
-      () => h.db.restoreBackup(corrupted, targetWorkspaceId: ws),
-      throwsFormatException,
-    );
-    expect(financialIdentity(h.db), before);
-    h.db.close();
-  });
-
-  test('R2 documented zero versus missing cost and zero-cost return hold', () async {
-    final zero = await boot();
-    seedCash(zero.writer, BigInt.from(1000000000));
-    zero.writer.postOpeningInventory(
-      asset: s925,
-      quantity: '1000000',
-      carryingCostToman: BigInt.one,
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      idempotencyKey: 'r2z-open',
-    );
-    final sell = zero.cmds.postSaleAgreement(
-      permissions: owner(),
-      workspaceId: ws,
-      personId: 'cust',
-      asset: s925,
-      quantity: '40',
-      amountToman: BigInt.from(2400000),
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 1)),
-      tradeId: 'r2z-sell',
-      idempotencyKey: 'r2z-sell',
-      silverFinenessConfirmed: true,
-    );
-    final dlv = zero.cmds.postDelivery(
-      permissions: owner(),
-      workspaceId: ws,
-      obligationId: sell.value!.obligationsCreated
-          .firstWhere(
-            (o) =>
-                o.assetIdentity.key == s925.key &&
-                o.direction == ZarObligationDirection.deliver,
-          )
-          .obligationId,
-      quantity: '40',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 1)),
-      idempotencyKey: 'r2z-sd',
-    );
-    expect(dlv.allowed, isTrue, reason: dlv.denialFa);
-    expect(
-      dlv.value!.journals.any((j) => (j.memo ?? '').contains('cogs:validZero')),
-      isTrue,
-    );
-    final held = zero.cmds.postSaleReturn(
-      permissions: owner(),
-      workspaceId: ws,
-      originalEventId: dlv.value!.event.eventId,
-      personId: 'cust',
-      quantity: '40',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(hours: 2)),
-      reason: 'برگشت بهای صفر',
-      assetIdentityKey: s925.key,
-      idempotencyKey: 'r2z-ret',
-    );
-    expect(held.allowed, isFalse);
-    zero.db.close();
-
-    final tiny = await boot();
-    seedCash(tiny.writer, BigInt.from(1000000000));
-    final tinyBuy = tiny.cmds.postPurchaseAgreement(
-      permissions: owner(),
-      workspaceId: ws,
-      personId: 'sup',
-      asset: s925,
-      quantity: '1000000',
-      amountToman: BigInt.one,
-      actorId: actor,
-      effectiveAt: day,
-      tradeId: 'r2z-tiny-buy',
-      idempotencyKey: 'r2z-tiny-buy',
-      silverFinenessConfirmed: true,
-    );
-    // Canonical opening/acquisition still requires positive Toman. This probe
-    // does not claim successful pending zero-cost acquisition replay.
-    if (tinyBuy.allowed) {
-      final tinyRecv = tiny.cmds.postDelivery(
-        permissions: owner(),
-        workspaceId: ws,
-        obligationId: tinyBuy.value!.obligationsCreated
-            .firstWhere(
-              (o) =>
-                  o.assetIdentity.key == s925.key &&
-                  o.direction == ZarObligationDirection.receive,
-            )
-            .obligationId,
-        quantity: '1',
+  test(
+    'R2 historical 1400 plus fresh 1410 still proves per identity',
+    () async {
+      final h = await boot(caps: mixedCaps());
+      seedCash(h.writer, BigInt.from(1000000000));
+      h.writer.postOpeningInventory(
+        asset: gold750,
+        quantity: '10',
+        carryingCostToman: BigInt.from(10000000),
         cashboxId: cash,
         actorId: actor,
         effectiveAt: day,
-        idempotencyKey: 'r2z-tiny-recv',
+        idempotencyKey: 'r2h-gold',
       );
-      if (!tinyRecv.allowed) {
-        expect(owned(tiny.repo, s925.key), '0');
-      } else {
-        expect(owned(tiny.repo, s925.key), '1');
-        expect(
-          carrying(tiny.repo, s925.key) == BigInt.zero ||
-              carrying(tiny.repo, s925.key) == BigInt.one,
-          isTrue,
+      h.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '10',
+        carryingCostToman: BigInt.from(20000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'r2h-silver',
+      );
+      final goldId = h.repo.memoryStore
+          .requireRole(ZarAccountSystemRole.inventoryGold)
+          .accountId;
+      final silverId = h.repo.memoryStore
+          .requireRole(ZarAccountSystemRole.inventorySilver)
+          .accountId;
+      h.db.rawDatabase.execute(
+        'UPDATE zar_acct_journal_lines SET account_id = ? WHERE account_id = ?',
+        [goldId, silverId],
+      );
+      h.repo.rehydrateFromSqlite();
+      expect(
+        h.repo.memoryStore.historicalSilverCarryingOnGoldUnproven(),
+        isTrue,
+      );
+      final backup = h.db.exportBackup(ws);
+      h.db.restoreBackup(backup, targetWorkspaceId: ws);
+      h.repo.rehydrateFromSqlite();
+      expect(carrying(h.repo, s925.key), BigInt.from(20000000));
+      final before = financialIdentity(h.db);
+      final corrupted = mutateLayerCarry(backup, s925.key, '19000000');
+      expect(
+        () => h.db.restoreBackup(corrupted, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(financialIdentity(h.db), before);
+      h.db.close();
+    },
+  );
+
+  test(
+    'R2 documented zero versus missing cost and zero-cost return hold',
+    () async {
+      final zero = await boot();
+      seedCash(zero.writer, BigInt.from(1000000000));
+      zero.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '1000000',
+        carryingCostToman: BigInt.one,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'r2z-open',
+      );
+      final sell = zero.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'cust',
+        asset: s925,
+        quantity: '40',
+        amountToman: BigInt.from(2400000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'r2z-sell',
+        idempotencyKey: 'r2z-sell',
+        silverFinenessConfirmed: true,
+      );
+      final dlv = zero.cmds.postDelivery(
+        permissions: owner(),
+        workspaceId: ws,
+        obligationId: sell.value!.obligationsCreated
+            .firstWhere(
+              (o) =>
+                  o.assetIdentity.key == s925.key &&
+                  o.direction == ZarObligationDirection.deliver,
+            )
+            .obligationId,
+        quantity: '40',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        idempotencyKey: 'r2z-sd',
+      );
+      expect(dlv.allowed, isTrue, reason: dlv.denialFa);
+      expect(
+        dlv.value!.journals.any(
+          (j) => (j.memo ?? '').contains('cogs:validZero'),
+        ),
+        isTrue,
+      );
+      final held = zero.cmds.postSaleReturn(
+        permissions: owner(),
+        workspaceId: ws,
+        originalEventId: dlv.value!.event.eventId,
+        personId: 'cust',
+        quantity: '40',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 2)),
+        reason: 'برگشت بهای صفر',
+        assetIdentityKey: s925.key,
+        idempotencyKey: 'r2z-ret',
+      );
+      expect(held.allowed, isFalse);
+      zero.db.close();
+
+      final tiny = await boot();
+      seedCash(tiny.writer, BigInt.from(1000000000));
+      final tinyBuy = tiny.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'sup',
+        asset: s925,
+        quantity: '1000000',
+        amountToman: BigInt.one,
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'r2z-tiny-buy',
+        idempotencyKey: 'r2z-tiny-buy',
+        silverFinenessConfirmed: true,
+      );
+      // Canonical opening/acquisition still requires positive Toman. This probe
+      // does not claim successful pending zero-cost acquisition replay.
+      if (tinyBuy.allowed) {
+        final tinyRecv = tiny.cmds.postDelivery(
+          permissions: owner(),
+          workspaceId: ws,
+          obligationId: tinyBuy.value!.obligationsCreated
+              .firstWhere(
+                (o) =>
+                    o.assetIdentity.key == s925.key &&
+                    o.direction == ZarObligationDirection.receive,
+              )
+              .obligationId,
+          quantity: '1',
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day,
+          idempotencyKey: 'r2z-tiny-recv',
         );
+        if (!tinyRecv.allowed) {
+          expect(owned(tiny.repo, s925.key), '0');
+        } else {
+          expect(owned(tiny.repo, s925.key), '1');
+          expect(
+            carrying(tiny.repo, s925.key) == BigInt.zero ||
+                carrying(tiny.repo, s925.key) == BigInt.one,
+            isTrue,
+          );
+        }
+      } else {
+        expect(tinyBuy.allowed, isFalse);
       }
-    } else {
-      expect(tinyBuy.allowed, isFalse);
-    }
-    tiny.db.close();
+      tiny.db.close();
 
-    final missing = await boot();
-    seedCash(missing.writer, BigInt.from(1000000000));
-    missing.writer.postOpeningInventory(
-      asset: s925,
-      quantity: '10',
-      carryingCostToman: BigInt.from(500000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      idempotencyKey: 'r2a-open',
-    );
-    final beforeMissing = financialIdentity(missing.db);
-    final backup = missing.db.exportBackup(ws);
-    final nullCarry = jsonDecode(jsonEncode(backup)) as Map<String, Object?>;
-    final costRows = [
-      for (final raw in ((nullCarry['costBasis'] as Map)['rows'] as List))
-        Map<String, Object?>.from(raw as Map),
-    ];
-    for (final row in costRows) {
-      if ('${row['asset_identity_key']}' != s925.key) continue;
-      final payload = Map<String, Object?>.from(
-        jsonDecode('${row['payload_json']}') as Map,
+      final missing = await boot();
+      seedCash(missing.writer, BigInt.from(1000000000));
+      missing.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '10',
+        carryingCostToman: BigInt.from(500000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'r2a-open',
       );
-      payload['carryingCostToman'] = null;
-      row['payload_json'] = jsonEncode(payload);
-    }
-    (nullCarry['costBasis'] as Map)['rows'] = costRows;
-    expect(
-      () => missing.db.restoreBackup(nullCarry, targetWorkspaceId: ws),
-      throwsFormatException,
-    );
-    expect(financialIdentity(missing.db), beforeMissing);
-
-    final zeroLayer = mutateLayerCarry(backup, s925.key, '0');
-    final stripped = jsonDecode(jsonEncode(zeroLayer)) as Map<String, Object?>;
-    final silverAccount = missing.repo.memoryStore
-        .requireRole(ZarAccountSystemRole.inventorySilver)
-        .accountId;
-    final cashAccount = missing.repo.memoryStore
-        .requireRole(ZarAccountSystemRole.cashbox(cash))
-        .accountId;
-    final lineRows = [
-      for (final raw in ((stripped['lines'] as Map)['rows'] as List))
-        Map<String, Object?>.from(raw as Map),
-    ];
-    for (final row in lineRows) {
-      if ('${row['account_id']}' == silverAccount ||
-          '${row['account_id']}' == 'acct-1410') {
-        row['account_id'] = cashAccount;
+      final beforeMissing = financialIdentity(missing.db);
+      final backup = missing.db.exportBackup(ws);
+      final nullCarry = jsonDecode(jsonEncode(backup)) as Map<String, Object?>;
+      final costRows = [
+        for (final raw in ((nullCarry['costBasis'] as Map)['rows'] as List))
+          Map<String, Object?>.from(raw as Map),
+      ];
+      for (final row in costRows) {
+        if ('${row['asset_identity_key']}' != s925.key) continue;
+        final payload = Map<String, Object?>.from(
+          jsonDecode('${row['payload_json']}') as Map,
+        );
+        payload['carryingCostToman'] = null;
+        row['payload_json'] = jsonEncode(payload);
       }
-    }
-    (stripped['lines'] as Map)['rows'] = lineRows;
-    expect(
-      () => missing.db.restoreBackup(stripped, targetWorkspaceId: ws),
-      throwsFormatException,
-    );
-    expect(financialIdentity(missing.db), beforeMissing);
-    expect(carrying(missing.repo, s925.key), BigInt.from(500000));
-    missing.db.close();
-  });
+      (nullCarry['costBasis'] as Map)['rows'] = costRows;
+      expect(
+        () => missing.db.restoreBackup(nullCarry, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(financialIdentity(missing.db), beforeMissing);
+
+      final zeroLayer = mutateLayerCarry(backup, s925.key, '0');
+      final stripped =
+          jsonDecode(jsonEncode(zeroLayer)) as Map<String, Object?>;
+      final silverAccount = missing.repo.memoryStore
+          .requireRole(ZarAccountSystemRole.inventorySilver)
+          .accountId;
+      final cashAccount = missing.repo.memoryStore
+          .requireRole(ZarAccountSystemRole.cashbox(cash))
+          .accountId;
+      final lineRows = [
+        for (final raw in ((stripped['lines'] as Map)['rows'] as List))
+          Map<String, Object?>.from(raw as Map),
+      ];
+      for (final row in lineRows) {
+        if ('${row['account_id']}' == silverAccount ||
+            '${row['account_id']}' == 'acct-1410') {
+          row['account_id'] = cashAccount;
+        }
+      }
+      (stripped['lines'] as Map)['rows'] = lineRows;
+      expect(
+        () => missing.db.restoreBackup(stripped, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(financialIdentity(missing.db), beforeMissing);
+      expect(carrying(missing.repo, s925.key), BigInt.from(500000));
+      missing.db.close();
+    },
+  );
 
   test('R3 production shell wires canonical silver submission', () {
     final src = File('lib/repository_phase_a2_app_v2.dart').readAsStringSync();
@@ -565,18 +591,22 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<CheckboxListTile>(
-        find.byKey(const ValueKey('silver-fineness-confirm')),
-      ).value,
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('silver-fineness-confirm')),
+          )
+          .value,
       isTrue,
     );
     await tester.ensureVisible(find.text('۹۹۹'));
     await tester.tap(find.text('۹۹۹'));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<CheckboxListTile>(
-        find.byKey(const ValueKey('silver-fineness-confirm')),
-      ).value,
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('silver-fineness-confirm')),
+          )
+          .value,
       isFalse,
     );
     await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
@@ -584,9 +614,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     await tester.tap(find.text('عیار دیگر'));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<CheckboxListTile>(
-        find.byKey(const ValueKey('silver-fineness-confirm')),
-      ).value,
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('silver-fineness-confirm')),
+          )
+          .value,
       isFalse,
     );
     await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
@@ -596,9 +628,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     await tester.enterText(custom, '۹۸۰');
     await tester.pumpAndSettle();
     expect(
-      tester.widget<CheckboxListTile>(
-        find.byKey(const ValueKey('silver-fineness-confirm')),
-      ).value,
+      tester
+          .widget<CheckboxListTile>(
+            find.byKey(const ValueKey('silver-fineness-confirm')),
+          )
+          .value,
       isFalse,
     );
     expect(saved, isNull);
@@ -760,12 +794,13 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
                                   effectiveAt: day,
                                   deliveredQuantity:
                                       draft.deliveredQuantity ?? draft.amount,
-                                  settledToman: ZarSilverQuickAddSubmission
-                                      .postedTradeToman(
-                                    agreedTotalToman:
-                                        draft.settledToman ?? draft.totalToman,
-                                    previewFallback: BigInt.from(500000),
-                                  ),
+                                  settledToman:
+                                      ZarSilverQuickAddSubmission.postedTradeToman(
+                                        agreedTotalToman:
+                                            draft.settledToman ??
+                                            draft.totalToman,
+                                        previewFallback: BigInt.from(500000),
+                                      ),
                                 );
                             if (!posted.allowed) {
                               throw FormatException(
@@ -851,109 +886,400 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     },
   );
 
-  test('R3 production submission rejects unconfirmed, mismatch, mithqal', () async {
-    final h = await boot();
-    seedCash(h.writer, BigInt.from(100000000));
-    final unconfirmed = const ZarSilverQuickAddSubmission().submit(
-      cmds: h.cmds,
-      permissions: owner(),
-      workspaceId: ws,
-      opsDocumentId: 'r3-unconf',
-      operation: 'خرید',
-      personId: 'sup',
-      quantityGrams: '2',
-      fineness: '925',
-      silverFinenessConfirmed: false,
-      totalToman: BigInt.from(100000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      deliveredQuantity: '2',
-      settledToman: BigInt.from(100000),
-    );
-    expect(unconfirmed.allowed, isFalse);
-    final mismatch = const ZarSilverQuickAddSubmission().submit(
-      cmds: h.cmds,
-      permissions: owner(),
-      workspaceId: ws,
-      opsDocumentId: 'r3-mismatch',
-      operation: 'خرید',
-      personId: 'sup',
-      quantityGrams: '2',
-      fineness: '999',
-      silverFinenessConfirmed: true,
-      silverConfirmedFineness: '925',
-      totalToman: BigInt.from(100000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      deliveredQuantity: '2',
-      settledToman: BigInt.from(100000),
-    );
-    expect(mismatch.allowed, isFalse);
-    final missing = const ZarSilverQuickAddSubmission().submit(
-      cmds: h.cmds,
-      permissions: owner(),
-      workspaceId: ws,
-      opsDocumentId: 'r3-missing',
-      operation: 'خرید',
-      personId: 'sup',
-      quantityGrams: '2',
-      fineness: '',
-      silverFinenessConfirmed: true,
-      totalToman: BigInt.from(100000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-    );
-    expect(missing.allowed, isFalse);
-    final malformed = const ZarSilverQuickAddSubmission().submit(
-      cmds: h.cmds,
-      permissions: owner(),
-      workspaceId: ws,
-      opsDocumentId: 'r3-malformed',
-      operation: 'خرید',
-      personId: 'sup',
-      quantityGrams: '2',
-      fineness: '925.0',
-      silverFinenessConfirmed: true,
-      silverConfirmedFineness: '925.0',
-      totalToman: BigInt.from(100000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-    );
-    expect(malformed.allowed, isFalse);
-    expect(
-      () => ZarAssetIdentity.parse('sbullion:1'),
-      throwsFormatException,
-    );
-    expect(
-      zarGoldWeightInGrams('2', ZarGoldUnit.mesghal),
-      '9.2166',
-    );
-    final bought = const ZarSilverQuickAddSubmission().submit(
-      cmds: h.cmds,
-      permissions: owner(),
-      workspaceId: ws,
-      opsDocumentId: 'r3-mithqal',
-      operation: 'خرید',
-      personId: 'sup',
-      quantityGrams: zarGoldWeightInGrams('2', ZarGoldUnit.mesghal),
-      fineness: '925',
-      silverFinenessConfirmed: true,
-      silverConfirmedFineness: '925',
-      totalToman: BigInt.from(460830),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      deliveredQuantity: zarGoldWeightInGrams('2', ZarGoldUnit.mesghal),
-      settledToman: BigInt.from(460830),
-    );
-    expect(bought.allowed, isTrue, reason: bought.denialFa);
-    expect(owned(h.repo, s925.key), '9.2166');
-    h.db.close();
-  });
+  testWidgets(
+    'R3b native silver receipt without valuation persists identity and reduces obligation',
+    (tester) async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(1000000000));
+      final buy = h.cmds.postPurchaseAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'sup',
+        asset: s925,
+        quantity: '100',
+        amountToman: BigInt.from(5000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'r3b-buy',
+        idempotencyKey: 'r3b-buy',
+        silverFinenessConfirmed: true,
+      );
+      expect(buy.allowed, isTrue, reason: buy.denialFa);
+      expect(owned(h.repo, s925.key), '0');
+      expect(
+        nativeRem(h.repo, s925.key, ZarObligationDirection.receive),
+        '100',
+      );
+      QuickAddDraft? saved;
+      Object? saveError;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                key: const ValueKey('open-silver-receive'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        body: ConfirmedQuickAddSheet(
+                          people: [AppPerson(id: 'sup', name: 'علی')],
+                          preferenceStore: InMemoryQuickEntryPreferenceStore(),
+                          initialOperation: 'دریافت',
+                          initialAsset: 'نقره',
+                          initialPersonId: 'sup',
+                          enabledTradingAssetLabels: const ['نقره'],
+                          onSave: (draft) async {
+                            saved = draft;
+                            try {
+                              final posted = const ZarSilverQuickAddSubmission()
+                                  .submitNativeSettlement(
+                                    cmds: h.cmds,
+                                    permissions: owner(),
+                                    workspaceId: ws,
+                                    opsDocumentId:
+                                        draft.operationIdentity ?? 'r3b-recv',
+                                    operation: draft.operation,
+                                    personId: draft.personId,
+                                    quantityGrams: draft.amount,
+                                    fineness: draft.goldFineness ?? '',
+                                    silverFinenessConfirmed:
+                                        draft.silverFinenessConfirmed,
+                                    silverConfirmedFineness:
+                                        draft.silverConfirmedFineness,
+                                    cashboxId: cash,
+                                    actorId: actor,
+                                    effectiveAt: day,
+                                  );
+                              if (!posted.allowed) {
+                                throw FormatException(
+                                  posted.denialFa ?? 'silver receipt denied',
+                                );
+                              }
+                            } catch (error) {
+                              saveError = error;
+                              rethrow;
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-silver-receive')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'وزن'), '40');
+      await tester.pump();
+      await tester.tap(find.text('ثبت دریافت نقره'));
+      await tester.pumpAndSettle();
+      expect(saved, isNull);
+      expect(
+        find.text('عیار نقره پیش‌پر شده باید پیش از ثبت صریحاً تأیید شود.'),
+        findsOneWidget,
+      );
+      expect(owned(h.repo, s925.key), '0');
+      expect(
+        nativeRem(h.repo, s925.key, ZarObligationDirection.receive),
+        '100',
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('silver-fineness-confirm')),
+      );
+      await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ثبت دریافت نقره'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('۴۰'),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('گرم'),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('عیار:'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('تومان'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('تأیید و ثبت'));
+      await tester.pumpAndSettle();
+      expect(saveError, isNull, reason: '$saveError');
+      expect(saved, isNotNull);
+      expect(saved!.goldFineness, '925');
+      expect(saved!.silverFinenessConfirmed, isTrue);
+      expect(saved!.totalToman, isNull);
+      h.repo.rehydrateFromSqlite();
+      expect(owned(h.repo, s925.key), '40');
+      expect(nativeRem(h.repo, s925.key, ZarObligationDirection.receive), '60');
+      h.db.close();
+    },
+  );
+
+  testWidgets(
+    'R3b native silver delivery without valuation persists identity and reduces obligation',
+    (tester) async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(1000000000));
+      h.writer.postOpeningInventory(
+        asset: s925,
+        quantity: '100',
+        carryingCostToman: BigInt.from(5000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        idempotencyKey: 'r3b-open',
+      );
+      final sell = h.cmds.postSaleAgreement(
+        permissions: owner(),
+        workspaceId: ws,
+        personId: 'cust',
+        asset: s925,
+        quantity: '40',
+        amountToman: BigInt.from(2400000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(hours: 1)),
+        tradeId: 'r3b-sell',
+        idempotencyKey: 'r3b-sell',
+        silverFinenessConfirmed: true,
+      );
+      expect(sell.allowed, isTrue, reason: sell.denialFa);
+      expect(owned(h.repo, s925.key), '100');
+      expect(nativeRem(h.repo, s925.key, ZarObligationDirection.deliver), '40');
+      QuickAddDraft? saved;
+      Object? saveError;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                key: const ValueKey('open-silver-deliver'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        body: ConfirmedQuickAddSheet(
+                          people: [AppPerson(id: 'cust', name: 'رضا')],
+                          preferenceStore: InMemoryQuickEntryPreferenceStore(),
+                          initialOperation: 'تحویل',
+                          initialAsset: 'نقره',
+                          initialPersonId: 'cust',
+                          enabledTradingAssetLabels: const ['نقره'],
+                          onSave: (draft) async {
+                            saved = draft;
+                            try {
+                              final posted = const ZarSilverQuickAddSubmission()
+                                  .submitNativeSettlement(
+                                    cmds: h.cmds,
+                                    permissions: owner(),
+                                    workspaceId: ws,
+                                    opsDocumentId:
+                                        draft.operationIdentity ?? 'r3b-dlv',
+                                    operation: draft.operation,
+                                    personId: draft.personId,
+                                    quantityGrams: draft.amount,
+                                    fineness: draft.goldFineness ?? '',
+                                    silverFinenessConfirmed:
+                                        draft.silverFinenessConfirmed,
+                                    silverConfirmedFineness:
+                                        draft.silverConfirmedFineness,
+                                    cashboxId: cash,
+                                    actorId: actor,
+                                    effectiveAt: day.add(
+                                      const Duration(hours: 1),
+                                    ),
+                                  );
+                              if (!posted.allowed) {
+                                throw FormatException(
+                                  posted.denialFa ?? 'silver delivery denied',
+                                );
+                              }
+                            } catch (error) {
+                              saveError = error;
+                              rethrow;
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('open-silver-deliver')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'وزن'), '40');
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('silver-fineness-confirm')),
+      );
+      await tester.tap(find.byKey(const ValueKey('silver-fineness-confirm')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ثبت پرداخت نقره'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('۴۰'),
+        ),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('عیار:'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('تومان'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.text('تأیید و ثبت'));
+      await tester.pumpAndSettle();
+      expect(saveError, isNull, reason: '$saveError');
+      expect(saved, isNotNull);
+      expect(saved!.goldFineness, '925');
+      expect(saved!.totalToman, isNull);
+      h.repo.rehydrateFromSqlite();
+      expect(owned(h.repo, s925.key), '60');
+      expect(nativeRem(h.repo, s925.key, ZarObligationDirection.deliver), '0');
+      h.db.close();
+    },
+  );
+
+  test(
+    'R3 production submission rejects unconfirmed, mismatch, mithqal',
+    () async {
+      final h = await boot();
+      seedCash(h.writer, BigInt.from(100000000));
+      final unconfirmed = const ZarSilverQuickAddSubmission().submit(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'r3-unconf',
+        operation: 'خرید',
+        personId: 'sup',
+        quantityGrams: '2',
+        fineness: '925',
+        silverFinenessConfirmed: false,
+        totalToman: BigInt.from(100000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        deliveredQuantity: '2',
+        settledToman: BigInt.from(100000),
+      );
+      expect(unconfirmed.allowed, isFalse);
+      final mismatch = const ZarSilverQuickAddSubmission().submit(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'r3-mismatch',
+        operation: 'خرید',
+        personId: 'sup',
+        quantityGrams: '2',
+        fineness: '999',
+        silverFinenessConfirmed: true,
+        silverConfirmedFineness: '925',
+        totalToman: BigInt.from(100000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        deliveredQuantity: '2',
+        settledToman: BigInt.from(100000),
+      );
+      expect(mismatch.allowed, isFalse);
+      final missing = const ZarSilverQuickAddSubmission().submit(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'r3-missing',
+        operation: 'خرید',
+        personId: 'sup',
+        quantityGrams: '2',
+        fineness: '',
+        silverFinenessConfirmed: true,
+        totalToman: BigInt.from(100000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+      );
+      expect(missing.allowed, isFalse);
+      final malformed = const ZarSilverQuickAddSubmission().submit(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'r3-malformed',
+        operation: 'خرید',
+        personId: 'sup',
+        quantityGrams: '2',
+        fineness: '925.0',
+        silverFinenessConfirmed: true,
+        silverConfirmedFineness: '925.0',
+        totalToman: BigInt.from(100000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+      );
+      expect(malformed.allowed, isFalse);
+      expect(() => ZarAssetIdentity.parse('sbullion:1'), throwsFormatException);
+      expect(zarGoldWeightInGrams('2', ZarGoldUnit.mesghal), '9.2166');
+      final bought = const ZarSilverQuickAddSubmission().submit(
+        cmds: h.cmds,
+        permissions: owner(),
+        workspaceId: ws,
+        opsDocumentId: 'r3-mithqal',
+        operation: 'خرید',
+        personId: 'sup',
+        quantityGrams: zarGoldWeightInGrams('2', ZarGoldUnit.mesghal),
+        fineness: '925',
+        silverFinenessConfirmed: true,
+        silverConfirmedFineness: '925',
+        totalToman: BigInt.from(460830),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day,
+        deliveredQuantity: zarGoldWeightInGrams('2', ZarGoldUnit.mesghal),
+        settledToman: BigInt.from(460830),
+      );
+      expect(bought.allowed, isTrue, reason: bought.denialFa);
+      expect(owned(h.repo, s925.key), '9.2166');
+      h.db.close();
+    },
+  );
 
   testWidgets('R4 T05 production consumers, Person, restricted readers', (
     tester,
@@ -1052,7 +1378,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
     );
     expect(home.pool(s925.key)!.workspaceOwnedQuantity, '60');
     expect(box.pool(s925.key)!.locationOwnedQuantity, '60');
-    expect(reports.pool(s925.key)!.workspaceCarryingToman, BigInt.from(3000000));
+    expect(
+      reports.pool(s925.key)!.workspaceCarryingToman,
+      BigInt.from(3000000),
+    );
     expect(reports.silverAllocatedCogsToman, BigInt.from(2000000));
     expect(reports.managerialMarginToman, BigInt.from(400000));
     expect(person.recognizedArToman, BigInt.zero);
@@ -1139,7 +1468,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('cashbox-silver-inventory')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('cashbox-silver-inventory')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -1155,7 +1487,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('person-silver-canonical')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('person-silver-canonical')),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -1172,7 +1507,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '$actor')
       find.byKey(const ValueKey('silver-report-canonical')),
       300,
     );
-    expect(find.byKey(const ValueKey('silver-report-canonical')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('silver-report-canonical')),
+      findsOneWidget,
+    );
     expect(find.textContaining('3000000'), findsWidgets);
 
     final hidden = const ZarSilverFivePathQueries().project(

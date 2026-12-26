@@ -23,6 +23,14 @@ import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
 import 'zar_pocketbase_repository.dart';
 
+/// Disposable-lab capture of one accounting POST and its actual outcome.
+class ZarAccountingPostCapture {
+  const ZarAccountingPostCapture({required this.body, this.error});
+
+  final Map<String, Object?> body;
+  final Object? error;
+}
+
 /// Cloud repository with local Drift mirror + durable outbox (ADR offline).
 class ZarCloudOfflineRepository
     implements
@@ -90,13 +98,26 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   Future<void> Function()? debugAfterFxSalePreflight;
 
-  /// Lab-only capture of the actual accounting POST body and rejection.
+  /// Opt-in disposable-lab capture. Ordinary runtime leaves this false.
   @visibleForTesting
-  final List<Map<String, Object?>> debugAccountingPostBodies = [];
+  bool debugCaptureAccountingPosts = false;
 
-  /// Lab-only capture of accounting POST errors; success records null.
+  /// Paired accounting POST body and outcome. Populated only when capture is on.
   @visibleForTesting
-  final List<Object?> debugAccountingPostErrors = [];
+  final List<ZarAccountingPostCapture> debugAccountingPostCaptures = [];
+
+  void _recordAccountingPostCapture(
+    Map<String, Object?> postBody,
+    Object? error,
+  ) {
+    if (!debugCaptureAccountingPosts) return;
+    debugAccountingPostCaptures.add(
+      ZarAccountingPostCapture(
+        body: Map<String, Object?>.from(postBody),
+        error: error,
+      ),
+    );
+  }
 
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
@@ -674,14 +695,11 @@ class ZarCloudOfflineRepository
                   }
                   continue;
                 }
-                debugAccountingPostBodies.add(
-                  Map<String, Object?>.from(postBody),
-                );
                 try {
                   response = await _remote.syncAccountingPost(postBody);
-                  debugAccountingPostErrors.add(null);
-                } on ZarPocketBaseException catch (error) {
-                  debugAccountingPostErrors.add(error);
+                  _recordAccountingPostCapture(postBody, null);
+                } catch (error) {
+                  _recordAccountingPostCapture(postBody, error);
                   rethrow;
                 }
               } on ZarPocketBaseException catch (error) {
@@ -728,9 +746,7 @@ class ZarCloudOfflineRepository
               );
               final interruptKey =
                   debugFailAfterAccountingPostIdempotencyKey?.trim() ?? '';
-              if (ok &&
-                  interruptKey.isNotEmpty &&
-                  commandKey == interruptKey) {
+              if (ok && interruptKey.isNotEmpty && commandKey == interruptKey) {
                 debugFailAfterAccountingPostIdempotencyKey = null;
                 throw StateError(
                   'debug forced interrupted acknowledgement after POST',
@@ -2338,8 +2354,7 @@ class ZarCloudOfflineRepository
 
     final snap = await _remote.fetchAccountingSnapshot();
     final commandKey = '${command['idempotencyKey'] ?? ''}'.trim();
-    if (commandKey.isNotEmpty &&
-        _snapshotHasIdempotencyKey(snap, commandKey)) {
+    if (commandKey.isNotEmpty && _snapshotHasIdempotencyKey(snap, commandKey)) {
       return false;
     }
     String remaining = '';
@@ -2349,8 +2364,8 @@ class ZarCloudOfflineRepository
       if (raw is! Map) continue;
       final row = Map<String, Object?>.from(raw);
       final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
-      final key =
-          '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'.trim();
+      final key = '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'
+          .trim();
       if (key != asset) continue;
       remaining = '${data['remainingQuantity'] ?? data['quantity'] ?? ''}';
       carrying = BigInt.parse('${data['carryingCostToman'] ?? '0'}');

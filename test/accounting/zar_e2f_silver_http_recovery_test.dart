@@ -183,12 +183,13 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     workspaceId: pb!.workspaceId,
   );
 
-  String silverObl(ZarPostingReceipt receipt, String key, ZarObligationDirection dir) =>
-      receipt.obligationsCreated
-          .firstWhere(
-            (o) => o.assetIdentity.key == key && o.direction == dir,
-          )
-          .obligationId;
+  String silverObl(
+    ZarPostingReceipt receipt,
+    String key,
+    ZarObligationDirection dir,
+  ) => receipt.obligationsCreated
+      .firstWhere((o) => o.assetIdentity.key == key && o.direction == dir)
+      .obligationId;
 
   Future<int> pendingCount(ZarAccountingSqlite db) =>
       ZarSyncOutbox(db.local!).pendingCount();
@@ -225,7 +226,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
            FROM zar_acct_obligations ORDER BY obligation_id'''),
       dump('''SELECT fulfilment_id, obligation_id, quantity
            FROM zar_acct_obligation_fulfilments ORDER BY fulfilment_id'''),
-      dump('''SELECT audit_id, event_id FROM zar_acct_audits ORDER BY audit_id'''),
+      dump(
+        '''SELECT audit_id, event_id FROM zar_acct_audits ORDER BY audit_id''',
+      ),
       dump('''SELECT id, status, payload_json FROM zar_sync_outbox_entries
            ORDER BY id'''),
     ];
@@ -271,10 +274,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     return client.requestJson(
       'POST',
       '/api/zar/accounting/test/inject-corruption',
-      body: {
-        'workspaceId': pb!.workspaceId,
-        ...body,
-      },
+      body: {'workspaceId': pb!.workspaceId, ...body},
     );
   }
 
@@ -362,7 +362,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     final recv = h.cmds.postDelivery(
       permissions: owner(),
       workspaceId: pb!.workspaceId,
-      obligationId: silverObl(buy.value!, s925.key, ZarObligationDirection.receive),
+      obligationId: silverObl(
+        buy.value!,
+        s925.key,
+        ZarObligationDirection.receive,
+      ),
       quantity: '100',
       cashboxId: cash,
       actorId: pb!.userId,
@@ -409,7 +413,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     final sdlv = h.cmds.postDelivery(
       permissions: owner(),
       workspaceId: pb!.workspaceId,
-      obligationId: silverObl(sell.value!, s925.key, ZarObligationDirection.deliver),
+      obligationId: silverObl(
+        sell.value!,
+        s925.key,
+        ZarObligationDirection.deliver,
+      ),
       quantity: '40',
       cashboxId: cash,
       actorId: pb!.userId,
@@ -470,10 +478,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
       await postFundedSilverLifecycle(h: h, prefix: 't05');
       expect(
-        h.repo.memoryStore.cashboxQuantity(
-          cashboxId: cash,
-          identity: s925,
-        ),
+        h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: s925),
         '60',
       );
       expect(await pendingCount(h.db), greaterThan(0));
@@ -489,10 +494,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
           .where((o) => o.assetIdentity.key == 'silver:925')
           .toList();
       expect(remapped, isNotEmpty);
-      expect(
-        remapped.any((o) => localObl.contains(o.obligationId)),
-        isFalse,
-      );
+      expect(remapped.any((o) => localObl.contains(o.obligationId)), isFalse);
       final snap = await h.remote.fetchAccountingSnapshot();
       expect('${snap['workspaceId'] ?? ''}', pb!.workspaceId);
       expect(snap['complete'] == false, isFalse);
@@ -521,11 +523,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
           (row['data'] as Map?) ?? const {},
         );
         if ('${data['assetIdentityKey'] ?? ''}' != 'silver:925') continue;
-        silverMove = ZarExactDecimal.parseSigned(
-          silverMove,
-        ).add(
-          ZarExactDecimal.parseSigned('${data['quantityDelta'] ?? '0'}'),
-        ).toString();
+        silverMove = ZarExactDecimal.parseSigned(silverMove)
+            .add(ZarExactDecimal.parseSigned('${data['quantityDelta'] ?? '0'}'))
+            .toString();
       }
       expect(silverMove, '60');
       expect(serverCostLayer(snap, 'silver:925').remaining, '60');
@@ -573,7 +573,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         await cloud.drainOutbox();
         h.repo.rehydrateFromSqlite();
         expectLifecycle(h.repo);
-        expect(remaining(cloud), 0, reason: 'H2 inject did not fire for $label');
+        expect(
+          remaining(cloud),
+          0,
+          reason: 'H2 inject did not fire for $label',
+        );
         expect(await pendingCount(h.db), greaterThan(0));
         final obligationIds = [
           for (final r in h.db.rawDatabase.select(
@@ -731,7 +735,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       h.cmds.postDelivery(
         permissions: owner(),
         workspaceId: pb!.workspaceId,
-        obligationId: silverObl(buy.value!, s925.key, ZarObligationDirection.receive),
+        obligationId: silverObl(
+          buy.value!,
+          s925.key,
+          ZarObligationDirection.receive,
+        ),
         quantity: '100',
         cashboxId: cash,
         actorId: pb!.userId,
@@ -768,7 +776,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       h.cmds.postDelivery(
         permissions: owner(),
         workspaceId: pb!.workspaceId,
-        obligationId: silverObl(sell.value!, s925.key, ZarObligationDirection.deliver),
+        obligationId: silverObl(
+          sell.value!,
+          s925.key,
+          ZarObligationDirection.deliver,
+        ),
         quantity: '100',
         cashboxId: cash,
         actorId: pb!.userId,
@@ -777,10 +789,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         idempotencyKey: 'dep-sd',
       );
       expect(
-        h.repo.memoryStore.cashboxQuantity(
-          cashboxId: cash,
-          identity: s925,
-        ),
+        h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: s925),
         '0',
       );
       expect(
@@ -810,10 +819,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         1,
       );
       expect(
-        h.repo.memoryStore.cashboxQuantity(
-          cashboxId: cash,
-          identity: s925,
-        ),
+        h.repo.memoryStore.cashboxQuantity(cashboxId: cash, identity: s925),
         '0',
       );
       expect(
@@ -835,6 +841,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
       final a = await boot('atom');
       final cloudA = cloudFor(db: a.db, repo: a.repo, remote: a.remote);
+      cloudA.debugCaptureAccountingPosts = true;
       a.writer.postContribution(
         cashboxId: cash,
         amountToman: BigInt.from(1000000000),
@@ -858,7 +865,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       a.cmds.postDelivery(
         permissions: owner(),
         workspaceId: pb!.workspaceId,
-        obligationId: silverObl(buy.value!, s925.key, ZarObligationDirection.receive),
+        obligationId: silverObl(
+          buy.value!,
+          s925.key,
+          ZarObligationDirection.receive,
+        ),
         quantity: '100',
         cashboxId: cash,
         actorId: pb!.userId,
@@ -911,7 +922,11 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       a.cmds.postDelivery(
         permissions: owner(),
         workspaceId: pb!.workspaceId,
-        obligationId: silverObl(sell.value!, s925.key, ZarObligationDirection.deliver),
+        obligationId: silverObl(
+          sell.value!,
+          s925.key,
+          ZarObligationDirection.deliver,
+        ),
         quantity: '40',
         cashboxId: cash,
         actorId: pb!.userId,
@@ -983,7 +998,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       final previous = cloudA.debugAfterFxSalePreflight;
       cloudA.debugAfterFxSalePreflight = () async {
         final beforeConcurrent = await a.remote.fetchAccountingSnapshot();
-        expect(serverCostLayer(beforeConcurrent, 'silver:925').remaining, '100');
+        expect(
+          serverCostLayer(beforeConcurrent, 'silver:925').remaining,
+          '100',
+        );
         precheckSawHundred = true;
         await previous!();
         final afterConcurrent = await a.remote.fetchAccountingSnapshot();
@@ -996,14 +1014,9 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       expect(precheckSawHundred, isTrue);
       expect(afterConcurrentIdentity, isNotNull);
       final stalePosts = [
-        for (var i = 0; i < cloudA.debugAccountingPostBodies.length; i++)
-          if ('${cloudA.debugAccountingPostBodies[i]['expectedCogsToman'] ?? ''}'
-              .trim()
-              .isNotEmpty)
-            (
-              body: cloudA.debugAccountingPostBodies[i],
-              error: cloudA.debugAccountingPostErrors[i],
-            ),
+        for (final capture in cloudA.debugAccountingPostCaptures)
+          if ('${capture.body['expectedCogsToman'] ?? ''}'.trim().isNotEmpty)
+            capture,
       ];
       expect(stalePosts, isNotEmpty);
       final stale = stalePosts.last;
@@ -1089,81 +1102,74 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
     timeout: const Timeout(Duration(minutes: 6)),
   );
 
-  test(
-    'corrupted carrying snapshot is rejected atomically',
-    () async {
-      await skipOrFailIfNoPb();
-      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-      final h = await boot('neg');
-      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
-      await postFundedSilverLifecycle(h: h, prefix: 'neg');
-      await cloud.drainOutbox();
-      h.repo.rehydrateFromSqlite();
-      expectLifecycle(h.repo);
-      final snap = await h.remote.fetchAccountingSnapshot();
-      final before = financialIdentity(h.db);
-      final corrupted = jsonDecode(jsonEncode(snap)) as Map<String, Object?>;
-      final layers = [
-        for (final raw in (corrupted['costBasis'] as List? ?? const []))
-          Map<String, Object?>.from(raw as Map),
-      ];
-      final layerIndex = layers.indexWhere((row) {
-        final payload = Map<String, Object?>.from(
-          (row['data'] as Map?) ?? const {},
-        );
-        return '${row['assetIdentityKey'] ?? payload['assetIdentityKey'] ?? ''}' ==
-            'silver:925';
-      });
-      expect(layerIndex, isNonNegative);
-      final layer = Map<String, Object?>.from(layers[layerIndex]);
-      final payload = Map<String, Object?>.from((layer['data'] as Map?) ?? {});
-      payload['carryingCostToman'] = '1';
-      layer['data'] = payload;
-      corrupted['costBasis'] = [
-        for (var i = 0; i < layers.length; i++)
-          if (i == layerIndex) layer else layers[i],
-      ];
-      expect(
-        () => h.db.applyServerAccountingSnapshot(
-          corrupted,
-          workspaceId: pb!.workspaceId,
-        ),
-        throwsFormatException,
+  test('corrupted carrying snapshot is rejected atomically', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('neg');
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await postFundedSilverLifecycle(h: h, prefix: 'neg');
+    await cloud.drainOutbox();
+    h.repo.rehydrateFromSqlite();
+    expectLifecycle(h.repo);
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final before = financialIdentity(h.db);
+    final corrupted = jsonDecode(jsonEncode(snap)) as Map<String, Object?>;
+    final layers = [
+      for (final raw in (corrupted['costBasis'] as List? ?? const []))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final layerIndex = layers.indexWhere((row) {
+      final payload = Map<String, Object?>.from(
+        (row['data'] as Map?) ?? const {},
       );
-      h.repo.rehydrateFromSqlite();
-      expectLifecycle(h.repo);
-      expect(financialIdentity(h.db), before);
+      return '${row['assetIdentityKey'] ?? payload['assetIdentityKey'] ?? ''}' ==
+          'silver:925';
+    });
+    expect(layerIndex, isNonNegative);
+    final layer = Map<String, Object?>.from(layers[layerIndex]);
+    final payload = Map<String, Object?>.from((layer['data'] as Map?) ?? {});
+    payload['carryingCostToman'] = '1';
+    layer['data'] = payload;
+    corrupted['costBasis'] = [
+      for (var i = 0; i < layers.length; i++)
+        if (i == layerIndex) layer else layers[i],
+    ];
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        corrupted,
+        workspaceId: pb!.workspaceId,
+      ),
+      throwsFormatException,
+    );
+    h.repo.rehydrateFromSqlite();
+    expectLifecycle(h.repo);
+    expect(financialIdentity(h.db), before);
 
-      await injectLab({
-        'kind': 'costLayer',
-        'assetIdentityKey': 'silver:925',
-        'carryingCostToman': '1',
-      });
-      final corruptSnap = await h.remote.fetchAccountingSnapshot();
-      expect(serverCostLayer(corruptSnap, 'silver:925').carrying, BigInt.one);
-      final beforeSync = financialIdentity(h.db);
-      Object? pullError;
-      try {
-        await cloud.loadCompleteSnapshot();
-      } on Object catch (error) {
-        pullError = error;
-      }
-      expect(
-        cloud.syncStatus.value == ZarCloudSyncStatus.degraded ||
-            pullError != null,
-        isTrue,
-      );
-      expect(
-        '${cloud.accountingSyncError.value ?? pullError ?? ''}',
-        isNotEmpty,
-      );
-      h.repo.rehydrateFromSqlite();
-      expectLifecycle(h.repo);
-      expect(financialIdentity(h.db), beforeSync);
-      h.db.close();
-    },
-    timeout: const Timeout(Duration(minutes: 3)),
-  );
+    await injectLab({
+      'kind': 'costLayer',
+      'assetIdentityKey': 'silver:925',
+      'carryingCostToman': '1',
+    });
+    final corruptSnap = await h.remote.fetchAccountingSnapshot();
+    expect(serverCostLayer(corruptSnap, 'silver:925').carrying, BigInt.one);
+    final beforeSync = financialIdentity(h.db);
+    Object? pullError;
+    try {
+      await cloud.loadCompleteSnapshot();
+    } on Object catch (error) {
+      pullError = error;
+    }
+    expect(
+      cloud.syncStatus.value == ZarCloudSyncStatus.degraded ||
+          pullError != null,
+      isTrue,
+    );
+    expect('${cloud.accountingSyncError.value ?? pullError ?? ''}', isNotEmpty);
+    h.repo.rehydrateFromSqlite();
+    expectLifecycle(h.repo);
+    expect(financialIdentity(h.db), beforeSync);
+    h.db.close();
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test(
     'historical 1400 silver hold rejects new inventory posts atomically',
@@ -1187,12 +1193,7 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
               ZarAssetIdentity.currency('USD'),
             ],
             defaultTradingAssetKey: s925.key,
-            displayOrderKeys: [
-              s925.key,
-              s999.key,
-              'gold:750',
-              'currency:USD',
-            ],
+            displayOrderKeys: [s925.key, s999.key, 'gold:750', 'currency:USD'],
           ),
         ).toMap(),
       });
@@ -1279,7 +1280,10 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       expect(injected['injected'], isTrue);
       expect((injected['remappedJournals'] as num?) ?? 0, greaterThan(0));
       final beforeSnap = await h.remote.fetchAccountingSnapshot();
-      expect(journalAccountTotal(beforeSnap, 'acct-1410', debit: true), BigInt.zero);
+      expect(
+        journalAccountTotal(beforeSnap, 'acct-1410', debit: true),
+        BigInt.zero,
+      );
       expect(
         journalAccountTotal(beforeSnap, 'acct-1400', debit: true) -
             journalAccountTotal(beforeSnap, 'acct-1400', debit: false),
@@ -1568,13 +1572,17 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
       await cloud.drainOutbox();
       h.repo.rehydrateFromSqlite();
       expect(
-        serverCostLayer(await h.remote.fetchAccountingSnapshot(), 'silver:925')
-            .carrying,
+        serverCostLayer(
+          await h.remote.fetchAccountingSnapshot(),
+          'silver:925',
+        ).carrying,
         BigInt.from(3000000),
       );
       expect(
-        serverCostLayer(await h.remote.fetchAccountingSnapshot(), 'silver:999')
-            .carrying,
+        serverCostLayer(
+          await h.remote.fetchAccountingSnapshot(),
+          'silver:999',
+        ).carrying,
         BigInt.from(900000),
       );
       await injectLab({
@@ -1749,6 +1757,36 @@ VALUES ('$pid', '$pid', 0, 1, 1, '${lab.userId}')
         },
       });
       expect(fx['replayed'] == true, isFalse);
+      h.db.close();
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'ordinary cloud repository does not retain accounting POST payloads',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('cap');
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      expect(cloud.debugCaptureAccountingPosts, isFalse);
+      h.writer.postContribution(
+        cashboxId: cash,
+        amountToman: BigInt.from(1000000000),
+        actorId: pb!.userId,
+        effectiveAt: day.subtract(const Duration(minutes: 1)),
+        idempotencyKey: 'cap-cash',
+      );
+      await cloud.drainOutbox();
+      expect(cloud.debugAccountingPostCaptures, isEmpty);
+      h.repo.rehydrateFromSqlite();
+      expect(
+        h.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('TOMAN'),
+        ),
+        '1000000000',
+      );
       h.db.close();
     },
     timeout: const Timeout(Duration(minutes: 3)),
