@@ -7,6 +7,7 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
+import 'zar_inventory_accounting.dart';
 import 'zar_cost_basis.dart';
 import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
@@ -220,6 +221,22 @@ abstract final class ZarCorrectionPosting {
     }
     final movement = _assetMovement(store, originalId, inbound: !sale);
     final asset = movement.assetIdentity;
+    if (asset.assetType == ZarAssetType.coin) {
+      ZarCoinIdentityGate.requireStructural(asset);
+      if (store.historicalCoinCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی سکه روی حساب ۱۴۰۰ قابل اثبات نیست؛ برگشت سکه مسدود است.',
+        );
+      }
+    }
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
+      if (store.historicalSilverCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ برگشت نقره مسدود است.',
+        );
+      }
+    }
     // B4 narrow sale/returns gate (not the broad manufactured QA flag).
     ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
       asset,
@@ -268,9 +285,7 @@ abstract final class ZarCorrectionPosting {
     final cogsAccount = store.requireRole(ZarAccountSystemRole.cogs).accountId;
     final invAccount = store
         .requireRole(
-          asset.assetType == ZarAssetType.currency
-              ? ZarAccountSystemRole.inventoryFx
-              : ZarAccountSystemRole.inventoryGold,
+          ZarInventoryAccounting.inventoryRoleForAsset(asset),
         )
         .accountId;
     var originalCost = BigInt.zero;
@@ -644,6 +659,8 @@ abstract final class ZarCorrectionPosting {
   static const _blockedManualRoles = {
     ZarAccountSystemRole.inventoryGold,
     ZarAccountSystemRole.inventoryFx,
+    ZarAccountSystemRole.inventoryCoin,
+    ZarAccountSystemRole.inventorySilver,
     ZarAccountSystemRole.arControl,
     ZarAccountSystemRole.apControl,
     ZarAccountSystemRole.cogs,
@@ -917,8 +934,16 @@ abstract final class ZarCorrectionPosting {
 
   static bool _isRevenueCredit(ZarAccountingLedgerStore store, ZarJournalLine line) {
     if (line.creditToman <= BigInt.zero) return false;
-    return store.accounts[line.accountId]?.systemRole ==
-        ZarAccountSystemRole.revenueSales;
+    if (store.accounts[line.accountId]?.systemRole ==
+        ZarAccountSystemRole.revenueSales) {
+      return true;
+    }
+    // FX sales post to acct-4400, coin sales to acct-4300, and silver sales
+    // to acct-4200; none of those dedicated revenue accounts carry the generic
+    // sales-role tag on the default COA.
+    return line.accountId == 'acct-4400' ||
+        line.accountId == 'acct-4300' ||
+        line.accountId == 'acct-4200';
   }
 
   static ({String qty, BigInt cost, BigInt money}) _priorReturns(

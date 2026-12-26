@@ -3,6 +3,7 @@ import '../zar_domain_models.dart';
 import 'zar_accounting_feature_flags.dart';
 import 'zar_asset_identity.dart';
 import 'zar_exact_money_and_metal.dart';
+import 'zar_inventory_accounting.dart';
 
 /// Canonical quantity after posting-boundary validation.
 ///
@@ -168,10 +169,10 @@ abstract final class ZarAssetPostingValidation {
       }
     }
     if (asset.assetType == ZarAssetType.coin) {
-      final id = asset.key.substring('coin:'.length).trim();
-      if (id.isEmpty) {
-        throw const FormatException('شناسه سکه الزامی است.');
-      }
+      ZarCoinIdentityGate.requireStructural(asset);
+    }
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
     }
   }
 
