@@ -233,6 +233,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-F original implementation evidence documentation SHA | `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin |
 | E2-F correction evidence documentation SHA | `e7f2d15903d8445e4a288fd01560408721ac787c` — docs-only vs corrected engineering `3b307d8…`; not a recursive CI pin |
 | E2-F residual-reviewed documentation pointer | `293d194e06ca0a41ec293751f9237e7dad566456` — docs-only vs correction evidence; independently reviewed `6513746650`; not a recursive CI pin |
+| E2-F residual evidence documentation SHA | `8d7daaacf453865b5592eebdc692539424c7a3ff` — docs-only vs residual engineering `f283552…`; not a recursive CI pin |
 | E2-C4 implementation evidence | `docs/stabilization/E2C4-NOLOSS-TRANSFORMATION-LAB-IMPLEMENTATION-EVIDENCE-2026-12-21.md` — MLT-03 / TX-15 product-incomplete |
 | E2-C4 prior proposal HEAD (review `6429478791`) | `4fa4ae21c737a136a3ff3539a20348dadeb9fb45` — docs-only; GitGuardian SUCCESS; other four checks not triggered |
 | E2-C4 prior docs pointer | `43c2aa2ff4893bd09ee8330a4792e4f650f55719` |

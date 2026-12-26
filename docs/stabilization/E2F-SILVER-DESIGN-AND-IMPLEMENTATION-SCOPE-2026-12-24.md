@@ -8,6 +8,7 @@
 **Corrected-scope recording SHA:** `6bad93bed3d847acae73afe1671325633c7ba258` — docs-only vs reviewed documentation HEAD `3a025f8…`; not a recursive CI pin.  
 **Implementation evidence documentation SHA:** `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin.  
 **Correction evidence documentation SHA:** `e7f2d15903d8445e4a288fd01560408721ac787c` — docs-only vs corrected engineering `3b307d8…`; not a recursive CI pin.  
+**Residual evidence documentation SHA:** `8d7daaacf453865b5592eebdc692539424c7a3ff` — docs-only vs residual engineering `f283552…`; not a recursive CI pin.  
 **Accepted corrected-scope pointer:** `79e8bb6bcad3a2286e95a89fa8f3ae1d851bfaa4`. Do **not** treat uncorrected HEAD `3a025f8…` as the accepted scope.  
 **Independent E2-F scope review:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **E2-F — SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.**  
 **Independent E2-F corrected-scope acceptance:** review [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) — **E2-F — CORRECTED SCOPE ACCEPTED — IMPLEMENTATION NOT AUTHORIZED UNTIL EXPLICIT OWNER POLICY AND IMPLEMENTATION APPROVAL.**  

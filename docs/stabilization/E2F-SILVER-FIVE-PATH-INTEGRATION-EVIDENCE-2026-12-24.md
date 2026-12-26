@@ -47,6 +47,7 @@
 | Residual-corrected engineering SHA | `f2835521e5d21671ff1384d9e6c11172f7de2738` |
 | Residual-corrected engineering tree | `7f4a2ae52d0fc806a72d6441e0749fdae0a23621` |
 | Residual CI pin (do not merge) | Draft [#231](https://github.com/sepehrraeisi/ZAR/pull/231) @ exact residual engineering SHA `f283552…`, base `feature/e2c2-exact-weight-quotation` |
+| Residual evidence documentation SHA | `8d7daaacf453865b5592eebdc692539424c7a3ff` — docs-only vs residual engineering `f283552…`; not a recursive CI pin |
 | Preserved E2-E Draft | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) remains Draft at `79e8bb6…` |
 | Preserved E2-E CI pin | [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remains at `4b2bcef…` |
 | Preserved E2-D Draft / pin | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) at `ab19e22…`; [#225](https://github.com/sepehrraeisi/ZAR/pull/225) at `ae37d91…` |
@@ -469,4 +470,4 @@ Failed intermediate runs during this residual correction, later closed:
 Phase A2 workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51940338015  
 Supply Chain workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51940338049  
 
-Original Draft #229 and corrected Draft #230 remain unchanged and unmerged. Residual evidence documentation SHA is recorded by the subsequent documentation pointer commit. Do not self-accept E2-F. Do not start E2-G.
+Original Draft #229 and corrected Draft #230 remain unchanged and unmerged. Residual evidence documentation SHA `8d7daaacf453865b5592eebdc692539424c7a3ff` is recorded by the subsequent documentation pointer commit. Do not self-accept E2-F. Do not start E2-G.
