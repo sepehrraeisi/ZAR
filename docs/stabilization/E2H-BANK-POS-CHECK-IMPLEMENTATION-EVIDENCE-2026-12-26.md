@@ -1,10 +1,11 @@
 # E2-H — Bank / POS / Check Integration Evidence (DEV)
 
-**Package status:** **E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
-**Date:** 2026-12-26  
-**This document:** consolidated implementation evidence for the authorized bounded Toman bank / POS / whole-check DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.**  
+**Date:** 2026-12-26 / correction recorded 2026-12-27  
+**This document:** consolidated implementation and material-correction evidence for the authorized bounded Toman bank / POS / whole-check DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) on pointer `803334e7baab1d2a1c5e9799e151c0859f7e6346` / blob `8401207a501068aa5f226231872387b71ec9773a`.  
 **Historical uncorrected-scope review:** [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
+**Independent implementation review of historical engineering `059bd2c…`:** [`6516989977`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6516989977) — **E2-H IMPLEMENTATION — NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.** Preserved; not rewritten.  
 **Owner authorization:** H-D1 through H-D22 approved; H-D7-R selected; compatible proposed mappings; dedicated `6110`; endorsement/assignment, partial check settlement, post-settlement chargeback and overdraft deferred; integrated bounded DEV implementation authorized.  
 **Authoritative implementation contract:** `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`  
 **ECC:** FALLBACK.
@@ -28,15 +29,20 @@
 | Independently accepted scope pointer / implementation base | `803334e7baab1d2a1c5e9799e151c0859f7e6346` — blob `8401207a501068aa5f226231872387b71ec9773a` |
 | Independent corrected-scope acceptance | [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) |
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs |
-| Implementation engineering SHA | `059bd2cdd8456612069c96205de8c59def44f17f` |
-| Implementation engineering tree | `98f42e448144d172563c43bb7fa6533394a3e081` |
+| Historical implementation engineering SHA | `059bd2cdd8456612069c96205de8c59def44f17f` — **NOT ACCEPTED** by review `6516989977` |
+| Historical implementation engineering tree | `98f42e448144d172563c43bb7fa6533394a3e081` |
+| Historical evidence documentation SHA | `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` |
+| Historical documentation pointer | `9ca33a09e2d3770d42707a5ce40cd165174190f6` |
+| Corrected engineering SHA | `9115f2905ab9dca5329181fdf9479273621ac315` |
+| Corrected engineering tree | `d827104b7aa70acd53397768f13a492cc23caf8a` |
 | Implementation branch | `feature/e2h-bank-pos-check-integration` — stacked from accepted scope pointer `803334e…` |
 | Draft implementation PR | [#238](https://github.com/sepehrraeisi/ZAR/pull/238) — stacked on `feature/e2g-jewelry-fivepath-integration`; **Draft/unmerged** |
-| Exact-engineering CI pin (do not merge) | Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`, base `feature/e2c2-exact-weight-quotation` |
+| Historical exact-engineering CI pin (immutable, do not merge) | Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`, base `feature/e2c2-exact-weight-quotation` |
+| Corrected exact-engineering CI pin (do not merge) | Draft [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`, base `feature/e2c2-exact-weight-quotation` |
 | Preserved E2-G Draft | [#233](https://github.com/sepehrraeisi/ZAR/pull/233) remains Draft/unmerged |
-| Preserved historical CI pins | [#234](https://github.com/sepehrraeisi/ZAR/pull/234) @ `e9632da…`; [#235](https://github.com/sepehrraeisi/ZAR/pull/235) @ `4df3f69…`; [#236](https://github.com/sepehrraeisi/ZAR/pull/236) @ `cf16962…`; [#237](https://github.com/sepehrraeisi/ZAR/pull/237) @ `5b40c13…` |
+| Preserved historical CI pins | [#234](https://github.com/sepehrraeisi/ZAR/pull/234) @ `e9632da…`; [#235](https://github.com/sepehrraeisi/ZAR/pull/235) @ `4df3f69…`; [#236](https://github.com/sepehrraeisi/ZAR/pull/236) @ `cf16962…`; [#237](https://github.com/sepehrraeisi/ZAR/pull/237) @ `5b40c13…`; [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…` |
 
-Workflows were not modified. Stacked Draft #238 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence is Draft #239. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
+Workflows were not modified. Stacked Draft #238 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence for the corrected engineering SHA is Draft #240. Historical pin #239 remains immutable at `059bd2c…`. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
 
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, full TX-17/TX-18 coverage, E2-TX-core, E3, or GATE-06 design acceptance.
 
@@ -54,6 +60,8 @@ Workflows were not modified. Stacked Draft #238 does not by itself substitute fo
 | Chargeback | Deferred | Post-settlement chargeback rejected |
 | Overdraft | Deferred | Insufficient confirmed source funds rejected |
 
+H-D1 through H-D22 remain unchanged by this correction. Historical accounts are not silently rewritten.
+
 ---
 
 ## 3. Architecture reuse and additions
@@ -66,15 +74,21 @@ Instrument catalog is a lifecycle projection reconstructed from events. It is no
 
 ## 4. Changed engineering files
 
+Historical implementation `059bd2c…` files are preserved in git history.
+
+Correction engineering `9115f29…` changed:
+
 - `lib/domain/accounting/zar_e2h_bank_instruments.dart`
 - `lib/domain/accounting/zar_e2h_coa.dart`
 - `lib/domain/accounting/zar_e2h_posting.dart`
 - `lib/domain/accounting/zar_e2h_reconstruct.dart`
 - `lib/application/accounting/zar_e2h_bank_pos_check_queries.dart`
 - `lib/features/accounting/zar_e2h_bank_check_screen.dart`
+- `lib/data/local/zar_accounting_sqlite_io.dart`
+- `lib/repository_phase_a2_app_v2.dart`
+- `server/pb_hooks/zar_accounting.js`
 - `server/pb_hooks/zar_accounting_e2h.js`
-- Shared boundary: types, flags, role map, ledger store, posting, writer, commands, SQLite hydrate/restore, outbox remap, opening canonical enqueue, reporting cash-flow classification, home/cashbox/person/reports overlays, lab flag
-- Tests: `test/accounting/zar_e2h_bank_pos_check_integration_test.dart`, `zar_e2h_bank_pos_check_http_test.dart`, `zar_e2h_bank_pos_check_http_recovery_test.dart`
+- Tests: `zar_e2h_bank_pos_check_integration_test.dart`, `zar_e2h_bank_pos_check_http_test.dart`, `zar_e2h_bank_pos_check_http_recovery_test.dart`, `zar_e2h_material_correction_test.dart`, `zar_e2h_material_correction_http_test.dart`
 
 ---
 
@@ -121,41 +135,81 @@ Cash main `100,000,000`; Bank A `50,000,000`; Bank B `20,000,000`; Transit `0`.
 
 | Witness | Independent expected | Observed |
 | --- | --- | --- |
-| Exact match 50,000,000 / 50,000,000 | Difference 0 | Local PASS |
-| Discrepancy 50,000,000 vs 49,800,000 | Difference 200,000; no journal | Local PASS |
-| Aggregate-equal 30+20 vs 25+25 | Item mismatch visible | Local PASS |
-| Missing statement | Incomplete, not zero | Local PASS |
-| Later statement after cutoff | Does not rewrite earlier book | Local PASS |
-| Restricted reader | Amounts hidden, not fabricated | Local PASS |
+| R1 Exact match 50,000,000 / 50,000,000 with signed complete items | MATCHED; difference 0 | Local PASS |
+| R2 Discrepancy 50,000,000 vs 49,800,000 | Difference 200,000; no journal | Local PASS |
+| R3 Aggregate-equal 30+20 vs 25+25 | Item-level mismatch | Local PASS |
+| R4 Statement Bank B vs selected Bank A | Not MATCHED | Local PASS |
+| R5 Equal nominal, missing item evidence | INCOMPLETE, not MATCHED | Local PASS |
+| R6 Same absolute amounts, opposite debit/credit | Mismatch | Local PASS |
+| R7 Cutoff-incompatible / incomplete evidence | Incomplete; not successful recon | Local PASS |
+| Restricted reader | Amounts hidden; no fabricated zero | Local PASS |
 
 ---
 
-## 6. Test commands and results
+## 6. H-R1 through H-R6 correction matrix
+
+| Finding | Expected | Observed after correction |
+| --- | --- | --- |
+| H-R1 initiation | Failed/unwitnessed initiation leaves Cash 100,000,000 / Bank A 50,000,000 / Transit 0 and no durable mutation | Local + HTTP PASS; books unchanged |
+| H-R1 valid initiation | Cash 90,000,000 / A 50,000,000 / Transit 10,000,000 after witnessed 10,000,000 debit | Local + HTTP PASS |
+| H-R1 contradictory confirm | cash→A 10,000,000 then confirm originalEventId=wrong, destination=B, amount=1 rejects atomically; Bank A stays 50,000,000; Transit stays 10,000,000 | Local + HTTP PASS |
+| H-R1 failure branches | Failure before debit: no mutation. In-transit remains until verified return. Verified source return restores source. Verified linked reverse after confirm restores source and bank | Local PASS |
+| H-R1 failed POS | Rejected/failed capture leaves AR 20,000,000, POS 0, bank 50,000,000, revenue/fee/COGS 0 | Local + HTTP PASS |
+| H-R2 duplicate return | After return, cancel, or cleared-return, second return with new key including bank evidence rejects atomically; AR/AP and bank unchanged | Local + HTTP PASS; receivable and payable |
+| H-R2 concurrent / replay | Concurrent return applies once; same key same payload adds zero; same key modified payload rejects | HTTP PASS |
+| H-R2 no overdraft / as-of | Future credit cannot fund earlier debit; confirmed spendable excludes provisional inbound | HTTP PASS |
+| H-R3 ACC-23/24 | Acknowledged opening AR 20,000,000 + provisional check 20,000,000: confirmed AR 20,000,000 / notes 0 / exposure 0; operational AR 0 / notes 20,000,000 / exposure 20,000,000; after ack converge; historical cutoff before/after receipt/clearance; later events do not rewrite earlier scope | Local PASS |
+| H-R4 recon R1–R7 | Bank identity, signed items, completeness; restricted reader hidden | Local PASS |
+| H-R5 historical 1200 | Compatible current 1200 metadata plus historical 1200 journal lines → HOLD; no rewrite | Local PASS |
+| H-R5 mapping | 1200/1250/1260/1510/2400/6110 and bank children validated; posting+control rejected | Local + HTTP HOLD witnesses PASS |
+| H-R5 per-instrument corruption | Two outstanding received checks 20,000,000 / 15,000,000 swapped to 19,000,000 / 16,000,000 with total 35,000,000 and unchanged banks freeze | Local PASS; existing bank-swap witness retained |
+| H-R6 product path | Real Bank/Check screen T-A; Quick Add buy/sell; screen POS capture/settle; screen T-C/T-D with informational due date; Home/Cashbox/Person/Reports; Simple/Professional same events; disabled surface shows ناموجود not zero | Local widget/consumer PASS |
+| H-R6 H2 | Distinct persisted pre/post-snapshot/post-committed states; POS event ≠ opening event; reopen same DB; recover; second drain adds zero durable counts | HTTP recovery PASS |
+
+H2 observed intermediate identities:
+
+- pre: POS obligation `tob-…`; outbox obligation same `tob-…`; local obligations 1; minted 0; pending 1; POS event ≠ opening event
+- postsnap: POS obligation 15-char minted; outbox obligation still `tob-…`; local obligations 0; minted 1; remap not committed
+- postcmt: POS obligation minted; outbox obligation minted; `localObligationIdPrior` is the prior `tob-…`; pending remains until drain completes
+- POS remap does not persist jewelry-style `remapCorrelation`; observed remap state is the outbox obligation identity and `localObligationIdPrior`
+
+---
+
+## 7. Test commands and results
 
 1. `flutter analyze --no-fatal-infos` — exit 0; 29 pre-existing infos; no errors/warnings.
-2. Focused local E2-H: `flutter test test/accounting/zar_e2h_bank_pos_check_integration_test.dart` — **14 PASS**.
-3. HTTP E2-H with disposable PocketBase: **12 PASS**.
-4. Recovery E2-H: **4 PASS**.
-5. E2-G local **52 PASS**; E2-F local+review **76 PASS** in the combined predecessor local run after restore-path correction (`zar_e2g_jewelry_five_path_integration_test.dart` + `zar_e2f_silver_five_path_integration_test.dart` + `zar_e2f_silver_review_correction_test.dart`). Earlier isolated E2-G local was **52 PASS** and E2-F local **24 PASS**.
-6. E2-H HTTP + recovery + E2-G HTTP recovery + E2-F HTTP recovery combined: **52 PASS**.
-7. Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_POCKETBASE` set: **1302 PASS / 2 SKIP**. Neither SKIP is PASS.
+2. Focused local E2-H + correction: `flutter test test/accounting/zar_e2h_material_correction_test.dart test/accounting/zar_e2h_bank_pos_check_integration_test.dart` — **22 PASS**.
+3. HTTP E2-H + correction HTTP + recovery with disposable PocketBase and mandatory live flags: **19 PASS**.
+4. E2-G local **52 PASS**; E2-F local+review combined predecessor local run **76 PASS**.
+5. E2-G HTTP recovery + E2-F HTTP recovery: **36 PASS**.
+6. Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_POCKETBASE` set: **1313 PASS / 2 SKIP**. Neither SKIP is PASS.
    - SKIP live snapshot: `Set ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE to actual PB snapshot JSON`
    - SKIP live backup drain: `Set ZAR_LAB_EMAIL and ZAR_LAB_PASSWORD for live lab drain`
 
 ### Intermediate failures recorded honestly
 
-- First full Flutter suite: **FAIL** on `zar_backup_v11_ui_path_sync_once_test.dart` because E2-H restore validation hydrated a predecessor backup whose obligation payload was `{}`. Assertions were not weakened. Restore/hydrate now skip E2-H instrument validation when the workspace has no bank-control chart and no E2-H events. The backup test and E2-H local suite were rerun **PASS**. Full suite later **1302 PASS / 2 SKIP**.
-- Earlier HTTP isolation failures from global person/cashbox primary keys were corrected with distinct W2 identities (`main-ws2`, `C1-w2`/`S1-w2`) and rerun **PASS**.
-- Earlier recovery failures from opening AR fingerprint/outbox/remap were corrected by posting opening receivables through the canonical writer and reminting opening obligations after snapshot. Recovery suite rerun **PASS**.
+Historical implementation `059bd2c…` failures remain recorded in the prior evidence snapshot and are not erased:
+
+- First full Flutter suite on historical engineering: **FAIL** on `zar_backup_v11_ui_path_sync_once_test.dart` because E2-H restore validation hydrated a predecessor backup whose obligation payload was `{}`. Assertions were not weakened. Restore/hydrate now skip E2-H instrument validation when the workspace has no bank-control chart and no E2-H events.
+- Earlier HTTP isolation failures from global person/cashbox primary keys were corrected with distinct W2 identities (`main-ws2`, `C1-w2`/`S1-w2`).
+- Earlier recovery failures from opening AR fingerprint/outbox/remap were corrected by posting opening receivables through the canonical writer and reminting opening obligations after snapshot.
+
+Correction-mission intermediate failures, later corrected without weakening assertions:
+
+- First focused local correction run: **18 PASS / 4 FAIL**. Causes: workspace-sum bank vs selected Bank A; leftover recon fixture missing signed items; historical 1200 journal insert missing parent event; H-R6 widget used label `مبلغ` instead of `مبلغ تومان`. Rerun **22 PASS**.
+- First HTTP suite after correction: **17 FAIL**. Cause: `zarE2hAssertBankChild` called `row.get('workspace')` and PocketBase wrapped the TypeError as `accounting post failed`. Lookup now uses `row.workspace` / `data.workspaceId`. Probe then passed through initiate.
+- Second HTTP suite: prior HTTP/correction tests passed; H2 failed because POS capture reduces the existing AR obligation, so remaining obligation ID equals the remapped opening receivable ID. Assertions were changed to require POS event ≠ opening event and remaining `15000000`.
+- Later H2 rerun **FAIL**: distinct-state assertion over `{posEventId, posSync}` was insufficient and dump of backup `syncOutbox` returned 0 rows. Observation now reads actual sqlite outbox payload, obligation identity, `localObligationIdPrior`, pending status and remap completion. H2 rerun **PASS**.
+- H-R6 widget rerun **FAIL**: `scrollUntilVisible` matched multiple TextFields. Replaced with `ensureVisible`. Rerun **PASS**.
 
 Device QA: **NOT EXECUTED**.  
-Product-path evidence covers canonical submission methods, rendered report/home/person/cashbox overlays, and the bounded Bank/Check screen posting a cash-to-bank transfer. It is **not** claimed as complete production shell navigation.
+Product-path evidence covers canonical Quick Add buy/sell, the bounded Bank/Check screen for T-A / POS / T-C / T-D, and production Home/Cashbox/Person/Reports consumers. It is **not** claimed as complete professional UI or device navigation.
 
 ---
 
-## 7. Exact-SHA CI
+## 8. Exact-SHA CI
 
-Five required checks SUCCESS on engineering SHA `059bd2cdd8456612069c96205de8c59def44f17f` via Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239):
+Five required checks SUCCESS on historical engineering SHA `059bd2cdd8456612069c96205de8c59def44f17f` via Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239). Those IDs remain historical and that engineering remains **NOT ACCEPTED**:
 
 | Check | Check-run ID | Workflow run | Head SHA | Conclusion |
 | --- | --- | --- | --- | --- |
@@ -165,30 +219,41 @@ Five required checks SUCCESS on engineering SHA `059bd2cdd8456612069c96205de8c59
 | secrets-scan | `160791181374` | `52004172498` | `059bd2cdd8456612069c96205de8c59def44f17f` | SUCCESS |
 | dependency-sbom | `160791181611` | `52004172498` | `059bd2cdd8456612069c96205de8c59def44f17f` | SUCCESS |
 
-A documentation pointer is not a substitute for the engineering CI pin. Evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` is recorded by the following docs-only pointer and is not a recursive CI pin.
+Five required checks SUCCESS on corrected engineering SHA `9115f2905ab9dca5329181fdf9479273621ac315` via Draft [#240](https://github.com/sepehrraeisi/ZAR/pull/240):
+
+| Check | Check-run ID | Workflow run | Head SHA | Conclusion |
+| --- | --- | --- | --- | --- |
+| GitGuardian Security Checks | `160825196840` | — | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
+| flutter-checks | `160825203688` | `52014776991` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
+| pocketbase-authorization | `160825203244` | `52014776991` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
+| secrets-scan | `160825203120` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
+| dependency-sbom | `160825202748` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
+
+A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. This correction evidence documentation SHA is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 
-## 8. Limitations
+## 9. Limitations
 
 - TX-17/TX-18 remain PLANNED; this is bounded DEV evidence only.
 - Existing incompatible `1200`/`2400`/`6110` stay HOLD; no historical migration.
 - POS hardware, bank APIs, endorsement, partial checks, chargeback and overdraft remain deferred/fail-closed.
 - PB catalog reconstruct sorts events by created then id; SQLite reconstruct uses posting sequence.
 - Feature flag remains off outside isolated tests and non-release lab.
-- Independent implementation review has not occurred.
+- Independent implementation review of the corrected engineering SHA has not occurred.
+- Device QA was not executed.
 
 ---
 
-## 9. STOP
+## 10. STOP
 
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
 **STOP: E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**STOP: E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.**  
 **STOP: E2-TX-core — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent E2-H DEV implementation review. Do not self-accept. Do not merge.
+Next authorized action: independent E2-H DEV implementation review of H-R1 through H-R6. Do not self-accept. Do not merge.

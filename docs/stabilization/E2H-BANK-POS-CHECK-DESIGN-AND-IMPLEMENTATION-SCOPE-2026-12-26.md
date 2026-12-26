@@ -1,9 +1,9 @@
 # E2-H — Bank / POS / Check Corrected Design and Proposed Bounded DEV Implementation Scope
 
 **Package status:** **E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**Engineering status:** **E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Engineering status:** **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.**  
 **Date:** 2026-12-26  
-**This document:** independently accepted corrected design/scope contract. Accounting policy text below is preserved and is **not** rewritten to match implementation. Status/cross-references only were updated after independent acceptance `6516408994` and owner implementation authorization. It is **not** product acceptance and **not** a merge/production authorization.  
+**This document:** independently accepted corrected design/scope contract. Accounting policy text below is preserved and is **not** rewritten to match implementation. Status/cross-references only were updated after independent acceptance `6516408994`, owner implementation authorization, independent implementation review `6516989977`, and the subsequent H-R1 through H-R6 material correction. Accounting policy body is unchanged. It is **not** product acceptance and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) on pointer `803334e7baab1d2a1c5e9799e151c0859f7e6346`. Accepted scope blob at independent review: `8401207a501068aa5f226231872387b71ec9773a`.  
 **Predecessor:** E2-G **ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY** (accepted engineering `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`; tree `1479814da3224ef7e1bd498dc958dfa08191093b`; reviewed evidence `029fc76d8eee03a687fcac0080146c9780b2f31f`; reviewed pointer `4cc86df6c577d90f3f044ddc94986ea14e2642ca`; acceptance review [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225)). E2-G formal closure is independently verified and is **not** reopened.  
 **Accepted engineering baseline:** unchanged `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`. Documentation-only correction must not modify this engineering tree.  
@@ -475,8 +475,8 @@ This documentation task executed **no** E2-H tests. Unexecuted tests are **NOT E
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
 **STOP: E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**STOP: E2-H IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent E2-H DEV implementation review. Do not self-accept. Do not merge. Accounting policy body above remains the accepted scope contract.
+Next authorized action: independent E2-H DEV implementation review of H-R1 through H-R6. Do not self-accept. Do not merge. Accounting policy body above remains the accepted scope contract.
