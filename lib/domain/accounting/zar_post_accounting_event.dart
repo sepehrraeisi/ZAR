@@ -7,6 +7,10 @@ import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
+import 'zar_inventory_accounting.dart';
+import 'zar_jewelry_piece.dart';
+import '../../data/local/zar_c4_trusted_atomic_authority.dart';
+import 'zar_c4_noloss_policy.dart';
 import 'zar_canonical_command.dart';
 import 'zar_cost_basis.dart';
 import 'zar_correction_posting.dart';
@@ -52,19 +56,28 @@ class ZarPostAccountingEvent {
 
   final ZarAccountingLedgerStore store;
 
-  ZarPostingReceipt post(ZarPostAccountingCommand command) {
+  ZarPostingReceipt post(
+    ZarPostAccountingCommand command, {
+    Object? c4TrustedAtomicAuthority,
+  }) {
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
     store.assertWorkspace(command.workspaceId);
     store.assertFinancialPoster(command.actorId);
+    if (ZarC4NoLossPolicy.isC4EconomicType(command.economicType)) {
+      ZarC4NoLossPolicy.assertLabAuthorized(store);
+      if (!zarIsC4TrustedAtomicAuthority(c4TrustedAtomicAuthority)) {
+        throw const FormatException(
+          'ارسال C4 فقط از مسیر اتمیک مخزن با پیوند محموله/سابقه مجاز است.',
+        );
+      }
+    }
 
     final fingerprint = command.fingerprint();
     final existingId = store.idempotencyToEventId[command.idempotencyKey];
     if (existingId != null) {
       final priorFp = store.idempotencyFingerprint[command.idempotencyKey];
       if (priorFp != fingerprint) {
-        throw const FormatException(
-          'کلید تکرار با محتوای متفاوت رد شد.',
-        );
+        throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
       }
       // Replay of a committed key returns the original receipt even if the
       // covering period was locked afterwards.
@@ -90,6 +103,13 @@ class ZarPostAccountingEvent {
     }
 
     store.assertPeriodOpen(command.effectiveAt);
+    store.ensureInventoryCoinRole();
+    store.ensureInventorySilverRole();
+    if (_commandTouchesJewelry(command) &&
+        ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled) {
+      store.ensureInventoryJewelryRole();
+      store.ensureJewelryRevenueAccount();
+    }
 
     final now = DateTime.now().toUtc();
     final event = ZarAccountingEvent(
@@ -353,6 +373,10 @@ class ZarPostAccountingEvent {
             payload: command.payload,
           ),
         );
+      case ZarSettlementEconomicType.physicalTransformation:
+        return _physicalTransformation(event, command);
+      case ZarSettlementEconomicType.physicalTransformationReversal:
+        return _physicalTransformationReversal(event, command);
       default:
         throw FormatException(
           'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',
@@ -432,7 +456,9 @@ class ZarPostAccountingEvent {
         ? reason
         : _reasonFromMemo(memo);
     if (auditedReason == null) {
-      throw const FormatException('ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.');
+      throw const FormatException(
+        'ابطال سند بدون دلیل قابل‌رسی قابل ثبت نیست.',
+      );
     }
     final source = store.events[original.eventId];
     if (source == null || source.workspaceId != store.workspaceId) {
@@ -485,7 +511,8 @@ class ZarPostAccountingEvent {
           (command.payload['documentNumber'] as String?) ??
           'REV-${original.documentNumber}',
       lines: lines,
-      memo: command.payload['memo'] as String? ??
+      memo:
+          command.payload['memo'] as String? ??
           'ابطال سند ${original.documentNumber}',
       reversesJournalId: reversesId,
     );
@@ -604,6 +631,72 @@ class ZarPostAccountingEvent {
     );
   }
 
+  bool _commandTouchesJewelry(ZarPostAccountingCommand command) {
+    bool jewelryKey(Object? raw) =>
+        '${raw ?? ''}'.trim().startsWith(ZarAssetIdentity.jewelryPiecePrefix);
+    if (jewelryKey(command.payload['assetIdentityKey'])) return true;
+    if (jewelryKey(command.payload['jewelryPieceId'])) return true;
+    final pieceId = '${command.payload['pieceId'] ?? ''}'.trim();
+    final assetKey = '${command.payload['assetIdentityKey'] ?? ''}'.trim();
+    if (pieceId.isNotEmpty &&
+        (jewelryKey(assetKey) ||
+            jewelryKey('${command.payload['jewelryPieceId'] ?? ''}') ||
+            '${command.payload['assetLabel'] ?? ''}' == 'جواهر')) {
+      return true;
+    }
+    final obligationId = '${command.payload['obligationId'] ?? ''}'.trim();
+    if (obligationId.isNotEmpty) {
+      final obligation = store.obligations[obligationId];
+      if (obligation != null && obligation.assetIdentity.isJewelryPiece) {
+        return true;
+      }
+    }
+    final originalId = '${command.payload['originalEventId'] ?? ''}'.trim();
+    if (originalId.isNotEmpty) {
+      for (final movement in store.movements.values) {
+        if (movement.eventId == originalId &&
+            movement.assetIdentity.isJewelryPiece) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  void _assertNewCoinInventoryAllowed(ZarAssetIdentity asset) {
+    if (asset.assetType == ZarAssetType.jewelry) {
+      ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+        asset,
+        actionFa: 'موجودی جواهر',
+      );
+      ZarJewelryIdentityGate.requireStructural(asset);
+      store.ensureInventoryJewelryRole();
+      store.ensureJewelryRevenueAccount();
+      if (store.historicalJewelryCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی جواهر روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی جواهر جدید مسدود است.',
+        );
+      }
+      return;
+    }
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
+      if (store.historicalSilverCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی نقره جدید مسدود است.',
+        );
+      }
+      return;
+    }
+    if (asset.assetType != ZarAssetType.coin) return;
+    ZarCoinIdentityGate.requireStructural(asset);
+    if (store.historicalCoinCarryingOnGoldUnproven()) {
+      throw const FormatException(
+        'بهای تاریخی سکه روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی سکه جدید مسدود است.',
+      );
+    }
+  }
+
   /// Resolve revenue CoA by asset identity (do not lump FX into gold sales).
   ZarAccount _revenueAccountForAsset(ZarAssetIdentity asset) {
     final preferredCode = switch (asset.assetType) {
@@ -612,13 +705,28 @@ class ZarPostAccountingEvent {
       ZarAssetType.coin => '4300',
       ZarAssetType.gold => '4100',
       ZarAssetType.manufacturedGold => '4100',
+      ZarAssetType.jewelry => '4600',
     };
     for (final a in store.accounts.values) {
       if (a.workspaceId == store.workspaceId &&
           a.code == preferredCode &&
           a.postingAllowed) {
+        if (asset.assetType == ZarAssetType.jewelry) {
+          if (a.accountType != ZarAccountType.revenue ||
+              a.normalBalance != ZarNormalBalance.credit ||
+              a.name.trim() != 'فروش جواهر') {
+            throw const FormatException(
+              'حساب فروش جواهر ۴۶۰۰ ناسازگار است؛ ثبت مسدود شد.',
+            );
+          }
+        }
         return a;
       }
+    }
+    if (asset.assetType == ZarAssetType.jewelry) {
+      throw const FormatException(
+        'حساب فروش جواهر ۴۶۰۰ در دسترس نیست؛ سقوط به فروش طلا/ارز/اجرت مجاز نیست.',
+      );
     }
     return store.requireRole(ZarAccountSystemRole.revenueSales);
   }
@@ -681,20 +789,47 @@ class ZarPostAccountingEvent {
         asset,
         actionFa: 'انتقال',
       );
+      ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+        asset,
+        actionFa: 'انتقال جواهر',
+      );
       final qty = qtyRaw.trim();
+      if (asset.isJewelryPiece) {
+        ZarJewelryIdentityGate.requireStructural(asset);
+        if (ZarExactDecimal.parse(qty).toString() != '1') {
+          throw const FormatException(
+            'انتقال قطعه جواهر فقط با تعداد دقیقاً ۱ مجاز است.',
+          );
+        }
+        final catalog = store.jewelryCatalog.require(asset.jewelryPieceId ?? '');
+        if (!catalog.active || catalog.ownership != ZarOwnershipKind.owned) {
+          throw const FormatException(
+            'انتقال فقط برای قطعه جواهر مالک‌شده فعال مجاز است.',
+          );
+        }
+        if (catalog.cashboxId.trim() != fromId.trim()) {
+          throw const FormatException(
+            'صندوق مبدأ انتقال با مکان فعلی قطعه هم‌خوان نیست.',
+          );
+        }
+      }
       ZarExactDecimal.parse(qty);
       final available = store.cashboxQuantity(
         cashboxId: fromId,
         identity: asset,
         ownershipFilter: ZarOwnershipKind.owned,
       );
-      final headroom = ZarExactDecimal.parse(available).add(
-        ZarExactDecimal.parseSigned('-$qty'),
-      );
+      final headroom = ZarExactDecimal.parse(
+        available,
+      ).add(ZarExactDecimal.parseSigned('-$qty'));
       if (headroom.unscaled < BigInt.zero) {
         throw FormatException(
           'موجودی فیزیکی صندوق مبدأ کافی نیست (موجود: $available، درخواست: $qty).',
         );
+      }
+      if (asset.isJewelryPiece) {
+        final catalog = store.jewelryCatalog.require(asset.jewelryPieceId ?? '');
+        store.jewelryCatalog.upsert(catalog.copyWith(cashboxId: toId));
       }
       return _BuiltEffects(
         journals: const [],
@@ -735,9 +870,9 @@ class ZarPostAccountingEvent {
       identity: ZarAssetIdentity.currency('TOMAN'),
       ownershipFilter: ZarOwnershipKind.owned,
     );
-    final cashHeadroom = ZarExactDecimal.parse(availableCash).add(
-      ZarExactDecimal.parseSigned('-$amount'),
-    );
+    final cashHeadroom = ZarExactDecimal.parse(
+      availableCash,
+    ).add(ZarExactDecimal.parseSigned('-$amount'));
     if (cashHeadroom.unscaled < BigInt.zero) {
       throw FormatException(
         'موجودی نقد صندوق مبدأ کافی نیست (موجود: $availableCash).',
@@ -851,7 +986,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'COL-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(ar.accountId, amount, personId: personId),
       ],
       memo: 'وصول طلب',
@@ -888,7 +1028,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'DEP-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(deposits.accountId, amount, personId: personId),
       ],
       memo: 'ودیعه مشتری',
@@ -952,13 +1097,16 @@ class ZarPostAccountingEvent {
           .toList();
       if (open.length == 1) target = open.first;
       if (open.length > 1) {
-        throw const FormatException('چند بدهی باز؛ obligationId صریح الزامی است.');
+        throw const FormatException(
+          'چند بدهی باز؛ obligationId صریح الزامی است.',
+        );
       }
     }
     if (target == null || !target.isOpen) {
       throw const FormatException('بدهی شناسایی‌شده برای پرداخت یافت نشد.');
     }
-    if (target.personId != personId || target.workspaceId != event.workspaceId) {
+    if (target.personId != personId ||
+        target.workspaceId != event.workspaceId) {
       throw const FormatException('تعهد پرداختنی با شخص/فضا هم‌خوان نیست.');
     }
     if (!target.isRecognizedPayable) {
@@ -982,7 +1130,12 @@ class ZarPostAccountingEvent {
       documentNumber: 'PAY-${event.eventId}',
       lines: [
         _debit(ap.accountId, amount, personId: personId),
-        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
       ],
       memo: 'پرداخت بدهی شناسایی‌شده',
     );
@@ -1020,7 +1173,12 @@ class ZarPostAccountingEvent {
       documentNumber: 'SPP-${event.eventId}',
       lines: [
         _debit(advances.accountId, amount, personId: personId),
-        _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _credit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
       ],
       memo: 'پیش‌پرداخت تأمین‌کننده',
     );
@@ -1075,9 +1233,7 @@ class ZarPostAccountingEvent {
           );
         }
       } else {
-        final hasTrade = linked.any(
-          (o) => o.personId == personId && o.isOpen,
-        );
+        final hasTrade = linked.any((o) => o.personId == personId && o.isOpen);
         if (!hasTrade) {
           throw const FormatException(
             'پیش‌پرداخت باید به معامله و شخص معتبر همان فضای کاری متصل باشد.',
@@ -1146,7 +1302,12 @@ class ZarPostAccountingEvent {
       event: event,
       documentNumber: 'CAD-${event.eventId}',
       lines: [
-        _debit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+        _debit(
+          cash.accountId,
+          amount,
+          cashboxId: cashboxId,
+          personId: personId,
+        ),
         _credit(advances.accountId, amount, personId: personId),
       ],
       memo: 'پیش‌دریافت مشتری (قبل از انتقال کنترل)',
@@ -1208,7 +1369,9 @@ class ZarPostAccountingEvent {
           .toList();
       if (open.length == 1) target = open.first;
       if (open.length > 1) {
-        throw const FormatException('چند ودیعه باز؛ obligationId صریح الزامی است.');
+        throw const FormatException(
+          'چند ودیعه باز؛ obligationId صریح الزامی است.',
+        );
       }
     }
     if (target == null ||
@@ -1233,7 +1396,12 @@ class ZarPostAccountingEvent {
           documentNumber: 'DRF-${event.eventId}',
           lines: [
             _debit(deposits.accountId, amount, personId: personId),
-            _credit(cash.accountId, amount, cashboxId: cashboxId, personId: personId),
+            _credit(
+              cash.accountId,
+              amount,
+              cashboxId: cashboxId,
+              personId: personId,
+            ),
           ],
           memo: 'استرداد ودیعه مشتری',
         ),
@@ -1268,6 +1436,12 @@ class ZarPostAccountingEvent {
         'افتتاحیه موجودی طلای ساخته‌شده خارج از محدوده B3 است.',
       );
     }
+    if (asset.isJewelryPiece) {
+      throw const FormatException(
+        'افتتاحیه موجودی جواهر در این بسته پشتیبانی نمی‌شود؛ تحصیل باید از مسیر خرید باشد.',
+      );
+    }
+    _assertNewCoinInventoryAllowed(asset);
     final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: qtyRaw,
@@ -1275,13 +1449,13 @@ class ZarPostAccountingEvent {
       trustedCurrencyCodes: store.trustedCurrencyCodes,
     );
     final qty = canonical.quantity;
-    final invRole = asset.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(asset);
     final inv = store.requireRole(invRole);
     final opening = store.requireRole(ZarAccountSystemRole.openingEquity);
     final method = asset.assetType == ZarAssetType.currency
-        ? store.policy.meltedGoldCostMethod // FX uses same MWA machinery
+        ? store
+              .policy
+              .meltedGoldCostMethod // FX uses same MWA machinery
         : store.policy.meltedGoldCostMethod;
     final layer = ZarMovingWeightedAverage.acquireOnto(
       existing: store.costLayerForAsset(asset.key),
@@ -1324,10 +1498,30 @@ class ZarPostAccountingEvent {
     );
   }
 
+  void _rejectUnsupportedNativeFxOpening(Map<String, Object?> payload) {
+    final assetKey = '${payload['assetIdentityKey'] ?? ''}'.trim();
+    final quantity = '${payload['quantity'] ?? ''}'.trim();
+    final nativeFx = assetKey.startsWith('currency:') &&
+        assetKey != 'currency:TOMAN';
+    if (nativeFx || (quantity.isNotEmpty && nativeFx)) {
+      throw const FormatException(
+        'افتتاح طلب/بدهی ارزی بومی شناسایی‌شده بدون سیاست حسابداری و بهای تاریخی مجاز نیست.',
+      );
+    }
+    if (quantity.isNotEmpty &&
+        assetKey.isNotEmpty &&
+        assetKey != 'currency:TOMAN') {
+      throw const FormatException(
+        'افتتاح طلب/بدهی ارزی بومی شناسایی‌شده بدون سیاست حسابداری و بهای تاریخی مجاز نیست.',
+      );
+    }
+  }
+
   _BuiltEffects _openingReceivable(
     ZarAccountingEvent event,
     ZarPostAccountingCommand command,
   ) {
+    _rejectUnsupportedNativeFxOpening(command.payload);
     final amount = _requirePositiveToman(command.payload['amountToman']);
     final personId = command.payload['personId']! as String;
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
@@ -1368,6 +1562,7 @@ class ZarPostAccountingEvent {
     ZarAccountingEvent event,
     ZarPostAccountingCommand command,
   ) {
+    _rejectUnsupportedNativeFxOpening(command.payload);
     final amount = _requirePositiveToman(command.payload['amountToman']);
     final personId = command.payload['personId']! as String;
     final ap = store.requireRole(ZarAccountSystemRole.apControl);
@@ -1414,9 +1609,12 @@ class ZarPostAccountingEvent {
     final obligationId = command.payload['obligationId']! as String;
     final qtyRaw = command.payload['quantity']! as String;
     final cashboxId = command.payload['cashboxId']! as String;
-    final transferControl =
-        command.payload['transferControl'] != false; // Simple Mode default
     final target = store.obligations[obligationId];
+    final transferControl =
+        (target != null &&
+            target.economicKind == ZarObligationEconomicKind.custody)
+        ? false
+        : command.payload['transferControl'] != false; // Simple Mode default
     if (target == null ||
         target.workspaceId != event.workspaceId ||
         !target.isOpen) {
@@ -1443,6 +1641,10 @@ class ZarPostAccountingEvent {
         'دریافت امانی طلای ساخته‌شده خارج از محدوده B3 است؛ انتقال کنترل الزامی است.',
       );
     }
+    ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+      target.assetIdentity,
+      actionFa: 'تحویل جواهر',
+    );
     // Purchase receive: no immediate settle in B3/B4. Sale deliver may settle
     // under B4 with full AR + cash-against-AR structure (not a net shortcut).
     if (target.assetIdentity.isManufacturedGold &&
@@ -1460,7 +1662,9 @@ class ZarPostAccountingEvent {
     ).quantity;
     final rem = ZarExactDecimal.parse(target.remainingQuantity);
     final take = ZarExactDecimal.parse(qty);
-    final headroom = rem.add(ZarExactDecimal.parseSigned('-${take.toString()}'));
+    final headroom = rem.add(
+      ZarExactDecimal.parseSigned('-${take.toString()}'),
+    );
     if (headroom.unscaled < BigInt.zero || take.unscaled <= BigInt.zero) {
       throw const FormatException('مقدار تحویل از مانده تعهد بیشتر است.');
     }
@@ -1481,9 +1685,7 @@ class ZarPostAccountingEvent {
         }
         final intended = target.intendedCashboxId?.trim();
         if (intended == null || intended.isEmpty) {
-          throw const FormatException(
-            'مکان مهرشده برای قطعه الزامی است.',
-          );
+          throw const FormatException('مکان مهرشده برای قطعه الزامی است.');
         }
         if (intended != cashboxId.trim()) {
           throw const FormatException(
@@ -1498,6 +1700,16 @@ class ZarPostAccountingEvent {
     );
 
     if (!transferControl) {
+      if (target.assetIdentity.isJewelryPiece) {
+        return _jewelryCustodyDelivery(
+          event: event,
+          command: command,
+          target: target,
+          updatedAsset: updatedAsset,
+          qty: qty,
+          cashboxId: cashboxId,
+        );
+      }
       // Custody movement only — ownership not claimed (legacy non-manufactured).
       final signedQty = target.direction == ZarObligationDirection.receive
           ? qty
@@ -1549,6 +1761,7 @@ class ZarPostAccountingEvent {
     required String qty,
     required String cashboxId,
   }) {
+    _assertNewCoinInventoryAllowed(assetObl.assetIdentity);
     final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
     final totalMoney = BigInt.parse(
       assetObl.totalConsiderationToman ??
@@ -1569,9 +1782,9 @@ class ZarPostAccountingEvent {
       closedAt: updatedAsset.closedAt,
       allocatedConsiderationToman: (already + portion).toString(),
     );
-    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(
+      assetObl.assetIdentity,
+    );
     final inv = store.requireRole(invRole);
     final ap = store.requireRole(ZarAccountSystemRole.apControl);
     final lines = <ZarJournalLine>[
@@ -1605,13 +1818,17 @@ class ZarPostAccountingEvent {
       ),
     ];
     var apRemaining = portion;
-    final advanceAcct = store.requireRole(ZarAccountSystemRole.supplierAdvances);
+    final advanceAcct = store.requireRole(
+      ZarAccountSystemRole.supplierAdvances,
+    );
     for (final adv in advances) {
       if (apRemaining <= BigInt.zero) break;
       final avail = BigInt.parse(adv.remainingQuantity);
       final apply = avail < apRemaining ? avail : apRemaining;
       lines.add(_debit(ap.accountId, apply, personId: assetObl.personId));
-      lines.add(_credit(advanceAcct.accountId, apply, personId: assetObl.personId));
+      lines.add(
+        _credit(advanceAcct.accountId, apply, personId: assetObl.personId),
+      );
       final nextAdv = avail - apply;
       obligationsUpdated.add(
         adv.copyWithRemaining(
@@ -1712,7 +1929,9 @@ class ZarPostAccountingEvent {
           'مبلغ تسویه از مانده قراردادی معامله بیشتر است (حداکثر $maxPayable).',
         );
       }
-      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      final cash = store.requireRole(
+        ZarAccountSystemRole.cashbox(settleCashbox),
+      );
       var payLeft = pay;
       for (final o in priorAp) {
         if (payLeft <= BigInt.zero) break;
@@ -1733,27 +1952,27 @@ class ZarPostAccountingEvent {
       final excess = payLeft - againstAp;
       if (againstAp > BigInt.zero) {
         lines.add(_debit(ap.accountId, againstAp, personId: assetObl.personId));
-        lines.add(
-          _credit(cash.accountId, againstAp, cashboxId: settleCashbox),
-        );
-        final lastAp =
-            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        lines.add(_credit(cash.accountId, againstAp, cashboxId: settleCashbox));
+        final lastAp = obligationsCreated.isEmpty
+            ? null
+            : obligationsCreated.last;
         if (lastAp != null &&
             lastAp.economicKind ==
                 ZarObligationEconomicKind.recognizedPayable) {
           final nextAp = BigInt.parse(lastAp.remainingQuantity) - againstAp;
-          obligationsCreated[obligationsCreated.length - 1] =
-              lastAp.copyWithRemaining(
-            nextAp.toString(),
-            closedAt: nextAp == BigInt.zero ? event.effectiveAt : null,
-          );
+          obligationsCreated[obligationsCreated.length - 1] = lastAp
+              .copyWithRemaining(
+                nextAp.toString(),
+                closedAt: nextAp == BigInt.zero ? event.effectiveAt : null,
+              );
         }
         apRemaining -= againstAp;
         payLeft -= againstAp;
       }
       if (excess > BigInt.zero) {
-        final advAcct =
-            store.requireRole(ZarAccountSystemRole.supplierAdvances);
+        final advAcct = store.requireRole(
+          ZarAccountSystemRole.supplierAdvances,
+        );
         lines.add(
           _debit(advAcct.accountId, excess, personId: assetObl.personId),
         );
@@ -1790,19 +2009,26 @@ class ZarPostAccountingEvent {
       );
     }
 
-    final existingLayer =
-        store.costLayerForAsset(assetObl.assetIdentity.key);
-    if (assetObl.assetIdentity.isManufacturedPiece && existingLayer != null) {
+    final existingLayer = store.costLayerForAsset(assetObl.assetIdentity.key);
+    if ((assetObl.assetIdentity.isManufacturedPiece ||
+            assetObl.assetIdentity.isJewelryPiece) &&
+        existingLayer != null) {
       throw const FormatException(
         'تحصیل تکراری قطعه یکتا رد شد؛ لایه بهای موجود است.',
       );
     }
-    // B3-R4: unique manufactured pieces — specific identification only.
+    // Unique manufactured / jewelry pieces — specific identification only.
     final String method;
-    if (assetObl.assetIdentity.isManufacturedPiece) {
+    if (assetObl.assetIdentity.isManufacturedPiece ||
+        assetObl.assetIdentity.isJewelryPiece) {
       if (store.policy.jewelryCostMethod != 'specific_identification') {
         throw const FormatException(
-          'سیاست بهای تمام‌شده غیر از شناسایی ویژه برای قطعه ساخته‌شده رد شد.',
+          'سیاست بهای تمام‌شده غیر از شناسایی ویژه برای قطعه یکتا رد شد.',
+        );
+      }
+      if (assetObl.assetIdentity.isJewelryPiece && portion <= BigInt.zero) {
+        throw const FormatException(
+          'بهای تحصیل قطعه جواهر باید مثبت و مستند باشد.',
         );
       }
       method = 'specific_identification';
@@ -1810,7 +2036,9 @@ class ZarPostAccountingEvent {
       method = store.policy.meltedGoldCostMethod;
     }
     final layer = ZarMovingWeightedAverage.acquireOnto(
-      existing: assetObl.assetIdentity.isManufacturedPiece
+      existing:
+          (assetObl.assetIdentity.isManufacturedPiece ||
+              assetObl.assetIdentity.isJewelryPiece)
           ? null
           : existingLayer,
       workspaceId: event.workspaceId,
@@ -1822,6 +2050,14 @@ class ZarPostAccountingEvent {
       policy: store.policy,
       method: method,
     );
+
+    if (assetObl.assetIdentity.isJewelryPiece) {
+      _activateJewelryPhysical(
+        asset: assetObl.assetIdentity,
+        cashboxId: cashboxId,
+        ownership: ZarOwnershipKind.owned,
+      );
+    }
 
     return _BuiltEffects(
       journals: [
@@ -1847,6 +2083,7 @@ class ZarPostAccountingEvent {
     required String qty,
     required String cashboxId,
   }) {
+    _assertNewCoinInventoryAllowed(assetObl.assetIdentity);
     final layer = store.costLayerForAsset(assetObl.assetIdentity.key);
     if (layer == null) {
       throw const FormatException(
@@ -1863,19 +2100,38 @@ class ZarPostAccountingEvent {
       identity: assetObl.assetIdentity,
       ownershipFilter: ZarOwnershipKind.owned,
     );
-    final saleHeadroom = ZarExactDecimal.parse(available).add(
-      ZarExactDecimal.parseSigned('-$qty'),
-    );
+    final saleHeadroom = ZarExactDecimal.parse(
+      available,
+    ).add(ZarExactDecimal.parseSigned('-$qty'));
     if (saleHeadroom.unscaled < BigInt.zero) {
       throw FormatException(
         'فروش از صندوق بدون موجودی فیزیکی کافی مسدود شد (موجود: $available).',
       );
     }
     // B4-R2: unique-piece SID must remain reliable at financial delivery.
-    if (assetObl.assetIdentity.isManufacturedPiece) {
+    if (assetObl.assetIdentity.isJewelryPiece) {
+      final catalog = store.jewelryCatalog.lookup(
+        assetObl.assetIdentity.jewelryPieceId ?? '',
+      );
+      if (catalog == null || !catalog.active) {
+        throw const FormatException(
+          'فروش قطعه جواهر بدون نمونه فیزیکی فعال مسدود شد.',
+        );
+      }
+      if (catalog.ownership != ZarOwnershipKind.owned) {
+        throw const FormatException('فروش قطعه جواهر امانی مسدود است.');
+      }
+      if (catalog.cashboxId.trim() != cashboxId.trim()) {
+        throw const FormatException(
+          'فروش قطعه جواهر از صندوق بدون موجودی فیزیکی کافی مسدود شد.',
+        );
+      }
+    }
+    if (assetObl.assetIdentity.isManufacturedPiece ||
+        assetObl.assetIdentity.isJewelryPiece) {
       if (layer.method != 'specific_identification') {
         throw const FormatException(
-          'تحویل فروش قطعه ساخته‌شده فقط با لایه شناسایی ویژه مجاز است.',
+          'تحویل فروش قطعه یکتا فقط با لایه شناسایی ویژه مجاز است.',
         );
       }
       if (layer.carryingCostToman <= BigInt.zero) {
@@ -1923,7 +2179,9 @@ class ZarPostAccountingEvent {
     final totalQty = assetObl.totalAssetQuantity ?? assetObl.originalQuantity;
     final totalMoney = BigInt.parse(
       assetObl.totalConsiderationToman ??
-          (throw const FormatException('مبلغ فروش برای شناسایی درآمد موجود نیست.')),
+          (throw const FormatException(
+            'مبلغ فروش برای شناسایی درآمد موجود نیست.',
+          )),
     );
     final already = BigInt.parse(assetObl.allocatedConsiderationToman ?? '0');
     final revenue = zarProportionalConsideration(
@@ -1939,14 +2197,16 @@ class ZarPostAccountingEvent {
       allocatedConsiderationToman: (already + revenue).toString(),
     );
 
-    final invRole = assetObl.assetIdentity.assetType == ZarAssetType.currency
-        ? ZarAccountSystemRole.inventoryFx
-        : ZarAccountSystemRole.inventoryGold;
+    final invRole = ZarInventoryAccounting.inventoryRoleForAsset(
+      assetObl.assetIdentity,
+    );
     final inv = store.requireRole(invRole);
     final cogsAcct = store.requireRole(ZarAccountSystemRole.cogs);
     final revenueAcct = _revenueAccountForAsset(assetObl.assetIdentity);
     final ar = store.requireRole(ZarAccountSystemRole.arControl);
-    final advancesAcct = store.requireRole(ZarAccountSystemRole.customerAdvances);
+    final advancesAcct = store.requireRole(
+      ZarAccountSystemRole.customerAdvances,
+    );
 
     // Zero allocated COGS from rounding is valid — omit zero journal lines.
     final lines = <ZarJournalLine>[
@@ -1977,7 +2237,9 @@ class ZarPostAccountingEvent {
       if (arRemaining <= BigInt.zero) break;
       final avail = BigInt.parse(adv.remainingQuantity);
       final apply = avail < arRemaining ? avail : arRemaining;
-      lines.add(_debit(advancesAcct.accountId, apply, personId: assetObl.personId));
+      lines.add(
+        _debit(advancesAcct.accountId, apply, personId: assetObl.personId),
+      );
       lines.add(_credit(ar.accountId, apply, personId: assetObl.personId));
       final nextAdv = avail - apply;
       obligationsUpdated.add(
@@ -2066,23 +2328,28 @@ class ZarPostAccountingEvent {
           'مبلغ دریافت از مانده قراردادی معامله بیشتر است (حداکثر $maxCollectable).',
         );
       }
-      final cash = store.requireRole(ZarAccountSystemRole.cashbox(settleCashbox));
+      final cash = store.requireRole(
+        ZarAccountSystemRole.cashbox(settleCashbox),
+      );
       final againstAr = pay < arRemaining ? pay : arRemaining;
       final excess = pay - againstAr;
       if (againstAr > BigInt.zero) {
         lines.add(_debit(cash.accountId, againstAr, cashboxId: settleCashbox));
-        lines.add(_credit(ar.accountId, againstAr, personId: assetObl.personId));
-        final lastAr =
-            obligationsCreated.isEmpty ? null : obligationsCreated.last;
+        lines.add(
+          _credit(ar.accountId, againstAr, personId: assetObl.personId),
+        );
+        final lastAr = obligationsCreated.isEmpty
+            ? null
+            : obligationsCreated.last;
         if (lastAr != null &&
             lastAr.economicKind ==
                 ZarObligationEconomicKind.recognizedReceivable) {
           final nextAr = BigInt.parse(lastAr.remainingQuantity) - againstAr;
-          obligationsCreated[obligationsCreated.length - 1] =
-              lastAr.copyWithRemaining(
-            nextAr.toString(),
-            closedAt: nextAr == BigInt.zero ? event.effectiveAt : null,
-          );
+          obligationsCreated[obligationsCreated.length - 1] = lastAr
+              .copyWithRemaining(
+                nextAr.toString(),
+                closedAt: nextAr == BigInt.zero ? event.effectiveAt : null,
+              );
         }
         arRemaining -= againstAr;
       }
@@ -2117,6 +2384,12 @@ class ZarPostAccountingEvent {
     final saleMemo = cogsAmount == BigInt.zero
         ? 'تحویل فروش، درآمد و بهای تمام‌شده;cogs:validZero'
         : 'تحویل فروش، درآمد و بهای تمام‌شده';
+    if (assetObl.assetIdentity.isJewelryPiece) {
+      final catalog = store.jewelryCatalog.require(
+        assetObl.assetIdentity.jewelryPieceId ?? '',
+      );
+      store.jewelryCatalog.upsert(catalog.copyWith(active: false));
+    }
     return _BuiltEffects(
       journals: [
         _journal(
@@ -2166,6 +2439,18 @@ class ZarPostAccountingEvent {
       throw const FormatException('سمت معامله باید buy یا sell باشد.');
     }
     final asset = _resolveAssetIdentity(command.payload);
+    ZarAccountingFeatureFlags.assertJewelryFinancialPostingAllowed(
+      asset,
+      actionFa: 'توافق جواهر',
+    );
+    if (asset.isJewelryPiece) {
+      _bindJewelryAgreement(
+        event: event,
+        command: command,
+        asset: asset,
+        side: side,
+      );
+    }
     if (asset.isManufacturedGold) {
       if (side == 'sell') {
         ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
@@ -2179,17 +2464,20 @@ class ZarPostAccountingEvent {
         );
       }
     }
-    final quantityRaw = (command.payload['quantity'] as String?) ??
+    final quantityRaw =
+        (command.payload['quantity'] as String?) ??
         (command.payload['goldGrams'] as String?);
     if (quantityRaw == null) {
       throw const FormatException('مقدار دارایی معامله الزامی است.');
     }
-    final unit = (command.payload['unit'] as String?) ??
+    final unit =
+        (command.payload['unit'] as String?) ??
         (asset.assetType == ZarAssetType.currency
             ? asset.key.split(':').last
-            : asset.assetType == ZarAssetType.coin
-                ? 'piece'
-                : 'gram');
+            : (asset.assetType == ZarAssetType.coin ||
+                  asset.assetType == ZarAssetType.jewelry)
+            ? 'piece'
+            : 'gram');
     final canonical = ZarAssetPostingValidation.requireValidPostingQuantity(
       asset: asset,
       quantity: quantityRaw,
@@ -2198,29 +2486,29 @@ class ZarPostAccountingEvent {
     );
     final quantity = canonical.quantity;
     final toman = _requirePositiveToman(command.payload['amountToman']);
-    final explicitTradeId = (command.payload['tradeId'] as String?)?.trim() ??
+    final explicitTradeId =
+        (command.payload['tradeId'] as String?)?.trim() ??
         (command.payload['dealId'] as String?)?.trim();
     // Manufactured purchase/sale lines require an explicit stable tradeId.
-    final manufacturedLine = asset.isManufacturedGold &&
-        (side == 'buy' || side == 'sell');
+    final manufacturedLine =
+        asset.isManufacturedGold && (side == 'buy' || side == 'sell');
     final tradeId = manufacturedLine
         ? (explicitTradeId == null || explicitTradeId.isEmpty
-            ? (throw FormatException(
-                side == 'buy'
-                    ? 'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.'
-                    : 'شناسه پایدار خط فروش طلای ساخته‌شده الزامی است.',
-              ))
-            : explicitTradeId)
+              ? (throw FormatException(
+                  side == 'buy'
+                      ? 'شناسه پایدار خط خرید طلای ساخته‌شده الزامی است.'
+                      : 'شناسه پایدار خط فروش طلای ساخته‌شده الزامی است.',
+                ))
+              : explicitTradeId)
         : (explicitTradeId == null || explicitTradeId.isEmpty
-            ? zarNewId('trd')
-            : explicitTradeId);
+              ? zarNewId('trd')
+              : explicitTradeId);
 
     // B3-F1: reserve manufactured purchase trade identities in BOTH directions
     // at the canonical tradeAgreement boundary (open + closed/cancelled history).
     // Legacy-only reuse of a never-manufactured tradeId remains unchanged.
     final priorWithTradeId = store.obligations.values.where(
-      (o) =>
-          o.workspaceId == event.workspaceId && o.linkedTradeId == tradeId,
+      (o) => o.workspaceId == event.workspaceId && o.linkedTradeId == tradeId,
     );
     final priorManufacturedAsset = priorWithTradeId.any(
       (o) => o.assetIdentity.isManufacturedGold,
@@ -2238,6 +2526,14 @@ class ZarPostAccountingEvent {
 
     String? pricingSnapshotId;
     String? intendedCashboxId;
+    if (asset.isJewelryPiece) {
+      intendedCashboxId = (command.payload['cashboxId'] as String?)?.trim();
+      if (intendedCashboxId == null || intendedCashboxId.isEmpty) {
+        intendedCashboxId = store.jewelryCatalog
+            .lookup(asset.jewelryPieceId ?? '')
+            ?.cashboxId;
+      }
+    }
     if (asset.isManufacturedGold && side == 'buy') {
       final bound = _bindManufacturedPurchaseAgreement(
         event: event,
@@ -2319,7 +2615,8 @@ class ZarPostAccountingEvent {
   }
 
   /// Authoritative catalog + B2 snapshot binding + purchase-line identity guards.
-  ({String snapshotId, String intendedCashboxId}) _bindManufacturedPurchaseAgreement({
+  ({String snapshotId, String intendedCashboxId})
+  _bindManufacturedPurchaseAgreement({
     required ZarAccountingEvent event,
     required ZarPostAccountingCommand command,
     required ZarAssetIdentity asset,
@@ -2327,7 +2624,8 @@ class ZarPostAccountingEvent {
     required BigInt acquisitionConsiderationToman,
     required String tradeId,
   }) {
-    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)
+        ?.trim();
     if (snapshotId == null || snapshotId.isEmpty) {
       throw const FormatException(
         'اسنپ‌شات قیمت مهرشده برای توافق خرید طلای ساخته‌شده الزامی است.',
@@ -2348,10 +2646,12 @@ class ZarPostAccountingEvent {
       pricingSnapshotId: snapshotId,
       actorId: command.actorId,
       trustedPermissions: session,
-      callerCatalogPiece:
-          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
-      callerPricingSnapshot:
-          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
+      callerCatalogPiece: pieceMap is Map
+          ? Map<String, Object?>.from(pieceMap)
+          : null,
+      callerPricingSnapshot: snapMap is Map
+          ? Map<String, Object?>.from(snapMap)
+          : null,
     );
     final piece = resolved.catalogPiece;
     final snapshot = resolved.pricingSnapshot;
@@ -2392,22 +2692,22 @@ class ZarPostAccountingEvent {
     }
     if (netOwned.unscaled > BigInt.zero ||
         store.costLayerForAsset(asset.key) != null) {
-      throw const FormatException(
-        'تحصیل تکراری قطعه یکتای مالک‌شده رد شد.',
-      );
+      throw const FormatException('تحصیل تکراری قطعه یکتای مالک‌شده رد شد.');
     }
     return (snapshotId: snapshotId, intendedCashboxId: piece.cashboxId);
   }
 
   /// Authoritative catalog + B2 snapshot + owned SID inventory for sale.
-  ({String snapshotId, String intendedCashboxId}) _bindManufacturedSaleAgreement({
+  ({String snapshotId, String intendedCashboxId})
+  _bindManufacturedSaleAgreement({
     required ZarAccountingEvent event,
     required ZarPostAccountingCommand command,
     required ZarAssetIdentity asset,
     required String quantity,
     required BigInt saleConsiderationToman,
   }) {
-    final snapshotId = (command.payload['pricingSnapshotId'] as String?)?.trim();
+    final snapshotId = (command.payload['pricingSnapshotId'] as String?)
+        ?.trim();
     if (snapshotId == null || snapshotId.isEmpty) {
       throw const FormatException(
         'اسنپ‌شات قیمت مهرشده برای توافق فروش طلای ساخته‌شده الزامی است.',
@@ -2428,10 +2728,12 @@ class ZarPostAccountingEvent {
       pricingSnapshotId: snapshotId,
       actorId: command.actorId,
       trustedPermissions: session,
-      callerCatalogPiece:
-          pieceMap is Map ? Map<String, Object?>.from(pieceMap) : null,
-      callerPricingSnapshot:
-          snapMap is Map ? Map<String, Object?>.from(snapMap) : null,
+      callerCatalogPiece: pieceMap is Map
+          ? Map<String, Object?>.from(pieceMap)
+          : null,
+      callerPricingSnapshot: snapMap is Map
+          ? Map<String, Object?>.from(snapMap)
+          : null,
     );
     ZarManufacturedSaleBinding.validateSaleAgreement(
       workspaceId: event.workspaceId,
@@ -2448,13 +2750,283 @@ class ZarPostAccountingEvent {
     );
   }
 
+  ZarCostBasisLayer? _c4LayerIncludingZero(String key) {
+    for (final layer in store.costLayers.values) {
+      if (layer.assetIdentityKey == key) return layer;
+    }
+    return null;
+  }
+
+  _BuiltEffects _physicalTransformation(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    ZarC4NoLossPolicy.assertLabAuthorized(store);
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: command.payload['policyId'] as String?,
+      policyVersion: command.payload['policyVersion'] as String?,
+    );
+    final sourceF = ZarC4NoLossPolicy.parseFineness(
+      (command.payload['sourceFineness'] as String?) ?? '',
+    );
+    final destF = ZarC4NoLossPolicy.parseFineness(
+      (command.payload['destFineness'] as String?) ?? '',
+    );
+    final sourceQty = ZarC4NoLossPolicy.parsePhysicalGrams(
+      (command.payload['sourceAlloyGrams'] as String?) ?? '',
+    );
+    final destQty = ZarC4NoLossPolicy.parsePhysicalGrams(
+      (command.payload['destAlloyGrams'] as String?) ?? '',
+    );
+    if (sourceF == destF) {
+      throw const FormatException('بازذوب هم‌کلید در این برش مجاز نیست.');
+    }
+    if (!ZarC4NoLossPolicy.destAlloyIsRepresentable(
+          sourceAlloy: sourceQty,
+          sourceFineness: sourceF,
+          destFineness: destF,
+        ) ||
+        !ZarC4NoLossPolicy.exactNoLossMatch(
+          sourceAlloy: sourceQty,
+          sourceFineness: sourceF,
+          destAlloy: destQty,
+          destFineness: destF,
+        )) {
+      throw const FormatException(
+        'مقدار مقصد با بقای دقیق طلای خالص هم‌خوان نیست.',
+      );
+    }
+    final sourceAsset = ZarAssetIdentity.parse(
+      ZarC4NoLossPolicy.canonicalGoldKey(sourceF),
+    );
+    final destAsset = ZarAssetIdentity.parse(
+      ZarC4NoLossPolicy.canonicalGoldKey(destF),
+    );
+    final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
+    if (cashboxId.isEmpty) {
+      throw const FormatException('شناسه صندوق/مکان الزامی است.');
+    }
+    final sourceLayer = store.costLayerForAsset(sourceAsset.key);
+    if (sourceLayer == null || sourceLayer.carryingCostToman <= BigInt.zero) {
+      throw const FormatException(
+        'تبدیل بدون بهای تمام‌شده معتبر مبدأ مسدود شد.',
+      );
+    }
+    final allocated = ZarMovingWeightedAverage.allocateCogs(
+      layer: sourceLayer,
+      soldQuantity: sourceQty.toString(),
+    );
+    if (allocated < BigInt.zero) {
+      throw const FormatException(
+        'تخصیص بهای تمام‌شده منفی برای تبدیل بدون زیان رد شد.',
+      );
+    }
+    // Floor-zero partial allocation is policy-conformant (§4.3): residual
+    // carrying stays on the source; dest acquires zero Toman. Zero journal
+    // lines are illegal, so emit movements/provenance with no journal.
+    // Do not widen acquireOnto's positive-cost rule — handle zero locally.
+    final ZarCostBasisLayer destLayer;
+    if (allocated == BigInt.zero) {
+      final existing = store.costLayerForAsset(destAsset.key);
+      if (existing == null) {
+        destLayer = ZarCostBasisLayer(
+          layerId: zarNewId('cbl'),
+          workspaceId: event.workspaceId,
+          assetIdentityKey: destAsset.key,
+          originalQuantity: destQty.toString(),
+          remainingQuantity: destQty.toString(),
+          carryingCostToman: BigInt.zero,
+          method: store.policy.meltedGoldCostMethod,
+          policyVersion: store.policy.version,
+          acquisitionEventId: event.eventId,
+          effectiveAt: event.effectiveAt,
+        );
+      } else {
+        final next = ZarExactDecimal.parse(
+          existing.remainingQuantity,
+        ).add(destQty);
+        existing.remainingQuantity = next.toString();
+        destLayer = existing;
+      }
+    } else {
+      destLayer = ZarMovingWeightedAverage.acquireOnto(
+        existing: store.costLayerForAsset(destAsset.key),
+        workspaceId: event.workspaceId,
+        asset: destAsset,
+        acquiredQuantity: destQty.toString(),
+        acquisitionCostToman: allocated,
+        acquisitionEventId: event.eventId,
+        effectiveAt: event.effectiveAt,
+        policy: store.policy,
+        method: store.policy.meltedGoldCostMethod,
+      );
+    }
+    final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NL-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'تبدیل بدون زیان ${sourceAsset.key}→${destAsset.key} policy=${ZarC4NoLossPolicy.policyKey}',
+            ),
+          ];
+    return _BuiltEffects(
+      journals: journals,
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: sourceAsset,
+          quantityDelta: '-${sourceQty.toString()}',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: destAsset,
+          quantityDelta: destQty.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+      costLayersUpserted: [sourceLayer, destLayer],
+    );
+  }
+
+  _BuiltEffects _physicalTransformationReversal(
+    ZarAccountingEvent event,
+    ZarPostAccountingCommand command,
+  ) {
+    ZarC4NoLossPolicy.assertLabAuthorized(store);
+    ZarC4NoLossPolicy.assertExactPolicy(
+      policyId: command.payload['policyId'] as String?,
+      policyVersion: command.payload['policyVersion'] as String?,
+    );
+    final originalId =
+        (command.payload['originalEventId'] as String?)?.trim() ?? '';
+    final original = store.c4Provenance[originalId];
+    if (original == null) {
+      throw const FormatException('سابقه سیاست C4 برای برگشت یافت نشد.');
+    }
+    if ((original.reversedByEventId ?? '').trim().isNotEmpty) {
+      throw const FormatException('این تبدیل قبلاً برگشت خورده است.');
+    }
+    if (original.policyId != (command.payload['policyId'] as String?) ||
+        original.policyVersion !=
+            (command.payload['policyVersion'] as String?)) {
+      throw const FormatException(
+        'برگشت باید از سیاست ثبت‌شده روی رویداد اصلی استفاده کند.',
+      );
+    }
+    final allocated = BigInt.parse(original.allocatedCarryingToman);
+    if (allocated < BigInt.zero) {
+      throw const FormatException('بهای ثبت‌شده تبدیل برای برگشت نامعتبر است.');
+    }
+    final sourceLayer = _c4LayerIncludingZero(original.sourceAssetKey);
+    final destLayer = _c4LayerIncludingZero(original.destAssetKey);
+    if (sourceLayer == null || destLayer == null) {
+      throw const FormatException('لایه بهای تبدیل برای برگشت موجود نیست.');
+    }
+    if (destLayer.remainingQuantity != original.destQtyAfter ||
+        destLayer.carryingCostToman.toString() != original.destCarryingAfter ||
+        sourceLayer.remainingQuantity != original.sourceQtyAfter ||
+        sourceLayer.carryingCostToman.toString() !=
+            original.sourceCarryingAfter) {
+      throw const FormatException(
+        'برگشت پس از اثر هزینه‌ای بعدی روی استخر مبدأ یا مقصد مجاز نیست.',
+      );
+    }
+    if (destLayer.carryingCostToman < allocated) {
+      throw const FormatException('بهای مقصد برای برگشت دقیق کافی نیست.');
+    }
+    final destQty = ZarExactDecimal.parse(original.destAlloyGrams);
+    final sourceQty = ZarExactDecimal.parse(original.sourceAlloyGrams);
+    final destNext = ZarExactDecimal.parse(
+      destLayer.remainingQuantity,
+    ).add(ZarExactDecimal.parseSigned('-${destQty.toString()}'));
+    if (destNext.unscaled < BigInt.zero) {
+      throw const FormatException('مانده مقصد برای برگشت کافی نیست.');
+    }
+    destLayer.remainingQuantity = destNext.toString();
+    destLayer.carryingCostToman -= allocated;
+    if (destNext.unscaled == BigInt.zero &&
+        destLayer.carryingCostToman != BigInt.zero) {
+      throw const FormatException(
+        'برگشت نمی‌تواند مقدار صفر با بهای غیرصفر باقی بگذارد.',
+      );
+    }
+    final sourceNext = ZarExactDecimal.parse(
+      sourceLayer.remainingQuantity,
+    ).add(sourceQty);
+    sourceLayer.remainingQuantity = sourceNext.toString();
+    sourceLayer.carryingCostToman += allocated;
+    final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
+    if (cashboxId.isEmpty) {
+      throw const FormatException('شناسه صندوق/مکان الزامی است.');
+    }
+    final inv = store.requireRole(ZarAccountSystemRole.inventoryGold);
+    final journals = allocated == BigInt.zero
+        ? const <ZarJournalEntry>[]
+        : [
+            _journal(
+              event: event,
+              documentNumber: 'C4-NLR-${event.eventId}',
+              lines: [
+                _debit(inv.accountId, allocated),
+                _credit(inv.accountId, allocated),
+              ],
+              memo:
+                  'برگشت تبدیل بدون زیان ${original.sourceAssetKey}←${original.destAssetKey}',
+            ),
+          ];
+    return _BuiltEffects(
+      journals: journals,
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.parse(original.destAssetKey),
+          quantityDelta: '-${destQty.toString()}',
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: ZarAssetIdentity.parse(original.sourceAssetKey),
+          quantityDelta: sourceQty.toString(),
+          ownership: ZarOwnershipKind.owned,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: const [],
+      costLayersUpserted: [sourceLayer, destLayer],
+    );
+  }
 }
 
 ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   final type = (payload['assetType'] as String?)?.toLowerCase();
-  final manufacturedIntent = type == 'manufactured' ||
-      type == 'manufacturedgold' ||
-      type == 'mgold';
+  final manufacturedIntent =
+      type == 'manufactured' || type == 'manufacturedgold' || type == 'mgold';
   final key = payload['assetIdentityKey'] as String?;
   if (key != null && key.trim().isNotEmpty) {
     final parsed = ZarAssetIdentity.parse(key);
@@ -2483,7 +3055,17 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
     return ZarAssetIdentity.currency(code);
   }
   if (type == 'silver') {
-    return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
+    final fineness = (payload['fineness'] as String?)?.trim();
+    ZarSilverIdentityGate.requireExplicitFinenessInput(fineness);
+    return ZarAssetIdentity.silver(fineness: fineness);
+  }
+  if (type == 'jewelry') {
+    final pieceId = (payload['jewelryPieceId'] as String?)?.trim() ??
+        (payload['pieceId'] as String?)?.trim();
+    if (pieceId == null || pieceId.isEmpty) {
+      throw const FormatException('شناسه قطعه جواهر الزامی است.');
+    }
+    return ZarAssetIdentity.jewelryPiece(pieceId);
   }
   if (manufacturedIntent) {
     if (!ZarAccountingFeatureFlags.anyManufacturedEconomicEnabled) {
@@ -2505,7 +3087,6 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
   }
   return ZarAssetIdentity.gold(fineness: fineness);
 }
-
 
 extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
   ZarPostingReceipt postCustomerOpeningReceivable({
@@ -2729,6 +3310,243 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
       obligationsUpdated: const [],
       replayed: false,
       postedAt: now,
+    );
+  }
+
+  void _bindJewelryAgreement({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarAssetIdentity asset,
+    required String side,
+  }) {
+    final pieceId = asset.jewelryPieceId ?? '';
+    final existing = store.jewelryCatalog.lookup(pieceId);
+    final cashboxId = (command.payload['cashboxId'] as String?)?.trim() ?? '';
+    if (side == 'buy') {
+      if (store.historicalJewelryCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی جواهر روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی جواهر جدید مسدود است.',
+        );
+      }
+      if (existing != null && existing.active) {
+        throw const FormatException(
+          'تحصیل متعارض قطعه جواهر فعال رد شد.',
+        );
+      }
+      if (existing != null && !existing.active) {
+        throw const FormatException(
+          'تحصیل مجدد قطعه جواهر پس از بستن چرخه اصلی در این بسته موکول است.',
+        );
+      }
+      final metal = (command.payload['metalNetGrams'] as String?)?.trim() ?? '';
+      final stone = (command.payload['stoneCarats'] as String?)?.trim() ?? '';
+      final fineness =
+          (command.payload['metalFineness'] as String?)?.trim() ??
+          (command.payload['fineness'] as String?)?.trim() ??
+          '';
+      if (metal.isEmpty || stone.isEmpty || fineness.isEmpty) {
+        throw const FormatException(
+          'ویژگی فلز و سنگ قطعه جواهر برای تحصیل الزامی است.',
+        );
+      }
+      if (cashboxId.isEmpty) {
+        throw const FormatException('مکان قطعه جواهر الزامی است.');
+      }
+      store.jewelryCatalog.upsert(
+        ZarJewelryPieceRecord(
+          workspaceId: event.workspaceId,
+          pieceId: pieceId,
+          metalNetGrams: metal,
+          stoneCarats: stone,
+          metalFineness: fineness,
+          ownership: ZarOwnershipKind.owned,
+          cashboxId: cashboxId,
+          serial: command.payload['serial'] as String?,
+          certificate: command.payload['certificate'] as String?,
+          sku: command.payload['sku'] as String?,
+          active: false,
+        ),
+      );
+      return;
+    }
+    if (existing == null || !existing.active) {
+      throw const FormatException(
+        'فروش قطعه جواهر بدون نمونه فیزیکی فعال مسدود شد.',
+      );
+    }
+    if (existing.ownership != ZarOwnershipKind.owned) {
+      throw const FormatException('فروش قطعه جواهر امانی مسدود است.');
+    }
+    if (cashboxId.isNotEmpty && existing.cashboxId.trim() != cashboxId) {
+      throw const FormatException(
+        'فروش قطعه جواهر از صندوق بدون موجودی فیزیکی کافی مسدود شد.',
+      );
+    }
+  }
+
+  void _activateJewelryPhysical({
+    required ZarAssetIdentity asset,
+    required String cashboxId,
+    required ZarOwnershipKind ownership,
+  }) {
+    final pieceId = asset.jewelryPieceId ?? '';
+    final existing = store.jewelryCatalog.require(pieceId);
+    if (existing.active) {
+      throw const FormatException(
+        'نمونه فیزیکی فعال دوم برای قطعه جواهر رد شد.',
+      );
+    }
+    store.jewelryCatalog.upsert(
+      existing.copyWith(
+        ownership: ownership,
+        cashboxId: cashboxId,
+        active: true,
+      ),
+    );
+  }
+
+  _BuiltEffects _jewelryCustodyDelivery({
+    required ZarAccountingEvent event,
+    required ZarPostAccountingCommand command,
+    required ZarTradeObligation target,
+    required ZarTradeObligation updatedAsset,
+    required String qty,
+    required String cashboxId,
+  }) {
+    if (ZarExactDecimal.parse(qty).toString() != '1') {
+      throw const FormatException(
+        'جابجایی امانی جواهر فقط با تعداد دقیقاً ۱ مجاز است.',
+      );
+    }
+    final pieceId = target.assetIdentity.jewelryPieceId ?? '';
+    if (target.direction == ZarObligationDirection.receive) {
+      final existing = store.jewelryCatalog.lookup(pieceId);
+      if (existing != null && existing.active) {
+        throw const FormatException(
+          'نمونه فیزیکی فعال دوم برای قطعه جواهر رد شد.',
+        );
+      }
+      final hadPhysical = store.movements.values.any(
+        (m) => m.assetIdentity.key == target.assetIdentity.key,
+      );
+      if (existing != null && !existing.active && hadPhysical) {
+        throw const FormatException(
+          'تحصیل مجدد قطعه جواهر پس از بستن چرخه اصلی در این بسته موکول است.',
+        );
+      }
+      if (existing == null) {
+        final metal =
+            (command.payload['metalNetGrams'] as String?)?.trim() ?? '';
+        final stone =
+            (command.payload['stoneCarats'] as String?)?.trim() ?? '';
+        final fineness =
+            (command.payload['metalFineness'] as String?)?.trim() ?? '';
+        if (metal.isEmpty || stone.isEmpty || fineness.isEmpty) {
+          throw const FormatException(
+            'ویژگی فلز و سنگ قطعه جواهر امانی الزامی است.',
+          );
+        }
+        store.jewelryCatalog.upsert(
+          ZarJewelryPieceRecord(
+            workspaceId: event.workspaceId,
+            pieceId: pieceId,
+            metalNetGrams: metal,
+            stoneCarats: stone,
+            metalFineness: fineness,
+            ownership: ZarOwnershipKind.consignment,
+            cashboxId: cashboxId,
+            serial: command.payload['serial'] as String?,
+            certificate: command.payload['certificate'] as String?,
+            sku: command.payload['sku'] as String?,
+            active: true,
+          ),
+        );
+      } else {
+        store.jewelryCatalog.upsert(
+          existing.copyWith(
+            ownership: ZarOwnershipKind.consignment,
+            cashboxId: cashboxId,
+            active: true,
+          ),
+        );
+      }
+      final custody = ZarTradeObligation(
+        obligationId: zarNewId('tob'),
+        workspaceId: event.workspaceId,
+        eventId: event.eventId,
+        personId: target.personId,
+        direction: ZarObligationDirection.deliver,
+        assetIdentity: target.assetIdentity,
+        originalQuantity: '1',
+        remainingQuantity: '1',
+        unitLabel: 'piece',
+        openedAt: event.effectiveAt,
+        economicKind: ZarObligationEconomicKind.custody,
+        linkedTradeId: target.linkedTradeId,
+        sourceDealId: target.sourceDealId,
+      );
+      return _BuiltEffects(
+        journals: const [],
+        movements: [
+          ZarPhysicalAssetMovement(
+            movementId: zarNewId('pam'),
+            workspaceId: event.workspaceId,
+            eventId: event.eventId,
+            cashboxId: cashboxId,
+            assetIdentity: target.assetIdentity,
+            quantityDelta: '1',
+            ownership: ZarOwnershipKind.consignment,
+            effectiveAt: event.effectiveAt,
+          ),
+        ],
+        obligationsCreated: [custody],
+        obligationsUpdated: [updatedAsset],
+      );
+    }
+    final catalog = store.jewelryCatalog.require(pieceId);
+    if (!catalog.active || catalog.ownership != ZarOwnershipKind.consignment) {
+      throw const FormatException(
+        'بازگشت امانی فقط برای قطعه جواهر امانی فعال مجاز است.',
+      );
+    }
+    if (catalog.cashboxId.trim() != cashboxId.trim()) {
+      throw const FormatException(
+        'صندوق بازگشت امانی با مکان فعلی قطعه هم‌خوان نیست.',
+      );
+    }
+    if (target.economicKind != ZarObligationEconomicKind.custody) {
+      throw const FormatException(
+        'بازگشت امانی باید به تعهد امانی اصلی همان قطعه وصل شود.',
+      );
+    }
+    final claimedPerson = '${command.payload['personId'] ?? ''}'.trim();
+    if (claimedPerson.isNotEmpty && claimedPerson != target.personId) {
+      throw const FormatException(
+        'بازگشت امانی برای مالک اصلی دیگری رد شد.',
+      );
+    }
+    store.jewelryCatalog.upsert(catalog.copyWith(active: false));
+    final updated = <ZarTradeObligation>[
+      updatedAsset,
+      if (target.isOpen)
+        target.copyWithRemaining('0', closedAt: event.effectiveAt),
+    ];
+    return _BuiltEffects(
+      journals: const [],
+      movements: [
+        ZarPhysicalAssetMovement(
+          movementId: zarNewId('pam'),
+          workspaceId: event.workspaceId,
+          eventId: event.eventId,
+          cashboxId: cashboxId,
+          assetIdentity: target.assetIdentity,
+          quantityDelta: '-1',
+          ownership: ZarOwnershipKind.consignment,
+          effectiveAt: event.effectiveAt,
+        ),
+      ],
+      obligationsCreated: const [],
+      obligationsUpdated: updated,
     );
   }
 }

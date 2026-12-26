@@ -34,6 +34,10 @@ abstract final class ZarAccountingFeatureFlags {
   /// custody acquisition, transfers, or broad Quick Add.
   static bool manufacturedSaleReturnsEnabled = false;
 
+  /// E2-G bounded DEV unique-piece jewelry posting. Does **not** promote
+  /// `ZarFeatureRegistry` jewelry readiness. Default remains fail-closed.
+  static bool jewelryFinancialPostingEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -95,7 +99,10 @@ abstract final class ZarAccountingFeatureFlags {
   }
 
   /// P3-B lab shell: same as isolated tests.
-  static void enableLiveIntegrationLab() => enableFoundationForIsolatedTests();
+  static void enableLiveIntegrationLab() {
+    enableFoundationForIsolatedTests();
+    jewelryFinancialPostingEnabled = true;
+  }
 
   /// E2-B3 isolated tests: foundation + narrow manufactured acquisition only.
   static void enableManufacturedPurchaseForIsolatedTests() {
@@ -111,6 +118,22 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedSaleReturnsEnabled = true;
   }
 
+  static void enableJewelryForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    jewelryFinancialPostingEnabled = true;
+  }
+
+  static void assertJewelryFinancialPostingAllowed(
+    ZarAssetIdentity? asset, {
+    required String actionFa,
+  }) {
+    if (asset == null || !asset.isJewelryPiece) return;
+    if (jewelryFinancialPostingEnabled) return;
+    throw FormatException(
+      'ثبت مالی جواهر ($actionFa) تا پذیرش بستهٔ DEV بعدی مجاز نیست.',
+    );
+  }
+
   static void resetToSafeDefaults() {
     foundationEnabled = false;
     professionalUiSurfacesEnabled = false;
@@ -118,5 +141,6 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedFinancialPostingEnabled = false;
     manufacturedPurchaseReceiveEnabled = false;
     manufacturedSaleReturnsEnabled = false;
+    jewelryFinancialPostingEnabled = false;
   }
 }

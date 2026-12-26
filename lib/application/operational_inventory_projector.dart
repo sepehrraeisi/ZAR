@@ -228,6 +228,7 @@ Set<String> _assetIdentities(ZarAssetAmount amount) => switch (amount) {
     for (final line in lines)
       'coin:${line.coinTypeId}|${line.weightPerPieceGrams ?? ''}|${line.fineness ?? ''}',
   },
+  ZarJewelryAssetAmount(:final value) => {'jewelry:piece:${value.pieceId}'},
 };
 
 class _InventoryAccumulator {
@@ -325,6 +326,10 @@ class _InventoryAccumulator {
               sign * line.quantity;
           _addMovement(key, movementFor('${line.quantity} عدد'));
         }
+      case ZarJewelryAssetAmount(:final value):
+        final key = 'jewelry:piece:${value.pieceId}';
+        if (excludedIdentities.contains(key)) return;
+        _addMovement(key, movementFor('${value.pieceCount} قطعه'));
     }
   }
 

@@ -1,0 +1,258 @@
+# E2-G — Unique-Piece Jewelry Five-Path Integration (DEV)
+
+**Package status:** **E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Date:** 2026-12-26  
+**This document:** consolidated implementation evidence for the authorized bounded unique-piece jewelry DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Independent corrected-scope acceptance:** [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) — **E2-G — INDEPENDENT CORRECTED DESIGN/SCOPE REVIEW — ACCEPTED (BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY).** Reviewed pointer `241229529eede09a17bb8e3693ee225d2ca5495a`. Accepted scope blob `4f467fe21cf6812d28ef207e465dda18d433ee63`.  
+**Historical uncorrected-scope review:** [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
+**Explicit owner policy approval and implementation authorization:** relayed in the 2026-12-26 owner mission. Owner statement: «سیاست پیشنهادی حسابداری جواهرات D1 تا D16 با تعویق D11-alt را مطابق دامنه اصلاح‌شده E2-G روی pointer 241229529eede09a17bb8e3693ee225d2ca5495a و بازبینی مستقل 6514581153 تأیید می‌کنم و مجوز پیاده‌سازی یکپارچه E2-G در دامنه محدود DEV را صادر می‌کنم.» This supersedes the previous implementation-not-authorized hold exclusively for the approved bounded DEV scope.  
+**Authoritative implementation contract:** `docs/stabilization/E2G-JEWELRY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`  
+**ECC:** FALLBACK.
+
+**Primary Requirement IDs:** **JWL-01**, **JWL-02**, **JWL-03**, **JWL-04**.  
+**Coordination / preservation:** **ACC-03/05/12/13/14/15/16/17**, **ACC-22/23/24**, **TX-01…09**, **RPT-09**, **CAP-05**, **PRD-03/04/05/07/09**, **MIX-01**.  
+**Remain product-incomplete / open:** **JWL-01** stays DESIGN. **JWL-02**, **JWL-03**, **JWL-04** remain PLANNED. This package does **not** change those statuses. **TX-14** remains PLANNED. **TX-16** remains PLANNED. **SLV-01** DESIGN; **SLV-02** PARTIAL; **SLV-03** PLANNED. **COIN-01** DESIGN; **COIN-02** PARTIAL; **COIN-03** PLANNED; **COIN-04** BASELINE. **FX-01/02/03** PARTIAL. **FX-04 / ACC-20/21** open. **GLD-01…04** product-incomplete. **RPT-14**, **GATE-05** product, **GATE-06**, **E3**.  
+**153 Requirement IDs / InitialStatus:** unchanged (`REQUIREMENTS.csv` blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f`).
+
+**Bounded implementation label:** **unique jewelry-piece catalog**. Fungible jewelry SKU lots, wage/TX-14 posting, formal valuation, photo pipelines, consigned sale/commission/custody-to-ownership conversion, successful zero-cost jewelry acquisition, and deferred silver artifacts/bullion are **not** included.
+
+---
+
+## 1. Exact baselines and ancestry
+
+| Role | Exact SHA / ref |
+| --- | --- |
+| Accepted E2-F engineering (preserved) | `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260` — tree `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`; review `6514459116` |
+| E2-F reviewed evidence | `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` |
+| E2-F reviewed pointer | `d0eab4dcba332e8fa8440732d666ed95e2053c22` |
+| Uncorrected E2-G scope pointer | `5f271c7a987b2489d3a8de73daa78908eea8b145` — review `6514524062` **NOT ACCEPTED YET**; blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834` |
+| Corrected-scope recording SHA | `2ed2d050913ddded367de0c930230541d4a95d47` |
+| Independently accepted scope pointer / implementation base | `241229529eede09a17bb8e3693ee225d2ca5495a` — blob `4f467fe21cf6812d28ef207e465dda18d433ee63` |
+| Independent corrected-scope acceptance | [`6514581153`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514581153) |
+| Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs |
+| Implementation engineering SHA | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+| Implementation engineering tree | `c1eb3b2c9e4f0583dabad53132aa6eccb83a9921` |
+| Implementation branch | `feature/e2g-jewelry-fivepath-integration` — stacked from accepted scope pointer `2412295…` on top of E2-F branch history |
+| Draft implementation PR | [#233](https://github.com/sepehrraeisi/ZAR/pull/233) — stacked on `feature/e2f-silver-fivepath-integration`; **Draft/unmerged** |
+| Exact-engineering CI pin (do not merge) | Draft [#234](https://github.com/sepehrraeisi/ZAR/pull/234) @ `e9632da…`, base `feature/e2c2-exact-weight-quotation` |
+| Preserved E2-F Draft | [#228](https://github.com/sepehrraeisi/ZAR/pull/228) remains Draft at accepted E2-G scope pointer `2412295…` |
+| Preserved historical CI pins | [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ `63ee521…`; [#230](https://github.com/sepehrraeisi/ZAR/pull/230) @ `3b307d8…`; [#231](https://github.com/sepehrraeisi/ZAR/pull/231) @ `f283552…`; [#232](https://github.com/sepehrraeisi/ZAR/pull/232) @ `fd3ca02…` |
+
+Workflows were not modified. Stacked Draft #233 does not trigger Phase A2 / Supply Chain. Exact-SHA check evidence is Draft #234. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
+
+**Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, TX-14, TX-16, successful zero-cost origin, historical `1400` repair, RPT-14 pages, or GATE-06 design acceptance.
+
+---
+
+## 2. Owner-approved bounded DEV policy
+
+| Policy | Approved decision | Implementation |
+| --- | --- | --- |
+| D1 identity | `jewelry:piece:<pieceId>` | `ZarAssetIdentity` jewelry prefix; malformed `jewelry:*` fail-closed; never default to gold/silver/coin/FX/`mgold` |
+| D2 quantity | Exactly 1 | `ZarJewelryQuantity` / posting validation reject 0.5 |
+| D3 attributes | Separate metal grams and stone carats; fineness is a piece attribute | Catalog fields `metalNetGrams`, `stoneCarats`, `metalFineness`; no sum; no carat-to-gram conversion |
+| D4 catalog | Workspace unique piece; one active physical instance | `ZarJewelryCatalog`; serial/certificate trim, collapse whitespace, case-insensitive uniqueness |
+| D5 SID | Actual piece acquisition cost | Existing cost-layer machinery keyed by unique jewelry identity; no averaging |
+| D6 cost | One positive integer Toman cost | `_requirePositiveToman`; production save requires agreed integer Toman |
+| D7 inventory GL | `1430` «موجودی جواهر» | `inventoryJewelry`; compatible provision; conflict fail-closed; no jewelry posting to 1400/1410/1420 |
+| D8 sales GL | `4600` «فروش جواهر» | `revenueJewelry`; no fallback to 4100/4400/4500; shared 5000/4190 |
+| D9 custody | Bounded receive/return of exact consigned piece | Unique-piece custody branch; consigned sale rejected |
+| D10 returns | Original linked full returns; cash only on later settlement | Correction writer restores/removes original piece and original SID cost |
+| D11 positive cost | Missing/null/unsupported zero fail closed; D11-alt deferred | Positive proven cost required; zero-cost return hold preserved |
+| D12 market | Display-only | Quote does not rewrite journals/carrying/COGS/margin; missing quote unavailable |
+| D13 margin | Managerial only | Net recognized sale consideration minus original allocated piece cost |
+| D14 historical 1400 | Hold; no migration | `historicalJewelryCarryingOnGoldUnproven`; silver/coin holds preserved |
+| D15 deferrals | TX-14/16, photos, SKU lots, reacquisition, consigned sale, valuation | Not implemented |
+| D16 readiness | Remain non-ready | `ZarFeatureRegistry` jewelry stays `roadmap`; DEV posting flag default false |
+
+---
+
+## 3. Architecture reuse and additions
+
+One canonical ledger, one writer (`ZarPostAccountingEvent` / correction writer), one `ZarReportingEngine`. SQLite remains local financial authority. PocketBase remains the authoritative server counterpart. Existing outbox/idempotency, maker/checker, permission, and workspace boundaries remain authoritative. Integer Toman is preserved.
+
+Reused: cost-layer / SID machinery, original-cost return writer, 1600/2200 advances, outbox remap, H2 debug checkpoints, expected-cost POST guard, R4b opt-in HTTP capture.
+
+Added, without a second jewelry ledger or SID engine:
+
+- `lib/domain/accounting/zar_jewelry_piece.dart`
+- `lib/application/accounting/zar_jewelry_five_path_queries.dart`
+- `lib/application/accounting/zar_jewelry_production_consumers.dart`
+- `lib/application/accounting/zar_jewelry_quick_add_submission.dart`
+
+Canonical identity, quantity, GL roles, posting, returns, SQLite hydrate/backup validators, PocketBase jewelry SID/custody/mapping, and production Home/Cashbox/Person/Buy/Sell/Reports consumers were extended on existing files.
+
+Engineering file inventory at `e9632da…` (49 paths):
+
+- Modified: `lib/app_core.dart`; application projectors/commands; `lib/data/local/zar_accounting_sqlite_io.dart`; `lib/data/local/zar_local_repository.dart`; `lib/data/pocketbase/zar_cloud_offline_repository.dart`; `lib/data/firestore/zar_firestore_mapper.dart`; accounting identity/GL/posting/correction/Quick Add bridge; industry eligibility; domain amount models; confirmed Quick Add; cashbox/person/reports UI; `lib/repository_phase_a2_app_v2.dart`; `server/pb_hooks/zar_accounting.js`; `server/pb_hooks/zar_accounting_corrections.js`
+- Added: jewelry catalog, five-path queries, production consumers, shared submission, five-path tests, HTTP recovery tests
+
+---
+
+## 4. D1–D16 policy-to-implementation trace
+
+| ID | Result |
+| --- | --- |
+| D1 | PASS in local five-path: malformed jewelry identities throw; jewelry-only Home does not display gold-gram widgets as jewelry |
+| D2 | PASS: T07 rejects quantity 0.5 atomically |
+| D3 | PASS: T12 preserves 4.5 g and 1.25 ct through persistence and hydrate; 5.75 absent |
+| D4 | PASS: T10 duplicate reject / exact replay; T11 normalized certificate and serial collision reject. Own-identifier retention is implemented in catalog comparison; workspace-isolation collision was not executed as a separate two-workspace fixture |
+| D5 | PASS: T02/T03 consume P-B cost 11,000,000, not 8,000,000 or 9,500,000 |
+| D6 | PASS: T23 posts exact 14,000,000 and rejects 14000000.5 with zero durable effect |
+| D7 | PASS: T25 1430 control; mapping-conflict fail-closed locally and on server |
+| D8 | PASS: T25 4600/5000; T08 net revenue/COGS/margin 0 after return. T25 test asserts 4100 remains 0; 4200/4300/4400/4500 leakage was not separately asserted in the T25 test body |
+| D9 | PASS: T13 owned vs consigned counts/carrying; consigned sale rejected |
+| D10 | PASS: T08/T09 original-cost returns; cash unchanged until separate settlement; T24 negatives |
+| D11 | Unsupported zero agreement rejected in T14; positive 8,000,000 succeeds. Missing/null cost are fail-closed by `_requirePositiveToman` / server positive-cost guard; they were not posted as separate named fixtures. Jewelry-specific zero-cost return-hold fixture was **NOT EXECUTED**; shared correction writer still holds missing/zero original cost, including jewelry inventory lines |
+| D12 | PASS: T17 book 8,000,000 vs market 10,000,000; missing quote «بازار ناموجود» |
+| D13 | PASS: T03 managerial margin 3,000,000 attributed to P-B |
+| D14 | PASS: HTTP historical jewelry-on-1400 hold; gold/silver/FX continue; truncated history fail-closed |
+| D15 | Deferred items not implemented |
+| D16 | Registry remains `roadmap`. DEV posting requires `jewelryFinancialPostingEnabled`. `enableLiveIntegrationLab()` enables that flag because `main.dart` uses the lab harness. This is not product readiness |
+
+---
+
+## 5. Numerical oracles — independent expected vs observed
+
+Opening cash unless stated: **1,000,000,000**. Unique piece quantity **1**. Expected values are taken from the accepted scope document, not from implementation output.
+
+| ID | Independent expected | Observed Dart | Observed PocketBase / HTTP |
+| --- | --- | --- | --- |
+| T01 jewelry-only | Pieces `jewelry:piece:P-A/P-B`; not gold/silver/coin/FX/`mgold` | PASS | NOT EXECUTED as a separate HTTP fixture |
+| T01 mixed | Jewelry plus gold 10g, silver 10g, USD 100, catalogued coin; no cross-sum | PASS | NOT EXECUTED as a separate HTTP fixture |
+| T02 paid A then B | After A: owned 1, carrying 8,000,000, cash 992,000,000, AP 0. After B: owned 2, carrying 19,000,000, cash 981,000,000, AP/AR 0. Average 9,500,000 fails | PASS | PASS drain/remap; T02 identity preserved after reopen |
+| T03 sell P-B 14,000,000 | Before collection: remaining P-A 8,000,000; revenue 14,000,000; COGS 11,000,000; margin 3,000,000; AR 14,000,000; cash 981,000,000. After collection: cash 995,000,000; AR/AP 0. COGS 8,000,000 and 9,500,000 fail | PASS | Concurrent/lost-ack sales use the same P-B 11,000,000 SID cost |
+| T04 credit P-C 5,000,000 | Cash 1,000,000,000; owned 0; carrying 0; AP 0; executory 5,000,000; remaining receive 1; supplier advance 0 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T05 unpaid receipt | Owned 1; carrying 5,000,000; cash 1,000,000,000; AP 5,000,000; executory 0 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T06 partial pay 2,000,000 | AP 3,000,000; carrying 5,000,000; cash 998,000,000 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T07 quantity 0.5 | Reject atomically; durable identity unchanged | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T08 sale return after paid D | Restore P-B cost 11,000,000 not D 9,000,000; owned 3; carrying 28,000,000; payable 14,000,000; cash remains 986,000,000; after refund cash 972,000,000 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T09 purchase return | After paid A cash 992,000,000; after return owned 0, supplier receivable 8,000,000, cash remains 992,000,000; after collection cash 1,000,000,000 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T10 duplicate vs replay | Conflicting acquisition rejected; exact replay adds zero events | PASS | T02 HTTP replay adds zero extra durable events |
+| T11 certificate/serial | Normalized `CERT-1` / serial collision rejected; P-E retains `cert-1` | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T12 stone/metal | 4.5 g and 1.25 ct preserved; 5.75 forbidden | PASS | Catalog attributes persist through HTTP hydrate of paid pieces |
+| T13 custody | After receive H: physical 3, owned 2, consigned 1, custody 1, carrying 19,000,000; after return: physical 2, owned 2, custody 0; cash/AP/AR/revenue/COGS/margin unchanged; consigned sale rejected | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T14 positive cost | Zero cost rejected; positive P-A 8,000,000 succeeds | PASS for zero reject and positive success | Server jewelry acquisition cost must be positive |
+| T15 restricted readers | Unauthorized structured/rendered output hides carrying/COGS/margin | PASS structured snapshot and reports text; widget restricted reports hide 8000000/11000000. Dedicated tooltip/overlay rendering beyond the reports overlay was not separately exercised | NOT EXECUTED |
+| T16 mixed isolation | Gold 10g / 10,000,000; silver 10g / 20,000,000; USD 100; coin qty 3 / carrying 9,000,000 unchanged after jewelry T02/T03 | PASS | Historical-hold HTTP preserves unrelated gold/silver/FX continuation |
+| T17 book vs market | Book 8,000,000; market 10,000,000; journals unchanged; missing quote unavailable | PASS | NOT EXECUTED |
+| T18–T20 / §5.3 recovery | HTTP, concurrency, H2, replay, lost ack, corruption, restore | Local backup validators run inside HTTP suite | PASS: 10 HTTP tests. See section 7 |
+| T21 advance before control | Pay before receipt: cash 995,000,000; advance 5,000,000; owned 0; AP 0. After receipt: carrying 5,000,000; owned 1; advance 0; AP 0 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T22 native settlement / cutoff | Native confirmation shows person, piece, qty 1, unit piece; no fabricated Toman 0. Historical cutoff AR 14,000,000 and cash 981,000,000; later collection does not rewrite cutoff; current AR 0 | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T23 exact agreed amount | Posted consideration 14,000,000; preview posts nothing; fractional Toman fail-closed | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T24 return negatives | Repeated, wrong piece, wrong counterparty, wrong cashbox, missing lineage rejected; no durable mutation | PASS | NOT EXECUTED as isolated HTTP fixture |
+| T25 GL | T02 net debit 1430 19,000,000. T03 unpaid: Dr AR 14,000,000 / Cr 4600 14,000,000; Dr 5000 11,000,000 / Cr 1430 11,000,000. Mapping conflict fail-closed | PASS for T02/T03 role balances, 4100 zero, local mapping conflict. T08 return journal lines 1430/5000/4190 were not separately asserted in T25/T08 test bodies | Server mapping-conflict POST rejected |
+| ACC-22 | Home/Cashbox/Person/Reports identical canonical figures; Simple/Professional identical | PASS | NOT EXECUTED |
+| ACC-23 | Pending collection does not change confirmed cash 981,000,000 or confirmed AR 14,000,000 | PASS | NOT EXECUTED |
+| ACC-24 | Historical obligation remains open at cutoff; degraded figures not definitive | PASS via T22 cutoff and ACC incomplete flag | NOT EXECUTED |
+
+---
+
+## 6. Real product path and permission evidence
+
+Production shell `lib/repository_phase_a2_app_v2.dart` saves jewelry through `ZarJewelryQuickAddSubmission.submitPostedTrade` / `submitNativeSettlement`. Confirmation widgets show piece identity, quantity 1, unit piece, and exact agreed grouped Toman `۱۴٬۰۰۰٬۰۰۰`. Native settlement confirmation does not display fabricated `۰ تومان` / `0 تومان`.
+
+Home dashboard text comes from `ZarJewelryProductionConsumers.home`. Cashbox, Person, and Reports overlays consume the same five-path snapshot. Simple/Professional mode toggle produced identical owned count, carrying, revenue, COGS, margin, and report text, and posted no extra financial events in the ACC-22 widget.
+
+Restricted readers: owner snapshot exposes carrying 8,000,000 and COGS 11,000,000; restricted snapshot sets sensitive fields null and report text omits 8000000 / 11000000 / 3000000.
+
+R4b preserved: ordinary cloud repository `debugCaptureAccountingPosts` remains default false; HTTP capture test asserts ordinary operation retains no POST payload capture.
+
+Device QA: **NOT EXECUTED**. Not required for this bounded DEV scope.
+
+---
+
+## 7. Authoritative HTTP, concurrency, H2, lost-ack, corruption, restore
+
+Disposable PocketBase lab: `ZarE2c5DisposablePocketBase`. Binary present. Command used `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1`. Missing binary would fail, not skip. Suite: **10 PASS**.
+
+| Witness | Observed |
+| --- | --- |
+| T02 HTTP drain/remap/replay | Unique jewelry identity remapped; T02 totals preserved; exact replay adds zero extra events |
+| H2 pre-snapshot | Inject remaining 0; pending outbox retained; distinct intermediate state; reopen/drain; no duplicate piece |
+| H2 post-snapshot before remap | Inject remaining 0; server-minted obligations present after recovery |
+| H2 post-committed remap | Inject remaining 2 because T02 has two chained agreements; remap correlation 0 at interruption; recovery preserves P-A/P-B carrying 8,000,000 / 11,000,000 |
+| Lost ACK | Exact unique-piece sale replay after piece unavailable resolves as already committed; zero second sale |
+| Concurrent same-piece sale | Client preflight saw P-B remaining 1 and SID cost 11,000,000. Competing sale committed. Stale POST carried `expectedCogsToman=11000000` and was rejected with `sale COGS precondition failed`. Server financial identity after reject equals identity captured after competing commit. Stale key `atom-sd` absent; competing `atom-sd-b` present. Local pending retained. Independent P-A sale `atom-sd-a` succeeded |
+| Per-piece cost-only corruption | Snapshot apply of P-A 9,000,000 / P-B 10,000,000 with aggregate 19,000,000 rejected; local T02 identity preserved. Server inject of the same offsetting corruption made pull/sync fail closed; local identity preserved |
+| Backup/restore + pull | Unique piece identities and SID costs reconstructed |
+| Historical 1400 hold | Inject remapped jewelry journals onto 1400; new jewelry inventory post rejected; gold/silver/FX openings continued |
+| Mapping conflict | Server POST rejected |
+| Truncated history | Jewelry opening fail-closed; gold/FX openings continued |
+| R4b capture | Ordinary repository does not retain POST payloads |
+
+Live snapshot import SKIP (`ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE`) and live v11 backup drain SKIP (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`) remain **SKIP**, not PASS.
+
+---
+
+## 8. Test commands and results
+
+Executed on engineering SHA `e9632da36f595e8d955f14c5e5bb932bff3ac14e`.
+
+| Command | Result |
+| --- | --- |
+| `flutter analyze --no-fatal-infos` | Exit 0; 29 infos; 0 errors/warnings |
+| `flutter test test/accounting/zar_e2g_jewelry_five_path_integration_test.dart` | **27 PASS** |
+| `$env:ZAR_C5_REQUIRE_SERVER_SNAPSHOT='1'; flutter test test/accounting/zar_e2g_jewelry_http_recovery_test.dart` | **10 PASS** |
+| `$env:ZAR_C5_REQUIRE_SERVER_SNAPSHOT='1'; $env:ZAR_C5_RUN_DART_SYNC='1'; flutter test` | **1232 PASS / 2 SKIP** |
+
+SKIP classifications:
+
+1. Live disposable PocketBase snapshot import — `Set ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE to actual PB snapshot JSON` — **SKIP**, not PASS.
+2. Live v11 backup drain — `Set ZAR_LAB_EMAIL and ZAR_LAB_PASSWORD for live lab drain.` — **SKIP**, not PASS.
+
+FAIL: 0. POLICY-BLOCKED: none claimed as PASS.
+
+Intermediate failures during implementation, later closed before the engineering commit:
+
+- Jewelry methods initially inserted into `_assertCollectionTarget`; moved into `ZarPostAccountingEvent`.
+- Manufactured purchase receive briefly routed through jewelry SID helper; restored.
+- Five-path first run FAIL: coin identity `emami|8.133|900`; T08 revenue not netting 4190; T22/ACC confirmed AR using current remaining; widget confirmation tap/amount grouping.
+- HTTP first run 8 FAIL: hydrate null `policyVersion` after pending jewelry SID reconcile; people `sup-g9` vs seeded `sup-f9`/`cust-f9`; replay AP lookup; H2 remaining; mapping marker path; concurrent sale rejected as inventory 0 before COGS check; pending merge reapplied conflicting sale.
+- Analyze unused locals.
+- E2-F R3 source witness broken by jewelry insertion; original silver substrings restored.
+
+No assertion was removed, weakened, or skipped to make a run green.
+
+---
+
+## 9. Exact-SHA CI
+
+Exact engineering SHA `e9632da36f595e8d955f14c5e5bb932bff3ac14e` via Draft #234:
+
+| Check | Conclusion | Check-run ID | Workflow run ID | Head SHA |
+| --- | --- | --- | --- | --- |
+| GitGuardian Security Checks | SUCCESS | `160648495630` | n/a | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+| flutter-checks | SUCCESS | `160648499142` | `51959250515` | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+| pocketbase-authorization | SUCCESS | `160648498965` | `51959250515` | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+| secrets-scan | SUCCESS | `160648498933` | `51959250516` | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+| dependency-sbom | SUCCESS | `160648499228` | `51959250516` | `e9632da36f595e8d955f14c5e5bb932bff3ac14e` |
+
+Green CI is not product acceptance and is not independent implementation acceptance.
+
+---
+
+## 10. Deferred requirements, limitations, STOP
+
+Deferred and not implemented: TX-14, TX-16, photos/lab certificates, fungible jewelry SKU lots, mixed-metal manufacturing, positive reacquisition outside original linked returns, consigned sale/commission/conversion, formal valuation/NRV/tax/statutory margin, silver bullion/manufactured silver, manufactured-gold SKU WAC, coin bullion, RPT-14, GATE-06, E2-H, E3, Rial migration.
+
+Known limitations:
+
+- JWL-01…04 remain product-incomplete.
+- Feature registry jewelry remains `roadmap`.
+- Isolated HTTP fixtures cover T02 drain, recovery, historical hold, mapping conflict, and capture; several Dart-only oracles were not repeated as isolated HTTP fixtures.
+- T14 jewelry-specific zero-cost return-hold fixture **NOT EXECUTED**.
+- T25 T08 return GL lines and some non-jewelry revenue leakage accounts were not separately asserted.
+- T11 workspace-isolation collision fixture **NOT EXECUTED**.
+- Device QA **NOT EXECUTED**.
+- Live snapshot/v11 SKIPs are not PASS.
+- Independent implementation review has not occurred.
+
+**STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
+**STOP: E2-G DESIGN/SCOPE — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
+**STOP: E2-G IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-H — NOT STARTED.**  
+**STOP: GATE-06 — OPEN.**  
+**STOP: ECC — FALLBACK.**
+
+Next authorized action: independent review of the exact final engineering and documentation evidence. Do not self-accept. Do not merge. Do not start E2-H.

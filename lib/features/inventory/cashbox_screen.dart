@@ -25,7 +25,9 @@ class CashboxScreen extends StatefulWidget {
     this.onOpenDailyReportForDate, this.onOpenFinancialReports,
     this.initialTab, this.tabNotifier,
     this.onReload, this.activeCashboxPrefs, this.onActiveCashboxChanged,
-    this.canonicalCashProjection, this.financialUnavailable = false});
+    this.canonicalCashProjection, this.financialUnavailable = false,
+    this.meltedInventoryFa, this.fxInventoryFa, this.coinCanonicalInventoryFa,
+    this.silverCanonicalInventoryFa, this.jewelryCanonicalInventoryFa});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -45,6 +47,15 @@ class CashboxScreen extends StatefulWidget {
 
   /// Foundation on but canonical repo unavailable — never fall back to legacy.
   final bool financialUnavailable;
+  /// Canonical melted lot / ownership overlay; display only.
+  final String Function(String cashboxId)? meltedInventoryFa;
+  /// Canonical FX native-quantity overlay; display only.
+  final String Function(String cashboxId)? fxInventoryFa;
+  /// Canonical coin native-quantity overlay; display only.
+  final String Function(String cashboxId)? coinCanonicalInventoryFa;
+  /// Canonical silver native-quantity overlay; display only.
+  final String Function(String cashboxId)? silverCanonicalInventoryFa;
+  final String Function(String cashboxId)? jewelryCanonicalInventoryFa;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -320,6 +331,46 @@ class _CashboxScreenState extends State<CashboxScreen>
     return Stack(children: [
       ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 150), children: [
         if (p.balances.isEmpty) const Text('صندوق هنوز گردشی ندارد. موجودی واقعی فعلی را از «موجودی آغازین» وارد کنید. خریدهای قبلی، تحویل قطعی محسوب نشده‌اند.'),
+        if (widget.meltedInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.meltedInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-melted-inventory'),
+            ),
+          ),
+        if (widget.fxInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.fxInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-fx-inventory'),
+            ),
+          ),
+        if (widget.coinCanonicalInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.coinCanonicalInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-coin-inventory'),
+            ),
+          ),
+        if (widget.silverCanonicalInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.silverCanonicalInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-silver-inventory'),
+            ),
+          ),
+        if (widget.jewelryCanonicalInventoryFa != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              widget.jewelryCanonicalInventoryFa!(_activeCashboxId),
+              key: const ValueKey('cashbox-jewelry-inventory'),
+            ),
+          ),
         if (_hasActiveFilters) ...[
           _ActiveFilterSummary(
             parts: _filterSummaryParts,
