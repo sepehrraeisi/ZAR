@@ -1,8 +1,8 @@
 # E2-F — Weight-Metal Silver Five-Path Integration (DEV)
 
-**Package status:** **E2-F — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3b/R4b.**  
+**Package status:** **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **Date:** 2026-12-24; consolidated correction recorded 2026-12-26; residual correction recorded 2026-12-26; R3b/R4b regression correction recorded 2026-12-26  
-**This document:** consolidated implementation evidence for the authorized bounded weight-metal silver DEV package, including the correction of independent review [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498), the residual correction of independent review [`6513746650`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513746650), and the R3b/R4b correction of independent review [`6514230939`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514230939). It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** consolidated implementation evidence for the authorized bounded weight-metal silver DEV package, including the correction of independent review [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498), the residual correction of independent review [`6513746650`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513746650), and the R3b/R4b correction of independent review [`6514230939`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514230939). Independent bounded DEV acceptance is recorded in section 15. This document is **not** product acceptance and **not** a merge/production authorization.  
 **Independent implementation review of engineering `63ee521…`:** [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498) — **E2-F — NOT ACCEPTED — PENDING CONSOLIDATED CORRECTION AND INDEPENDENT DEV SCOPE REVIEW.** Historical findings R1–R4 remain recorded; they are not erased.  
 **Independent residual review of engineering `3b307d8…`:** [`6513746650`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513746650) — **E2-F — RESIDUAL INDEPENDENT DEV REVIEW — NOT ACCEPTED.** Historical residual findings R1a–R4a remain recorded; they are not erased.  
 **Independent final review of residual engineering `f283552…`:** [`6514230939`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514230939) — **E2-F — NOT ACCEPTED — TWO NARROW MATERIAL RESIDUAL REGRESSIONS.** R1a–R4a were credited. Remaining findings R3b and R4b are recorded below; they are not erased.  
@@ -342,10 +342,12 @@ GitGuardian NEUTRAL, skipped, pending, or failed is not SUCCESS. Documentation-o
 - Zero-cost original-cost silver sale returns remain held.
 - Live backup drain SKIP is not PASS. Live disposable PB snapshot import SKIP is not PASS.
 - Draft [#228](https://github.com/sepehrraeisi/ZAR/pull/228), original CI pin Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229), corrected CI pin Draft [#230](https://github.com/sepehrraeisi/ZAR/pull/230), residual CI pin Draft [#231](https://github.com/sepehrraeisi/ZAR/pull/231), and R3b/R4b CI pin Draft [#232](https://github.com/sepehrraeisi/ZAR/pull/232) remain Draft/unmerged.
-- Next authorized action: independent review of the R3b/R4b-corrected implementation and exact engineering evidence. Do not start E2-G.
+- Next authorized action after E2-F acceptance: independent review of the prepared E2-G jewelry design/scope. Do not start E2-G engineering.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3b/R4b.**
+**STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
+**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-G ENGINEERING — NOT STARTED.**
 
 ---
 
@@ -546,8 +548,31 @@ Failed intermediate runs during this correction, later closed:
 Phase A2 workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51947527092  
 Supply Chain workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51947527151  
 
-Original Draft #229, corrected Draft #230, and residual Draft #231 remain unchanged and unmerged. R3b/R4b evidence documentation SHA `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` is recorded by the subsequent documentation pointer commit. Do not self-accept E2-F. Do not start E2-G.
+Original Draft #229, corrected Draft #230, and residual Draft #231 remain unchanged and unmerged. R3b/R4b evidence documentation SHA `6a7614438f99613ab3bb1b437b3f3aa1c60b1231` is recorded by the subsequent documentation pointer commit. Independent acceptance is recorded in section 15.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3b/R4b.**  
-**STOP: E2-G — NOT STARTED.**
+**STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
+**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-G ENGINEERING — NOT STARTED.**
+
+---
+
+## 15. Independent bounded DEV acceptance 6514459116
+
+Independent review [`6514459116`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514459116) accepted E2-F as **ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY**.
+
+- Accepted engineering SHA: `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`
+- Engineering tree: `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`
+- Reviewed evidence SHA: `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`
+- Reviewed pointer: `d0eab4dcba332e8fa8440732d666ed95e2053c22`
+- R3b CLOSED. R4b CLOSED.
+- Historical reviews `6513481498`, `6513746650` and `6514230939` remain **NOT ACCEPTED** for their original engineering snapshots.
+- CI pins Draft #229 / #230 / #231 / #232 remain unchanged and unmerged.
+- Five exact-SHA checks SUCCESS on Draft #232: GitGuardian `160611741198`; flutter-checks `160611746761`; pocketbase-authorization `160611747080`; secrets-scan `160611747515`; dependency-sbom `160611746993`.
+- SLV-01 remains DESIGN; SLV-02 remains PARTIAL; SLV-03 remains PLANNED.
+- This is bounded DEV acceptance, not product completion, merge approval, production readiness, or accounting-policy expansion.
+
+**STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
+**STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
+**STOP: E2-G — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-G ENGINEERING — NOT STARTED.**
