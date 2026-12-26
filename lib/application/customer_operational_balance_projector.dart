@@ -637,6 +637,22 @@ class ZarCustomerLedgerProjector {
             ),
           );
         }
+      case ZarJewelryAssetAmount(:final value):
+        postings.add(
+          ZarCustomerLedgerPosting(
+            sourceType: ZarCustomerLedgerSourceType.settlement,
+            sourceRecordId: settlement.id,
+            personId: settlement.personId,
+            businessId: settlement.businessId,
+            direction: balanceDirection,
+            assetType: ZarAssetType.jewelry,
+            assetKey: 'jewelry:piece:${value.pieceId}',
+            displayName: value.pieceId,
+            amount: value.pieceCount,
+            occurredAt: occurredAt,
+            sourceLabel: sourceLabel,
+          ),
+        );
     }
   }
 

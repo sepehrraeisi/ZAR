@@ -204,6 +204,8 @@ class ZarCustomerPositionProjector {
                 line.quantity;
             coins[identity]!.sourceCount++;
           }
+        case ZarJewelryAssetAmount():
+          break;
       }
     }
 
