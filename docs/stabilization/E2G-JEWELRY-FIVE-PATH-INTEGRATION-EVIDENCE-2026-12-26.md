@@ -459,4 +459,6 @@ Green CI is not product acceptance and is not independent implementation accepta
 
 Preserved prior evidence, not re-claimed as new: SID acquisition and returns; positive-cost and missing/null/unsupported-zero rejection; 1430/4600/5000/4190 mappings; historical 1400 hold; ACC-22/23/24; same-piece concurrency; three distinct H2 checkpoints; lost-ack and exact replay; per-piece cost-only corruption freeze; backup/restore; cross-workspace accounting isolation; E2-F regression.
 
+Final-narrow evidence documentation SHA `029fc76d8eee03a687fcac0080146c9780b2f31f` is recorded by this docs-only pointer. That pointer is not a recursive CI pin. Historical evidence `0953b90…`, corrected evidence `9fbc2ea…`, corrected pointer `7b37b4e…`, residual evidence `a0ba920…`, and residual pointer `b663462…` remain preserved.
+
 **STOP: E2-G IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF G-R3b/G-R5b.**
