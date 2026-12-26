@@ -6,6 +6,7 @@
 **This document:** proposed design and bounded DEV implementation-scope contract only. It is **not** independent scope acceptance, **not** owner implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
 **Predecessor:** E2-G **ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY** (accepted engineering `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`; tree `1479814da3224ef7e1bd498dc958dfa08191093b`; reviewed evidence `029fc76d8eee03a687fcac0080146c9780b2f31f`; reviewed pointer `4cc86df6c577d90f3f044ddc94986ea14e2642ca`; acceptance review [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225)).  
 **Accepted engineering baseline:** unchanged `5b40c134fc32c42e9b9f1f96ce61f68800b4c3cb`. Documentation-only closure/scope work must not modify this engineering tree.  
+**Formal E2-G closure documentation SHA:** `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only; not a recursive CI pin. This scope file blob is recorded by the following documentation pointer.  
 **Requirements registry blob:** `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs; InitialStatus unchanged.  
 **ECC:** FALLBACK.
 

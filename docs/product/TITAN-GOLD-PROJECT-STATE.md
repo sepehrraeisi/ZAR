@@ -240,6 +240,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-G reviewed documentation pointer at acceptance | `4cc86df6c577d90f3f044ddc94986ea14e2642ca` — docs-only; review `6516278225`; not a recursive CI pin |
 | E2-G independent implementation acceptance | [`6516278225`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516278225) — **ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY**; G-R3b/G-R5b CLOSED |
 | E2-H design and implementation scope | `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md` — **E2-H — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION**; engineering **NOT STARTED / NOT AUTHORIZED** |
+| E2-G formal closure documentation SHA | `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only vs reviewed pointer `4cc86df…`; not a recursive CI pin |
+| E2-H scope blob | `cffe696e620a398854abe2955c77b2e32ad3e7cf` — path `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`; not independently accepted |
 | E2-F closure / E2-G scope recording SHA | `42f1ab26979c2c22509f0487a56d6202e47293c2` — docs-only vs reviewed E2-F pointer `d0eab4d…`; not a recursive CI pin |
 | E2-G reviewed uncorrected pointer | `5f271c7a987b2489d3a8de73daa78908eea8b145` — review [`6514524062`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6514524062) **NOT ACCEPTED YET**; uncorrected scope blob `d2cd289eec8bf5b6b9c0b2a0483116e7d1428834` |
 | E2-G corrected-scope recording SHA | `2ed2d050913ddded367de0c930230541d4a95d47` — docs-only vs reviewed uncorrected pointer `5f271c7…`; not a recursive CI pin |
