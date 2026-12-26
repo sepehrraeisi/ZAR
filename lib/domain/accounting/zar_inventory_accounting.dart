@@ -1,11 +1,13 @@
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_exact_money_and_metal.dart';
 import '../zar_domain_models.dart';
 
 /// Shared inventory-role selection for canonical posting.
 ///
 /// Currency posts to FX inventory, catalogued coins to coin inventory,
-/// and remaining families (melted/manufactured/silver) to gold inventory.
+/// weight-metal silver to silver inventory, and remaining families
+/// (melted/manufactured) to gold inventory.
 abstract final class ZarInventoryAccounting {
   static String inventoryRoleForAsset(ZarAssetIdentity asset) {
     switch (asset.assetType) {
@@ -13,6 +15,8 @@ abstract final class ZarInventoryAccounting {
         return ZarAccountSystemRole.inventoryFx;
       case ZarAssetType.coin:
         return ZarAccountSystemRole.inventoryCoin;
+      case ZarAssetType.silver:
+        return ZarAccountSystemRole.inventorySilver;
       default:
         return ZarAccountSystemRole.inventoryGold;
     }
@@ -22,10 +26,13 @@ abstract final class ZarInventoryAccounting {
     final key = assetKey.trim();
     if (key.startsWith('currency:')) return ZarAccountSystemRole.inventoryFx;
     if (key.startsWith('coin:')) return ZarAccountSystemRole.inventoryCoin;
+    if (key.startsWith('silver:')) return ZarAccountSystemRole.inventorySilver;
     return ZarAccountSystemRole.inventoryGold;
   }
 
   static bool isCoinKey(String key) => key.trim().startsWith('coin:');
+
+  static bool isSilverKey(String key) => key.trim().startsWith('silver:');
 
   static String coinCatalogId(ZarAssetIdentity asset) {
     if (asset.assetType != ZarAssetType.coin) {
@@ -271,6 +278,56 @@ abstract final class ZarCoinIdentityGate {
     } on FormatException {
       throw const FormatException(
         'عیار کاتالوگ سکه پارسیان باید عیار پشتیبانی‌شده بین ۱ تا ۱۰۰۰ باشد.',
+      );
+    }
+  }
+}
+
+/// Fail-closed silver identity and explicit fineness confirmation.
+abstract final class ZarSilverIdentityGate {
+  static void requireStructural(ZarAssetIdentity asset) {
+    if (asset.assetType != ZarAssetType.silver) return;
+    final fineness = asset.key.startsWith('silver:')
+        ? asset.key.substring('silver:'.length).trim()
+        : '';
+    if (fineness.isEmpty || fineness == 'unknown') {
+      throw const FormatException(
+        'عیار نقره برای ثبت الزامی است؛ پیش‌فرض پنهان مجاز نیست.',
+      );
+    }
+    if (fineness.contains('|') ||
+        fineness.startsWith('gold:') ||
+        fineness.startsWith('coin:') ||
+        fineness.startsWith('bar:') ||
+        fineness.startsWith('bullion:') ||
+        fineness.startsWith('sbar:') ||
+        fineness.startsWith('sbullion:') ||
+        fineness.startsWith('msilver:')) {
+      throw const FormatException(
+        'هویت نقره باید عیار فلز وزنی باشد و به طلا/سکه/شمش/مصنوعات نگاشت نشود.',
+      );
+    }
+    ZarExactMoneyAndMetal.pureGoldGrams(weightGrams: '1', fineness: fineness);
+  }
+
+  static void requireConfirmedFineness({
+    required ZarAssetIdentity asset,
+    required bool confirmed,
+  }) {
+    requireStructural(asset);
+    if (asset.assetType != ZarAssetType.silver) return;
+    if (!confirmed) {
+      throw const FormatException(
+        'عیار نقره پیش‌پر شده باید پیش از ثبت صریحاً تأیید شود.',
+      );
+    }
+  }
+
+  static void requireExplicitFinenessInput(String? fineness) {
+    final value = (fineness ?? '').trim();
+    if (value.isEmpty || value == 'unknown') {
+      throw const FormatException(
+        'عیار نقره برای ثبت الزامی است؛ پیش‌فرض پنهان مجاز نیست.',
       );
     }
   }

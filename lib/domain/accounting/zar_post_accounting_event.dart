@@ -103,6 +103,7 @@ class ZarPostAccountingEvent {
 
     store.assertPeriodOpen(command.effectiveAt);
     store.ensureInventoryCoinRole();
+    store.ensureInventorySilverRole();
 
     final now = DateTime.now().toUtc();
     final event = ZarAccountingEvent(
@@ -625,6 +626,15 @@ class ZarPostAccountingEvent {
   }
 
   void _assertNewCoinInventoryAllowed(ZarAssetIdentity asset) {
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
+      if (store.historicalSilverCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی نقره جدید مسدود است.',
+        );
+      }
+      return;
+    }
     if (asset.assetType != ZarAssetType.coin) return;
     ZarCoinIdentityGate.requireStructural(asset);
     if (store.historicalCoinCarryingOnGoldUnproven()) {
@@ -2864,7 +2874,9 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
     return ZarAssetIdentity.currency(code);
   }
   if (type == 'silver') {
-    return ZarAssetIdentity.silver(fineness: payload['fineness'] as String?);
+    final fineness = (payload['fineness'] as String?)?.trim();
+    ZarSilverIdentityGate.requireExplicitFinenessInput(fineness);
+    return ZarAssetIdentity.silver(fineness: fineness);
   }
   if (manufacturedIntent) {
     if (!ZarAccountingFeatureFlags.anyManufacturedEconomicEnabled) {

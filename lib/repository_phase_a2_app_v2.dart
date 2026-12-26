@@ -1147,7 +1147,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman: draft.totalToman,
         ).toInt();
       } else if (isSilver) {
-        totalToman = ZarSilverDealPricing.calculate(
+        final preview = ZarSilverDealPricing.calculate(
           fineness: draft.goldFineness!,
           priceReferenceFineness:
               draft.goldPriceReferenceFineness ?? draft.goldFineness!,
@@ -1160,6 +1160,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ),
           pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
         ).totalToman.wholeTomans;
+        totalToman = ZarSilverQuickAddSubmission.postedTradeToman(
+          agreedTotalToman: draft.totalToman,
+          previewFallback: BigInt.from(preview),
+        ).toInt();
       } else if (isManufactured) {
         // Manufactured unique-piece Quick Add uses sealed consideration
         // (tomanRate / totalToman) — not melted gold rate×weight pricing.
@@ -1271,9 +1275,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   : BigInt.parse(draft.totalToman!));
         BigInt settled = BigInt.zero;
         if (draft.settledToman != null && draft.settledToman!.trim().isNotEmpty) {
-          settled = BigInt.parse(
-            normalizeDecimal(draft.settledToman!).split('.').first,
-          );
+          final settledRaw = normalizeDecimal(draft.settledToman!);
+          if (isSilver &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'مبلغ تسویه نقره باید تومان صحیح باشد.',
+            );
+          }
+          settled = BigInt.parse(settledRaw.split('.').first);
         }
         final inputUnit = ZarGoldUnit.values.byName(
           draft.goldInputUnit ?? ZarGoldUnit.gram.name,
@@ -1467,6 +1477,10 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               cashboxId: draft.cashboxId,
             );
         }
+        final silverConfirmed =
+            draft.silverFinenessConfirmed &&
+            normalizeDecimal(draft.silverConfirmedFineness ?? '') ==
+                normalizeDecimal(draft.goldFineness ?? '');
         final posted = (draft.asset == 'ارز' &&
                 (draft.operation == 'خرید' || draft.operation == 'فروش'))
             ? const ZarFxQuickAddSubmission().submit(
@@ -1485,6 +1499,47 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 actorId: _actorId,
                 effectiveAt: effectiveAt,
                 deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarSilverQuickAddSubmission().submitPostedTrade(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                agreedTotalToman: draft.totalToman,
+                previewFallback: total ?? BigInt.zero,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'دریافت' || draft.operation == 'تحویل'))
+            ? const ZarSilverQuickAddSubmission().submitNativeSettlement(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
                 settledToman: settled,
                 opsWriter: writeQuickAddOps,
               )
@@ -1507,6 +1562,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 pricingSnapshotId: pricingSnapshotId,
                 meltedLotId: meltedLotId,
                 acceptedQuotation: acceptedQuotation,
+                silverFinenessConfirmed: draft.silverFinenessConfirmed,
                 beforePost: (meltedPlan != null && meltedPlan.isMelted)
                     ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
                     : null,
@@ -2509,6 +2565,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
+        silverPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarSilverProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -2950,6 +3015,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
+          silverReportsFa: ZarSilverProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
         ),
       ),
     );
@@ -3133,17 +3205,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 .value ??
             '—';
       }
-      silverFa = q
-              .projectCanonicalSilverInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
+      silverFa = ZarSilverProductionConsumers.home(
+        accountingRepo: _accountingRepo!,
+        permissions: permissions,
+        workspaceId: widget.businessId,
+        actorId: _actorId,
+        cashboxId: _homeActiveCashboxId,
+        quotes: _accountingRepo!.db.listMarketRateQuotes(
+          widget.businessId,
+        ),
+        silverOnlyWorkspace:
+            activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+        mixedIndustryWorkspace:
+            activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+      ).dashboardFa;
       coinFa = ZarCoinProductionConsumers.home(
         accountingRepo: _accountingRepo!,
         permissions: permissions,
@@ -3477,6 +3554,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
                 return ZarCoinProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        silverCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarSilverProductionConsumers.cashbox(
                   accountingRepo: _accountingRepo!,
                   permissions: _resolveFinancialPermissions(),
                   workspaceId: widget.businessId,

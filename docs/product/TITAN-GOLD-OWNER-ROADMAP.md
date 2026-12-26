@@ -1,5 +1,5 @@
 # TITAN GOLD / ZAR+ — نقشه راه جامع و گزارش پیشرفت مالک
-**تاریخ مبنا: ۲۰۲۶-۱۲-۲۴ | Owner roadmap and progress snapshot**
+**تاریخ مبنا: ۲۰۲۶-۱۲-۲۶ | Owner roadmap and progress snapshot**
 
 این سند، توضیح یکپارچه و قابل فهم نقشه راه برای مالک، توسعه‌دهنده و بازبین است. به درخواست مالک در ۲۱ دسامبر ۲۰۲۶ تهیه شده است. این سند مکمل است، نه جایگزین سند مادر، ADR مهندسی اول، رجیستر ۱۵۳ الزام، Project State یا شواهد هر بسته. هیچ مجوز تازه برای پیاده‌سازی، تغییر سیاست، پذیرش مهندسی، merge یا انتشار صادر نمی‌کند.
 
@@ -19,7 +19,7 @@
 | E0 | ممیزی و برنامه‌ریزی ۱۵۳ الزام | مبنای برنامه‌ریزی پذیرفته، نه تکمیل محصول |
 | E1 | هسته حسابداری و قراردادها | بسته‌های E1-A تا E1-C5 پذیرفته DEV |
 | Documentation gate | مرجع واحد وضعیت، شواهد و موانع | پذیرفته فقط حاکمیت مستندات |
-| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E پذیرفته DEV محدود سکه-only؛ E2-F دامنهٔ اصلاح‌شده در انتظار بازبینی مستقل و مجوز مالک؛ پیاده‌سازی مجاز نیست |
+| E2 | تخصصی‌سازی شش صنف و عملیات مرتبط | در جریان؛ E2-C4 پذیرفته DEV/LAB؛ E2-C5 پذیرفته DEV محدود؛ E2-D پذیرفته DEV محدود؛ E2-E پذیرفته DEV محدود سکه-only؛ E2-F اصلاح باقیمانده در دامنه DEV محدود؛ پذیرش مستقل نهایی هنوز باز است |
 | E3 | زیرساخت، امنیت و دوام داده | پیش رو؛ بخشی از قابلیت‌ها موجود ولی پذیرش کامل باز |
 | E4 | رفتار و یکپارچگی محصول | پیش رو |
 | E5 | پذیرش مهندسی جامع | پیش رو |
@@ -77,15 +77,15 @@ GLD-01…04/TX-14 و RPT-14 به طور کامل محصولی پذیرفته ن�
 
 **مرز E2-E:** پذیرش مستقل review `6494046172` روی SHA مهندسی `4b2bcef3108148a343bb6df824fc38e30b49b675`، درخت `1ca79bc5e7116959e1a168952a6ef681570a79ff` و pointer `ecc1b2c4faec5311c17ca5dd6767d84084a5226e`. وضعیت: **E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY**. پنج بررسی CI لازم روی SHA مهندسی از طریق Draft CI pin [#227](https://github.com/sepehrraeisi/ZAR/pull/227) موفق بود؛ pin بدون تغییر می‌ماند و ادغام نمی‌شود. Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) Draft/unmerged. Flutter **۱۱۶۰ PASS / ۲ SKIP**. هیچ SKIP PASS نیست. دامنه سکه-only است؛ شمش معوق می‌ماند؛ COIN-01 تکمیل اعلام نمی‌شود. E2-E بدون رگرسیون مشخص بازگشایی نمی‌شود. شواهد: `docs/stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md`.
 
-**گام بعدی مشروط:** بازبینی مستقل دامنهٔ اصلاح‌شدهٔ E2-F نقره. وضعیت: **E2-F — CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION.** دامنه: `docs/stabilization/E2F-SILVER-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-24.md`. بازبینی مستقل `6494155394` روی HEAD مستندات `3a025f815f8dcb4e9f2e641fcb9b04a07d08db4f` اصلاح مستنداتی خواست. SHA ثبت دامنهٔ اصلاح‌شده `6bad93bed3d847acae73afe1671325633c7ba258`. SLV-01 DESIGN، SLV-02 PARTIAL و SLV-03 PLANNED می‌مانند. WAC پیشنهادی، پیش‌پر کردن قابل‌مشاهدهٔ `925` با تأیید صریح، و تبدیل مثقال همچنان در انتظار تأیید مالک‌اند. پیاده‌سازی فقط پس از بازبینی مستقل این اصلاح و مجوز صریح جداگانهٔ مالک مجاز است.
+**گام بعدی مشروط:** بازبینی مستقل دامنه اصلاح‌شده E2-G جواهر. وضعیت E2-F: **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.** پذیرش مستقل `6514459116`. SHA مهندسی پذیرفته `fd3ca0282b167cdb6ff55f54cc7c6089b7eaa260`. درخت `81e83dc0160eb7bd14bcef11d139ae94a6dce24f`. شواهد بازبینی‌شده `6a7614438f99613ab3bb1b437b3f3aa1c60b1231`. pointer بازبینی‌شده `d0eab4dcba332e8fa8440732d666ed95e2053c22`. وضعیت E2-G: **E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.** بازبینی مستقل `6514524062` دامنهٔ pointer `5f271c7a987b2489d3a8de73daa78908eea8b145` را **NOT ACCEPTED YET** دانست. دامنه: `docs/stabilization/E2G-JEWELRY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`. JWL-01 DESIGN و JWL-02/03/04 PLANNED می‌مانند. پیاده‌سازی مهندسی E2-G شروع نشده و مجاز نیست. خودپذیرشی ممنوع است.
 
 ### صنف‌ها و عملیات باقی‌مانده
 | بسته | خروجی برنامه‌ریزی‌شده، نه مجوز اجرا |
 | --- | --- |
 | E2-D ارز/صرافی | کاتالوگ چند ارز، حساب اشخاص، موجودی و استخر هزینه مستقل، خرید/فروش تومان‌محور، نرخ توافقی دقیق و نقل قول جهتی، spread و سود مدیریتی؛ کارمزد و تبدیل FX به FX و تبدیل طلا به ارز معوق؛ FX-04 رسمی نیازمند سیاست |
 | E2-E سکه/شمش | پذیرش مستقل bounded DEV سکه-only روی `4b2bcef…`. محصول: هویت نوع/سال/تعداد صحیح یا واحد وزنی معتبر شمش. شمش معوق تا قرارداد هویت/واحد مصوب؛ COIN-01 تکمیل نیست |
-| E2-F نقره | دامنهٔ اصلاح‌شده در انتظار بازبینی مستقل و مجوز مالک؛ پیاده‌سازی مجاز نیست. هویت و عیار/واحد مستقل، موجودی، تعهد، قیمت، هزینه و گزارش؛ بدون ادغام با طلا. شمش و مصنوعات نقره تا قرارداد مصوب معوق می‌مانند |
-| E2-G جواهر | قطعه، سنگ/فلز، قیراط، گواهی، اجرت، هزینه مشخص، خرید/فروش/مرجوعی و امانت/گزارش |
+| E2-F نقره | پذیرش مستقل bounded DEV نقره وزنی روی `fd3ca02…`. هویت `silver:<عیار>`، WAC مستقل، گرم و مثقال مصوب، حساب `1410`/`4200`، hold تاریخی `1400`. شمش و مصنوعات نقره تا قرارداد مصوب معوق می‌مانند؛ SLV-01 تکمیل نیست |
+| E2-G جواهر | دامنه اصلاح‌شده پس از بازبینی `6514524062` تهیه شد و هنوز پذیرش مستقل ندارد. پیاده‌سازی مجاز نیست. قطعه یکتا، سنگ/فلز جدا، SID، خرید/فروش/مرجوعی و امانت محدود. اجرت TX-14، بهای صفر موفق، و ارزش‌گذاری رسمی معوق |
 | E2-TX-core | TX-14 اجرت/تخفیف/هزینه، TX-15 تبدیل/کسری/انبارگردانی، TX-16 تسویه چنددارایی با نرخ/زمان/سیاست صریح؛ ردیابی جداگانه و بدون netting پنهان |
 | E2-H (مسیر معوق) | TX-17 بانک/POS، انتقال در راه/کارمزد/مغایرت؛ TX-18 چک دریافتی/پرداختی، سررسید، وصول/برگشت/ظهرنویسی؛ چک وصول‌نشده نقد نیست |
 
@@ -126,7 +126,7 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - هر بسته فقط در دامنه و شناسه‌های مصوب؛ تصمیم جدید مالی/تجاری نیازمند مالک و متخصص در جای لازم؛ تست سبز کافی نیست.
 - بعد از هر پذیرش/رد یا تغییر مسیر، Project State، coverage matrix، blockers و شواهد همان بسته را به‌روز کنید؛ این نقشه را نیز با تاریخ و checkpoint تازه هماهنگ کنید، بدون حذف snapshot تاریخی یا تغییر InitialStatus. اگر داده متفاوت شد، Project State و شواهد دقیق اولویت دارند.
 - در گزارش پایان هر بسته: کار انجام‌شده، شناسه‌ها، SHA پیاده‌سازی/شواهد، نتیجه تست و runtime، محدودیت‌ها، مرحله بعد مجاز. وضعیت DEV، محصول و production جدا.
-- این نقشه پس از بازبینی مستقل دامنهٔ E2-F و اصلاح مستنداتی همان دامنه روی شاخه `feature/e2e-coin-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY**. وضعیت E2-F: **CORRECTED SCOPE PENDING INDEPENDENT REVIEW AND OWNER AUTHORIZATION**.
+- این نقشه پس از بازبینی مستقل دامنهٔ E2-F و اصلاح مستنداتی همان دامنه روی شاخه `feature/e2e-coin-fivepath-integration` همگام شد. Draft [#215](https://github.com/sepehrraeisi/ZAR/pull/215) منبع مستندات مالک است و ادغام نمی‌شود. وضعیت C4: **ACCEPTED — BOUNDED DEV/LAB SCOPE ONLY**. وضعیت C5: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-D: **ACCEPTED — BOUNDED DEV SCOPE ONLY**. وضعیت E2-E: **ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY**. وضعیت E2-F: **E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY**. وضعیت E2-G: **E2-G — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW**.
 
 ## ۱۲. مراجع رسمی
 - [Project State](TITAN-GOLD-PROJECT-STATE.md) — وضعیت جاری و SHAهای پذیرفته
@@ -144,5 +144,6 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - [E2-D FX five-path implementation evidence](../stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md) — پذیرش مستقل bounded DEV ثبت شد؛ پذیرش محصول نیست  
 - [E2-E coin/bullion design and implementation scope](../stabilization/E2E-COIN-BULLION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-23.md) — قرارداد دامنهٔ مصوب سکه-only
 - [E2-E coin five-path implementation evidence](../stabilization/E2E-COIN-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-23.md) — پذیرش مستقل bounded DEV سکه-only ثبت شد؛ پذیرش محصول نیست
-- [E2-F silver design and implementation scope](../stabilization/E2F-SILVER-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-24.md) — دامنهٔ اصلاح‌شده؛ در انتظار بازبینی مستقل و مجوز مالک؛ پیاده‌سازی مجاز نیست
+- [E2-F silver design and implementation scope](../stabilization/E2F-SILVER-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-24.md) — قرارداد دامنهٔ مصوب مالک برای DEV محدود
+- [E2-F silver five-path implementation evidence](../stabilization/E2F-SILVER-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-24.md) — شواهد پیاده‌سازی؛ پذیرش مستقل هنوز باز است
 - [Product index](README.md) — فهرست مراجع

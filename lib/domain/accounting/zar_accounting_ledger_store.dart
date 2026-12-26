@@ -190,6 +190,38 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
+  /// Assigns inventory_silver on existing 1410 rows that predate the role.
+  /// Does not rewrite journals or move historical 1400 balances.
+  bool ensureInventorySilverRole() {
+    ZarAccount? silver;
+    for (final a in accounts.values) {
+      if (a.workspaceId == workspaceId && a.code == '1410') {
+        silver = a;
+        break;
+      }
+    }
+    if (silver == null) return false;
+    if ((silver.systemRole ?? '').trim() ==
+        ZarAccountSystemRole.inventorySilver) {
+      return false;
+    }
+    if ((silver.systemRole ?? '').trim().isNotEmpty) return false;
+    accounts[silver.accountId] = ZarAccount(
+      accountId: silver.accountId,
+      workspaceId: silver.workspaceId,
+      code: silver.code,
+      name: silver.name,
+      accountType: silver.accountType,
+      normalBalance: silver.normalBalance,
+      parentAccountId: silver.parentAccountId,
+      controlAccount: silver.controlAccount,
+      systemRole: ZarAccountSystemRole.inventorySilver,
+      postingAllowed: silver.postingAllowed,
+      active: silver.active,
+    );
+    return true;
+  }
+
   /// True when a coin movement journal still hits inventory gold (`1400`).
   /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
   /// until carrying can be proven. No silent migration.
@@ -198,6 +230,27 @@ class ZarAccountingLedgerStore {
     if (gold == null) return false;
     for (final m in movements.values) {
       if (m.assetIdentity.assetType != ZarAssetType.coin) continue;
+      for (final j in journals.values) {
+        if (j.eventId != m.eventId) continue;
+        for (final line in j.lines) {
+          if (line.accountId != gold.accountId) continue;
+          if (line.debitToman > BigInt.zero || line.creditToman > BigInt.zero) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  /// True when a silver movement journal still hits inventory gold (`1400`).
+  /// Historical 1400 rows stay immutable; new silver inventory posting is
+  /// blocked until carrying can be proven. No silent migration to 1410.
+  bool historicalSilverCarryingOnGoldUnproven() {
+    final gold = findRole(ZarAccountSystemRole.inventoryGold);
+    if (gold == null) return false;
+    for (final m in movements.values) {
+      if (m.assetIdentity.assetType != ZarAssetType.silver) continue;
       for (final j in journals.values) {
         if (j.eventId != m.eventId) continue;
         for (final line in j.lines) {

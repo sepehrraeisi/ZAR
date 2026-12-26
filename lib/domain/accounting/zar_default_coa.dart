@@ -77,6 +77,7 @@ List<ZarAccount> zarBootstrapDefaultChartOfAccounts({
       name: 'موجودی نقره',
       type: ZarAccountType.asset,
       normal: ZarNormalBalance.debit,
+      role: ZarAccountSystemRole.inventorySilver,
       parent: 'acct-1000',
     ),
     acct(

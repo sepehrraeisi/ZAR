@@ -206,6 +206,33 @@ class ZarFinancialCommands {
   /// Domain validation failures must surface as command denials so callers
   /// never observe partial financial effects after a rejected write.
   /// Exact already-committed replay is resolved before fresh-trade eligibility.
+  ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfSilverFinenessUnconfirmed({
+    required ZarAssetIdentity asset,
+    required bool confirmed,
+    String? idempotencyKey,
+  }) {
+    if (asset.assetType != ZarAssetType.silver) return null;
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return null;
+    }
+    try {
+      ZarSilverIdentityGate.requireConfirmedFineness(
+        asset: asset,
+        confirmed: confirmed,
+      );
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'silver_fineness_unconfirmed',
+        denialFa: e.message,
+      );
+    }
+    return null;
+  }
+
   ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfCoinCatalogBlocked({
     required String workspaceId,
     required ZarAssetIdentity asset,
@@ -455,6 +482,7 @@ class ZarFinancialCommands {
     Map<String, Object?>? catalogPiece,
     Map<String, Object?>? pricingSnapshot,
     ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -500,6 +528,12 @@ class ZarFinancialCommands {
       idempotencyKey: idempotencyKey,
     );
     if (coinGate != null) return coinGate;
+    final silverGate = _denyIfSilverFinenessUnconfirmed(
+      asset: asset,
+      confirmed: silverFinenessConfirmed,
+      idempotencyKey: idempotencyKey,
+    );
+    if (silverGate != null) return silverGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
@@ -546,6 +580,7 @@ class ZarFinancialCommands {
     Map<String, Object?>? catalogPiece,
     Map<String, Object?>? pricingSnapshot,
     ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -591,6 +626,12 @@ class ZarFinancialCommands {
       idempotencyKey: idempotencyKey,
     );
     if (coinGate != null) return coinGate;
+    final silverGate = _denyIfSilverFinenessUnconfirmed(
+      asset: asset,
+      confirmed: silverFinenessConfirmed,
+      idempotencyKey: idempotencyKey,
+    );
+    if (silverGate != null) return silverGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
@@ -842,6 +883,7 @@ class ZarFinancialCommands {
     String? pricingSnapshotId,
     String? meltedLotId,
     ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
     void Function()? opsWriter,
     void Function()? beforePost,
     String? debugFailAt,
@@ -949,6 +991,16 @@ class ZarFinancialCommands {
           return ZarFinancialCommandResult.denied(
             denialCode: coinGate.denialCode!,
             denialFa: coinGate.denialFa!,
+          );
+        }
+        final silverGate = _denyIfSilverFinenessUnconfirmed(
+          asset: asset,
+          confirmed: silverFinenessConfirmed,
+        );
+        if (silverGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: silverGate.denialCode!,
+            denialFa: silverGate.denialFa!,
           );
         }
       }

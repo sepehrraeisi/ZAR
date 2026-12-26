@@ -90,6 +90,21 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
     }
     return qty;
   }
+  if (key.indexOf('silver:') === 0) {
+    zarAccountingAssertSilverFullIdentity(key);
+    const silverUnit = String(unit == null ? '' : unit).trim().toLowerCase();
+    if (
+      silverUnit &&
+      silverUnit !== 'gram' &&
+      silverUnit !== 'g' &&
+      silverUnit !== 'گرم' &&
+      silverUnit !== 'mithqal' &&
+      silverUnit !== 'mesghal' &&
+      silverUnit !== 'مثقال'
+    ) {
+      throw new BadRequestError('silver native unit must be gram or mithqal.');
+    }
+  }
   if (key.indexOf('gold:') === 0 || key.indexOf('silver:') === 0) {
     const fineness = key.split(':')[1] || '';
     if (!/^\d{3,4}$/.test(fineness)) {
@@ -103,6 +118,118 @@ function zarAccountingCanonicalQuantity(app, assetKey, quantity, unit, opts) {
   return zarAcctMath.zarAcctRequirePositiveDecimal(qty, 'quantity');
 }
 
+function zarAccountingAssertSilverFullIdentity(assetKey) {
+  const key = String(assetKey || '').trim();
+  if (key.indexOf('silver:') !== 0) return;
+  if (!/^silver:\d{3,4}$/.test(key)) {
+    throw new BadRequestError('silver identity must be silver:<fineness>.');
+  }
+  const finenessValue = Number(key.substring('silver:'.length));
+  if (finenessValue < 1 || finenessValue > 1000) {
+    throw new BadRequestError('metal fineness is out of range.');
+  }
+}
+
+function zarAccountingReadMarkerText(path) {
+  const raw = $os.readFile(path);
+  if (raw == null) return '';
+  if (typeof raw === 'string') return raw;
+  try {
+    return String(toString(raw) || '');
+  } catch (_) {
+    if (typeof raw.length === 'number') {
+      let out = '';
+      for (let i = 0; i < raw.length; i++) {
+        out += String.fromCharCode(raw[i]);
+      }
+      return out;
+    }
+    return String(raw || '');
+  }
+}
+
+function zarAccountingForcedHistoryTruncation(app) {
+  // Disposable-lab marker only. Production never sets this file.
+  try {
+    const marker = app.dataDir() + '/zar_accounting_test_truncate_history';
+    const raw = zarAccountingReadMarkerText(marker);
+    return raw.trim() === '1' || raw.trim().toLowerCase() === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+function zarAccountingRequireCompleteSilverHistoryScan(app, workspaceId) {
+  const movements = zarAccountingListCollection(
+    app,
+    'zar_accounting_movements',
+    workspaceId,
+  );
+  const journals = zarAccountingListCollection(
+    app,
+    'zar_accounting_journals',
+    workspaceId,
+  );
+  if (
+    movements.truncated ||
+    journals.truncated ||
+    zarAccountingForcedHistoryTruncation(app)
+  ) {
+    throw new BadRequestError(
+      'تاریخچه حسابداری ناقص/truncated است؛ ثبت موجودی نقره مسدود است.',
+    );
+  }
+  return { movements: movements.rows, journals: journals.rows };
+}
+
+function zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId) {
+  const complete = zarAccountingRequireCompleteSilverHistoryScan(
+    app,
+    workspaceId,
+  );
+  const movements = complete.movements;
+  const silverEvents = {};
+  for (const row of movements) {
+    const data = zarAccountingPlainData(row.data);
+    const key = String(data.assetIdentityKey || '');
+    if (key.indexOf('silver:') !== 0) continue;
+    const eventId = String(data.eventId || '').trim();
+    if (eventId) silverEvents[eventId] = true;
+  }
+  if (Object.keys(silverEvents).length === 0) return false;
+  const journals = complete.journals;
+  for (const row of journals) {
+    const data = zarAccountingPlainData(row.data);
+    const eventId = String(data.eventId || '').trim();
+    if (!silverEvents[eventId]) continue;
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    for (const raw of lines) {
+      const line = zarAccountingIsObject(raw) ? raw : {};
+      const role = String(line.accountRole || line.account_role || '');
+      let accountId = String(line.accountId || line.account_id || '');
+      if (!accountId && role) {
+        accountId = String(zarAccountingRoleToAccountId(role) || '');
+      }
+      if (accountId !== 'acct-1400' && role !== 'inventory_gold') continue;
+      const debit = String(line.debitToman || line.debit_toman || '0');
+      const credit = String(line.creditToman || line.credit_toman || '0');
+      if (debit !== '0' || credit !== '0') return true;
+    }
+  }
+  return false;
+}
+
+function zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey) {
+  const key = String(assetKey || '').trim();
+  if (key.indexOf('silver:') !== 0) return;
+  zarAccountingAssertSilverFullIdentity(key);
+  if (zarAccountingHistoricalSilverOnGoldUnproven(app, workspaceId)) {
+    throw new BadRequestError(
+      'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ ثبت موجودی نقره جدید مسدود است.',
+    );
+  }
+}
+
 function zarAccountingCorrectionHelpers() {
   return {
     plain: zarAccountingPlainData,
@@ -112,6 +239,7 @@ function zarAccountingCorrectionHelpers() {
     findLayer: zarAccountingFindCostLayer,
     ownedQty: zarAccountingOwnedQuantity,
     roleToAccountId: zarAccountingRoleToAccountId,
+    assertNewSilverInventoryAllowed: zarAccountingAssertNewSilverInventoryAllowed,
   };
 }
 
@@ -1139,10 +1267,15 @@ function zarAccountingIsCoinAssetKey(assetKey) {
   return String(assetKey || '').indexOf('coin:') === 0;
 }
 
+function zarAccountingIsSilverAssetKey(assetKey) {
+  return String(assetKey || '').indexOf('silver:') === 0;
+}
+
 function zarAccountingInventoryRoleForAssetKey(assetKey) {
   const key = String(assetKey || '');
   if (key.indexOf('currency:') === 0) return 'inventory_fx';
   if (key.indexOf('coin:') === 0) return 'inventory_coin';
+  if (key.indexOf('silver:') === 0) return 'inventory_silver';
   return 'inventory_gold';
 }
 
@@ -1287,7 +1420,7 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   }
   if (economicType !== 'delivery') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
+      'expectedCogsToman is only accepted for native FX, coin, or silver sale delivery.',
     );
   }
   const obligationId = String(payload.obligationId || '').trim();
@@ -1312,9 +1445,10 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   const dir = odata.direction || 'receive';
   const nativeFx = zarAccountingIsNativeFxAssetKey(assetKey);
   const coinSale = zarAccountingIsCoinAssetKey(assetKey);
-  if ((!nativeFx && !coinSale) || dir !== 'deliver') {
+  const silverSale = zarAccountingIsSilverAssetKey(assetKey);
+  if ((!nativeFx && !coinSale && !silverSale) || dir !== 'deliver') {
     throw new BadRequestError(
-      'expectedCogsToman is only accepted for native FX or coin sale delivery.',
+      'expectedCogsToman is only accepted for native FX, coin, or silver sale delivery.',
     );
   }
   const expected = zarAcctMath.zarAcctNormalizeIntString(
@@ -1326,7 +1460,9 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
     throw new BadRequestError(
       nativeFx
         ? 'native FX sale COGS precondition failed; pending sale retained.'
-        : 'coin sale COGS precondition failed; pending sale retained.',
+        : silverSale
+          ? 'silver sale COGS precondition failed; pending sale retained.'
+          : 'coin sale COGS precondition failed; pending sale retained.',
     );
   }
 }
@@ -1356,6 +1492,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         mgOpts,
       );
       if (!assetKey) {
+        if (String(payload.assetType || '') === 'silver') {
+          throw new BadRequestError('silver assetIdentityKey required.');
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1366,6 +1505,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.assetType,
         mgOpts,
       );
+      zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey);
       const qty = zarAccountingCanonicalQuantity(
         app,
         assetKey,
@@ -1455,6 +1595,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         mgOpts,
       );
       if (!assetKey) {
+        if (String(payload.assetType || '') === 'silver') {
+          throw new BadRequestError('silver assetIdentityKey required.');
+        }
         if (finenessHint) assetKey = 'gold:' + finenessHint;
       }
       if (!assetKey) throw new BadRequestError('assetIdentityKey required.');
@@ -1756,7 +1899,13 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           { economicType: 'delivery' },
         );
       }
-      let qty = zarAcctMath.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+      let qty = zarAccountingCanonicalQuantity(
+        app,
+        assetKeyEarly,
+        payload.quantity,
+        payload.unit || payload.unitLabel,
+        { economicType: 'delivery' },
+      );
       const owned = payload.transferControl !== false;
       if (isManufacturedPiece && !owned) {
         throw new BadRequestError(
@@ -1832,6 +1981,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         remAfter,
       );
       const assetKey = String(odata.assetIdentityKey || '');
+      zarAccountingAssertNewSilverInventoryAllowed(app, workspaceId, assetKey);
       const invRole = zarAccountingInventoryRoleForAssetKey(assetKey);
       const dir = odata.direction || 'receive';
       const isBuy = dir === 'receive';
@@ -3093,6 +3243,7 @@ function zarAccountingRoleToAccountId(role) {
     cash_control: 'acct-1100',
     inventory_fx: 'acct-1300',
     inventory_gold: 'acct-1400',
+    inventory_silver: 'acct-1410',
     inventory_coin: 'acct-1420',
     ar_control: 'acct-1500',
     supplier_advances: 'acct-1600',
@@ -3495,6 +3646,76 @@ function injectCorruption(e) {
     row.set('revision', rev + 1);
     e.app.save(row);
     return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'historicalSilverCarryingOnGold') {
+    // Disposable-lab fixture only: remap committed silver 1410 lines onto 1400
+    // so the historical combined-control witness can be reconstructed. Record
+    // API writes remain hook-denied; this is not a production migration.
+    const movements = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_movements',
+      workspaceId,
+    ).rows;
+    const silverEvents = {};
+    for (const row of movements) {
+      const data = zarAccountingIsObject(row.data) ? row.data : {};
+      const key = String(data.assetIdentityKey || '');
+      if (key.indexOf('silver:') !== 0) continue;
+      const eventId = String(data.eventId || '').trim();
+      if (eventId) silverEvents[eventId] = true;
+    }
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let remapped = 0;
+    for (const row of journals) {
+      const data = zarAccountingPlainData(
+        e.app.findRecordById('zar_accounting_journals', row.id).get('data'),
+      );
+      const eventId = String(data.eventId || '').trim();
+      if (!silverEvents[eventId]) continue;
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let changed = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const role = String(line.accountRole || line.account_role || '');
+        const accountId = String(line.accountId || line.account_id || '');
+        if (accountId !== 'acct-1410' && role !== 'inventory_silver') continue;
+        line.accountId = 'acct-1400';
+        line.accountRole = 'inventory_gold';
+        lines[i] = line;
+        changed = true;
+      }
+      if (!changed) continue;
+      data.lines = lines;
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      rec.set('data', data);
+      e.app.save(rec);
+      remapped += 1;
+    }
+    return e.json(200, {
+      injected: true,
+      kind: kind,
+      remappedJournals: remapped,
+    });
+  }
+  if (kind === 'forceTruncatedAccountingHistory') {
+    // Disposable-lab witness only: mark authoritative history incomplete
+    // without requiring a production-scale 20,000-row fixture.
+    const marker = e.app.dataDir() + '/zar_accounting_test_truncate_history';
+    try {
+      $os.writeFile(marker, '1', 420);
+    } catch (_) {
+      // Dart lab fixture may already have written the marker.
+    }
+    if (!zarAccountingForcedHistoryTruncation(e.app)) {
+      throw new BadRequestError(
+        'truncated-history lab marker was not visible to the hold scan.',
+      );
+    }
+    return e.json(200, { injected: true, kind: kind, truncated: true });
   }
   throw new BadRequestError('unsupported corruption injection kind.');
 }

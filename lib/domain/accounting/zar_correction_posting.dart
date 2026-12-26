@@ -229,6 +229,14 @@ abstract final class ZarCorrectionPosting {
         );
       }
     }
+    if (asset.assetType == ZarAssetType.silver) {
+      ZarSilverIdentityGate.requireStructural(asset);
+      if (store.historicalSilverCarryingOnGoldUnproven()) {
+        throw const FormatException(
+          'بهای تاریخی نقره روی حساب ۱۴۰۰ قابل اثبات نیست؛ برگشت نقره مسدود است.',
+        );
+      }
+    }
     // B4 narrow sale/returns gate (not the broad manufactured QA flag).
     ZarAccountingFeatureFlags.assertManufacturedSalePostingAllowed(
       asset,
@@ -652,6 +660,7 @@ abstract final class ZarCorrectionPosting {
     ZarAccountSystemRole.inventoryGold,
     ZarAccountSystemRole.inventoryFx,
     ZarAccountSystemRole.inventoryCoin,
+    ZarAccountSystemRole.inventorySilver,
     ZarAccountSystemRole.arControl,
     ZarAccountSystemRole.apControl,
     ZarAccountSystemRole.cogs,
@@ -929,9 +938,12 @@ abstract final class ZarCorrectionPosting {
         ZarAccountSystemRole.revenueSales) {
       return true;
     }
-    // FX sales post to acct-4400 and coin sales to acct-4300; neither has the
-    // generic sales-role tag on the default COA.
-    return line.accountId == 'acct-4400' || line.accountId == 'acct-4300';
+    // FX sales post to acct-4400, coin sales to acct-4300, and silver sales
+    // to acct-4200; none of those dedicated revenue accounts carry the generic
+    // sales-role tag on the default COA.
+    return line.accountId == 'acct-4400' ||
+        line.accountId == 'acct-4300' ||
+        line.accountId == 'acct-4200';
   }
 
   static ({String qty, BigInt cost, BigInt money}) _priorReturns(

@@ -23,6 +23,14 @@ import '../zar_domain_repository.dart';
 import 'zar_pocketbase_client.dart';
 import 'zar_pocketbase_repository.dart';
 
+/// Disposable-lab capture of one accounting POST and its actual outcome.
+class ZarAccountingPostCapture {
+  const ZarAccountingPostCapture({required this.body, this.error});
+
+  final Map<String, Object?> body;
+  final Object? error;
+}
+
 /// Cloud repository with local Drift mirror + durable outbox (ADR offline).
 class ZarCloudOfflineRepository
     implements
@@ -89,6 +97,27 @@ class ZarCloudOfflineRepository
   /// Lab-only: after a successful native-FX sale preflight and before POST.
   @visibleForTesting
   Future<void> Function()? debugAfterFxSalePreflight;
+
+  /// Opt-in disposable-lab capture. Ordinary runtime leaves this false.
+  @visibleForTesting
+  bool debugCaptureAccountingPosts = false;
+
+  /// Paired accounting POST body and outcome. Populated only when capture is on.
+  @visibleForTesting
+  final List<ZarAccountingPostCapture> debugAccountingPostCaptures = [];
+
+  void _recordAccountingPostCapture(
+    Map<String, Object?> postBody,
+    Object? error,
+  ) {
+    if (!debugCaptureAccountingPosts) return;
+    debugAccountingPostCaptures.add(
+      ZarAccountingPostCapture(
+        body: Map<String, Object?>.from(postBody),
+        error: error,
+      ),
+    );
+  }
 
   final ZarDomainBackupCodec _codec = const ZarDomainBackupCodec();
 
@@ -666,7 +695,13 @@ class ZarCloudOfflineRepository
                   }
                   continue;
                 }
-                response = await _remote.syncAccountingPost(postBody);
+                try {
+                  response = await _remote.syncAccountingPost(postBody);
+                  _recordAccountingPostCapture(postBody, null);
+                } catch (error) {
+                  _recordAccountingPostCapture(postBody, error);
+                  rethrow;
+                }
               } on ZarPocketBaseException catch (error) {
                 final msg = error.message;
                 if (error.statusCode == 409 ||
@@ -678,6 +713,9 @@ class ZarCloudOfflineRepository
                     ) ||
                     msg.toLowerCase().contains(
                       'coin sale cogs precondition failed',
+                    ) ||
+                    msg.toLowerCase().contains(
+                      'silver sale cogs precondition failed',
                     )) {
                   await acctOutbox.markStatus(
                     entry.id,
@@ -708,9 +746,7 @@ class ZarCloudOfflineRepository
               );
               final interruptKey =
                   debugFailAfterAccountingPostIdempotencyKey?.trim() ?? '';
-              if (ok &&
-                  interruptKey.isNotEmpty &&
-                  commandKey == interruptKey) {
+              if (ok && interruptKey.isNotEmpty && commandKey == interruptKey) {
                 debugFailAfterAccountingPostIdempotencyKey = null;
                 throw StateError(
                   'debug forced interrupted acknowledgement after POST',
@@ -2248,6 +2284,8 @@ class ZarCloudOfflineRepository
 
   bool _isCoinKey(String key) => key.startsWith('coin:');
 
+  bool _isSilverKey(String key) => key.startsWith('silver:');
+
   /// True when posting this pending native-FX sale would change immutable COGS
   /// because the server allocates from its current cost layer.
   Future<bool> _fxSaleWouldRepriceOnServerPost({
@@ -2261,7 +2299,9 @@ class ZarCloudOfflineRepository
       deliveryCommand: command,
       deliveryEnvelope: envelope,
     );
-    if (!_isNativeFxKey(asset) && !_isCoinKey(asset)) return false;
+    if (!_isNativeFxKey(asset) && !_isCoinKey(asset) && !_isSilverKey(asset)) {
+      return false;
+    }
 
     var outboundQty = '';
     try {
@@ -2295,6 +2335,8 @@ class ZarCloudOfflineRepository
           eventId,
           _isCoinKey(asset)
               ? ZarAccountSystemRole.inventoryCoin
+              : _isSilverKey(asset)
+              ? ZarAccountSystemRole.inventorySilver
               : ZarAccountSystemRole.inventoryFx,
         ],
       );
@@ -2312,8 +2354,7 @@ class ZarCloudOfflineRepository
 
     final snap = await _remote.fetchAccountingSnapshot();
     final commandKey = '${command['idempotencyKey'] ?? ''}'.trim();
-    if (commandKey.isNotEmpty &&
-        _snapshotHasIdempotencyKey(snap, commandKey)) {
+    if (commandKey.isNotEmpty && _snapshotHasIdempotencyKey(snap, commandKey)) {
       return false;
     }
     String remaining = '';
@@ -2323,8 +2364,8 @@ class ZarCloudOfflineRepository
       if (raw is! Map) continue;
       final row = Map<String, Object?>.from(raw);
       final data = Map<String, Object?>.from((row['data'] as Map?) ?? const {});
-      final key =
-          '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'.trim();
+      final key = '${row['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}'
+          .trim();
       if (key != asset) continue;
       remaining = '${data['remainingQuantity'] ?? data['quantity'] ?? ''}';
       carrying = BigInt.parse('${data['carryingCostToman'] ?? '0'}');
@@ -2374,11 +2415,47 @@ class ZarCloudOfflineRepository
     )) {
       return true;
     }
-    return _isPendingCoinSale(
+    if (await _isPendingCoinSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    )) {
+      return true;
+    }
+    return _isPendingSilverSale(
       eventId: eventId,
       command: command,
       envelope: envelope,
     );
+  }
+
+  Future<bool> _isPendingSilverSale({
+    required String eventId,
+    required Map<String, Object?> command,
+    required Map<String, Object?> envelope,
+  }) async {
+    if ('${command['economicType'] ?? ''}' != 'delivery') return false;
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final asset = await _deliveryAssetIdentity(
+      deliveryCommand: command,
+      deliveryEnvelope: envelope,
+    );
+    if (!_isSilverKey(asset)) return false;
+    try {
+      final moves = accounting.rawDatabase.select(
+        '''SELECT quantity_delta FROM zar_acct_movements
+           WHERE workspace_id = ? AND event_id = ? AND asset_identity_key = ?''',
+        [_remote.workspaceId, eventId, asset],
+      );
+      for (final row in moves) {
+        final delta = '${row['quantity_delta'] ?? '0'}'.trim();
+        if (delta.startsWith('-') && delta != '-0') return true;
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
   }
 
   Future<bool> _isPendingCoinSale({
@@ -2455,7 +2532,12 @@ class ZarCloudOfflineRepository
       command: command,
       envelope: envelope,
     );
-    if (!pendingFx && !pendingCoin) {
+    final pendingSilver = await _isPendingSilverSale(
+      eventId: eventId,
+      command: command,
+      envelope: envelope,
+    );
+    if (!pendingFx && !pendingCoin && !pendingSilver) {
       return body;
     }
     final accounting = _accounting;
@@ -2473,6 +2555,8 @@ class ZarCloudOfflineRepository
           eventId,
           pendingCoin
               ? ZarAccountSystemRole.inventoryCoin
+              : pendingSilver
+              ? ZarAccountSystemRole.inventorySilver
               : ZarAccountSystemRole.inventoryFx,
         ],
       );
