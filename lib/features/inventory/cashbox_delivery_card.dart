@@ -308,4 +308,5 @@ String _unitFor(ZarAssetAmount asset) => switch (asset) {
       ZarSilverAssetAmount() => 'گرم',
       ZarCurrencyAssetAmount(:final value) => zarCurrencyCodeLabel(value.code),
       ZarCoinBundleAmount() => 'عدد',
+      ZarJewelryAssetAmount() => 'قطعه',
     };

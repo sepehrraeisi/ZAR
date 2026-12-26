@@ -136,7 +136,10 @@ void main() {
       // Real posting boundaries — not UI parser alone.
       final repo = boot();
       final live = ZarCanonicalLiveWriter(repo);
-      final cmds = ZarFinancialCommands(writer: live);
+      final cmds = ZarFinancialCommands(
+        writer: live,
+        coinCatalog: const ZarIsolatedHistoricalC2CoinCatalogCompatibility(),
+      );
       final perms = ownerPerms();
       final usdId = ZarAssetIdentity.currency('USD');
       final before = repo.memoryStore.exportSnapshot();

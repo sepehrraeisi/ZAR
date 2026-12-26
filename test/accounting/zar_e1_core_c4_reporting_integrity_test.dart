@@ -1279,7 +1279,12 @@ void main() {
     });
 
     test('gold and silver share one inventory account without borrowing', () {
-      final repo = boot(cashboxes: const [cashA]);
+      final db = ZarAccountingSqlite.memory();
+      final repo = ZarPersistentAccountingRepository(
+        db: db,
+        workspaceId: ws,
+      );
+      repo.bootstrapLab(cashboxIds: const [cashA], actorId: actor);
       final w = ZarCanonicalLiveWriter(repo);
       final gold = ZarAssetIdentity.gold(fineness: '750');
       final silver = ZarAssetIdentity.silver();
@@ -1301,6 +1306,20 @@ void main() {
         effectiveAt: openAt,
         idempotencyKey: 'c4g-silver',
       );
+      // Reconstruct the accepted historical C4 fixture: both identities posted
+      // to 1400 before dedicated 1410 mapping. Journals stay immutable after
+      // this historical seed; new silver posts remain on 1410.
+      final goldId = repo.memoryStore
+          .requireRole(ZarAccountSystemRole.inventoryGold)
+          .accountId;
+      final silverId = repo.memoryStore
+          .requireRole(ZarAccountSystemRole.inventorySilver)
+          .accountId;
+      db.rawDatabase.execute(
+        'UPDATE zar_acct_journal_lines SET account_id = ? WHERE account_id = ?',
+        [goldId, silverId],
+      );
+      repo.rehydrateFromSqlite();
       final reports = ZarAccountingReports(repo.memoryStore);
       final hist = reports.inventoryValuation(
         asOf: openAt.add(const Duration(hours: 1)),

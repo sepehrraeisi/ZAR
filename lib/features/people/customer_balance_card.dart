@@ -336,6 +336,7 @@ class CustomerBalanceCard extends StatelessWidget {
       ZarAssetType.silver =>
         'نقره عیار ${_toPersianDigits(bucket.silverFineness ?? zarDefaultSilverFineness)}',
       ZarAssetType.coin => bucket.displayName ?? 'سکه',
+      ZarAssetType.jewelry => 'جواهر ${bucket.displayName ?? ''}'.trim(),
     };
   }
 
@@ -359,6 +360,7 @@ class CustomerBalanceCard extends StatelessWidget {
       ),
       ZarAssetType.silver => (amount: amount, unit: 'گرم نقره', purity: null),
       ZarAssetType.coin => (amount: amount, unit: 'عدد', purity: null),
+      ZarAssetType.jewelry => (amount: amount, unit: 'قطعه', purity: null),
     };
   }
 
