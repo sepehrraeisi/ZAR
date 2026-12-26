@@ -1,8 +1,9 @@
 # E2-F — Weight-Metal Silver Five-Path Integration (DEV)
 
-**Package status:** **E2-F — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
-**Date:** 2026-12-24  
-**This document:** consolidated implementation evidence for the authorized bounded weight-metal silver DEV package. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-F — OWNER-AUTHORIZED CORRECTED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Date:** 2026-12-24; consolidated correction recorded 2026-12-26  
+**This document:** consolidated implementation evidence for the authorized bounded weight-metal silver DEV package, including the correction of independent review [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498). It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Independent implementation review of engineering `63ee521…`:** [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498) — **E2-F — NOT ACCEPTED — PENDING CONSOLIDATED CORRECTION AND INDEPENDENT DEV SCOPE REVIEW.** Historical findings R1–R4 remain recorded; they are not erased.  
 **Independent E2-F corrected-scope acceptance:** Draft [#226](https://github.com/sepehrraeisi/ZAR/pull/226) review [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) — **E2-F — CORRECTED SCOPE ACCEPTED — IMPLEMENTATION NOT AUTHORIZED UNTIL EXPLICIT OWNER POLICY AND IMPLEMENTATION APPROVAL.**  
 **Previous scope correction review:** [`6494155394`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494155394) — **SCOPE CORRECTION REQUIRED — IMPLEMENTATION NOT AUTHORIZED.**  
 **Explicit owner policy approval and implementation authorization:** relayed in the 2026-12-24 owner mission. Owner statement: «سیاست پیشنهادی حسابداری نقره را تأیید می‌کنم و مجوز پیاده‌سازی یکپارچه E2-F در دامنه محدود DEV را صادر می‌کنم.» This supersedes the previous implementation-not-authorized hold exclusively for the approved bounded DEV scope.  
@@ -28,12 +29,17 @@
 | Accepted corrected-scope pointer / implementation base | `79e8bb6bcad3a2286e95a89fa8f3ae1d851bfaa4` |
 | Independent corrected-scope acceptance | [`6494417062`](https://github.com/sepehrraeisi/ZAR/pull/226#pullrequestreview-6494417062) |
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` |
-| Implementation engineering SHA | `63ee52125886b389ddfd4fdf4927251de28ca027` |
-| Implementation engineering tree | `f529c556438cabc9e734bb5a72727efb972e256b` |
-| Implementation evidence documentation SHA | `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin |
+| Original implementation engineering SHA (reviewed, NOT ACCEPTED) | `63ee52125886b389ddfd4fdf4927251de28ca027` |
+| Original implementation engineering tree | `f529c556438cabc9e734bb5a72727efb972e256b` |
+| Original implementation evidence documentation SHA | `8c5427a0f35bf0657918fe87d56c78237172c9ea` — docs-only vs engineering `63ee521…`; not a recursive CI pin |
+| Original reviewed documentation pointer | `fc077d60b7cc7fbf27f91deba27ed713089a5792` |
+| Independent implementation review | [`6513481498`](https://github.com/sepehrraeisi/ZAR/pull/228#pullrequestreview-6513481498) — **NOT ACCEPTED** |
+| Corrected engineering SHA | `3b307d8542b2b0a88ad481c35b6cc738dce992b3` |
+| Corrected engineering tree | `c423d31adc998ff373c40beea24166391950108f` |
 | Implementation branch | `feature/e2f-silver-fivepath-integration` — stacked on `feature/e2e-coin-fivepath-integration` @ `79e8bb6…` |
 | Draft implementation PR | [#228](https://github.com/sepehrraeisi/ZAR/pull/228) — **Draft/unmerged** |
-| CI pin (do not merge) | Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ exact engineering SHA `63ee521…`, base `feature/e2c2-exact-weight-quotation` |
+| Original CI pin (do not merge; preserved) | Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) @ original engineering SHA `63ee521…`, base `feature/e2c2-exact-weight-quotation` |
+| Corrected CI pin (do not merge) | Draft [#230](https://github.com/sepehrraeisi/ZAR/pull/230) @ exact corrected engineering SHA `3b307d8…`, base `feature/e2c2-exact-weight-quotation` |
 | Preserved E2-E Draft | [#226](https://github.com/sepehrraeisi/ZAR/pull/226) remains Draft at `79e8bb6…` |
 | Preserved E2-E CI pin | [#227](https://github.com/sepehrraeisi/ZAR/pull/227) remains at `4b2bcef…` |
 | Preserved E2-D Draft / pin | [#224](https://github.com/sepehrraeisi/ZAR/pull/224) at `ab19e22…`; [#225](https://github.com/sepehrraeisi/ZAR/pull/225) at `ae37d91…` |
@@ -320,8 +326,67 @@ GitGuardian NEUTRAL, skipped, pending, or failed is not SUCCESS. Documentation-o
 - Historical silver carrying on `1400` is not silently migrated.
 - Zero-cost original-cost silver sale returns remain held.
 - Live backup drain SKIP is not PASS. Live disposable PB snapshot import SKIP is not PASS.
-- Draft [#228](https://github.com/sepehrraeisi/ZAR/pull/228) and CI pin Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229) remain Draft/unmerged.
-- Next authorized action: independent DEV scope review of this consolidated implementation and exact engineering evidence. Do not start E2-G.
+- Draft [#228](https://github.com/sepehrraeisi/ZAR/pull/228), original CI pin Draft [#229](https://github.com/sepehrraeisi/ZAR/pull/229), and corrected CI pin Draft [#230](https://github.com/sepehrraeisi/ZAR/pull/230) remain Draft/unmerged.
+- Next authorized action: independent DEV scope review of the corrected consolidated implementation and exact engineering evidence. Do not start E2-G.
 
 **STOP: E2-E — ACCEPTED — BOUNDED COIN-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-F — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+**STOP: E2-F — OWNER-AUTHORIZED CORRECTED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**
+
+---
+
+## 12. Consolidated correction of independent review 6513481498
+
+This section records the owner-authorized correction of review `6513481498`. Accepted silver policy is unchanged. Original engineering `63ee521…` remains historically **NOT ACCEPTED**. Corrected engineering SHA `3b307d8542b2b0a88ad481c35b6cc738dce992b3` / tree `c423d31adc998ff373c40beea24166391950108f` is **NOT ACCEPTED** pending independent DEV scope review.
+
+### R1 — Authoritative historical 1400 hold
+
+PocketBase now enforces the historical silver-on-1400 hold inside the write transaction before durable inventory effects. `zarAccountingAssertNewSilverInventoryAllowed` is called from opening inventory, owned delivery, and correction return writers. Full silver identity `silver:<fineness>` and gram/mithqal units are required. Historical journals remain immutable. No migration, reclassification, or repair. The accepted C4 combined-control witness is preserved. Fresh gold `1400` / silver `1410` separation is preserved. Unrelated gold and FX posts continue. The hold is not an integrity-validation bypass.
+
+Disposable-lab inject kind `historicalSilverCarryingOnGold` remaps committed silver `1410` journal lines onto `1400` without becoming a production repair path. HTTP witnesses compare complete server financial identity before and after each denied opening, malformed identity, unsupported unit, purchase receipt, sale delivery, purchase return, and sale return. Agreement remains executory.
+
+### R2 — Independent fineness carrying integrity
+
+SQLite snapshot/restore validation reconstructs carrying for each silver identity from immutable journal allocation provenance. Aggregate `1410` reconciliation remains necessary and is not sufficient. Offsetting `silver:925` / `silver:999` carrying edits that conserve quantity and aggregate `1410` fail closed. Historical `1400` plus fresh `1410` still proves per identity. Missing, duplicated, or negative carrying evidence fails closed. Documented zero remains distinct from missing cost. Sale-return zero-cost hold is unchanged. Canonical WAC is retained. Rejected snapshots leave durable financial identity unchanged. Offset corruption is also exercised through real HTTP sync freeze.
+
+### R3 — Real production submission and input integrity
+
+The production shell now posts silver buy/sell and native settlement through `ZarSilverQuickAddSubmission`, the same contract used by tests. Explicit confirmation is bound to the exact fineness being posted and is cleared when the selected or custom fineness changes. Fractional silver Toman fail-closes. Agreed integer Toman remains authoritative versus rounded preview. Mithqal conversion `1 mithqal = 4.6083 g` is preserved.
+
+### R4 — Product and recovery witnesses
+
+Correction tests execute the canonical submission contract against Home, Cashbox, Person, and Reports consumers, including rendered widgets and restricted readers. E2F-T05 oracle remains opening cash **100,000,000**; remaining **60g**; cash **97,400,000**; carrying **3,000,000**; COGS **2,000,000**; managerial margin **400,000**. Operational and confirmed scopes are asserted separately. Simple/Professional financial figures are compared across quantity, carrying, COGS, margin, revenue, AR/AP, executory, and silver GL. Cross-fineness and silver/gold incorrect fulfillment are attempted and leave financial state unchanged. HTTP concurrency compares complete financial identities. H2 checkpoints assert inject occurrence and stage-specific durable state rather than generated-id inequality alone. Lost-ack depleted sale replay remains **0g / 0**. Malformed and cost-only corruption freeze through snapshot apply and real sync.
+
+### Local verification on corrected engineering `3b307d8542b2b0a88ad481c35b6cc738dce992b3`
+
+| Suite | Result |
+| --- | --- |
+| `flutter analyze --no-fatal-infos` | exit 0; 29 infos |
+| Focused E2-F correction + five-path + existing silver tests + C4 | **59 PASS** |
+| E2-E coin five-path + E2-D FX five-path | **52 PASS** |
+| E2-F HTTP recovery | **8 PASS** |
+| C2 / E2-A / E2-E HTTP / E2-D HTTP / E2-C5 F9 HTTP regression batch | **55 PASS** |
+| Full Flutter | **1189 PASS / 2 SKIP** |
+
+The two SKIPs remain live disposable PB snapshot import (`ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE`) and live v11 backup drain (`ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD`). Neither SKIP is PASS.
+
+Failed intermediate runs during this correction, later closed:
+
+| Run | Classification |
+| --- | --- |
+| First full E2-F HTTP suite after R1–R4 source edits | **FAIL** 6 PASS / 2 FAIL — H2 event-count inequality and historical snapshot JSON key-order comparison. Later suite **8 PASS**. |
+| Widget tap warning on fractional-Toman confirmation | warning only; suite later **PASS** |
+
+### Exact-SHA CI on Draft #230 @ `3b307d8542b2b0a88ad481c35b6cc738dce992b3`
+
+| Check | Result | Check-run ID | Link |
+| --- | --- | --- | --- |
+| GitGuardian Security Checks | SUCCESS | `160556087851` | https://github.com/sepehrraeisi/ZAR/runs/160556087851 |
+| flutter-checks | SUCCESS | `160556088733` | https://github.com/sepehrraeisi/ZAR/actions/runs/51929830885/job/160556088733 |
+| pocketbase-authorization | SUCCESS | `160556088989` | https://github.com/sepehrraeisi/ZAR/actions/runs/51929830885/job/160556088989 |
+| secrets-scan | SUCCESS | `160556088714` | https://github.com/sepehrraeisi/ZAR/actions/runs/51929830869/job/160556088714 |
+| dependency-sbom | SUCCESS | `160556088451` | https://github.com/sepehrraeisi/ZAR/actions/runs/51929830869/job/160556088451 |
+
+Phase A2 workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51929830885  
+Supply Chain workflow: https://github.com/sepehrraeisi/ZAR/actions/runs/51929830869  
+
+Workflows were not modified. Documentation-only tips are not claimed as recursive five-check pins. SLV-01 remains DESIGN; SLV-02 remains PARTIAL; SLV-03 remains PLANNED.
