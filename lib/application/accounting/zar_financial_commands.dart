@@ -1,4 +1,5 @@
 import '../../domain/accounting/zar_accounting.dart';
+import '../../domain/zar_domain_models.dart';
 import '../../domain/industry/zar_business_profile.dart';
 import '../../domain/industry/zar_security_permissions.dart';
 import '../industry/zar_local_industry_trading_authority.dart';
@@ -19,12 +20,11 @@ class ZarFinancialCommandResult<T> {
   factory ZarFinancialCommandResult.denied({
     required String denialCode,
     required String denialFa,
-  }) =>
-      ZarFinancialCommandResult._(
-        allowed: false,
-        denialCode: denialCode,
-        denialFa: denialFa,
-      );
+  }) => ZarFinancialCommandResult._(
+    allowed: false,
+    denialCode: denialCode,
+    denialFa: denialFa,
+  );
 
   final bool allowed;
   final T? value;
@@ -41,6 +41,7 @@ class ZarFinancialCommands {
     required this.writer,
     ZarQuickAddCanonicalBridge? quickAdd,
     this.industryAuthority,
+    this.coinCatalog,
   }) : quickAdd = quickAdd ?? ZarQuickAddCanonicalBridge(writer);
 
   final ZarCanonicalLiveWriter writer;
@@ -51,18 +52,22 @@ class ZarFinancialCommands {
   /// authoritative repository state decides — caller profiles are not trusted.
   final ZarLocalIndustryTradingAuthority? industryAuthority;
 
+  /// When attached, new coin trades require a workspace catalog identity.
+  /// Null catalog is fail-closed. Isolated historical C2 fixtures attach
+  /// [ZarIsolatedHistoricalC2CoinCatalogCompatibility] explicitly.
+  final ZarCoinCatalogAuthority? coinCatalog;
+
   static ZarFinancialCommandResult<void> assertWorkspaceAccess({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
     required String actorId,
     String? repositoryWorkspaceId,
-  }) =>
-      ZarFinancialPermissionGate.requireAccess(
-        permissions: permissions,
-        workspaceId: workspaceId,
-        actorId: actorId,
-        repositoryWorkspaceId: repositoryWorkspaceId,
-      );
+  }) => ZarFinancialPermissionGate.requireAccess(
+    permissions: permissions,
+    workspaceId: workspaceId,
+    actorId: actorId,
+    repositoryWorkspaceId: repositoryWorkspaceId,
+  );
 
   static ZarFinancialCommandResult<void> assertManualJournalAllowed({
     required ZarUserPermissionSnapshot permissions,
@@ -71,16 +76,15 @@ class ZarFinancialCommands {
     String? repositoryWorkspaceId,
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
-  }) =>
-      ZarFinancialPermissionGate.requireAccess(
-        permissions: permissions,
-        workspaceId: workspaceId,
-        actorId: actorId,
-        repositoryWorkspaceId: repositoryWorkspaceId,
-        requireManualJournal: true,
-        uiMode: uiMode,
-        profile: profile,
-      );
+  }) => ZarFinancialPermissionGate.requireAccess(
+    permissions: permissions,
+    workspaceId: workspaceId,
+    actorId: actorId,
+    repositoryWorkspaceId: repositoryWorkspaceId,
+    requireManualJournal: true,
+    uiMode: uiMode,
+    profile: profile,
+  );
 
   ZarFinancialCommandResult<void> _gateWrite({
     required ZarUserPermissionSnapshot permissions,
@@ -89,16 +93,15 @@ class ZarFinancialCommands {
     bool requireManualJournal = false,
     ZarAccountingUiMode? uiMode,
     ZarBusinessProfile? profile,
-  }) =>
-      ZarFinancialPermissionGate.requireAccess(
-        permissions: permissions,
-        workspaceId: workspaceId,
-        actorId: actorId,
-        repositoryWorkspaceId: writer.repo.workspaceId,
-        requireManualJournal: requireManualJournal,
-        uiMode: uiMode,
-        profile: profile,
-      );
+  }) => ZarFinancialPermissionGate.requireAccess(
+    permissions: permissions,
+    workspaceId: workspaceId,
+    actorId: actorId,
+    repositoryWorkspaceId: writer.repo.workspaceId,
+    requireManualJournal: requireManualJournal,
+    uiMode: uiMode,
+    profile: profile,
+  );
 
   /// Balance-dependent settlement/allocation against a person requires a
   /// complete canonical person projection. Incomplete history must not mutate
@@ -124,7 +127,8 @@ class ZarFinancialCommands {
     if (bal.completeness == ZarReportCompleteness.incomplete) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'person_balance_incomplete',
-        denialFa: bal.completenessNoteFa ??
+        denialFa:
+            bal.completenessNoteFa ??
             'مانده شخص ناقص است؛ تسویه/تخصیص وابسته به مانده مسدود شد.',
       );
     }
@@ -170,8 +174,7 @@ class ZarFinancialCommands {
         sync == ZarAccountingLedgerStore.syncConflict) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'obligation_event_ineligible',
-        denialFa:
-            'رویداد تعهد رد/تعارض/بدون وضعیت است؛ تحویل مجاز نیست.',
+        denialFa: 'رویداد تعهد رد/تعارض/بدون وضعیت است؛ تحویل مجاز نیست.',
       );
     }
     if (!store.isOperationalEvent(obl.eventId)) {
@@ -188,8 +191,7 @@ class ZarFinancialCommands {
     if (scoped.isUnsafe) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'obligation_history_incomplete',
-        denialFa: scoped.noteFa ??
-            'تاریخچه تعهد ناقص است؛ تحویل مسدود شد.',
+        denialFa: scoped.noteFa ?? 'تاریخچه تعهد ناقص است؛ تحویل مسدود شد.',
       );
     }
     if (!scoped.isOpenForScope) {
@@ -203,6 +205,62 @@ class ZarFinancialCommands {
 
   /// Domain validation failures must surface as command denials so callers
   /// never observe partial financial effects after a rejected write.
+  /// Exact already-committed replay is resolved before fresh-trade eligibility.
+  ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfSilverFinenessUnconfirmed({
+    required ZarAssetIdentity asset,
+    required bool confirmed,
+    String? idempotencyKey,
+  }) {
+    if (asset.assetType != ZarAssetType.silver) return null;
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return null;
+    }
+    try {
+      ZarSilverIdentityGate.requireConfirmedFineness(
+        asset: asset,
+        confirmed: confirmed,
+      );
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'silver_fineness_unconfirmed',
+        denialFa: e.message,
+      );
+    }
+    return null;
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt>? _denyIfCoinCatalogBlocked({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    String? idempotencyKey,
+  }) {
+    if (asset.assetType != ZarAssetType.coin) return null;
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return null;
+    }
+    try {
+      ZarCoinIdentityGate.requireCatalogForNewTrade(
+        asset: asset,
+        workspaceId: workspaceId,
+        catalog: coinCatalog,
+      );
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'coin_identity_rejected',
+        denialFa: e.message,
+      );
+    }
+    return null;
+  }
+
   ZarFinancialCommandResult<T> _captureDomainWrite<T>(T Function() run) {
     try {
       return ZarFinancialCommandResult.ok(run());
@@ -219,8 +277,7 @@ class ZarFinancialCommands {
     BigInt? settledToman,
   }) {
     final isSettlement = operation == 'دریافت' || operation == 'تحویل';
-    final hasSettlement =
-        settledToman != null && settledToman > BigInt.zero;
+    final hasSettlement = settledToman != null && settledToman > BigInt.zero;
     return isSettlement || hasSettlement;
   }
 
@@ -310,11 +367,11 @@ class ZarFinancialCommands {
             ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled)) {
       return ZarFinancialCommandResult.denied(
         denialCode: 'manufactured_financial_unavailable',
-        denialFa:
-            'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
+        denialFa: 'ثبت مالی طلای ساخته‌شده تا پذیرش بستهٔ مالی بعدی مجاز نیست.',
       );
     }
-    final b4ManufacturedSalePath = asset.isManufacturedGold &&
+    final b4ManufacturedSalePath =
+        asset.isManufacturedGold &&
         allowManufacturedSaleReturns &&
         ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled;
     if (industryAuthority == null) {
@@ -354,6 +411,62 @@ class ZarFinancialCommands {
     );
   }
 
+  ZarAssetIdentity? _meltedAssetForReturnPath({
+    required String originalEventId,
+    String? assetIdentityKey,
+  }) {
+    if (assetIdentityKey != null && assetIdentityKey.trim().isNotEmpty) {
+      return ZarAssetIdentity.parse(assetIdentityKey.trim());
+    }
+    if (!writer.repo.isReady) return null;
+    final store = writer.repo.memoryStore;
+    for (final m in store.movements.values) {
+      if (m.eventId != originalEventId) continue;
+      return m.assetIdentity;
+    }
+    return null;
+  }
+
+  /// Explicit C3 paths (quote bind or lot bind) require authoritative industry
+  /// configuration. Legacy E1 unconfigured harness paths stay unchanged.
+  ZarFinancialCommandResult<void> _denyIfExplicitMeltedC3WithoutIndustry({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    required bool explicitC3Path,
+    String? idempotencyKey,
+    bool settlementOrReturn = false,
+  }) {
+    if (!explicitC3Path || !asset.isMeltedGold) {
+      return ZarFinancialCommandResult.ok(null);
+    }
+    if (idempotencyKey != null &&
+        writer.repo.isReady &&
+        writer.repo.memoryStore.idempotencyToEventId.containsKey(
+          idempotencyKey,
+        )) {
+      return ZarFinancialCommandResult.ok(null);
+    }
+    if (industryAuthority == null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'مرجع پیکربندی صنفی برای مسیر C3 آب‌شده متصل نیست.',
+      );
+    }
+    return industryAuthority!.denyIfMeltedC3NotConfigured(
+      workspaceId: workspaceId,
+      asset: asset,
+      requireEnabledAsset: !settlementOrReturn,
+      ledger: writer.repo.isReady ? writer.repo.memoryStore : null,
+    );
+  }
+
+  bool _originalEventHasC3Binding(String originalEventId) {
+    if (!writer.repo.isReady) return false;
+    return writer.repo.db
+        .loadMeltedLotBindings(writer.repo.workspaceId)
+        .any((b) => b.eventId == originalEventId);
+  }
+
   ZarFinancialCommandResult<ZarPostingReceipt> postPurchaseAgreement({
     required ZarUserPermissionSnapshot permissions,
     required String workspaceId,
@@ -368,6 +481,8 @@ class ZarFinancialCommands {
     String? pricingSnapshotId,
     Map<String, Object?>? catalogPiece,
     Map<String, Object?>? pricingSnapshot,
+    ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -395,11 +510,44 @@ class ZarFinancialCommands {
         denialFa: industryGate.denialFa!,
       );
     }
+    final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+      workspaceId: workspaceId,
+      asset: asset,
+      explicitC3Path: acceptedQuotation != null,
+      idempotencyKey: idempotencyKey,
+    );
+    if (!c3Industry.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: c3Industry.denialCode!,
+        denialFa: c3Industry.denialFa!,
+      );
+    }
+    final coinGate = _denyIfCoinCatalogBlocked(
+      workspaceId: workspaceId,
+      asset: asset,
+      idempotencyKey: idempotencyKey,
+    );
+    if (coinGate != null) return coinGate;
+    final silverGate = _denyIfSilverFinenessUnconfirmed(
+      asset: asset,
+      confirmed: silverFinenessConfirmed,
+      idempotencyKey: idempotencyKey,
+    );
+    if (silverGate != null) return silverGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
-    return _captureDomainWrite(
-      () => writer.postTradeAgreement(
+    return _captureDomainWrite(() {
+      Map<String, Object?>? quoteBind;
+      if (acceptedQuotation != null) {
+        quoteBind = ZarMeltedC3CommandGate.bindAcceptedQuotation(
+          quotation: acceptedQuotation,
+          asset: asset,
+          quantity: quantity,
+          amountToman: amountToman,
+        );
+      }
+      return writer.postTradeAgreement(
         personId: personId,
         side: 'buy',
         asset: asset,
@@ -412,8 +560,9 @@ class ZarFinancialCommands {
         pricingSnapshotId: pricingSnapshotId,
         catalogPiece: catalogPiece,
         pricingSnapshot: pricingSnapshot,
-      ),
-    );
+        meltedQuotationBind: quoteBind,
+      );
+    });
   }
 
   ZarFinancialCommandResult<ZarPostingReceipt> postSaleAgreement({
@@ -430,6 +579,8 @@ class ZarFinancialCommands {
     String? pricingSnapshotId,
     Map<String, Object?>? catalogPiece,
     Map<String, Object?>? pricingSnapshot,
+    ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
     @Deprecated('Ignored for trading permission; authoritative config is used')
     ZarBusinessProfile? industryProfile,
   }) {
@@ -457,11 +608,44 @@ class ZarFinancialCommands {
         denialFa: industryGate.denialFa!,
       );
     }
+    final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+      workspaceId: workspaceId,
+      asset: asset,
+      explicitC3Path: acceptedQuotation != null,
+      idempotencyKey: idempotencyKey,
+    );
+    if (!c3Industry.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: c3Industry.denialCode!,
+        denialFa: c3Industry.denialFa!,
+      );
+    }
+    final coinGate = _denyIfCoinCatalogBlocked(
+      workspaceId: workspaceId,
+      asset: asset,
+      idempotencyKey: idempotencyKey,
+    );
+    if (coinGate != null) return coinGate;
+    final silverGate = _denyIfSilverFinenessUnconfirmed(
+      asset: asset,
+      confirmed: silverFinenessConfirmed,
+      idempotencyKey: idempotencyKey,
+    );
+    if (silverGate != null) return silverGate;
     if (asset.isManufacturedGold) {
       writer.repo.bindManufacturedAuthSession(permissions);
     }
-    return _captureDomainWrite(
-      () => writer.postTradeAgreement(
+    return _captureDomainWrite(() {
+      Map<String, Object?>? quoteBind;
+      if (acceptedQuotation != null) {
+        quoteBind = ZarMeltedC3CommandGate.bindAcceptedQuotation(
+          quotation: acceptedQuotation,
+          asset: asset,
+          quantity: quantity,
+          amountToman: amountToman,
+        );
+      }
+      return writer.postTradeAgreement(
         personId: personId,
         side: 'sell',
         asset: asset,
@@ -471,11 +655,12 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         tradeId: tradeId,
         idempotencyKey: idempotencyKey,
+        meltedQuotationBind: quoteBind,
         pricingSnapshotId: pricingSnapshotId,
         catalogPiece: catalogPiece,
         pricingSnapshot: pricingSnapshot,
-      ),
-    );
+      );
+    });
   }
 
   ZarFinancialCommandResult<ZarPostingReceipt> postDelivery({
@@ -490,8 +675,14 @@ class ZarFinancialCommands {
     BigInt? settleAmountToman,
     String? settleCashboxId,
     String? idempotencyKey,
+    String? meltedLotId,
+    Map<String, Object?>? jewelryAttributes,
   }) {
-    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -521,6 +712,23 @@ class ZarFinancialCommands {
         }
       }
     }
+    final oblForC3 = writer.repo.memoryStore.obligations[obligationId];
+    if (oblForC3 != null &&
+        (meltedLotId != null && meltedLotId.trim().isNotEmpty)) {
+      final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+        workspaceId: workspaceId,
+        asset: oblForC3.assetIdentity,
+        explicitC3Path: true,
+        idempotencyKey: idempotencyKey,
+        settlementOrReturn: false,
+      );
+      if (!c3Industry.allowed) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: c3Industry.denialCode!,
+          denialFa: c3Industry.denialFa!,
+        );
+      }
+    }
     return _captureDomainWrite(
       () => writer.postDelivery(
         obligationId: obligationId,
@@ -532,6 +740,8 @@ class ZarFinancialCommands {
         settleAmountToman: settleAmountToman,
         settleCashboxId: settleCashboxId,
         idempotencyKey: idempotencyKey,
+        meltedLotId: meltedLotId,
+        jewelryAttributes: jewelryAttributes,
       ),
     );
   }
@@ -547,7 +757,11 @@ class ZarFinancialCommands {
     String? obligationId,
     String? idempotencyKey,
   }) {
-    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -585,7 +799,11 @@ class ZarFinancialCommands {
     String? obligationId,
     String? idempotencyKey,
   }) {
-    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -624,7 +842,11 @@ class ZarFinancialCommands {
     String? tradeId,
     String? idempotencyKey,
   }) {
-    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -661,9 +883,25 @@ class ZarFinancialCommands {
     String deliveredQuantity = '',
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
+    ZarMeltedQuotationEnvelope? acceptedQuotation,
+    bool silverFinenessConfirmed = false,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
+    String? jewelrySerial,
+    String? jewelryCertificate,
+    String? jewelrySku,
+    bool jewelryCustody = false,
     void Function()? opsWriter,
+    void Function()? beforePost,
+    String? debugFailAt,
   }) {
-    final gate = _gateWrite(permissions: permissions, workspaceId: workspaceId, actorId: actorId);
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
     if (!gate.allowed) {
       return ZarFinancialCommandResult.denied(
         denialCode: gate.denialCode!,
@@ -689,6 +927,7 @@ class ZarFinancialCommands {
     final isBuy = operation == 'خرید';
     final isSell = operation == 'فروش';
     var suppressOpsWriterForCompleteReplay = false;
+    Map<String, Object?>? quoteBind;
     if (isBuy || isSell) {
       late final ZarAssetIdentity asset;
       try {
@@ -712,6 +951,21 @@ class ZarFinancialCommands {
       if (asset.isManufacturedGold) {
         writer.repo.bindManufacturedAuthSession(permissions);
       }
+      if (acceptedQuotation != null) {
+        try {
+          quoteBind = ZarMeltedC3CommandGate.bindAcceptedQuotation(
+            quotation: acceptedQuotation,
+            asset: asset,
+            quantity: amount,
+            amountToman: totalToman,
+          );
+        } on FormatException catch (e) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: 'domain_rejected',
+            denialFa: e.message,
+          );
+        }
+      }
       final compound = _evaluateQuickAddCompoundIndustryGate(
         workspaceId: workspaceId,
         asset: asset,
@@ -727,6 +981,11 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: quoteBind,
+        jewelryMetalNetGrams: jewelryMetalNetGrams,
+        jewelryStoneCarats: jewelryStoneCarats,
+        jewelryMetalFineness: jewelryMetalFineness,
       );
       if (compound.denial != null) {
         return ZarFinancialCommandResult.denied(
@@ -735,6 +994,36 @@ class ZarFinancialCommands {
         );
       }
       suppressOpsWriterForCompleteReplay = compound.completeIdenticalReplay;
+      if (!compound.completeIdenticalReplay) {
+        final coinGate = _denyIfCoinCatalogBlocked(
+          workspaceId: workspaceId,
+          asset: asset,
+        );
+        if (coinGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: coinGate.denialCode!,
+            denialFa: coinGate.denialFa!,
+          );
+        }
+        final silverGate = _denyIfSilverFinenessUnconfirmed(
+          asset: asset,
+          confirmed: silverFinenessConfirmed,
+        );
+        if (silverGate != null) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: silverGate.denialCode!,
+            denialFa: silverGate.denialFa!,
+          );
+        }
+      }
+    } else if (operation == 'دریافت' || operation == 'تحویل') {
+      final root = ZarQuickAddCompoundPlanner.rootFor(opsDocumentId);
+      if (writer.repo.isReady &&
+          writer.repo.memoryStore.idempotencyToEventId.containsKey(
+            '$root:delivery',
+          )) {
+        suppressOpsWriterForCompleteReplay = true;
+      }
     }
 
     return _captureDomainWrite(
@@ -753,7 +1042,18 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: quoteBind,
+        jewelryMetalNetGrams: jewelryMetalNetGrams,
+        jewelryStoneCarats: jewelryStoneCarats,
+        jewelryMetalFineness: jewelryMetalFineness,
+        jewelrySerial: jewelrySerial,
+        jewelryCertificate: jewelryCertificate,
+        jewelrySku: jewelrySku,
+        jewelryCustody: jewelryCustody,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
+        beforePost: suppressOpsWriterForCompleteReplay ? null : beforePost,
+        debugFailAt: debugFailAt,
       ),
     );
   }
@@ -767,13 +1067,12 @@ class ZarFinancialCommands {
     required String operation,
     required String deliveredQuantity,
     BigInt? settledToman,
-  }) =>
-      ZarQuickAddCompoundPlanner.intendedKeysForShape(
-        opsDocumentId: opsDocumentId,
-        operation: operation,
-        deliveredQuantity: deliveredQuantity,
-        settledToman: settledToman,
-      ).toList(growable: false);
+  }) => ZarQuickAddCompoundPlanner.intendedKeysForShape(
+    opsDocumentId: opsDocumentId,
+    operation: operation,
+    deliveredQuantity: deliveredQuantity,
+    settledToman: settledToman,
+  ).toList(growable: false);
 
   /// Compound-aware industry decision for Quick Add buy/sale.
   ///
@@ -781,10 +1080,8 @@ class ZarFinancialCommands {
   /// persisted compound for this ops root **and** canonical payload fingerprint
   /// equality per planned command. Subset / superset / substituted-child /
   /// changed-child-payload requests are not identical replays.
-  ({
-    ZarFinancialCommandResult<void>? denial,
-    bool completeIdenticalReplay,
-  }) _evaluateQuickAddCompoundIndustryGate({
+  ({ZarFinancialCommandResult<void>? denial, bool completeIdenticalReplay})
+  _evaluateQuickAddCompoundIndustryGate({
     required String workspaceId,
     required ZarAssetIdentity asset,
     required String opsDocumentId,
@@ -799,6 +1096,11 @@ class ZarFinancialCommands {
     required String deliveredQuantity,
     BigInt? settledToman,
     String? pricingSnapshotId,
+    String? meltedLotId,
+    Map<String, Object?>? meltedQuotationBind,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
   }) {
     // B5.3: narrow unique-piece Quick Add uses purchase/sale gates — never
     // require the broad manufacturedFinancialPostingEnabled flag. SKU and
@@ -808,10 +1110,10 @@ class ZarFinancialCommands {
       final isSellOp = operation == 'فروش';
       final purchaseOk =
           ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled ||
-              ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
+          ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
       final saleOk =
           ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled ||
-              ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
+          ZarAccountingFeatureFlags.manufacturedFinancialPostingEnabled;
       final snapOk = (pricingSnapshotId ?? '').trim().isNotEmpty;
       if (asset.isManufacturedSku ||
           !snapOk ||
@@ -857,6 +1159,18 @@ class ZarFinancialCommands {
         deliveredQuantity: deliveredQuantity,
         settledToman: settledToman,
         pricingSnapshotId: pricingSnapshotId,
+        meltedLotId: meltedLotId,
+        meltedQuotationBind: meltedQuotationBind,
+        jewelryAttributes: asset.isJewelryPiece
+            ? {
+                if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+                  'metalNetGrams': jewelryMetalNetGrams!.trim(),
+                if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+                  'stoneCarats': jewelryStoneCarats!.trim(),
+                if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+                  'metalFineness': jewelryMetalFineness!.trim(),
+              }
+            : null,
       );
     } on FormatException catch (e) {
       return (
@@ -926,6 +1240,7 @@ class ZarFinancialCommands {
     required String reason,
     String? assetIdentityKey,
     String? idempotencyKey,
+    String? meltedLotId,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
@@ -938,6 +1253,29 @@ class ZarFinancialCommands {
         denialFa: gate.denialFa!,
       );
     }
+    final lotTrim = meltedLotId?.trim();
+    final implicitC3Return = _originalEventHasC3Binding(originalEventId);
+    if ((lotTrim != null && lotTrim.isNotEmpty) || implicitC3Return) {
+      final asset = _meltedAssetForReturnPath(
+        assetIdentityKey: assetIdentityKey,
+        originalEventId: originalEventId,
+      );
+      if (asset != null) {
+        final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+          workspaceId: workspaceId,
+          asset: asset,
+          explicitC3Path: true,
+          idempotencyKey: idempotencyKey,
+          settlementOrReturn: true,
+        );
+        if (!c3Industry.allowed) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: c3Industry.denialCode!,
+            denialFa: c3Industry.denialFa!,
+          );
+        }
+      }
+    }
     return _captureDomainWrite(
       () => writer.postSaleReturn(
         originalEventId: originalEventId,
@@ -949,6 +1287,7 @@ class ZarFinancialCommands {
         reason: reason,
         assetIdentityKey: assetIdentityKey,
         idempotencyKey: idempotencyKey,
+        meltedLotId: meltedLotId,
       ),
     );
   }
@@ -965,6 +1304,72 @@ class ZarFinancialCommands {
     required String reason,
     String? assetIdentityKey,
     String? idempotencyKey,
+    String? meltedLotId,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    final lotTrimPr = meltedLotId?.trim();
+    final implicitC3PurchaseReturn = _originalEventHasC3Binding(
+      originalEventId,
+    );
+    if ((lotTrimPr != null && lotTrimPr.isNotEmpty) ||
+        implicitC3PurchaseReturn) {
+      final asset = _meltedAssetForReturnPath(
+        assetIdentityKey: assetIdentityKey,
+        originalEventId: originalEventId,
+      );
+      if (asset != null) {
+        final c3Industry = _denyIfExplicitMeltedC3WithoutIndustry(
+          workspaceId: workspaceId,
+          asset: asset,
+          explicitC3Path: true,
+          idempotencyKey: idempotencyKey,
+          settlementOrReturn: true,
+        );
+        if (!c3Industry.allowed) {
+          return ZarFinancialCommandResult.denied(
+            denialCode: c3Industry.denialCode!,
+            denialFa: c3Industry.denialFa!,
+          );
+        }
+      }
+    }
+    return _captureDomainWrite(
+      () => writer.postPurchaseReturn(
+        originalEventId: originalEventId,
+        personId: personId,
+        quantity: quantity,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        assetIdentityKey: assetIdentityKey,
+        idempotencyKey: idempotencyKey,
+        meltedLotId: meltedLotId,
+      ),
+    );
+  }
+
+  /// Customer advance / prepay before sale delivery — not recognized AR.
+  ZarFinancialCommandResult<ZarPostingReceipt> postCustomerAdvance({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String personId,
+    required String cashboxId,
+    required BigInt amountToman,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? tradeId,
+    String? idempotencyKey,
   }) {
     final gate = _gateWrite(
       permissions: permissions,
@@ -978,15 +1383,13 @@ class ZarFinancialCommands {
       );
     }
     return _captureDomainWrite(
-      () => writer.postPurchaseReturn(
-        originalEventId: originalEventId,
+      () => writer.postCustomerAdvance(
         personId: personId,
-        quantity: quantity,
         cashboxId: cashboxId,
+        amountToman: amountToman,
         actorId: actorId,
         effectiveAt: effectiveAt,
-        reason: reason,
-        assetIdentityKey: assetIdentityKey,
+        tradeId: tradeId,
         idempotencyKey: idempotencyKey,
       ),
     );
@@ -1054,6 +1457,146 @@ class ZarFinancialCommands {
         effectiveAt: effectiveAt,
         reason: reason,
         lines: lines,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  /// Isolated DEV/LAB no-loss fineness transformation. Writer boundary remains
+  /// authoritative; this command gate is not sufficient isolation.
+  ZarFinancialCommandResult<ZarPostingReceipt>
+  postNoLossFinenessTransformation({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String sourceLotId,
+    required String destLotId,
+    required String sourceAlloyGrams,
+    required String destAlloyGrams,
+    required String sourceFineness,
+    required String destFineness,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String policyId = ZarC4NoLossPolicy.policyId,
+    String policyVersion = ZarC4NoLossPolicy.policyVersion,
+    String? idempotencyKey,
+    Map<String, Object?> extraPayload = const {},
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'c4_lab_workspace_required',
+        denialFa: 'تبدیل عیار C4 فقط در فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postNoLossFinenessTransformation(
+        sourceLotId: sourceLotId,
+        destLotId: destLotId,
+        sourceAlloyGrams: sourceAlloyGrams,
+        destAlloyGrams: destAlloyGrams,
+        sourceFineness: sourceFineness,
+        destFineness: destFineness,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        policyId: policyId,
+        policyVersion: policyVersion,
+        idempotencyKey: idempotencyKey,
+        extraPayload: extraPayload,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt>
+  reverseNoLossFinenessTransformation({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String originalEventId,
+    required String cashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    required String reason,
+    String policyId = ZarC4NoLossPolicy.policyId,
+    String policyVersion = ZarC4NoLossPolicy.policyVersion,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    if (!ZarC4NoLossPolicy.isDisposableLabWorkspaceId(workspaceId)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'c4_lab_workspace_required',
+        denialFa: 'تبدیل عیار C4 فقط در فضای کاری آزمایشگاهی ایزوله مجاز است.',
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.reverseNoLossFinenessTransformation(
+        originalEventId: originalEventId,
+        cashboxId: cashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        reason: reason,
+        policyId: policyId,
+        policyVersion: policyVersion,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  /// Native or Toman cashbox transfer through the existing live writer.
+  ZarFinancialCommandResult<ZarPostingReceipt> postTransfer({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String fromCashboxId,
+    required String toCashboxId,
+    required String actorId,
+    required DateTime effectiveAt,
+    BigInt? amountToman,
+    ZarAssetIdentity? asset,
+    String? quantity,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postTransfer(
+        fromCashboxId: fromCashboxId,
+        toCashboxId: toCashboxId,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        amountToman: amountToman,
+        asset: asset,
+        quantity: quantity,
         idempotencyKey: idempotencyKey,
       ),
     );

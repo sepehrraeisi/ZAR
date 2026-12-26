@@ -130,8 +130,24 @@ class ZarCanonicalCashProjector {
           ),
         );
       case ZarAssetType.coin:
-        throw const FormatException(
-          'سکه در پروژکتور صندوق یکپارچه پشتیبانی نشده.',
+        final catalogId = id.key.substring('coin:'.length).trim();
+        return ZarCoinBundleAmount([
+          ZarCoinLine(
+            id: 'cash-$catalogId',
+            coinTypeId: catalogId,
+            coinTypeNameSnapshot: catalogId,
+            quantity: 1,
+          ),
+        ]);
+      case ZarAssetType.jewelry:
+        final pieceId = id.key.substring('jewelry:piece:'.length).trim();
+        return ZarJewelryAssetAmount(
+          ZarJewelryQuantity(
+            pieceId: pieceId.isEmpty ? 'unknown' : pieceId,
+            metalNetGrams: '1',
+            stoneCarats: '0',
+            metalFineness: '750',
+          ),
         );
     }
   }

@@ -59,3 +59,7 @@ E0 باید جدول 153 ردیف + cross-reference پیوست‌ها تولید
 ## Later amendment note (2026-12-14) — does not rewrite this ADR
 
 E1-A…E1-C5 are now each **ACCEPTED — DEV SCOPE ONLY** under this sequencing ADR. Immutable C5 reviewed HEAD: `7e68311653c24545f5bea643696b6a63f45f71e7`; implementation: `08281918b17bcd344ccaf3ea487cee3a73ca1fd7`. Current resume entry: `TITAN-GOLD-PROJECT-STATE.md`. Next **proposed** package is E2 (not authorized by this amendment alone). Product acceptance, GATE-06, ACC-20/21, RPT-14 DESIGN, and production rules of this ADR remain unchanged.
+
+## Dated roadmap companion (2026-12-21; no ADR amendment)
+
+[Owner roadmap and progress overview](TITAN-GOLD-OWNER-ROADMAP.md) consolidates the approved sequence and remaining work in Persian. It does not change this ADR, authorize a package, or accept C4 or any product requirement. Project State and package evidence govern current status.

@@ -624,6 +624,7 @@ String _unitFor(ZarCustomerBalanceAssetBucket bucket) {
     ZarAssetType.manufacturedGold => 'گرم طلای ساخته‌شده',
     ZarAssetType.silver => 'گرم نقره',
     ZarAssetType.coin => bucket.displayName ?? 'سکه',
+    ZarAssetType.jewelry => 'قطعه',
   };
 }
 

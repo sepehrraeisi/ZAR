@@ -214,6 +214,7 @@ class _ObligationAssetLine extends StatelessWidget {
       ZarSilverAssetAmount() => 'گرم',
       ZarCurrencyAssetAmount(:final value) => zarCurrencyCodeLabel(value.code),
       ZarCoinBundleAmount() => 'عدد',
+      ZarJewelryAssetAmount() => 'قطعه',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
