@@ -30,6 +30,7 @@ class ZarHomeWidgetValues {
     this.coinInventoryFa,
     this.silverInventoryFa,
     this.jewelryCatalogFa,
+    this.bankPosCheckFa,
     this.financialUnavailable = false,
   });
 
@@ -53,6 +54,7 @@ class ZarHomeWidgetValues {
   final String? coinInventoryFa;
   final String? silverInventoryFa;
   final String? jewelryCatalogFa;
+  final String? bankPosCheckFa;
 
   /// Foundation enabled but canonical financial source unavailable.
   /// Widgets must show ناموجود — never fabricated zero/profit.
@@ -366,6 +368,7 @@ class _ZarHomeWidgetDashboardState extends State<ZarHomeWidgetDashboard> {
               : (v.cashToman == null ? '—' : fmt(v.cashToman!)),
           onTap: widget.onOpenCashbox,
           warning: v.financialUnavailable,
+          subtitle: v.bankPosCheckFa,
         );
       case ZarHomeWidgetId.receivables:
         return _MetricCard(
