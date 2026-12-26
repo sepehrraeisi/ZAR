@@ -8,8 +8,11 @@ import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_cost_basis.dart';
 import 'zar_default_coa.dart';
+import 'zar_e2h_bank_instruments.dart';
+import 'zar_e2h_coa.dart';
 import 'zar_journal.dart';
 import 'zar_jewelry_piece.dart';
+import 'zar_accounting_feature_flags.dart';
 import 'zar_manufactured_purchase_authority.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
@@ -58,6 +61,9 @@ class ZarAccountingLedgerStore {
 
   /// Workspace-scoped unique jewelry piece catalog.
   final ZarJewelryCatalog jewelryCatalog = ZarJewelryCatalog();
+
+  /// E2-H instrument lifecycle projection. Not a second financial ledger.
+  final ZarE2hInstrumentCatalog e2hCatalog = ZarE2hInstrumentCatalog();
 
   /// Durable C4 lab authorization hydrated from SQLite. Default fail-closed.
   bool c4LabAuthorized = false;
@@ -500,10 +506,16 @@ class ZarAccountingLedgerStore {
     ZarAccountingOpenPeriod? period,
   }) {
     if (isBootstrapped) return;
-    for (final a in zarBootstrapDefaultChartOfAccounts(
-      workspaceId: workspaceId,
-      cashboxIds: cashboxIds,
-    )) {
+    final chart = ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled
+        ? ZarE2hCoa.bankReadyChart(
+            workspaceId: workspaceId,
+            cashboxIds: cashboxIds,
+          )
+        : zarBootstrapDefaultChartOfAccounts(
+            workspaceId: workspaceId,
+            cashboxIds: cashboxIds,
+          );
+    for (final a in chart) {
       accounts[a.accountId] = a;
     }
     openPeriod =
@@ -668,6 +680,7 @@ class ZarAccountingLedgerStore {
     'c4PolicyId': c4PolicyId,
     'c4PolicyVersion': c4PolicyVersion,
     'jewelryCatalog': jewelryCatalog.toMap(),
+    'e2hCatalog': e2hCatalog.toMap(),
     'c4Provenance': c4Provenance.map((k, v) => MapEntry(k, v.toSqlRow())),
     'openPeriod': openPeriod == null
         ? null
@@ -766,6 +779,11 @@ class ZarAccountingLedgerStore {
     jewelryCatalog.restore(
       snap['jewelryCatalog'] is Map
           ? Map<String, Object?>.from(snap['jewelryCatalog'] as Map)
+          : null,
+    );
+    e2hCatalog.restore(
+      snap['e2hCatalog'] is Map
+          ? Map<String, Object?>.from(snap['e2hCatalog'] as Map)
           : null,
     );
     audits

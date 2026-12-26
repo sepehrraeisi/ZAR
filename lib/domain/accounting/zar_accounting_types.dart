@@ -56,6 +56,36 @@ enum ZarSettlementEconomicType {
   physicalTransformation,
   /// E2-C4 isolated DEV/LAB reversal of an eligible no-loss transformation.
   physicalTransformationReversal,
+  /// E2-H bounded DEV: register a Toman bank account identity.
+  bankAccountRegister,
+  /// E2-H bounded DEV: seed confirmed bank funds against opening equity.
+  bankOpening,
+  /// E2-H bounded DEV: debit source and credit funds-in-transit.
+  bankTransferInitiate,
+  /// E2-H bounded DEV: confirm destination settlement from transit.
+  bankTransferConfirm,
+  /// E2-H bounded DEV: verified source return or post-confirm reversal.
+  bankTransferReturn,
+  /// E2-H bounded DEV: accepted POS capture reclassifies allocated AR.
+  posCapture,
+  /// E2-H bounded DEV: confirmed POS bank settlement with separate fee.
+  posSettlement,
+  /// E2-H bounded DEV: linked cancellation of an accepted unsettled capture.
+  posCancel,
+  /// E2-H bounded DEV: receive a whole check against recognized AR.
+  checkReceive,
+  /// E2-H bounded DEV: issue a whole check against recognized AP.
+  checkIssue,
+  /// E2-H bounded DEV: informational presentation; no financial posting.
+  checkPresent,
+  /// E2-H bounded DEV: confirmed bank collection of a received check.
+  checkCollect,
+  /// E2-H bounded DEV: confirmed bank payment of an issued check.
+  checkPay,
+  /// E2-H bounded DEV: cancel/return before clearance.
+  checkCancel,
+  /// E2-H bounded DEV: return after clearance with verified bank evidence.
+  checkReturn,
 }
 
 /// Economic origin of an obligation — drives offset accounts (never client bool).
@@ -128,6 +158,15 @@ abstract final class ZarAccountSystemRole {
   static const inventoryJewelry = 'inventory_jewelry';
   /// Dedicated jewelry sales revenue. Mapped to CoA 4600, never 4100/4400/4500.
   static const revenueJewelry = 'revenue_jewelry';
+  /// E2-H bank control. Mapped to CoA 1200 only when compatible.
+  static const bankControl = 'bank_control';
+  static const bankPrefix = 'bank:';
+  static const fundsInTransit = 'funds_in_transit';
+  static const posClearing = 'pos_clearing';
+  static const notesReceivable = 'notes_receivable';
+  static const notesPayable = 'notes_payable';
+  static const merchantFeeExpense = 'merchant_fee_expense';
 
   static String cashbox(String cashboxId) => '$cashboxPrefix$cashboxId';
+  static String bank(String bankAccountId) => '$bankPrefix$bankAccountId';
 }

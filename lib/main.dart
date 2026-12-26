@@ -38,6 +38,7 @@ Future<void> main() async {
   const labAccounting = bool.fromEnvironment('ZAR_ACCOUNTING_FOUNDATION_LAB');
   if (labAccounting && !kReleaseMode) {
     ZarAccountingFeatureFlags.enableLiveIntegrationLab();
+    ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled = true;
   }
 
   const serverUrl = String.fromEnvironment('ZAR_SERVER_URL');
