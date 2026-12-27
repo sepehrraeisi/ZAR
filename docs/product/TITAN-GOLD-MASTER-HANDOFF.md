@@ -717,6 +717,10 @@ No merge / no force push / no production confirmed:
 
 بازبینی مستقل `6516989977` پیاده‌سازی E2-H را روی SHA مهندسی `059bd2cdd8456612069c96205de8c59def44f17f` **NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED** دانست. این حکم تاریخی حفظ شد. اصلاح یکپارچه H-R1 تا H-R6 روی SHA مهندسی `9115f2905ab9dca5329181fdf9479273621ac315` / درخت `d827104b7aa70acd53397768f13a492cc23caf8a` انجام شد. پین تاریخی #239 در `059bd2c…` تغییرناپذیر ماند. پین اصلاح Draft #240 روی SHA اصلاح‌شده است. وضعیت: **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R1 THROUGH H-R6.** TX-17/TX-18 PLANNED می‌مانند. SLV و JWL بدون تغییر. GATE-06 OPEN است. شواهد: `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md`. SHA شواهد اصلاح `e604a4090a49e8670a7e8881498798aaa224ff38` فقط مستنداتی است و پین CI بازگشتی نیست. خودپذیرشی ممنوع است.
 
+## پیوست اصلاح باقیمانده پیاده‌سازی بانک/POS/چک E2-H — ۲۰۲۶-۱۲-۲۷
+
+بازبینی مستقل [`6517399071`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6517399071) پیاده‌سازی E2-H را روی SHA مهندسی `9115f2905ab9dca5329181fdf9479273621ac315` / درخت `d827104b7aa70acd53397768f13a492cc23caf8a` **NOT ACCEPTED — MATERIAL RESIDUAL CORRECTIONS REQUIRED** دانست. این حکم تاریخی حفظ شد. اصلاح یکپارچه H-R2a، H-R4a، H-R5a، H-R5b و H-R6a روی SHA مهندسی `3700d93a851102274b88f0f9e3b8a12ded4b67a9` / درخت `590ab76bfbd2cb6d20e013caa4a8a28fba498fe8` انجام شد. پین تاریخی #239 در `059bd2c…` و پین اصلاح #240 در `9115f29…` تغییرناپذیر ماندند. پین باقیمانده Draft #241 روی SHA باقیمانده است. وضعیت: **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.** TX-17/TX-18 PLANNED می‌مانند. SLV و JWL بدون تغییر. GATE-06 OPEN است. شواهد: `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md`. خودپذیرشی ممنوع است.
+
 ## پیوست نقشه راه مالک — ۲۰۲۶-۱۲-۲۱
 
 [نقشه راه جامع و گزارش پیشرفت مالک](TITAN-GOLD-OWNER-ROADMAP.md) توضیح مرحله‌ای مسیر مصوب E0 تا R، بسته‌های پذیرفته DEV، کار جاری و موانع باقی‌مانده است. این پیوست دامنه، معیارهای پذیرش و تصمیمات تاریخی سند مادر را تغییر نمی‌دهد. وضعیت عملیاتی جاری از Project State خوانده شود.
