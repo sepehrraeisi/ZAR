@@ -130,6 +130,8 @@ Map<String, String> cashQuantities(ZarAssetAmount amount) {
         result[key] = cashAdd(result[key] ?? '0', line.quantity.toString());
       }
       return result;
+    case ZarJewelryAssetAmount(:final value):
+      return {'jewelry:piece:${value.pieceId}': value.pieceCount};
   }
 }
 
@@ -248,6 +250,11 @@ ZarAssetAmount cashWithQuantity(ZarAssetAmount template, String quantity) {
       return ZarCoinBundleAmount([ZarCoinLine(id: value.id, coinTypeId: value.coinTypeId,
         coinTypeNameSnapshot: value.coinTypeNameSnapshot, quantity: int.parse(normalized),
         weightPerPieceGrams: value.weightPerPieceGrams, fineness: value.fineness)]);
+    case ZarJewelryAssetAmount(:final value):
+      if (normalized != '1') {
+        throw const FormatException('قطعه یکتای جواهر باید تعداد دقیقاً ۱ باشد.');
+      }
+      return ZarJewelryAssetAmount(value);
   }
 }
 
