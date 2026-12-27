@@ -4,6 +4,7 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
+import '../../domain/accounting/zar_manufactured_tx14_posting.dart';
 import 'persian_numeric_input_formatter.dart';
 import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_cash_entry.dart';
@@ -39,6 +40,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.preferredCashboxId,
     this.enabledTradingAssetLabels,
     this.manufacturedCommercialPreview,
+    this.manufacturedCommercialConfirmation,
   });
   final List<AppPerson> people;
   final Future<void> Function(QuickAddDraft draft) onSave;
@@ -67,6 +69,10 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
 
   /// Optional TX-14 commercial component lines for manufactured Quick Add.
   final List<String> Function(String pieceId)? manufacturedCommercialPreview;
+
+  /// Exact user-confirmed manufactured snapshot. Preferred over preview lines.
+  final ZarManufacturedQuickAddConfirmation? Function(String pieceId)?
+  manufacturedCommercialConfirmation;
   @override
   State<ConfirmedQuickAddSheet> createState() => _ConfirmedQuickAddSheetState();
 }
@@ -121,6 +127,8 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   final _jewelrySerial = TextEditingController();
   final _jewelryCertificate = TextEditingController();
   bool _jewelryCustody = false;
+  final _manufacturedPieceId = TextEditingController();
+  ZarManufacturedQuickAddConfirmation? _shownManufacturedConfirmation;
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
   bool get _isTrade => _operation == 'خرید' || _operation == 'فروش';
@@ -269,6 +277,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _jewelryFineness,
       _jewelrySerial,
       _jewelryCertificate,
+      _manufacturedPieceId,
     ]) {
       controller.dispose();
     }
@@ -405,6 +414,12 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       if (_isSettlement && _settlementValue && _rate.text.trim().isEmpty) {
         return false;
       }
+      return true;
+    }
+    if (_isManufactured) {
+      if (_manufacturedPieceId.text.trim().isEmpty) return false;
+      if (_amountError() != null) return false;
+      if (_isTrade && _agreedConsideration.text.trim().isEmpty) return false;
       return true;
     }
     if (_amountError() != null ||
@@ -647,7 +662,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
-    if ((_isSilver || _isJewelry) &&
+    if ((_isSilver || _isJewelry || _isManufactured) &&
         (_operation == 'خرید' || _operation == 'فروش') &&
         _agreedConsideration.text.trim().isNotEmpty) {
       final agreed = normalizeDecimal(_agreedConsideration.text.trim());
@@ -656,9 +671,37 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         setState(() {
           _error = _isJewelry
               ? 'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.'
+              : _isManufactured
+              ? 'مبلغ توافقی طلای ساخته‌شده باید تومان صحیح باشد.'
               : 'مبلغ توافق‌شده نقره باید تومان صحیح باشد.';
         });
         return;
+      }
+    }
+    if (_isManufactured && _isTrade) {
+      final pieceId = _manufacturedPieceId.text.trim();
+      final confirmation =
+          widget.manufacturedCommercialConfirmation?.call(pieceId);
+      if (widget.manufacturedCommercialConfirmation != null &&
+          confirmation == null) {
+        setState(() {
+          _error =
+              'اسنپ‌شات تجاری تأییدشده برای این قطعه موجود نیست؛ ثبت مسدود شد.';
+        });
+        return;
+      }
+      _shownManufacturedConfirmation = confirmation;
+      if (confirmation != null) {
+        final agreed = normalizeDecimal(_agreedConsideration.text.trim())
+            .split('.')
+            .first;
+        if (BigInt.parse(agreed) != confirmation.agreedConsiderationToman) {
+          setState(() {
+            _error =
+                'مبلغ توافقی با اسنپ‌شات تأییدشده هم‌خوان نیست.';
+          });
+          return;
+        }
       }
     }
     if (_isJewelry &&
@@ -692,8 +735,22 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       currencyCode: _isCurrency ? (_currencyCode ?? 'TOMAN') : null,
       goldFineness: _isJewelry
           ? _fineness.text.trim()
+          : _isManufactured
+          ? _manufacturedPieceId.text.trim()
           : _isWeightMetal
           ? normalizeGoldFineness(_fineness.text)
+          : null,
+      manufacturedPieceId: _isManufactured
+          ? _manufacturedPieceId.text.trim()
+          : null,
+      manufacturedPricingSnapshotId:
+          _shownManufacturedConfirmation?.pricingSnapshotId,
+      manufacturedSnapshotFingerprint:
+          _shownManufacturedConfirmation?.contentFingerprint,
+      manufacturedIdentityKey: _shownManufacturedConfirmation?.identityKey,
+      manufacturedWorkspaceId: _shownManufacturedConfirmation?.workspaceId,
+      manufacturedAgreedConsiderationToman: _isManufactured
+          ? normalizeDecimal(_agreedConsideration.text.trim()).split('.').first
           : null,
       jewelryPieceId: _isJewelry ? _fineness.text.trim() : null,
       jewelryMetalNetGrams: _isJewelry ? _jewelryMetal.text.trim() : null,
@@ -713,7 +770,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           : null,
       goldInputUnit: _isWeightMetal ? _weightUnit.name : null,
       goldPriceUnit: _isWeightMetal && pricing != null ? _priceUnit.name : null,
-      tomanRate: _isJewelry
+      tomanRate: _isJewelry || _isManufactured
           ? (_agreedConsideration.text.trim().isNotEmpty
                 ? normalizeDecimal(_agreedConsideration.text.trim())
                 : (_rate.text.trim().isEmpty
@@ -727,7 +784,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
               ZarCurrencyDealPricing(:final tomanPerUnit) => tomanPerUnit,
               _ => null,
             },
-      totalToman: _isJewelry
+      totalToman: _isJewelry || _isManufactured
           ? (_agreedConsideration.text.trim().isNotEmpty
                 ? normalizeDecimal(_agreedConsideration.text.trim())
                 : (_rate.text.trim().isEmpty
@@ -767,13 +824,19 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           ? normalizeGoldFineness(_silverConfirmedFineness)
           : null,
     );
+    late final String confirmationText;
+    try {
+      confirmationText =
+          _isCoin ? _coinConfirmation(coinData!) : _confirmation(pricing);
+    } on FormatException catch (e) {
+      setState(() => _error = e.message);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(_submitLabel),
-        content: Text(
-          _isCoin ? _coinConfirmation(coinData!) : _confirmation(pricing),
-        ),
+        content: Text(confirmationText),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -894,16 +957,29 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       return identity;
     }
     if (_isManufactured) {
-      final pieceId = _fineness.text.trim();
-      final preview = widget.manufacturedCommercialPreview?.call(pieceId) ??
+      final pieceId = _manufacturedPieceId.text.trim();
+      final confirmation =
+          _shownManufacturedConfirmation ??
+          widget.manufacturedCommercialConfirmation?.call(pieceId);
+      final preview = confirmation?.persianConfirmationLines() ??
+          widget.manufacturedCommercialPreview?.call(pieceId) ??
           const <String>[];
       final agreed = (_agreedConsideration.text.trim().isNotEmpty
               ? _agreedConsideration.text
               : _rate.text)
           .trim();
+      if (confirmation != null &&
+          agreed.isNotEmpty &&
+          BigInt.parse(normalizeDecimal(agreed).split('.').first) !=
+              confirmation.agreedConsiderationToman) {
+        throw const FormatException(
+          'مبلغ توافقی با اسنپ‌شات تأییدشده هم‌خوان نیست.',
+        );
+      }
       return [
         _person!.name,
         'طلای ساخته‌شده $pieceId',
+        if (confirmation != null) 'اسنپ‌شات: ${confirmation.pricingSnapshotId}',
         ...preview,
         if (agreed.isNotEmpty)
           'مبلغ توافقی نهایی: ${toPersianNumberText(normalizeDecimal(agreed).split('.').first)} تومان',
@@ -1365,6 +1441,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
     else
       _amountField(),
     if (_isWeightMetal) _metalPurityPicker(),
+    if (_isManufactured) ...[
+      const SizedBox(height: 10),
+      TextField(
+        key: const ValueKey('quick-add-manufactured-piece-id'),
+        controller: _manufacturedPieceId,
+        decoration: const InputDecoration(labelText: 'شناسه قطعه طلای ساخته‌شده'),
+        onChanged: (_) {
+          _markStarted();
+          setState(() {});
+        },
+      ),
+    ],
     if (_isJewelry) ...[
       const SizedBox(height: 10),
       TextField(
@@ -1712,7 +1800,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
       ),
     ],
-    if (((_isGold || _isSilver || _asset == 'ارز') || _isJewelry) &&
+    if (((_isGold || _isSilver || _asset == 'ارز') ||
+            _isJewelry ||
+            _isManufactured) &&
         (_operation == 'خرید' || _operation == 'فروش')) ...[
       const SizedBox(height: 10),
       TextField(
@@ -1725,7 +1815,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         ),
         keyboardType: TextInputType.number,
         inputFormatters: [
-          PersianNumericInputFormatter(decimal: _isSilver, group: true),
+          PersianNumericInputFormatter(
+            decimal: _isSilver,
+            group: true,
+          ),
         ],
         onChanged: (_) {
           _markStarted();

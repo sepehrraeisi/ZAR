@@ -648,6 +648,28 @@ function zarManufacturedUpsertCatalog(app, workspaceId, pieceData) {
   return { id: id, identityKey: identityKey, revised: false };
 }
 
+function _zarManufacturedTx14CommercialEqual(prev, next) {
+  const keys = [
+    'workspaceId',
+    'identityKey',
+    'sealedAttributeFingerprint',
+    'materialToman',
+    'nonMetalToman',
+    'labourToman',
+    'markupToman',
+    'discountToman',
+    'preTaxCommercialToman',
+  ];
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (String(prev[key] == null ? '' : prev[key]) !==
+        String(next[key] == null ? '' : next[key])) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
   const snapshotId = String(snapshot.snapshotId || snapshot.id || '').trim();
   const identityKey = String(snapshot.identityKey || '').trim();
@@ -688,32 +710,73 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
     snapshot.pricing && typeof snapshot.pricing === 'object'
       ? snapshot.pricing
       : snapshot;
-  if (pricing.labourToman != null || pricing.materialRefToman != null) {
+  const tx14On = !!(zarAcctTx14 && zarAcctTx14.zarTx14Enabled(app));
+  if (pricing.labourToman != null || pricing.materialRefToman != null || tx14On) {
     data.pricing = pricing.materialRefToman != null || pricing.labourToman != null
       ? pricing
-      : snapshot.pricing;
-    data.materialToman = String(
+      : snapshot.pricing || pricing;
+    const materialRaw =
       pricing.materialRefToman != null
         ? pricing.materialRefToman
-        : pricing.materialToman || '0',
-    );
-    data.nonMetalToman = String(
+        : pricing.materialToman != null
+        ? pricing.materialToman
+        : snapshot.materialToman;
+    const nonMetalRaw =
       pricing.nonMetalCommercialToman != null
         ? pricing.nonMetalCommercialToman
-        : pricing.nonMetalToman || '0',
-    );
-    data.labourToman = String(pricing.labourToman || '0');
-    data.markupToman = String(pricing.markupToman || '0');
-    data.discountToman = String(pricing.discountToman || '0');
-    data.preTaxCommercialToman = String(
+        : pricing.nonMetalToman != null
+        ? pricing.nonMetalToman
+        : snapshot.nonMetalToman;
+    const labourRaw =
+      pricing.labourToman != null ? pricing.labourToman : snapshot.labourToman;
+    const markupRaw =
+      pricing.markupToman != null ? pricing.markupToman : snapshot.markupToman;
+    const discountRaw =
+      pricing.discountToman != null
+        ? pricing.discountToman
+        : snapshot.discountToman;
+    const preTaxRaw =
       pricing.preTaxCommercialToman != null
         ? pricing.preTaxCommercialToman
+        : snapshot.preTaxCommercialToman != null
+        ? snapshot.preTaxCommercialToman
+        : snapshot.contractualConsiderationToman;
+    if (tx14On) {
+      if (
+        materialRaw == null ||
+        nonMetalRaw == null ||
+        labourRaw == null ||
+        markupRaw == null ||
+        discountRaw == null ||
+        preTaxRaw == null
+      ) {
+        throw new BadRequestError(
+          'TX-14 snapshot upsert requires explicit sealed commercial components.',
+        );
+      }
+    }
+    data.materialToman = String(
+      materialRaw != null ? materialRaw : tx14On ? '' : '0',
+    );
+    data.nonMetalToman = String(
+      nonMetalRaw != null ? nonMetalRaw : tx14On ? '' : '0',
+    );
+    data.labourToman = String(labourRaw != null ? labourRaw : tx14On ? '' : '0');
+    data.markupToman = String(markupRaw != null ? markupRaw : tx14On ? '' : '0');
+    data.discountToman = String(
+      discountRaw != null ? discountRaw : tx14On ? '' : '0',
+    );
+    data.preTaxCommercialToman = String(
+      preTaxRaw != null
+        ? preTaxRaw
+        : tx14On
+        ? ''
         : snapshot.contractualConsiderationToman || '0',
     );
-    if (zarAcctTx14 && zarAcctTx14.zarTx14Enabled(app)) {
+    if (tx14On) {
       zarAcctTx14.zarTx14ComponentsFromSnapshotData(data);
     }
-  } else if (zarAcctTx14 && zarAcctTx14.zarTx14Enabled(app)) {
+  } else if (tx14On) {
     throw new BadRequestError(
       'TX-14 snapshot upsert requires sealed commercial components.',
     );
@@ -740,6 +803,14 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
       throw new BadRequestError(
         'existing pricing snapshot sealed binding is immutable.',
       );
+    }
+    if (tx14On) {
+      if (!_zarManufacturedTx14CommercialEqual(prev, data)) {
+        throw new BadRequestError(
+          'pricing snapshot commercial content is immutable.',
+        );
+      }
+      return { id: snapshotId, revised: false };
     }
     existing.set('data', Object.assign({}, prev, data));
     const rev = Number(existing.get('revision') || 1);

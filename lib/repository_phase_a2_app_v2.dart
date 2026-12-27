@@ -1351,7 +1351,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             mfgAsset = ZarQuickAddCanonicalBridge.assetFromDraft(
               assetLabel: draft.asset,
               currencyCode: currencyCode,
-              goldFineness: draft.goldFineness,
+              goldFineness: draft.goldFineness ?? draft.manufacturedPieceId,
             );
           } on FormatException catch (e) {
             throw FormatException(e.message);
@@ -1359,18 +1359,20 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           assetLabelForPost = mfgAsset.key;
           goldFinenessForPost = mfgAsset.manufacturedId;
           final perms = _resolveFinancialPermissions();
-          pricingSnapshotId = _accountingRepo!.db
-              .latestAuthorizedManufacturedPricingSnapshotId(
-            boundWorkspaceId: widget.businessId,
+          pricingSnapshotId =
+              ZarManufacturedQuickAddSubmission.requireConfirmedSnapshotId(
+            db: _accountingRepo!.db,
+            workspaceId: widget.businessId,
             identityKey: mfgAsset.key,
             actorId: _actorId,
-            trustedPermissions: perms,
+            permissions: perms,
+            postedAmountToman: total ?? BigInt.zero,
+            confirmedSnapshotId: draft.manufacturedPricingSnapshotId,
+            confirmedWorkspaceId: draft.manufacturedWorkspaceId,
+            confirmedIdentityKey: draft.manufacturedIdentityKey,
+            confirmedFingerprint: draft.manufacturedSnapshotFingerprint,
+            confirmedAgreedToman: draft.manufacturedAgreedConsiderationToman,
           );
-          if (pricingSnapshotId == null || pricingSnapshotId.trim().isEmpty) {
-            throw const FormatException(
-              'قیمت‌گذاری مجاز مصنوعات برای این قطعه موجود نیست.',
-            );
-          }
         }
         if (draft.operation == 'خرید' || draft.operation == 'فروش') {
           meltedPlan = const ZarMeltedQuickAddSubmission().plan(
@@ -1604,6 +1606,32 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 effectiveAt: effectiveAt,
                 deliveredQuantity: deliveredCanonical,
                 settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isManufactured &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarManufacturedQuickAddSubmission().submit(
+                cmds: cmds,
+                db: _accountingRepo!.db,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: draft.asset,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                goldFineness: goldFinenessForPost,
+                totalToman: draft.totalToman ?? total?.toString(),
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                confirmedSnapshotId: draft.manufacturedPricingSnapshotId,
+                confirmedWorkspaceId: draft.manufacturedWorkspaceId,
+                confirmedIdentityKey: draft.manufacturedIdentityKey,
+                confirmedFingerprint: draft.manufacturedSnapshotFingerprint,
+                confirmedAgreedToman: draft.manufacturedAgreedConsiderationToman,
                 opsWriter: writeQuickAddOps,
               )
             : (isSilver &&
@@ -2114,26 +2142,34 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           final repo = _accountingRepo;
           if (repo == null || !repo.isReady) return const <String>[];
           try {
-            final identity = ZarAssetIdentity.manufacturedPiece(pieceId);
-            final perms = _resolveFinancialPermissions();
-            final snapshotId = repo.db.latestAuthorizedManufacturedPricingSnapshotId(
-              boundWorkspaceId: widget.businessId,
-              identityKey: identity.key,
-              actorId: _actorId,
-              trustedPermissions: perms,
-            );
-            if (snapshotId == null) return const <String>[];
-            final snap = repo.db.loadAuthorizedManufacturedPricingSnapshot(
-              boundWorkspaceId: widget.businessId,
-              snapshotId: snapshotId,
-              actorId: _actorId,
-              trustedPermissions: perms,
-            );
-            if (snap == null) return const <String>[];
-            return ZarManufacturedTx14Posting.componentsFromSnapshot(snap)
-                .persianConfirmationLines();
+            return ZarManufacturedQuickAddSubmission.resolveLatestConfirmation(
+                  db: repo.db,
+                  workspaceId: widget.businessId,
+                  pieceId: pieceId,
+                  actorId: _actorId,
+                  permissions: _resolveFinancialPermissions(),
+                )?.persianConfirmationLines() ??
+                const <String>[];
           } on Object {
             return const <String>[];
+          }
+        },
+        manufacturedCommercialConfirmation: (pieceId) {
+          if (!ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled) {
+            return null;
+          }
+          final repo = _accountingRepo;
+          if (repo == null || !repo.isReady) return null;
+          try {
+            return ZarManufacturedQuickAddSubmission.resolveLatestConfirmation(
+              db: repo.db,
+              workspaceId: widget.businessId,
+              pieceId: pieceId,
+              actorId: _actorId,
+              permissions: _resolveFinancialPermissions(),
+            );
+          } on Object {
+            return null;
           }
         },
         onSave: (draft) => _saveQuickAddDraftOrThrow(

@@ -185,6 +185,67 @@ void main() {
     return credit - debit;
   }
 
+  BigInt remainingObligation(
+    Map<String, Object?> snapshot, {
+    required String assetKey,
+    required String direction,
+    required String kind,
+    String? tradeId,
+  }) {
+    var sum = BigInt.zero;
+    for (final raw in (snapshot['obligations'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+      if ('${data['assetIdentityKey'] ?? ''}' != assetKey) continue;
+      if ('${data['direction'] ?? ''}' != direction) continue;
+      if ('${data['economicKind'] ?? ''}' != kind) continue;
+      if (tradeId != null && '${data['linkedTradeId'] ?? ''}' != tradeId) {
+        continue;
+      }
+      sum += BigInt.parse('${data['remainingQuantity'] ?? '0'}');
+    }
+    return sum;
+  }
+
+  BigInt sidCarrying(Map<String, Object?> snapshot, String pieceId) {
+    for (final raw in (snapshot['costBasis'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+      final key = '${map['assetIdentityKey'] ?? data['assetIdentityKey'] ?? ''}';
+      if (key != 'mgold:piece:$pieceId') continue;
+      return BigInt.parse('${data['carryingCostToman'] ?? '0'}');
+    }
+    return BigInt.zero;
+  }
+
+  Object? canonicalJson(Object? value) {
+    if (value is Map) {
+      final keys = value.keys.map((k) => '$k').toList()..sort();
+      return {for (final k in keys) k: canonicalJson(value[k])};
+    }
+    if (value is List) {
+      final items = [for (final item in value) canonicalJson(item)];
+      items.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
+      return items;
+    }
+    return value;
+  }
+
+  String durableIdentity(
+    Map<String, Object?> snapshot, {
+    bool includeAccounts = true,
+  }) =>
+      jsonEncode(
+        canonicalJson({
+          'events': snapshot['events'],
+          'journals': snapshot['journals'],
+          'obligations': snapshot['obligations'],
+          'movements': snapshot['movements'],
+          'costBasis': snapshot['costBasis'],
+          if (includeAccounts) 'accounts': snapshot['accounts'],
+        }),
+      );
+
   BigInt cashNet(Map<String, Object?> snapshot) {
     var sum = BigInt.zero;
     for (final raw in (snapshot['movements'] as List? ?? const [])) {
@@ -195,6 +256,92 @@ void main() {
       sum += BigInt.parse('${data['quantityDelta'] ?? 0}');
     }
     return sum;
+  }
+
+  Map<String, Object?> rowData(Object? raw) {
+    final map = Map<String, Object?>.from(raw as Map);
+    return Map<String, Object?>.from((map['data'] as Map?) ?? map);
+  }
+
+  DateTime rowEffectiveAt(Object? raw) {
+    final map = Map<String, Object?>.from(raw as Map);
+    final data = rowData(raw);
+    return DateTime.parse(
+      '${data['effectiveAt'] ?? map['effectiveAt'] ?? data['effective_at'] ?? map['effective_at']}',
+    ).toUtc();
+  }
+
+  String rowEventId(Object? raw) {
+    final map = Map<String, Object?>.from(raw as Map);
+    final data = rowData(raw);
+    return '${map['eventId'] ?? data['eventId'] ?? map['id'] ?? data['id'] ?? ''}';
+  }
+
+  Set<String> eventIdsAsOf(Map<String, Object?> snapshot, DateTime asOf) {
+    final ids = <String>{};
+    for (final raw in (snapshot['events'] as List? ?? const [])) {
+      if (rowEffectiveAt(raw).isAfter(asOf)) continue;
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = rowData(raw);
+      ids.add('${map['id'] ?? data['eventId'] ?? data['id'] ?? ''}');
+    }
+    return ids;
+  }
+
+  BigInt cashNetAsOf(Map<String, Object?> snapshot, DateTime asOf) {
+    final ids = eventIdsAsOf(snapshot, asOf);
+    var sum = BigInt.zero;
+    for (final raw in (snapshot['movements'] as List? ?? const [])) {
+      final data = rowData(raw);
+      if ('${data['assetIdentityKey'] ?? ''}' != 'currency:TOMAN') continue;
+      if (!ids.contains(rowEventId(raw))) continue;
+      sum += BigInt.parse('${data['quantityDelta'] ?? 0}');
+    }
+    return sum;
+  }
+
+  BigInt accountNetCreditAsOf(
+    Map<String, Object?> snapshot,
+    String accountId,
+    DateTime asOf,
+  ) {
+    final ids = eventIdsAsOf(snapshot, asOf);
+    var credit = BigInt.zero;
+    var debit = BigInt.zero;
+    for (final raw in (snapshot['journals'] as List? ?? const [])) {
+      final data = rowData(raw);
+      if (!ids.contains(rowEventId(raw)) &&
+          !ids.contains('${data['eventId'] ?? ''}')) {
+        continue;
+      }
+      for (final lineRaw in (data['lines'] as List? ?? const [])) {
+        final line = Map<String, Object?>.from(lineRaw as Map);
+        if ('${line['accountId'] ?? line['account_id'] ?? ''}' != accountId) {
+          continue;
+        }
+        credit += BigInt.parse('${line['creditToman'] ?? 0}');
+        debit += BigInt.parse('${line['debitToman'] ?? 0}');
+      }
+    }
+    return credit - debit;
+  }
+
+  BigInt pieceNetQuantity(Map<String, Object?> snapshot, String pieceId) {
+    var scaled = BigInt.zero;
+    for (final raw in (snapshot['movements'] as List? ?? const [])) {
+      final data = rowData(raw);
+      if ('${data['assetIdentityKey'] ?? ''}' != 'mgold:piece:$pieceId') {
+        continue;
+      }
+      final parts = '${data['quantityDelta'] ?? '0'}'.split('.');
+      final whole = BigInt.parse(parts.first);
+      final frac = parts.length == 1 ? '000' : parts[1].padRight(3, '0');
+      final sign = whole.isNegative || '${data['quantityDelta']}'.startsWith('-')
+          ? BigInt.from(-1)
+          : BigInt.one;
+      scaled += sign * (whole.abs() * BigInt.from(1000) + BigInt.parse(frac));
+    }
+    return scaled;
   }
 
   String eventIdForKey(Map<String, Object?> snapshot, String key) {
@@ -314,6 +461,9 @@ void main() {
       consideration: '12000000',
       prefix: 'tx14-a',
     );
+    var afterBuy = await snap(remote);
+    expect(cashNet(afterBuy), BigInt.from(88000000));
+    expect(sidCarrying(afterBuy, 'P1'), BigInt.from(12000000));
     await seedPiece(
       client,
       workspaceId: remote.workspaceId,
@@ -356,11 +506,32 @@ void main() {
         'cashboxId': 'main',
         'transferControl': true,
       },
+      at: day,
     );
     s = await snap(remote);
     expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
     expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
     expect(cashNet(s), BigInt.from(88000000));
+    expect(sidCarrying(s, 'P1'), BigInt.zero);
+    expect(accountNetCredit(s, 'acct-5000'), BigInt.from(-12000000));
+    expect(
+      accountNetCredit(s, 'acct-4100') +
+          accountNetCredit(s, 'acct-4500') +
+          accountNetCredit(s, 'acct-5000'),
+      BigInt.from(-1000000),
+    );
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'receive',
+        kind: 'recognizedReceivable',
+        tradeId: 'SELL-P1',
+      ),
+      BigInt.from(11000000),
+    );
+    final afterDelivery = durableIdentity(s);
+    final afterDeliverySnap = s;
     final ar = obligationId(
       s,
       assetKey: 'currency:TOMAN',
@@ -378,11 +549,40 @@ void main() {
         'amountToman': '11000000',
         'obligationId': ar,
       },
+      at: day.add(const Duration(hours: 1)),
     );
+    expect(durableIdentity(await snap(remote)) == afterDelivery, isFalse);
     s = await snap(remote);
     expect(cashNet(s), BigInt.from(99000000));
     expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
     expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+    expect(accountNetCredit(s, 'acct-5000'), BigInt.from(-12000000));
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'receive',
+        kind: 'recognizedReceivable',
+        tradeId: 'SELL-P1',
+      ),
+      BigInt.zero,
+    );
+    final cutoff = day.add(const Duration(minutes: 30));
+    expect(cashNetAsOf(afterDeliverySnap, cutoff), BigInt.from(88000000));
+    expect(cashNetAsOf(s, cutoff), BigInt.from(88000000));
+    expect(cashNetAsOf(s, day.add(const Duration(hours: 1))), BigInt.from(99000000));
+    expect(
+      accountNetCreditAsOf(s, 'acct-4100', cutoff),
+      BigInt.from(9500000),
+    );
+    expect(
+      accountNetCreditAsOf(s, 'acct-4500', cutoff),
+      BigInt.from(1500000),
+    );
+    expect(
+      accountNetCreditAsOf(s, 'acct-5000', cutoff),
+      BigInt.from(-12000000),
+    );
     final replay = await post(
       remote,
       key: 'tx14-a-dlv',
@@ -454,6 +654,49 @@ void main() {
     );
     s = await snap(remote);
     expect(cashNet(s), BigInt.from(100000000));
+    expect(sidCarrying(s, 'P2'), BigInt.from(11000000));
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'deliver',
+        kind: 'recognizedPayable',
+        tradeId: 'BUY-P2',
+      ),
+      BigInt.from(11000000),
+    );
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.zero);
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.zero);
+    final apP2 = obligationId(
+      s,
+      assetKey: 'currency:TOMAN',
+      direction: 'deliver',
+      kind: 'recognizedPayable',
+      tradeId: 'BUY-P2',
+    );
+    await post(
+      remote,
+      key: 'tx14-b-pay',
+      type: 'payablePayment',
+      payload: {
+        'personId': 'sup-f9',
+        'cashboxId': 'main',
+        'amountToman': '11000000',
+        'obligationId': apP2,
+      },
+    );
+    s = await snap(remote);
+    expect(cashNet(s), BigInt.from(89000000));
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'deliver',
+        kind: 'recognizedPayable',
+        tradeId: 'BUY-P2',
+      ),
+      BigInt.zero,
+    );
     expect(accountNetCredit(s, 'acct-4100'), BigInt.zero);
     expect(accountNetCredit(s, 'acct-4500'), BigInt.zero);
 
@@ -519,6 +762,7 @@ void main() {
       throwsA(anything),
     );
     final afterReject = await snap(remote);
+    expect(durableIdentity(afterReject), durableIdentity(before));
     expect(
       (afterReject['journals'] as List).length,
       (before['journals'] as List).length,
@@ -554,6 +798,7 @@ void main() {
     } finally {
       labDb.close();
     }
+    final afterN5Fixture = durableIdentity(await snap(remote));
     await expectLater(
       post(
         remote,
@@ -574,6 +819,7 @@ void main() {
     final afterN5 = await snap(remote);
     expect(accountNetCredit(afterN5, 'acct-4100'), BigInt.zero);
     expect(accountNetCredit(afterN5, 'acct-4500'), BigInt.zero);
+    expect(durableIdentity(afterN5), afterN5Fixture);
   });
 
   test('HTTP same-piece concurrent sale, two workspaces, corruption freeze',
@@ -938,7 +1184,28 @@ void main() {
     );
     s = await snap(remote);
     expect(cashNet(s), BigInt.from(88000000));
+    expect(sidCarrying(s, 'P1'), BigInt.from(12000000));
+    expect(pieceNetQuantity(s, 'P1'), BigInt.from(4000));
     expect(accountNetCredit(s, 'acct-4190'), BigInt.from(-11000000));
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+    expect(accountNetCredit(s, 'acct-5000'), BigInt.zero);
+    expect(
+      accountNetCredit(s, 'acct-4100') +
+          accountNetCredit(s, 'acct-4500') +
+          accountNetCredit(s, 'acct-4190'),
+      BigInt.zero,
+    );
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'receive',
+        kind: 'recognizedReceivable',
+        tradeId: 'SELL-P1',
+      ),
+      BigInt.zero,
+    );
   });
 
   test('HTTP TX14-E return after collection creates refund liability', () async {
@@ -1040,6 +1307,29 @@ void main() {
     );
     s = await snap(remote);
     expect(cashNet(s), BigInt.from(99000000));
+    expect(sidCarrying(s, 'P4'), BigInt.from(12000000));
+    expect(pieceNetQuantity(s, 'P4'), BigInt.from(4000));
+    expect(accountNetCredit(s, 'acct-5000'), BigInt.zero);
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'deliver',
+        kind: 'recognizedPayable',
+      ),
+      BigInt.from(11000000),
+    );
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+    expect(accountNetCredit(s, 'acct-4190'), BigInt.from(-11000000));
+    expect(
+      accountNetCredit(s, 'acct-4100') +
+          accountNetCredit(s, 'acct-4500') +
+          accountNetCredit(s, 'acct-4190'),
+      BigInt.zero,
+    );
+    final afterReturn = durableIdentity(s);
+    final afterReturnSnap = s;
     final refundId = obligationId(
       s,
       assetKey: 'currency:TOMAN',
@@ -1056,8 +1346,715 @@ void main() {
         'amountToman': '11000000',
         'obligationId': refundId,
       },
+      at: day.add(const Duration(hours: 1)),
     );
+    expect(durableIdentity(await snap(remote)) == afterReturn, isFalse);
     s = await snap(remote);
     expect(cashNet(s), BigInt.from(88000000));
+    expect(
+      remainingObligation(
+        s,
+        assetKey: 'currency:TOMAN',
+        direction: 'deliver',
+        kind: 'recognizedPayable',
+      ),
+      BigInt.zero,
+    );
+    final replayRefund = await post(
+      remote,
+      key: 'tx14-e-refund',
+      type: 'payablePayment',
+      payload: {
+        'personId': 'cust-f9',
+        'cashboxId': 'main',
+        'amountToman': '11000000',
+        'obligationId': refundId,
+      },
+      at: day.add(const Duration(hours: 1)),
+    );
+    expect(replayRefund['replayed'], isTrue);
+    s = await snap(remote);
+    expect(cashNet(s), BigInt.from(88000000));
+    expect(cashNetAsOf(afterReturnSnap, day), BigInt.from(99000000));
+    expect(cashNetAsOf(s, day), BigInt.from(99000000));
+    expect(
+      remainingObligation(
+        afterReturnSnap,
+        assetKey: 'currency:TOMAN',
+        direction: 'deliver',
+        kind: 'recognizedPayable',
+      ),
+      BigInt.from(11000000),
+    );
+  });
+
+  test('HTTP TX14-R1 missing 4500 and R2 snapshot overwrite fail closed',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await post(
+      remote,
+      key: 'tx14-r1-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'P1',
+      buySnap: 'snap-buy-P1',
+      consideration: '12000000',
+      prefix: 'tx14-r1',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    var labDb = sqlite3.open(dbPath);
+    try {
+      labDb.execute(
+        "DELETE FROM zar_accounting_accounts WHERE workspace = ? AND json_extract(data, '\$.accountId') = 'acct-4500'",
+        [pb!.workspaceId],
+      );
+    } finally {
+      labDb.close();
+    }
+    final beforeMissing = await snap(remote);
+    final beforeId = durableIdentity(beforeMissing);
+    await expectLater(
+      post(
+        remote,
+        key: 'tx14-r1-sell',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:P1',
+          'quantity': '4.000',
+          'amountToman': '11000000',
+          'tradeId': 'SELL-MISS',
+          'pricingSnapshotId': 'snap-sell-P1',
+        },
+      ),
+      throwsA(anything),
+    );
+    final afterMissing = await snap(remote);
+    expect(durableIdentity(afterMissing), beforeId);
+    labDb = sqlite3.open(dbPath);
+    try {
+      final rows = labDb.select(
+        "SELECT id FROM zar_accounting_accounts WHERE workspace = ? AND json_extract(data, '\$.code') = '4500'",
+        [pb!.workspaceId],
+      );
+      expect(rows, isEmpty);
+    } finally {
+      labDb.close();
+    }
+
+    await expectLater(
+      seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(labour: '1000000', discount: '500000'),
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeId);
+    labDb = sqlite3.open(dbPath);
+    try {
+      final snapRows = labDb.select(
+        'SELECT data FROM zar_manufactured_pricing_snapshots WHERE id = ?',
+        ['snap-sell-P1'],
+      );
+      expect(snapRows, isNotEmpty);
+      final data = jsonDecode('${snapRows.first['data']}');
+      final map = data is Map ? data : jsonDecode('$data');
+      expect('${map['labourToman']}', '1500000');
+      expect('${map['discountToman']}', '1000000');
+    } finally {
+      labDb.close();
+    }
+  });
+
+  test('HTTP TX14 N2 N3 N4 and nonpositive consideration reject atomically',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await post(
+      remote,
+      key: 'tx14-n-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'P1',
+      buySnap: 'snap-buy-P1',
+      consideration: '12000000',
+      prefix: 'tx14-nb',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    final before = await snap(remote);
+    final beforeId = durableIdentity(before);
+    await expectLater(
+      post(
+        remote,
+        key: 'tx14-n2',
+        type: 'expense',
+        payload: {
+          'cashboxId': 'main',
+          'amountToman': '800000',
+          'workshopCostToman': '800000',
+          'assetIdentityKey': 'mgold:piece:P1',
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeId);
+
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'Ptax',
+      snapshotId: 'snap-buy-tax',
+      consideration: '12000000',
+      pricing: buyPricing(),
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'Ptax',
+      buySnap: 'snap-buy-tax',
+      consideration: '12000000',
+      prefix: 'tx14-tax',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'Ptax',
+      snapshotId: 'snap-tax',
+      consideration: '11000000',
+      pricing: {
+        ...sellPricing(),
+        'taxInclusivePreviewToman': '12100000',
+        'hypotheticalTaxToman': '1100000',
+      },
+    );
+    final beforeN3 = durableIdentity(await snap(remote));
+    await expectLater(
+      post(
+        remote,
+        key: 'tx14-n3',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:Ptax',
+          'quantity': '4.000',
+          'amountToman': '12100000',
+          'tradeId': 'SELL-N3',
+          'pricingSnapshotId': 'snap-tax',
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeN3);
+
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'N4a',
+      snapshotId: 'snap-buy-n4a',
+      consideration: '12000000',
+      pricing: buyPricing(),
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'N4a',
+      buySnap: 'snap-buy-n4a',
+      consideration: '12000000',
+      prefix: 'tx14-n4a',
+    );
+    final beforeN4a = durableIdentity(await snap(remote));
+    await expectLater(
+      seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'N4a',
+        snapshotId: 'snap-n4a',
+        consideration: '1000000',
+        pricing: sellPricing(discount: '11000000'),
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeN4a);
+
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'N4b',
+      snapshotId: 'snap-buy-n4b',
+      consideration: '12000000',
+      pricing: buyPricing(),
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'N4b',
+      buySnap: 'snap-buy-n4b',
+      consideration: '12000000',
+      prefix: 'tx14-n4b',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'N4b',
+      snapshotId: 'snap-n4b',
+      consideration: '1500000',
+      pricing: sellPricing(discount: '10500000'),
+    );
+    await post(
+      remote,
+      key: 'tx14-n4b-sell',
+      type: 'tradeAgreement',
+      payload: {
+        'personId': 'cust-f9',
+        'side': 'sell',
+        'assetIdentityKey': 'mgold:piece:N4b',
+        'quantity': '4.000',
+        'amountToman': '1500000',
+        'tradeId': 'SELL-N4B',
+        'pricingSnapshotId': 'snap-n4b',
+      },
+    );
+    var s = await snap(remote);
+    final n4bObl = obligationId(
+      s,
+      assetKey: 'mgold:piece:N4b',
+      direction: 'deliver',
+      kind: 'executoryTrade',
+      tradeId: 'SELL-N4B',
+    );
+    await post(
+      remote,
+      key: 'tx14-n4b-dlv',
+      type: 'delivery',
+      payload: {
+        'obligationId': n4bObl,
+        'quantity': '4.000',
+        'cashboxId': 'main',
+        'transferControl': true,
+      },
+    );
+    s = await snap(remote);
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.zero);
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+
+    final beforeN4c = durableIdentity(await snap(remote));
+    await expectLater(
+      seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'N4c',
+        snapshotId: 'snap-n4c',
+        consideration: '1499999',
+        pricing: sellPricing(discount: '10500001'),
+      ),
+      throwsA(anything),
+    );
+    final afterN4c = await snap(remote);
+    expect(durableIdentity(afterN4c), beforeN4c);
+    expect(accountNetCredit(afterN4c, 'acct-4100'), BigInt.zero);
+    expect(accountNetCredit(afterN4c, 'acct-4500'), BigInt.from(1500000));
+    final beforeZero = durableIdentity(afterN4c);
+    await expectLater(
+      post(
+        remote,
+        key: 'tx14-n4d',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:P1',
+          'quantity': '4.000',
+          'amountToman': '0',
+          'tradeId': 'SELL-N4D',
+          'pricingSnapshotId': 'snap-sell-P1',
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeZero);
+  });
+
+  test('HTTP TX14-R1 two workspaces stay isolated when one 4500 is missing',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await post(
+      remote,
+      key: 'tx14-r1w-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'P1',
+      buySnap: 'snap-buy-P1',
+      consideration: '12000000',
+      prefix: 'tx14-r1w',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    var labDb = sqlite3.open(dbPath);
+    try {
+      labDb.execute(
+        "DELETE FROM zar_accounting_accounts WHERE workspace = ? AND json_extract(data, '\$.accountId') = 'acct-4500'",
+        [pb!.workspaceId],
+      );
+    } finally {
+      labDb.close();
+    }
+    final beforeMissing = durableIdentity(await snap(remote));
+    await expectLater(
+      post(
+        remote,
+        key: 'tx14-r1w-sell',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:P1',
+          'quantity': '4.000',
+          'amountToman': '11000000',
+          'tradeId': 'SELL-MISS-WS1',
+          'pricingSnapshotId': 'snap-sell-P1',
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(durableIdentity(await snap(remote)), beforeMissing);
+
+    final ws2 = await pb!.createAdditionalAuthorizedWorkspace(
+      cashboxId: 'main-ws2',
+      personIds: const ['sup-ws2', 'cust-ws2'],
+    );
+    final remote2 = remoteFor(token: ws2.token, workspaceId: ws2.workspaceId);
+    final client2 = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = ws2.token;
+    await post(
+      remote2,
+      key: 'tx14-r1w2-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main-ws2', 'amountToman': '100000000'},
+      workspaceId: ws2.workspaceId,
+    );
+    await acquirePaid(
+      remote2,
+      client2,
+      pieceId: 'PW2',
+      buySnap: 'snap-buy-PW2',
+      consideration: '12000000',
+      prefix: 'tx14-r1w2',
+      cashboxId: 'main-ws2',
+      supplierId: 'sup-ws2',
+    );
+    await seedPiece(
+      client2,
+      workspaceId: ws2.workspaceId,
+      pieceId: 'PW2',
+      snapshotId: 'snap-sell-PW2',
+      consideration: '11000000',
+      pricing: sellPricing(),
+      cashboxId: 'main-ws2',
+    );
+    await post(
+      remote2,
+      key: 'tx14-r1w2-sell',
+      type: 'tradeAgreement',
+      payload: {
+        'personId': 'cust-ws2',
+        'side': 'sell',
+        'assetIdentityKey': 'mgold:piece:PW2',
+        'quantity': '4.000',
+        'amountToman': '11000000',
+        'tradeId': 'SELL-PW2',
+        'pricingSnapshotId': 'snap-sell-PW2',
+      },
+      workspaceId: ws2.workspaceId,
+    );
+    var s2 = await snap(remote2);
+    final dlv2 = obligationId(
+      s2,
+      assetKey: 'mgold:piece:PW2',
+      direction: 'deliver',
+      kind: 'executoryTrade',
+    );
+    await post(
+      remote2,
+      key: 'tx14-r1w2-dlv',
+      type: 'delivery',
+      payload: {
+        'obligationId': dlv2,
+        'quantity': '4.000',
+        'cashboxId': 'main-ws2',
+        'transferControl': true,
+      },
+      workspaceId: ws2.workspaceId,
+    );
+    s2 = await snap(remote2);
+    expect(accountNetCredit(s2, 'acct-4100'), BigInt.from(9500000));
+    expect(accountNetCredit(s2, 'acct-4500'), BigInt.from(1500000));
+    expect(durableIdentity(await snap(remote)), beforeMissing);
+  });
+
+  test('HTTP TX14-R3 mixed workspace keeps manufactured goods and wage',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await post(
+      remote,
+      key: 'tx14-mix-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'P1',
+      buySnap: 'snap-buy-P1',
+      consideration: '12000000',
+      prefix: 'tx14-mix',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    await post(
+      remote,
+      key: 'tx14-mix-sell',
+      type: 'tradeAgreement',
+      payload: {
+        'personId': 'cust-f9',
+        'side': 'sell',
+        'assetIdentityKey': 'mgold:piece:P1',
+        'quantity': '4.000',
+        'amountToman': '11000000',
+        'tradeId': 'SELL-P1',
+        'pricingSnapshotId': 'snap-sell-P1',
+      },
+    );
+    var s = await snap(remote);
+    final dlv = obligationId(
+      s,
+      assetKey: 'mgold:piece:P1',
+      direction: 'deliver',
+      kind: 'executoryTrade',
+      tradeId: 'SELL-P1',
+    );
+    await post(
+      remote,
+      key: 'tx14-mix-dlv',
+      type: 'delivery',
+      payload: {
+        'obligationId': dlv,
+        'quantity': '4.000',
+        'cashboxId': 'main',
+        'transferControl': true,
+      },
+    );
+    await post(
+      remote,
+      key: 'tx14-mix-gold-open',
+      type: 'openingInventory',
+      payload: {
+        'assetIdentityKey': 'gold:750',
+        'quantity': '20.000',
+        'carryingCostToman': '40000000',
+        'cashboxId': 'main',
+      },
+      at: day.add(const Duration(minutes: 2)),
+    );
+    await post(
+      remote,
+      key: 'tx14-mix-gold-sell',
+      type: 'tradeAgreement',
+      payload: {
+        'personId': 'cust-f9',
+        'side': 'sell',
+        'assetIdentityKey': 'gold:750',
+        'quantity': '4.000',
+        'amountToman': '4000000',
+        'tradeId': 'SELL-GOLD',
+      },
+      at: day.add(const Duration(minutes: 3)),
+    );
+    s = await snap(remote);
+    final goldObl = obligationId(
+      s,
+      assetKey: 'gold:750',
+      direction: 'deliver',
+      kind: 'executoryTrade',
+      tradeId: 'SELL-GOLD',
+    );
+    await post(
+      remote,
+      key: 'tx14-mix-gold-dlv',
+      type: 'delivery',
+      payload: {
+        'obligationId': goldObl,
+        'quantity': '4.000',
+        'cashboxId': 'main',
+        'transferControl': true,
+      },
+      at: day.add(const Duration(minutes: 4)),
+    );
+    s = await snap(remote);
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.from(13500000));
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+
+    final dir = await Directory.systemTemp.createTemp('e2tx14-mix-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final db = await ZarAccountingSqlite.openUnifiedFile(
+      '${dir.path}${Platform.pathSeparator}acct.sqlite',
+    );
+    addTearDown(db.closeAsync);
+    final repo = ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: pb!.workspaceId,
+      enqueueOutbox: false,
+    );
+    repo.bootstrapLab(cashboxIds: const ['main'], actorId: pb!.userId);
+    final owner = ZarUserPermissionSnapshot.localOwner(
+      userId: pb!.userId,
+      workspaceId: pb!.workspaceId,
+    );
+    final mixPiece = ZarManufacturedPieceRecord(
+      workspaceId: pb!.workspaceId,
+      identity: ZarAssetIdentity.manufacturedPiece('P1'),
+      pieceCount: 1,
+      grossGrams: '5.000',
+      nonMetalGrams: '1.000',
+      netAlloyGrams: '4.000',
+      fineness: '750',
+      pureMetalGrams: ZarManufacturedPieceContract.computePureMetalGrams(
+        netAlloyGrams: '4.000',
+        fineness: '750',
+      ),
+      ownership: ZarOwnershipKind.owned,
+      cashboxId: 'main',
+    );
+    db.insertAuthorizedManufacturedCatalogRow(
+      record: mixPiece,
+      actorId: pb!.userId,
+      trustedPermissions: owner,
+      boundWorkspaceId: pb!.workspaceId,
+    );
+    db.insertAuthorizedManufacturedPricingSnapshot(
+      snapshot: zarBuildManufacturedPricingSnapshot(
+        workspaceId: pb!.workspaceId,
+        snapshotId: 'snap-sell-P1',
+        sealedPiece: mixPiece,
+        policyInput: ZarManufacturedPricingInput(
+          identity: mixPiece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.fixed,
+          labourFixedToman: BigInt.from(1500000),
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(1000000),
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        actorId: pb!.userId,
+        capturedAt: day,
+      ),
+      actorId: pb!.userId,
+      trustedPermissions: owner,
+      boundWorkspaceId: pb!.workspaceId,
+    );
+    db.applyServerAccountingSnapshot(s, workspaceId: pb!.workspaceId);
+    repo.bindManufacturedAuthSession(owner);
+    repo.rehydrateFromSqlite();
+    final dash = ZarManufacturedReports.dashboard(store: repo.memoryStore);
+    expect(dash.recognizedGoodsRevenueToman, BigInt.from(9500000));
+    expect(dash.recognizedWageRevenueToman, BigInt.from(1500000));
+
+    final goldDelivery = eventIdForKey(s, 'tx14-mix-gold-dlv');
+    await post(
+      remote,
+      key: 'tx14-mix-gold-ret',
+      type: 'saleReturn',
+      payload: {
+        'originalEventId': goldDelivery,
+        'personId': 'cust-f9',
+        'quantity': '4.000',
+        'cashboxId': 'main',
+        'reason': 'gold-return',
+        'assetIdentityKey': 'gold:750',
+      },
+      at: day.add(const Duration(minutes: 5)),
+    );
+    s = await snap(remote);
+    db.applyServerAccountingSnapshot(s, workspaceId: pb!.workspaceId);
+    repo.bindManufacturedAuthSession(owner);
+    repo.rehydrateFromSqlite();
+    final afterGoldReturn =
+        ZarManufacturedReports.dashboard(store: repo.memoryStore);
+    expect(afterGoldReturn.recognizedGoodsRevenueToman, BigInt.from(9500000));
+    expect(afterGoldReturn.recognizedWageRevenueToman, BigInt.from(1500000));
   });
 }

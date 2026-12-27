@@ -240,8 +240,7 @@ abstract final class ZarManufacturedTx14Posting {
   }
 
   static void assertWageAccountReady(ZarAccountingLedgerStore store) {
-    store.ensureManufacturedWageRevenueAccount();
-    final wage = store.requireRole(ZarAccountSystemRole.revenueWage);
+    final wage = store.requireManufacturedWageRevenueAccount();
     if (wage.workspaceId != store.workspaceId ||
         wage.code != '4500' ||
         wage.accountId != 'acct-4500' ||
@@ -258,4 +257,26 @@ abstract final class ZarManufacturedTx14Posting {
   static bool isTx14SaleJournalMemo(String? memo) {
     return (memo ?? '').contains('tx14:1');
   }
+}
+
+/// Exact commercial evidence confirmed by the user before manufactured posting.
+class ZarManufacturedQuickAddConfirmation {
+  const ZarManufacturedQuickAddConfirmation({
+    required this.workspaceId,
+    required this.identityKey,
+    required this.pricingSnapshotId,
+    required this.contentFingerprint,
+    required this.agreedConsiderationToman,
+    required this.components,
+  });
+
+  final String workspaceId;
+  final String identityKey;
+  final String pricingSnapshotId;
+  final String contentFingerprint;
+  final BigInt agreedConsiderationToman;
+  final ZarManufacturedTx14Components components;
+
+  List<String> persianConfirmationLines() =>
+      components.persianConfirmationLines();
 }

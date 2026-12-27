@@ -2322,7 +2322,7 @@ class ZarPostAccountingEvent {
           _credit(revenueAcct.accountId, tx14.goodsNetToman),
         if (tx14.labourToman > BigInt.zero)
           _credit(
-            store.requireRole(ZarAccountSystemRole.revenueWage).accountId,
+            store.requireManufacturedWageRevenueAccount().accountId,
             tx14.labourToman,
           ),
       ],

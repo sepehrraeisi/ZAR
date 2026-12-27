@@ -7560,7 +7560,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     final rows = _db.select(
       '''SELECT snapshot_id FROM zar_acct_mgold_pricing_snapshots
          WHERE workspace_id = ? AND identity_key = ?
-         ORDER BY sealed_at DESC, snapshot_id DESC
+         ORDER BY captured_at DESC, snapshot_id DESC
          LIMIT 1''',
       [boundWorkspaceId.trim(), identityKey.trim()],
     );

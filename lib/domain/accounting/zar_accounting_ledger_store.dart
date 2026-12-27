@@ -439,10 +439,16 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
-  /// Ensures dedicated manufactured wage-income account 4500.
-  /// Seed existence is not authorization. Fail-closed on conflict.
-  /// Does not rewrite incompatible accounts or steal occupied identities.
+  /// Validates dedicated manufactured wage-income account 4500.
+  /// Missing account fail-closes. Compatible dormant seed may be activated
+  /// only after identity and mapping are proven. Does not create, overwrite,
+  /// steal, or remap an existing account.
   bool ensureManufacturedWageRevenueAccount() {
+    requireManufacturedWageRevenueAccount();
+    return false;
+  }
+
+  ZarAccount requireManufacturedWageRevenueAccount() {
     _assertUniqueJewelryAccountBinding(
       code: '4500',
       role: ZarAccountSystemRole.revenueWage,
@@ -450,81 +456,86 @@ class ZarAccountingLedgerStore {
     );
     ZarAccount? byCode;
     ZarAccount? byRole;
+    var codeCount = 0;
+    var roleCount = 0;
     for (final a in accounts.values) {
       if (a.workspaceId != workspaceId) continue;
-      if (a.code == '4500') byCode = a;
+      if (a.code == '4500') {
+        codeCount++;
+        byCode = a;
+      }
       if ((a.systemRole ?? '').trim() == ZarAccountSystemRole.revenueWage) {
+        roleCount++;
         byRole = a;
       }
+    }
+    if (codeCount > 1) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ در این فضای کاری تکراری است؛ ثبت مسدود شد.',
+      );
+    }
+    if (roleCount > 1) {
+      throw const FormatException(
+        'نقش درآمد اجرت در این فضای کاری تکراری است؛ ثبت مسدود شد.',
+      );
     }
     if (byRole != null && byRole.code != '4500') {
       throw const FormatException(
         'نقش درآمد اجرت به حساب دیگری نگاشت شده؛ ثبت مسدود شد.',
       );
     }
-    if (byCode != null) {
-      if (byCode.accountId != 'acct-4500') {
-        throw const FormatException(
-          'شناسه حساب ۴۵۰۰ با نگاشت درآمد اجرت هم‌خوان نیست؛ ثبت مسدود شد.',
-        );
-      }
-      if (accounts.containsKey('acct-4500') &&
-          accounts['acct-4500']!.code != '4500') {
-        throw const FormatException(
-          'شناسه حساب ۴۵۰۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
-        );
-      }
-      if (byCode.accountType != ZarAccountType.revenue ||
-          byCode.normalBalance != ZarNormalBalance.credit ||
-          byCode.name.trim() != 'درآمد اجرت' ||
-          (byCode.parentAccountId ?? '') != 'acct-4000') {
-        throw const FormatException(
-          'حساب ۴۵۰۰ با نگاشت درآمد اجرت ناسازگار است؛ ثبت مسدود شد.',
-        );
-      }
-      _assertJewelryAccountPostable(byCode, '4500');
-      final role = (byCode.systemRole ?? '').trim();
-      if (role == ZarAccountSystemRole.revenueWage) return false;
-      if (role.isNotEmpty) {
-        throw const FormatException(
-          'حساب ۴۵۰۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
-        );
-      }
-      accounts[byCode.accountId] = ZarAccount(
-        accountId: byCode.accountId,
-        workspaceId: byCode.workspaceId,
-        code: byCode.code,
-        name: byCode.name,
-        accountType: byCode.accountType,
-        normalBalance: byCode.normalBalance,
-        parentAccountId: byCode.parentAccountId,
-        controlAccount: byCode.controlAccount,
-        systemRole: ZarAccountSystemRole.revenueWage,
-        postingAllowed: byCode.postingAllowed,
-        active: byCode.active,
-      );
-      return true;
-    }
-    final occupied = accounts['acct-4500'];
-    if (occupied != null) {
+    if (byCode == null) {
       throw const FormatException(
-        'شناسه حساب ۴۵۰۰ اشغال شده است؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+        'حساب درآمد اجرت ۴۵۰۰ موجود نیست؛ ثبت مسدود شد.',
       );
     }
-    accounts['acct-4500'] = ZarAccount(
-      accountId: 'acct-4500',
-      workspaceId: workspaceId,
-      code: '4500',
-      name: 'درآمد اجرت',
-      accountType: ZarAccountType.revenue,
-      normalBalance: ZarNormalBalance.credit,
-      parentAccountId: 'acct-4000',
-      controlAccount: false,
+    if (byCode.accountId != 'acct-4500') {
+      throw const FormatException(
+        'شناسه حساب ۴۵۰۰ با نگاشت درآمد اجرت هم‌خوان نیست؛ ثبت مسدود شد.',
+      );
+    }
+    if (accounts.containsKey('acct-4500') &&
+        accounts['acct-4500']!.code != '4500') {
+      throw const FormatException(
+        'شناسه حساب ۴۵۰۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
+      );
+    }
+    if (byCode.workspaceId != workspaceId) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ متعلق به فضای کاری دیگری است؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode.accountType != ZarAccountType.revenue ||
+        byCode.normalBalance != ZarNormalBalance.credit ||
+        byCode.name.trim() != 'درآمد اجرت' ||
+        (byCode.parentAccountId ?? '') != 'acct-4000') {
+      throw const FormatException(
+        'حساب ۴۵۰۰ با نگاشت درآمد اجرت ناسازگار است؛ ثبت مسدود شد.',
+      );
+    }
+    _assertJewelryAccountPostable(byCode, '4500');
+    final role = (byCode.systemRole ?? '').trim();
+    if (role == ZarAccountSystemRole.revenueWage) return byCode;
+    if (role.isNotEmpty) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+      );
+    }
+    final activated = ZarAccount(
+      accountId: byCode.accountId,
+      workspaceId: byCode.workspaceId,
+      code: byCode.code,
+      name: byCode.name,
+      accountType: byCode.accountType,
+      normalBalance: byCode.normalBalance,
+      parentAccountId: byCode.parentAccountId,
+      controlAccount: byCode.controlAccount,
       systemRole: ZarAccountSystemRole.revenueWage,
-      postingAllowed: true,
-      active: true,
+      postingAllowed: byCode.postingAllowed,
+      active: byCode.active,
     );
-    return true;
+    accounts[byCode.accountId] = activated;
+    return activated;
   }
 
   /// True when a coin movement journal still hits inventory gold (`1400`).

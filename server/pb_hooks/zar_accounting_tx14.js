@@ -28,10 +28,12 @@ function zarTx14Enabled(app) {
 }
 
 function zarTx14Int(value, field) {
-  return zarAcctMath.zarAcctNormalizeIntString(
-    value == null ? '0' : String(value),
-    field,
-  );
+  if (value == null || String(value).trim() === '') {
+    throw new BadRequestError(
+      'sealed manufactured component ' + field + ' is missing.',
+    );
+  }
+  return zarAcctMath.zarAcctNormalizeIntString(String(value), field);
 }
 
 function zarTx14Add(a, b) {
@@ -139,27 +141,34 @@ function zarTx14ComponentsFromSnapshotData(data) {
   const plain = zarTx14Plain(data);
   const pricing =
     plain.pricing && typeof plain.pricing === 'object' ? plain.pricing : plain;
-  const material = zarTx14Int(
+  const materialRaw =
     pricing.materialRefToman != null
       ? pricing.materialRefToman
-      : pricing.materialToman,
-    'materialToman',
-  );
-  const nonMetal = zarTx14Int(
+      : pricing.materialToman != null
+      ? pricing.materialToman
+      : plain.materialToman;
+  const nonMetalRaw =
     pricing.nonMetalCommercialToman != null
       ? pricing.nonMetalCommercialToman
-      : pricing.nonMetalToman,
-    'nonMetalToman',
-  );
-  const labour = zarTx14Int(pricing.labourToman, 'labourToman');
-  const markup = zarTx14Int(pricing.markupToman, 'markupToman');
-  const discount = zarTx14Int(pricing.discountToman, 'discountToman');
-  const preTax = zarTx14Int(
+      : pricing.nonMetalToman != null
+      ? pricing.nonMetalToman
+      : plain.nonMetalToman;
+  const labourRaw =
+    pricing.labourToman != null ? pricing.labourToman : plain.labourToman;
+  const markupRaw =
+    pricing.markupToman != null ? pricing.markupToman : plain.markupToman;
+  const discountRaw =
+    pricing.discountToman != null ? pricing.discountToman : plain.discountToman;
+  const preTaxRaw =
     pricing.preTaxCommercialToman != null
       ? pricing.preTaxCommercialToman
-      : plain.contractualConsiderationToman,
-    'preTaxCommercialToman',
-  );
+      : plain.preTaxCommercialToman;
+  const material = zarTx14Int(materialRaw, 'materialToman');
+  const nonMetal = zarTx14Int(nonMetalRaw, 'nonMetalToman');
+  const labour = zarTx14Int(labourRaw, 'labourToman');
+  const markup = zarTx14Int(markupRaw, 'markupToman');
+  const discount = zarTx14Int(discountRaw, 'discountToman');
+  const preTax = zarTx14Int(preTaxRaw, 'preTaxCommercialToman');
   const goodsGross = zarTx14Add(zarTx14Add(material, nonMetal), markup);
   const goodsNet = zarTx14Sub(goodsGross, discount);
   const agreed = zarTx14Add(goodsNet, labour);
@@ -198,16 +207,14 @@ function zarTx14ComponentsFromSnapshotData(data) {
     goodsNetToman: goodsNet,
     preTaxCommercialToman: preTax,
     agreedConsiderationToman: agreed,
-    taxInclusivePreviewToman: zarTx14Int(
+    taxInclusivePreviewToman:
       pricing.taxInclusivePreviewToman != null
-        ? pricing.taxInclusivePreviewToman
+        ? zarTx14Int(pricing.taxInclusivePreviewToman, 'taxInclusivePreviewToman')
         : preTax,
-      'taxInclusivePreviewToman',
-    ),
-    hypotheticalTaxToman: zarTx14Int(
-      pricing.hypotheticalTaxToman != null ? pricing.hypotheticalTaxToman : '0',
-      'hypotheticalTaxToman',
-    ),
+    hypotheticalTaxToman:
+      pricing.hypotheticalTaxToman != null
+        ? zarTx14Int(pricing.hypotheticalTaxToman, 'hypotheticalTaxToman')
+        : '0',
   };
 }
 
@@ -281,14 +288,7 @@ function zarTx14RequireSnapshot(app, workspaceId, snapshotId, identityKey) {
   if (String(data.identityKey || '') !== identityKey) {
     throw new BadRequestError('pricing snapshot identity mismatch.');
   }
-  if (
-    data.labourToman == null &&
-    !(data.pricing && data.pricing.labourToman != null)
-  ) {
-    throw new BadRequestError(
-      'sealed manufactured components are missing; TX-14 posting is held.',
-    );
-  }
+  zarTx14ComponentsFromSnapshotData(data);
   return data;
 }
 
@@ -420,6 +420,9 @@ function zarTx14EnsureWageAccount(app, workspaceId) {
         'account 4500 has a conflicting role; overwrite is forbidden.',
       );
     }
+    if (String(data.workspaceId || workspaceId) !== workspaceId) {
+      throw new BadRequestError('account 4500 belongs to another workspace.');
+    }
     if (!role) {
       const next = Object.assign({}, data, {
         accountId: scan.byCode.accountId,
@@ -428,26 +431,14 @@ function zarTx14EnsureWageAccount(app, workspaceId) {
       });
       zarTx14SaveAccount(app, workspaceId, next);
     }
-    return;
+    return scan.byCode.accountId;
   }
   if (scan.byId && String(scan.byId.data.code || '') !== '4500') {
     throw new BadRequestError(
       'wage account identity acct-4500 is occupied; overwrite is forbidden.',
     );
   }
-  zarTx14SaveAccount(app, workspaceId, {
-    accountId: 'acct-4500',
-    workspaceId: workspaceId,
-    code: '4500',
-    name: 'درآمد اجرت',
-    accountType: 'revenue',
-    normalBalance: 'credit',
-    parentAccountId: 'acct-4000',
-    controlAccount: false,
-    systemRole: 'revenue_wage',
-    postingAllowed: true,
-    active: true,
-  });
+  throw new BadRequestError('wage-income account 4500 is missing.');
 }
 
 module.exports = {

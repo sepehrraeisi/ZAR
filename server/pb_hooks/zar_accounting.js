@@ -3458,7 +3458,10 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       let tx14Components = null;
       if (isManufacturedPiece && zarAcctTx14.zarTx14Enabled(app)) {
         zarAcctTx14.zarTx14RejectDeferredCost(payload);
-        zarAcctTx14.zarTx14EnsureWageAccount(app, workspaceId);
+        const wageAccountId = zarAcctTx14.zarTx14EnsureWageAccount(
+          app,
+          workspaceId,
+        );
         const snapshotId = String(odata.pricingSnapshotId || '').trim();
         if (!snapshotId) {
           throw new BadRequestError(
@@ -3488,7 +3491,7 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         }
         if (tx14Components.labourToman !== '0') {
           lines.push({
-            accountId: 'acct-4500',
+            accountId: wageAccountId,
             accountRole: 'revenue_wage',
             debitToman: '0',
             creditToman: tx14Components.labourToman,
@@ -3902,6 +3905,9 @@ function zarAccountingRequireCashbox(app, workspaceId, cashboxId) {
 }
 
 function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
+  if (zarAcctTx14.zarTx14Enabled(app)) {
+    zarAcctTx14.zarTx14RejectDeferredCost(payload);
+  }
   if (
     economicType === 'opening' ||
     economicType === 'openingInventory' ||
