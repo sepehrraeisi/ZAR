@@ -1,13 +1,14 @@
 # E2-H — Bank / POS / Check Integration Evidence (DEV)
 
-**Package status:** **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**Package status:** **E2-H IMPLEMENTATION — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.** Independent acceptance [`6521852428`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521852428).  
 **Date:** 2026-12-26 / correction recorded 2026-12-27 / residual correction recorded 2026-12-27 / narrow residual correction recorded 2026-12-27 / narrow closure correction recorded 2026-12-27  
-**This document:** consolidated implementation, material-correction, residual-correction, narrow residual-correction and narrow closure-correction evidence for the authorized bounded Toman bank / POS / whole-check DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** consolidated implementation, material-correction, residual-correction, narrow residual-correction and narrow closure-correction evidence for the authorized bounded Toman bank / POS / whole-check DEV package. Independent review `6521852428` accepted this bounded DEV package. It is **not** product acceptance and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) on pointer `803334e7baab1d2a1c5e9799e151c0859f7e6346` / blob `8401207a501068aa5f226231872387b71ec9773a`.  
 **Historical uncorrected-scope review:** [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
 **Independent implementation review of historical engineering `059bd2c…`:** [`6516989977`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6516989977) — **E2-H IMPLEMENTATION — NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.** Preserved; not rewritten.  
 **Independent residual review of corrected engineering `9115f29…`:** [`6517399071`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6517399071) — **E2-H IMPLEMENTATION — NOT ACCEPTED — MATERIAL RESIDUAL CORRECTIONS REQUIRED.** Preserved; not rewritten.  
 **Independent review of residual engineering `3700d93…`:** [`6521054069`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521054069) — **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING NARROW CHRONOLOGY AND FINANCIAL LINEAGE CORRECTION.** Preserved; not rewritten.  
+**Independent implementation acceptance:** [`6521852428`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521852428) — **E2-H IMPLEMENTATION — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.** Reviewed pointer `dd10514668f3c41dca7059515c610838b15ab3ba`; engineering `9d43c2db546585b9f7ae8cac75b6c2daef5bf56c`; tree `443f860880f4885016d2540be582b28bfce041e7`; evidence `5d643c055fe2c7d4674580a6d3960cf857610856`. H-R2b and H-R5c CLOSED.  
 **Independent review of narrow residual engineering `3a0cb25…`:** [`6521463845`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521463845) — **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING REPEATED-PRESENTATION CHRONOLOGY AND ACTUAL SYNC FREEZE WITNESS.** Preserved; not rewritten.  
 **Owner authorization:** H-D1 through H-D22 approved; H-D7-R selected; compatible proposed mappings; dedicated `6110`; endorsement/assignment, partial check settlement, post-settlement chargeback and overdraft deferred; integrated bounded DEV implementation authorized.  
 **Authoritative implementation contract:** `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`  
@@ -436,11 +437,14 @@ A documentation pointer is not a substitute for the engineering CI pin. Historic
 - POS hardware, bank APIs, endorsement, partial checks, chargeback and overdraft remain deferred/fail-closed.
 - PocketBase catalog reconstruct still sorts events by created then id. Dart/SQLite reconstruct now orders by effective time, then lifecycle rank, then encounter order. Posting guards and hydrate freeze reject contradictory check chronology independently of PocketBase catalog order.
 - Feature flag remains off outside isolated tests and non-release lab.
-- Independent implementation review of closure engineering `9d43c2d…` has not occurred.
+- Independent implementation review `6521852428` accepted closure engineering `9d43c2d…` as bounded DEV only.
+- Device QA was not executed.
+- Production was not executed.
+- Two live Flutter SKIPs are not PASS.
+- TX-17/TX-18 remain PLANNED; no product-status upgrade.
 - Historical review `6521463845` remains **NOT ACCEPTED** for narrow residual engineering `3a0cb25…`.
 - Historical review `6521054069` remains **NOT ACCEPTED** for residual engineering `3700d93…`.
 - Historical review `6517399071` remains **NOT ACCEPTED** for corrected engineering `9115f29…`.
-- Device QA was not executed.
 
 ---
 
@@ -449,10 +453,11 @@ A documentation pointer is not a substitute for the engineering CI pin. Historic
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
 **STOP: E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**STOP: E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**STOP: E2-TX-core — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-H IMPLEMENTATION — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
+**STOP: E2-TX-core — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW AND EXPLICIT OWNER IMPLEMENTATION AUTHORIZATION.**  
+**STOP: E2-TX-core ENGINEERING — NOT STARTED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent E2-H DEV implementation closure review. Do not self-accept. Do not merge.
+Next authorized action: independent E2-TX-core design/scope review. Do not self-accept. Do not start engineering. Do not merge.
