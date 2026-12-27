@@ -8022,6 +8022,66 @@ WHERE obligation_id = ? AND workspace_id = ?
     return true;
   }
 
+  /// Opening-event idempotency that created this obligation row.
+  String? obligationOpeningIdempotencyKey(String obligationId) {
+    final opening = obligationOpeningEventId(obligationId);
+    if (opening == null || opening.isEmpty) return null;
+    final rows = _db.select(
+      'SELECT workspace_id FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [obligationId.trim()],
+    );
+    if (rows.isEmpty) return null;
+    return _localEventIdempotency(
+      workspaceId: '${rows.first['workspace_id'] ?? ''}',
+      eventId: opening,
+    );
+  }
+
+  /// Unique current obligation proven by opening-event idempotency.
+  /// Person/kind/amount alone are not identity.
+  String? findObligationIdByOpeningLineage({
+    required String workspaceId,
+    required String openingIdempotencyKey,
+    required String personId,
+    required String economicKind,
+  }) {
+    final wantIdem = openingIdempotencyKey.trim();
+    if (wantIdem.isEmpty) return null;
+    final hits = <String>[];
+    final rows = _db.select(
+      '''SELECT o.obligation_id, o.event_id, o.person_id, o.payload_json
+         FROM zar_acct_obligations o
+         WHERE o.workspace_id = ?''',
+      [workspaceId.trim()],
+    );
+    for (final row in rows) {
+      final id = '${row['obligation_id'] ?? ''}'.trim();
+      final eventId = '${row['event_id'] ?? ''}'.trim();
+      if (id.isEmpty || eventId.isEmpty) continue;
+      final idem = _localEventIdempotency(
+        workspaceId: workspaceId,
+        eventId: eventId,
+      );
+      if (idem != wantIdem) continue;
+      Map<String, Object?> map;
+      try {
+        map = Map<String, Object?>.from(
+          jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        continue;
+      }
+      if ('${map['economicKind'] ?? ''}' != economicKind) continue;
+      if (personId.isNotEmpty &&
+          '${map['personId'] ?? row['person_id'] ?? ''}' != personId) {
+        continue;
+      }
+      hits.add(id);
+    }
+    if (hits.length != 1) return null;
+    return hits.single;
+  }
+
   /// Opening accounting event that created this obligation row.
   String? obligationOpeningEventId(String obligationId) {
     final oid = obligationId.trim();

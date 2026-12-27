@@ -694,6 +694,7 @@ class ZarE2hPosting {
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: 'presented',
       presented: true,
+      presentedAt: check.presentedAt ?? event.effectiveAt,
     );
     return _empty();
   }
@@ -716,6 +717,11 @@ class ZarE2hPosting {
       event.effectiveAt,
       check.originAt,
       'وصول چک قبل از دریافت رد شد.',
+    );
+    _assertNotBefore(
+      event.effectiveAt,
+      check.presentedAt,
+      'وصول چک قبل از ارائه رد شد.',
     );
     _requireEvidence(command.payload);
     final bankId = _requireBank(command.payload);
@@ -762,6 +768,11 @@ class ZarE2hPosting {
       check.originAt,
       'پرداخت چک قبل از صدور رد شد.',
     );
+    _assertNotBefore(
+      event.effectiveAt,
+      check.presentedAt,
+      'پرداخت چک قبل از ارائه رد شد.',
+    );
     _requireEvidence(command.payload);
     final bankId = _requireBank(command.payload);
     if (bankId != check.bankAccountId) {
@@ -802,6 +813,11 @@ class ZarE2hPosting {
       check.originAt,
       'لغو چک قبل از صدور/دریافت رد شد.',
     );
+    _assertNotBefore(
+      event.effectiveAt,
+      check.presentedAt,
+      'لغو چک قبل از ارائه رد شد.',
+    );
     final original = '${command.payload['originalEventId'] ?? ''}'.trim();
     if (original != check.originEventId) {
       throw const FormatException('پیوند رویداد اصلی چک الزامی است.');
@@ -822,6 +838,11 @@ class ZarE2hPosting {
       event.effectiveAt,
       check.originAt,
       'برگشت چک قبل از صدور/دریافت رد شد.',
+    );
+    _assertNotBefore(
+      event.effectiveAt,
+      check.presentedAt,
+      'برگشت چک قبل از ارائه رد شد.',
     );
     if (check.isOutstanding) {
       return _restoreCheck(event, check, lifecycle: 'returned');

@@ -311,6 +311,16 @@ class ZarAccountingSqlite {
 
   String? obligationOpeningEventId(String obligationId) => _webUnavailable();
 
+  String? obligationOpeningIdempotencyKey(String obligationId) =>
+      _webUnavailable();
+
+  String? findObligationIdByOpeningLineage({
+    required String workspaceId,
+    required String openingIdempotencyKey,
+    required String personId,
+    required String economicKind,
+  }) => _webUnavailable();
+
   Set<String> obligationIdsFulfilledBySettlementEvent(
     String settlementEventId,
   ) => _webUnavailable();

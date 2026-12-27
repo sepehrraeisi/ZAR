@@ -698,6 +698,34 @@ class ZarCloudOfflineRepository
               );
               continue;
             }
+            if (_isE2hOriginalEventLinked(
+              '${command['economicType'] ?? ''}',
+            )) {
+              final remappedOriginal =
+                  await _remapE2hOriginalEventIdIfAuthoritativeReady(
+                    outboxId: entry.id,
+                    command: command,
+                  );
+              if (!remappedOriginal) {
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError: 'waiting for E2-H original event remap',
+                );
+                continue;
+              }
+              final refreshedOriginal = await (_local.database.select(
+                _local.database.zarSyncOutboxEntries,
+              )..where((t) => t.id.equals(entry.id))).get();
+              if (refreshedOriginal.isEmpty) continue;
+              final envOriginal = Map<String, Object?>.from(
+                jsonDecode(refreshedOriginal.single.payloadJson) as Map,
+              );
+              command = Map<String, Object?>.from(
+                envOriginal['command'] as Map,
+              );
+              envelope = envOriginal;
+            }
             if (!alreadyAckedAgreement) {
               late final Map<String, Object?> response;
               try {
@@ -1339,6 +1367,12 @@ class ZarCloudOfflineRepository
         envelope: envelope,
       );
       if (localObl.isEmpty) continue;
+      await _persistOpeningObligationLineage(
+        accounting: accounting,
+        outboxId: entry.id,
+        envelope: envelope,
+        localObligationId: localObl,
+      );
       final keys = accounting.obligationCorrelationKeys(localObl);
       final durable = _readRemapCorrelation(envelope);
       final linked = keys?.linkedTradeId ?? durable?.linkedTradeId ?? '';
@@ -1452,6 +1486,14 @@ class ZarCloudOfflineRepository
       localObl = durable.localObligationId;
     }
     if (linked.isEmpty && localObl.isNotEmpty) {
+      if (envelope != null) {
+        await _persistOpeningObligationLineage(
+          accounting: accounting,
+          outboxId: outboxId,
+          envelope: envelope,
+          localObligationId: localObl,
+        );
+      }
       if (pullIfNeeded) {
         try {
           await _pullAuthoritativeAccountingForRemap();
@@ -1485,14 +1527,21 @@ class ZarCloudOfflineRepository
           );
         }
       }
+      if (envelope != null) {
+        await _persistOpeningObligationLineage(
+          accounting: accounting,
+          outboxId: outboxId,
+          envelope: envelope,
+          localObligationId: localObl,
+        );
+      }
       final opening = _openingObligationMatch(
         accounting: accounting,
         workspaceId: ws,
         localObligationId: localObl,
         personId: '${payload['personId'] ?? ''}'.trim(),
         economicKind: _obligationLinkedKind(type),
-        settlementAmount:
-            '${payload['amountToman'] ?? payload['grossToman'] ?? ''}'.trim(),
+        envelope: envelope,
       );
       if (opening != null) {
         final currentObl = (payload['obligationId'] as String?)?.trim() ?? '';
@@ -1522,14 +1571,21 @@ class ZarCloudOfflineRepository
           debugPrint('opening obligation remap snapshot failed: $error\n$stack');
           return false;
         }
+        final retryEnvelopeRows = await (_local.database.select(
+          _local.database.zarSyncOutboxEntries,
+        )..where((r) => r.id.equals(outboxId))).get();
+        final retryEnvelope = retryEnvelopeRows.isEmpty
+            ? envelope
+            : Map<String, Object?>.from(
+                jsonDecode(retryEnvelopeRows.single.payloadJson) as Map,
+              );
         final retry = _openingObligationMatch(
           accounting: accounting,
           workspaceId: ws,
           localObligationId: localObl,
           personId: '${payload['personId'] ?? ''}'.trim(),
           economicKind: _obligationLinkedKind(type),
-          settlementAmount:
-              '${payload['amountToman'] ?? payload['grossToman'] ?? ''}'.trim(),
+          envelope: retryEnvelope,
         );
         if (retry != null) {
           final remappedPayload = Map<String, Object?>.from(payload)
@@ -1785,6 +1841,7 @@ class ZarCloudOfflineRepository
   }
 
   static const _remapCorrelationKey = 'remapCorrelation';
+  static const _openingLineageKey = 'openingObligationLineage';
 
   /// Capture local obligation correlation for pending delivery outbox rows
   /// and persist it on the outbox envelope **before** snapshot supersedes
@@ -2150,6 +2207,59 @@ class ZarCloudOfflineRepository
          WHERE id = ?''',
       [jsonEncode(next), now, outboxId],
     );
+  }
+
+  ({
+    String localObligationId,
+    String openingEventId,
+    String openingIdempotencyKey,
+  })?
+  _readOpeningObligationLineage(Map<String, Object?> envelope) {
+    final raw = envelope[_openingLineageKey];
+    if (raw is! Map) return null;
+    final local = '${raw['localObligationId'] ?? ''}'.trim();
+    final eventId = '${raw['openingEventId'] ?? ''}'.trim();
+    final idem = '${raw['openingIdempotencyKey'] ?? ''}'.trim();
+    if (local.isEmpty || eventId.isEmpty || idem.isEmpty) return null;
+    return (
+      localObligationId: local,
+      openingEventId: eventId,
+      openingIdempotencyKey: idem,
+    );
+  }
+
+  Future<void> _persistOpeningObligationLineage({
+    required ZarAccountingSqlite accounting,
+    required String outboxId,
+    required Map<String, Object?> envelope,
+    required String localObligationId,
+  }) async {
+    final local = localObligationId.trim();
+    if (local.isEmpty) return;
+    final openingEventId = accounting.obligationOpeningEventId(local);
+    final openingIdem = accounting.obligationOpeningIdempotencyKey(local);
+    if (openingEventId == null ||
+        openingEventId.isEmpty ||
+        openingIdem == null ||
+        openingIdem.isEmpty) {
+      return;
+    }
+    final next = Map<String, Object?>.from(envelope);
+    next[_openingLineageKey] = {
+      'localObligationId': local,
+      'openingEventId': openingEventId,
+      'openingIdempotencyKey': openingIdem,
+    };
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    accounting.rawDatabase.execute(
+      '''UPDATE zar_sync_outbox_entries
+         SET payload_json = ?, updated_at_micros = ?
+         WHERE id = ?''',
+      [jsonEncode(next), now, outboxId],
+    );
+    envelope
+      ..clear()
+      ..addAll(next);
   }
 
   Future<void> _clearRemapCorrelation(String outboxId) async {
@@ -3165,53 +3275,99 @@ class ZarCloudOfflineRepository
     required String localObligationId,
     required String personId,
     required String economicKind,
-    String settlementAmount = '',
+    Map<String, Object?>? envelope,
   }) {
-    final rows = accounting.rawDatabase.select(
-      '''SELECT obligation_id, opened_quantity, remaining_quantity, payload_json
-         FROM zar_acct_obligations
-         WHERE workspace_id = ?''',
-      [workspaceId],
-    );
-    final openHits = <String>[];
-    final amountHits = <String>[];
-    var localPresent = false;
-    for (final row in rows) {
-      final id = '${row['obligation_id'] ?? ''}';
-      if (id == localObligationId) localPresent = true;
-      Map<String, Object?> map;
-      try {
-        map = Map<String, Object?>.from(
-          jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
-        );
-      } on Object {
-        continue;
-      }
-      if ('${map['economicKind'] ?? ''}' != economicKind) continue;
-      if (personId.isNotEmpty && '${map['personId'] ?? ''}' != personId) {
-        continue;
-      }
-      final remaining =
-          '${map['remainingQuantity'] ?? row['remaining_quantity'] ?? '0'}';
-      final original =
-          '${map['originalQuantity'] ?? map['openedQuantity'] ?? row['opened_quantity'] ?? ''}';
-      if (settlementAmount.isNotEmpty && original == settlementAmount) {
-        amountHits.add(id);
-      }
-      if (id != localObligationId &&
-          (remaining == '0' || remaining == '0.0')) {
-        continue;
-      }
-      openHits.add(id);
-    }
+    final localPresent = accounting.rawDatabase
+        .select(
+          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+          [localObligationId],
+        )
+        .isNotEmpty;
     if (localPresent) {
       return localObligationId;
     }
-    if (openHits.length == 1) return openHits.single;
-    // Whole-check receipt locally fulfills the opening AR to remaining 0
-    // before drain. After remint, match the unique original quantity.
-    if (openHits.isEmpty && amountHits.length == 1) return amountHits.single;
-    return null;
+    final durable = envelope == null ? null : _readOpeningObligationLineage(envelope);
+    final openingIdem =
+        accounting.obligationOpeningIdempotencyKey(localObligationId) ??
+        durable?.openingIdempotencyKey ??
+        '';
+    if (openingIdem.trim().isEmpty) return null;
+    return accounting.findObligationIdByOpeningLineage(
+      workspaceId: workspaceId,
+      openingIdempotencyKey: openingIdem,
+      personId: personId,
+      economicKind: economicKind,
+    );
+  }
+
+  bool _isE2hOriginalEventLinked(String type) =>
+      type == 'bankTransferConfirm' ||
+      type == 'bankTransferReturn' ||
+      type == 'posCancel' ||
+      type == 'checkCancel' ||
+      type == 'checkReturn';
+
+  /// POST originalEventId must be the unique authoritative origin identity.
+  /// Local event ids are remapped only through the origin idempotency key.
+  Future<bool> _remapE2hOriginalEventIdIfAuthoritativeReady({
+    required String outboxId,
+    required Map<String, Object?> command,
+  }) async {
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final payload = Map<String, Object?>.from(
+      (command['payload'] as Map?) ?? const {},
+    );
+    final original = '${payload['originalEventId'] ?? ''}'.trim();
+    if (original.isEmpty) return false;
+    final localOrigin = accounting.rawDatabase.select(
+      '''SELECT idempotency_key FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [_remote.workspaceId, original],
+    );
+    if (localOrigin.isEmpty) return true;
+    final originIdem =
+        '${localOrigin.first['idempotency_key'] ?? ''}'.trim();
+    if (originIdem.isEmpty) return false;
+    try {
+      await _pullAuthoritativeAccountingForRemap();
+    } catch (error, stack) {
+      debugPrint('E2-H original event remap snapshot failed: $error\n$stack');
+      return false;
+    }
+    final refreshed = await (_local.database.select(
+      _local.database.zarSyncOutboxEntries,
+    )..where((r) => r.id.equals(outboxId))).get();
+    if (refreshed.isEmpty) return false;
+    Map<String, Object?> remappedPayload;
+    try {
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(refreshed.single.payloadJson) as Map,
+      );
+      final remappedCommand = Map<String, Object?>.from(
+        envelope['command'] as Map,
+      );
+      remappedPayload = Map<String, Object?>.from(
+        (remappedCommand['payload'] as Map?) ?? const {},
+      );
+    } catch (_) {
+      return false;
+    }
+    final remapped = '${remappedPayload['originalEventId'] ?? ''}'.trim();
+    if (remapped.isEmpty) return false;
+    final originRows = accounting.rawDatabase.select(
+      '''SELECT event_id, sync_status FROM zar_acct_events
+         WHERE workspace_id = ? AND idempotency_key = ?''',
+      [_remote.workspaceId, originIdem],
+    );
+    if (originRows.length != 1) return false;
+    final localNow = '${originRows.first['event_id'] ?? ''}'.trim();
+    if (localNow.isEmpty) return false;
+    if (remapped != original) return true;
+    if (remapped != localNow) return true;
+    // After authoritative pull, a remaining client-generated origin id is held.
+    return !localNow.startsWith('aev-') &&
+        '${originRows.first['sync_status'] ?? ''}' == 'acknowledged';
   }
 
   Future<bool> _e2hLifecycleOriginStillPending(

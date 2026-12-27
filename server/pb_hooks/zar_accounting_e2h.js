@@ -412,7 +412,12 @@ function zarE2hCatalog(app, workspaceId, helpers) {
       physical[ident] = id;
     } else if (type === 'checkPresent') {
       const id = String(payload.checkId || '').trim();
-      if (checks[id]) checks[id].lifecycle = 'presented';
+      if (checks[id]) {
+        checks[id].lifecycle = 'presented';
+        if (!checks[id].presentedAt) {
+          checks[id].presentedAt = String(data.effectiveAt || '');
+        }
+      }
     } else if (type === 'checkCollect') {
       const id = String(payload.checkId || '').trim();
       if (checks[id]) {
@@ -1150,6 +1155,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     }
     if (!String(payload.evidenceRef || '').trim()) throw new BadRequestError('collection evidence required.');
     zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check collection before receipt.');
+    zarE2hAssertNotBefore(effectiveAt, check.presentedAt, 'check collection before presentation.');
     const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     if (bankId !== check.bankAccountId) throw new BadRequestError('collection bank mismatch.');
     return {
@@ -1176,6 +1182,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     }
     if (!String(payload.evidenceRef || '').trim()) throw new BadRequestError('payment evidence required.');
     zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check payment before issue.');
+    zarE2hAssertNotBefore(effectiveAt, check.presentedAt, 'check payment before presentation.');
     const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     if (bankId !== check.bankAccountId) throw new BadRequestError('payment bank mismatch.');
     zarE2hAssertBankHeadroom(app, workspaceId, helpers, bankId, check.amountToman, effectiveAt);
@@ -1201,6 +1208,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       throw new BadRequestError('original check linkage required.');
     }
     zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check cancel/return before origin.');
+    zarE2hAssertNotBefore(effectiveAt, check.presentedAt, 'check cancel/return before presentation.');
     if (check.lifecycle === 'collected' || check.lifecycle === 'paid') {
       zarE2hAssertNotBefore(effectiveAt, check.closedAt, 'check return before clearance.');
     }

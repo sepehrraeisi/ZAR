@@ -1,6 +1,7 @@
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_e2h_bank_instruments.dart';
+import 'zar_physical_movement.dart';
 
 /// Rebuilds the E2-H lifecycle projection from durable events.
 /// Financial truth remains journals / obligations / movements.
@@ -43,9 +44,42 @@ abstract final class ZarE2hReconstruct {
     indexed.sort((a, b) {
       final byTime = a.value.effectiveAt.compareTo(b.value.effectiveAt);
       if (byTime != 0) return byTime;
+      final byRank = lifecycleRank(a.value.economicType).compareTo(
+        lifecycleRank(b.value.economicType),
+      );
+      if (byRank != 0) return byRank;
       return a.key.compareTo(b.key);
     });
     return [for (final entry in indexed) entry.value];
+  }
+
+  /// Equal-time events keep a deterministic causal lifecycle order.
+  /// Origin precedes presentation; presentation precedes closure/return.
+  static int lifecycleRank(String economicType) {
+    switch (economicType) {
+      case 'bankAccountRegister':
+      case 'bankOpening':
+        return 5;
+      case 'bankTransferInitiate':
+      case 'posCapture':
+      case 'checkReceive':
+      case 'checkIssue':
+        return 10;
+      case 'checkPresent':
+        return 20;
+      case 'bankTransferConfirm':
+      case 'posSettlement':
+      case 'posCancel':
+      case 'checkCollect':
+      case 'checkPay':
+      case 'checkCancel':
+        return 30;
+      case 'bankTransferReturn':
+      case 'checkReturn':
+        return 40;
+      default:
+        return 50;
+    }
   }
 
 
@@ -172,7 +206,16 @@ abstract final class ZarE2hReconstruct {
         final id = '${payload['checkId'] ?? ''}'.trim();
         final prior = cat.checks[id];
         if (prior != null) {
-          cat.checks[id] = prior.copyWith(lifecycle: 'presented', presented: true);
+          final closed =
+              prior.lifecycle == 'collected' ||
+              prior.lifecycle == 'paid' ||
+              prior.lifecycle == 'cancelled' ||
+              prior.lifecycle == 'returned';
+          cat.checks[id] = prior.copyWith(
+            lifecycle: closed ? prior.lifecycle : 'presented',
+            presented: true,
+            presentedAt: prior.presentedAt ?? effectiveAt,
+          );
         }
       case 'checkCollect':
         final id = '${payload['checkId'] ?? ''}'.trim();
@@ -436,6 +479,119 @@ abstract final class ZarE2hReconstruct {
       return null;
     }
 
+    void freeze(String message) => throw FormatException(message);
+
+    bool exactLegs(
+      dynamic journal,
+      List<
+        ({
+          String accountId,
+          BigInt debit,
+          BigInt credit,
+          String? personId,
+        })
+      >
+      expected,
+    ) {
+      final lines = [for (final line in journal.lines) line];
+      if (lines.length != expected.length) return false;
+      final used = <int>{};
+      for (final want in expected) {
+        var found = false;
+        for (var i = 0; i < lines.length; i++) {
+          if (used.contains(i)) continue;
+          final line = lines[i];
+          if ('${line.accountId}' != want.accountId) continue;
+          if (line.debitToman != want.debit || line.creditToman != want.credit) {
+            continue;
+          }
+          if (want.personId != null && '${line.personId ?? ''}' != want.personId) {
+            continue;
+          }
+          used.add(i);
+          found = true;
+          break;
+        }
+        if (!found) return false;
+      }
+      return used.length == expected.length;
+    }
+
+    bool hasExactJournal(
+      List<dynamic> journals,
+      List<
+        ({
+          String accountId,
+          BigInt debit,
+          BigInt credit,
+          String? personId,
+        })
+      >
+      expected,
+    ) => journals.any((journal) => exactLegs(journal, expected));
+
+    void assertRestoreObligation({
+      required ZarE2hCheckRecord check,
+      required String eventId,
+      required Map<String, Object?> payload,
+    }) {
+      final obligation = store.obligations[check.obligationId];
+      if (obligation == null || obligation.personId != check.personId) {
+        freeze('تعهد اصلی چک موجود نیست یا هویت شخص هم‌خوان نیست؛ فریز شد.');
+      }
+      final payloadObl = '${payload['obligationId'] ?? ''}'.trim();
+      if (payloadObl.isNotEmpty && payloadObl != check.obligationId) {
+        freeze('تعهد رویداد با هویت اصلی چک هم‌خوان نیست؛ فریز شد.');
+      }
+      if ('${payload['originalEventId'] ?? ''}'.trim() != check.originEventId) {
+        freeze('پیوند رویداد اصلی چک ناقص است؛ فریز شد.');
+      }
+      final originFulfillments = [
+        for (final row in store.obligationFulfilments)
+          if (row.eventId == check.originEventId) row,
+      ];
+      if (originFulfillments.length != 1 ||
+          originFulfillments.single.obligationId != check.obligationId ||
+          originFulfillments.single.quantity != check.amountToman.toString()) {
+        freeze('ایفای تعهد اصلی چک ناقص یا متناقض است؛ فریز شد.');
+      }
+      final closingFulfillments = [
+        for (final row in store.obligationFulfilments)
+          if (row.eventId == eventId && row.obligationId != check.obligationId)
+            row,
+      ];
+      if (closingFulfillments.isNotEmpty) {
+        freeze('ایفای تعهد برگشت/لغو به تعهد نامرتبط است؛ فریز شد.');
+      }
+    }
+
+    List<ZarPhysicalAssetMovement> movementsOf(String eventId) => [
+      for (final movement in store.movements.values)
+        if (movement.eventId == eventId) movement,
+    ];
+
+    bool exactCashMoves(
+      String eventId,
+      List<({String cashboxId, String quantityDelta})> expected,
+    ) {
+      final rows = movementsOf(eventId);
+      if (rows.length != expected.length) return false;
+      final used = <int>{};
+      for (final want in expected) {
+        var found = false;
+        for (var i = 0; i < rows.length; i++) {
+          if (used.contains(i)) continue;
+          if (rows[i].cashboxId != want.cashboxId) continue;
+          if (rows[i].quantityDelta != want.quantityDelta) continue;
+          used.add(i);
+          found = true;
+          break;
+        }
+        if (!found) return false;
+      }
+      return used.length == expected.length;
+    }
+
     final seen = <String>{};
     for (final event in ordered) {
       final p = event.payload;
@@ -510,8 +666,6 @@ abstract final class ZarE2hReconstruct {
       }
     }
 
-    void freeze(String message) => throw FormatException(message);
-
     for (final event in ordered) {
       final p = event.payload;
       final js = journalsByEvent[event.eventId] ?? const [];
@@ -563,22 +717,83 @@ abstract final class ZarE2hReconstruct {
             freeze('شاهد ژورنال برگشت چک ناقص است؛ فریز شد.');
           }
           final amount = check!.amountToman;
-          final restoreOk = check.direction == 'receivable'
-              ? js.any(
-                  (j) =>
-                      lineAmt(j, 'acct-1500', debit: true) == amount &&
-                      lineAmt(j, 'acct-1510', debit: false) == amount &&
-                      personOn(j, 'acct-1500') == check.personId,
-                )
-              : js.any(
-                  (j) =>
-                      lineAmt(j, 'acct-2400', debit: true) == amount &&
-                      lineAmt(j, 'acct-2100', debit: false) == amount &&
-                      personOn(j, 'acct-2100') == check.personId,
-                );
-          if (!restoreOk) {
+          final restoreLegs = check.direction == 'receivable'
+              ? [
+                  (
+                    accountId: 'acct-1500',
+                    debit: amount,
+                    credit: BigInt.zero,
+                    personId: check.personId,
+                  ),
+                  (
+                    accountId: 'acct-1510',
+                    debit: BigInt.zero,
+                    credit: amount,
+                    personId: check.personId,
+                  ),
+                ]
+              : [
+                  (
+                    accountId: 'acct-2400',
+                    debit: amount,
+                    credit: BigInt.zero,
+                    personId: check.personId,
+                  ),
+                  (
+                    accountId: 'acct-2100',
+                    debit: BigInt.zero,
+                    credit: amount,
+                    personId: check.personId,
+                  ),
+                ];
+          final cleared = check.clearanceEventId != null;
+          final expectedCount = cleared ? 2 : 1;
+          if (js.length != expectedCount || !hasExactJournal(js, restoreLegs)) {
             freeze('برگشت چک با ژورنال و تعهد اصلی هم‌خوان نیست؛ فریز شد.');
           }
+          if (cleared) {
+            final bankId = 'acct-bank-${check.bankAccountId}';
+            final reversalLegs = check.direction == 'receivable'
+                ? [
+                    (
+                      accountId: 'acct-1510',
+                      debit: amount,
+                      credit: BigInt.zero,
+                      personId: check.personId,
+                    ),
+                    (
+                      accountId: bankId,
+                      debit: BigInt.zero,
+                      credit: amount,
+                      personId: null,
+                    ),
+                  ]
+                : [
+                    (
+                      accountId: bankId,
+                      debit: amount,
+                      credit: BigInt.zero,
+                      personId: null,
+                    ),
+                    (
+                      accountId: 'acct-2400',
+                      debit: BigInt.zero,
+                      credit: amount,
+                      personId: check.personId,
+                    ),
+                  ];
+            if (!hasExactJournal(js, reversalLegs)) {
+              freeze('برگشت بانکی چک با ژورنال وصول/پرداخت هم‌خوان نیست؛ فریز شد.');
+            }
+          }
+          if (!exactCashMoves(event.eventId, const [])) {
+            freeze('حرکت نقد برگشت چک با هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+          assertRestoreObligation(
+            check: check,
+            eventId: event.eventId,
+            payload: p,
+          );
         case 'checkCancel':
           final id = '${p['checkId'] ?? ''}';
           if (!seen.add('cancel:$id')) {
@@ -588,9 +803,47 @@ abstract final class ZarE2hReconstruct {
           if (check == null || check.closingEventId != event.eventId) {
             freeze('شاهد لغو چک ناقص یا متناقض است؛ فریز شد.');
           }
-          if (js.isEmpty) {
-            freeze('شاهد ژورنال لغو چک ناقص است؛ فریز شد.');
+          final amount = check!.amountToman;
+          final restoreLegs = check.direction == 'receivable'
+              ? [
+                  (
+                    accountId: 'acct-1500',
+                    debit: amount,
+                    credit: BigInt.zero,
+                    personId: check.personId,
+                  ),
+                  (
+                    accountId: 'acct-1510',
+                    debit: BigInt.zero,
+                    credit: amount,
+                    personId: check.personId,
+                  ),
+                ]
+              : [
+                  (
+                    accountId: 'acct-2400',
+                    debit: amount,
+                    credit: BigInt.zero,
+                    personId: check.personId,
+                  ),
+                  (
+                    accountId: 'acct-2100',
+                    debit: BigInt.zero,
+                    credit: amount,
+                    personId: check.personId,
+                  ),
+                ];
+          if (js.length != 1 || !exactLegs(js.first, restoreLegs)) {
+            freeze('لغو چک با ژورنال و تعهد اصلی هم‌خوان نیست؛ فریز شد.');
           }
+          if (!exactCashMoves(event.eventId, const [])) {
+            freeze('حرکت نقد لغو چک با هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+          assertRestoreObligation(
+            check: check,
+            eventId: event.eventId,
+            payload: p,
+          );
         case 'posSettlement':
           final id = '${p['captureId'] ?? ''}';
           if (!seen.add('pos-set:$id')) {
@@ -654,9 +907,110 @@ abstract final class ZarE2hReconstruct {
           if ('${p['originalEventId'] ?? ''}' != xfer!.initiationEventId) {
             freeze('پیوند رویداد اصلی انتقال در برگشت ناقص است؛ فریز شد.');
           }
-          if (js.isEmpty) {
-            freeze('شاهد ژورنال برگشت انتقال ناقص است؛ فریز شد.');
+          final amount = xfer.amountToman;
+          final sourceId = xfer.sourceKind == 'bank'
+              ? 'acct-bank-${xfer.sourceId}'
+              : 'acct-cashbox-${xfer.sourceId}';
+          final destId = xfer.destinationKind == 'bank'
+              ? 'acct-bank-${xfer.destinationId}'
+              : 'acct-cashbox-${xfer.destinationId}';
+          final confirmed = xfer.settlementEventId != null;
+          if (!confirmed) {
+            final pendingLegs = [
+              (
+                accountId: sourceId,
+                debit: amount,
+                credit: BigInt.zero,
+                personId: null,
+              ),
+              (
+                accountId: 'acct-1250',
+                debit: BigInt.zero,
+                credit: amount,
+                personId: null,
+              ),
+            ];
+            if (js.length != 1 || !exactLegs(js.first, pendingLegs)) {
+              freeze('برگشت انتقال با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+            }
+            final expectedMoves = xfer.sourceKind == 'cashbox'
+                ? [
+                    (
+                      cashboxId: xfer.sourceId,
+                      quantityDelta: amount.toString(),
+                    ),
+                  ]
+                : <({String cashboxId, String quantityDelta})>[];
+            if (!exactCashMoves(event.eventId, expectedMoves)) {
+              freeze('حرکت نقد برگشت انتقال با هویت ابزار هم‌خوان نیست؛ فریز شد.');
+            }
+          } else {
+            final destLegs = [
+              (
+                accountId: 'acct-1250',
+                debit: amount,
+                credit: BigInt.zero,
+                personId: null,
+              ),
+              (
+                accountId: destId,
+                debit: BigInt.zero,
+                credit: amount,
+                personId: null,
+              ),
+            ];
+            final sourceLegs = [
+              (
+                accountId: sourceId,
+                debit: amount,
+                credit: BigInt.zero,
+                personId: null,
+              ),
+              (
+                accountId: 'acct-1250',
+                debit: BigInt.zero,
+                credit: amount,
+                personId: null,
+              ),
+            ];
+            if (js.length != 2 ||
+                !hasExactJournal(js, destLegs) ||
+                !hasExactJournal(js, sourceLegs)) {
+              freeze('برگشت پس از تأیید انتقال با ژورنال هم‌خوان نیست؛ فریز شد.');
+            }
+            final expectedMoves = <({String cashboxId, String quantityDelta})>[
+              if (xfer.destinationKind == 'cashbox')
+                (
+                  cashboxId: xfer.destinationId,
+                  quantityDelta: '-${amount.toString()}',
+                ),
+              if (xfer.sourceKind == 'cashbox')
+                (
+                  cashboxId: xfer.sourceId,
+                  quantityDelta: amount.toString(),
+                ),
+            ];
+            if (!exactCashMoves(event.eventId, expectedMoves)) {
+              freeze('حرکت نقد برگشت انتقال با هویت ابزار هم‌خوان نیست؛ فریز شد.');
+            }
           }
+      }
+    }
+
+    for (final event in ordered) {
+      if (event.economicType != 'checkPresent') continue;
+      final id = '${event.payload['checkId'] ?? ''}';
+      for (final later in ordered) {
+        if ('${later.payload['checkId'] ?? ''}' != id) continue;
+        if (later.economicType != 'checkCollect' &&
+            later.economicType != 'checkPay' &&
+            later.economicType != 'checkCancel' &&
+            later.economicType != 'checkReturn') {
+          continue;
+        }
+        if (later.effectiveAt.isBefore(event.effectiveAt)) {
+          freeze('ترتیب چرخه چک با ارائه هم‌خوان نیست؛ فریز شد.');
+        }
       }
     }
 

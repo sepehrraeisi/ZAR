@@ -746,4 +746,197 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
     expect(bankBal(h.repo, 'A'), beforeBank);
     h.db.close();
   });
+
+  String canonicalSqlite(ZarAccountingSqlite db) {
+    Object dump(String sql) {
+      final rows = [
+        for (final r in db.rawDatabase.select(sql))
+          jsonDecode(jsonEncode(Map<String, Object?>.from(r))),
+      ];
+      rows.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
+      return rows;
+    }
+
+    return jsonEncode({
+      'events': dump('SELECT * FROM zar_acct_events'),
+      'journals': dump('SELECT * FROM zar_acct_journals'),
+      'lines': dump('SELECT * FROM zar_acct_journal_lines'),
+      'movements': dump('SELECT * FROM zar_acct_movements'),
+      'obligations': dump('SELECT * FROM zar_acct_obligations'),
+      'fulfilments': dump('SELECT * FROM zar_acct_obligation_fulfilments'),
+    });
+  }
+
+  test('H-R5c transfer-return same-aggregate snapshot freeze keeps complete identity', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('tret');
+    seedBanks(h.writer, pb!.userId);
+    await drainReady(h);
+    for (final row in [('XA', '20000000'), ('XB', '15000000')]) {
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.bankTransferInitiate,
+        payload: {
+          'transferId': row.$1,
+          'sourceKind': 'bank',
+          'sourceId': 'A',
+          'destinationKind': 'cashbox',
+          'destinationId': cash,
+          'amountToman': row.$2,
+          'sourceDebitEvidenceRef': 'src-${row.$1}',
+          'sourceDebitConfirmed': true,
+        },
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'tret-init-${row.$1}',
+      );
+      await drainReady(h);
+    }
+    for (final id in ['XA', 'XB']) {
+      final init =
+          h.repo.memoryStore.e2hCatalog.transfers[id]!.initiationEventId;
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.bankTransferReturn,
+        payload: {
+          'transferId': id,
+          'originalEventId': init,
+          'evidenceRef': 'ret-$id',
+        },
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'tret-ret-$id',
+      );
+      await drainReady(h);
+    }
+    expect(bankBal(h.repo, 'A'), BigInt.from(50000000));
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final before = canonicalSqlite(h.db);
+    final corrupted = jsonDecode(jsonEncode(snap)) as Map<String, Object?>;
+    final journals = [
+      for (final raw in (corrupted['journals'] as List? ?? const []))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    var swapped = 0;
+    for (final row in journals) {
+      final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+      final lines = [
+        for (final raw in (data['lines'] as List? ?? const []))
+          Map<String, Object?>.from(raw as Map),
+      ];
+      var isReturn = false;
+      for (final line in lines) {
+        if ('${line['accountRole']}' == 'bank:A' &&
+            ('${line['debitToman']}' == '20000000' ||
+                '${line['debitToman']}' == '15000000')) {
+          isReturn = true;
+        }
+      }
+      if (!isReturn) continue;
+      for (final line in lines) {
+        if ('${line['debitToman']}' == '20000000') {
+          line['debitToman'] = '19000000';
+          swapped++;
+        } else if ('${line['debitToman']}' == '15000000') {
+          line['debitToman'] = '16000000';
+          swapped++;
+        } else if ('${line['creditToman']}' == '20000000') {
+          line['creditToman'] = '19000000';
+          swapped++;
+        } else if ('${line['creditToman']}' == '15000000') {
+          line['creditToman'] = '16000000';
+          swapped++;
+        }
+      }
+      data['lines'] = lines;
+      row['data'] = data;
+    }
+    expect(swapped, 4);
+    corrupted['journals'] = journals;
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        corrupted,
+        workspaceId: pb!.workspaceId,
+      ),
+      throwsA(anything),
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(canonicalSqlite(h.db), before);
+    expect(bankBal(h.repo, 'A'), BigInt.from(50000000));
+    h.db.close();
+  });
+
+  test('H-R5c two same-person openings remint without substitution', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('remap');
+    seedBanks(h.writer, pb!.userId);
+    h.writer.postOpeningReceivable(
+      personId: 'C1',
+      amountToman: BigInt.from(20000000),
+      actorId: pb!.userId,
+      effectiveAt: day,
+      idempotencyKey: 'remap-oar-a',
+    );
+    h.writer.postOpeningReceivable(
+      personId: 'C1',
+      amountToman: BigInt.from(20000000),
+      actorId: pb!.userId,
+      effectiveAt: day,
+      idempotencyKey: 'remap-oar-b',
+    );
+    h.writer.postOpeningReceivable(
+      personId: 'C1',
+      amountToman: BigInt.from(15000000),
+      actorId: pb!.userId,
+      effectiveAt: day,
+      idempotencyKey: 'remap-oar-c',
+    );
+    final target = h.repo.memoryStore.obligations.values.firstWhere(
+      (o) =>
+          o.personId == 'C1' &&
+          o.isRecognizedReceivable &&
+          o.originalQuantity == '20000000' &&
+          h.db.obligationOpeningIdempotencyKey(o.obligationId) == 'remap-oar-a',
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkReceive,
+      payload: {
+        'checkId': 'RM',
+        'personId': 'C1',
+        'obligationId': target.obligationId,
+        'bankAccountId': 'A',
+        'amountToman': '20000000',
+        'issuerId': 'c1',
+        'drawerBank': 'melli',
+        'series': '1',
+        'number': 'rm',
+      },
+      actorId: pb!.userId,
+      effectiveAt: day.add(const Duration(minutes: 1)),
+      idempotencyKey: 'remap-rcv',
+    );
+    await drainReady(h);
+    final remaining = [
+      for (final o in h.repo.memoryStore.obligations.values)
+        if (o.personId == 'C1' && o.isRecognizedReceivable)
+          (
+            idem: h.db.obligationOpeningIdempotencyKey(o.obligationId),
+            remaining: o.remainingQuantity,
+            original: o.originalQuantity,
+          ),
+    ];
+    expect(
+      remaining.where((r) => r.idem == 'remap-oar-a').single.remaining,
+      '0',
+    );
+    expect(
+      remaining.where((r) => r.idem == 'remap-oar-b').single.remaining,
+      '20000000',
+    );
+    expect(
+      remaining.where((r) => r.idem == 'remap-oar-c').single.remaining,
+      '15000000',
+    );
+    h.db.close();
+  });
 }

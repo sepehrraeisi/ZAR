@@ -264,6 +264,7 @@ class ZarE2hCheckRecord {
     this.clearanceEventId,
     this.closingEventId,
     this.originAt,
+    this.presentedAt,
     this.closedAt,
   });
 
@@ -283,6 +284,7 @@ class ZarE2hCheckRecord {
   final String? closingEventId;
 
   final DateTime? originAt;
+  final DateTime? presentedAt;
   final DateTime? closedAt;
 
   bool get isOutstanding =>
@@ -302,6 +304,7 @@ class ZarE2hCheckRecord {
     bool? presented,
     String? clearanceEventId,
     String? closingEventId,
+    DateTime? presentedAt,
     DateTime? closedAt,
   }) => ZarE2hCheckRecord(
     workspaceId: workspaceId,
@@ -319,6 +322,7 @@ class ZarE2hCheckRecord {
     clearanceEventId: clearanceEventId ?? this.clearanceEventId,
     closingEventId: closingEventId ?? this.closingEventId,
     originAt: originAt,
+    presentedAt: presentedAt ?? this.presentedAt,
     closedAt: closedAt ?? this.closedAt,
   );
 
@@ -338,6 +342,7 @@ class ZarE2hCheckRecord {
     'clearanceEventId': clearanceEventId,
     'closingEventId': closingEventId,
     'originAt': originAt?.toUtc().toIso8601String(),
+    'presentedAt': presentedAt?.toUtc().toIso8601String(),
     'closedAt': closedAt?.toUtc().toIso8601String(),
   };
 
@@ -359,6 +364,9 @@ class ZarE2hCheckRecord {
         closingEventId: map['closingEventId'] as String?,
         originAt: map['originAt'] is String
             ? DateTime.parse(map['originAt'] as String).toUtc()
+            : null,
+        presentedAt: map['presentedAt'] is String
+            ? DateTime.parse(map['presentedAt'] as String).toUtc()
             : null,
         closedAt: map['closedAt'] is String
             ? DateTime.parse(map['closedAt'] as String).toUtc()
