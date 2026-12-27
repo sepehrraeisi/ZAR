@@ -286,6 +286,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-14 independent implementation review | [`6522523371`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6522523371) — **NOT ACCEPTED** on reviewed engineering `91e80ea…` |
 | E2-TX-14 correction engineering SHA / tree | `2f52d17b63b9d7a424fe807c79e8f842b2781aeb` / `43a5de9f77ec8beb9f70c9d8328863a4d552c89e` — NOT ACCEPTED pending independent review of consolidated corrections |
 | E2-TX-14 correction evidence documentation SHA | `271cd2991073892aff84262c0930568702d6967e` — docs-only vs engineering `2f52d17…`; not a recursive CI pin |
+| E2-TX-14 correction documentation pointer | `68170c78bac91350146abcc6d4f8b8a5a7034fad` — records evidence SHA `271cd29…`; docs-only; not a recursive CI pin |
 | E2-TX-core corrected-scope documentation SHA | `63b643f584700025dae9bf8e6a5286ed23d9c959` — docs-only vs historical pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd`; not a recursive CI pin |
 | E2-G formal closure documentation SHA | `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only vs reviewed pointer `4cc86df…`; not a recursive CI pin |
 | E2-H historical uncorrected scope review | [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET** on pointer `17434a40e3e17b48679347daad554a13ce8a2762` / blob `cffe696e620a398854abe2955c77b2e32ad3e7cf`; H-S1–H-S5 required |
