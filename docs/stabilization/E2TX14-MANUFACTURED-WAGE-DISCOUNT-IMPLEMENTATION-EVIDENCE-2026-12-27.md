@@ -38,6 +38,7 @@
 | Historical exact-engineering CI pin | Draft [#245](https://github.com/sepehrraeisi/ZAR/pull/245) @ `91e80ea…` — preserved |
 | Correction engineering SHA | `2f52d17b63b9d7a424fe807c79e8f842b2781aeb` |
 | Correction engineering tree | `43a5de9f77ec8beb9f70c9d8328863a4d552c89e` |
+| Correction evidence documentation SHA | `271cd2991073892aff84262c0930568702d6967e` — recorded by the later documentation pointer |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
 | Correction exact-engineering CI pin (do not merge) | Draft [#246](https://github.com/sepehrraeisi/ZAR/pull/246) @ `2f52d17…`, base `feature/e2c2-exact-weight-quotation` |
