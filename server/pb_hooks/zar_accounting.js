@@ -30,6 +30,13 @@ try {
   zarAcctE2h = require('./zar_accounting_e2h.js');
 }
 
+let zarAcctTx14;
+try {
+  zarAcctTx14 = require(`${__hooks}/zar_accounting_tx14.js`);
+} catch (_) {
+  zarAcctTx14 = require('./zar_accounting_tx14.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -2428,6 +2435,19 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         );
         assetKey = manufacturedBind.identityKey;
         qty = manufacturedBind.sealedNetAlloyGrams;
+        if (zarAcctTx14.zarTx14Enabled(app)) {
+          zarAcctTx14.zarTx14RejectDeferredCost(payload);
+          const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+            app,
+            workspaceId,
+            manufacturedBind.snapshotId,
+            assetKey,
+          );
+          const components =
+            zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+          zarAcctTx14.zarTx14AssertClientSplitMatches(payload, components);
+          zarAcctTx14.zarTx14AssertAgreed(payload, components);
+        }
       } else {
         qty = zarAccountingCanonicalQuantity(
           app,
@@ -2499,6 +2519,25 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.amountToman,
         'amountToman',
       );
+      if (manufacturedBind && zarAcctTx14.zarTx14Enabled(app)) {
+        if (side === 'sell') {
+          zarAcctTx14.zarTx14EnsureWageAccount(app, workspaceId);
+        }
+        const components = zarAcctTx14.zarTx14ComponentsFromSnapshotData(
+          zarAcctTx14.zarTx14RequireSnapshot(
+            app,
+            workspaceId,
+            manufacturedBind.snapshotId,
+            assetKey,
+          ),
+        );
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, components);
+        if (consideration !== components.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'agreed amount must equal the sealed pre-tax commercial total.',
+          );
+        }
+      }
       const assetDir = side === 'buy' ? 'receive' : 'deliver';
       const moneyDir = side === 'buy' ? 'deliver' : 'receive';
       // Unfulfilled trade: obligations only — no AR/AP recognition.
@@ -3030,6 +3069,29 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
           'simultaneous settle on manufactured purchase receipt is not supported.',
         );
       }
+      if (isManufacturedPiece && zarAcctTx14.zarTx14Enabled(app)) {
+        zarAcctTx14.zarTx14RejectDeferredCost(payload);
+        const snapshotId = String(odata.pricingSnapshotId || '').trim();
+        if (!snapshotId) {
+          throw new BadRequestError(
+            'TX-14 manufactured delivery requires pricingSnapshotId lineage.',
+          );
+        }
+        const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+          app,
+          workspaceId,
+          snapshotId,
+          assetKey,
+        );
+        const buyOrSaleComponents =
+          zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, buyOrSaleComponents);
+        if (String(totalMoney) !== buyOrSaleComponents.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'TX-14 consideration must equal sealed agreed amount.',
+          );
+        }
+      }
 
       const allObl = zarAccountingListWorkspaceObligations(app, workspaceId);
       const tradeOpen = allObl.filter(
@@ -3393,12 +3455,53 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         creditToman: '0',
         personId: personId,
       });
-      lines.push({
-        accountId: zarAccountingRevenueAccountIdForAssetKey(assetKey),
-        accountRole: 'revenue_sales',
-        debitToman: '0',
-        creditToman: revenue,
-      });
+      let tx14Components = null;
+      if (isManufacturedPiece && zarAcctTx14.zarTx14Enabled(app)) {
+        zarAcctTx14.zarTx14RejectDeferredCost(payload);
+        zarAcctTx14.zarTx14EnsureWageAccount(app, workspaceId);
+        const snapshotId = String(odata.pricingSnapshotId || '').trim();
+        if (!snapshotId) {
+          throw new BadRequestError(
+            'TX-14 manufactured sale delivery requires pricingSnapshotId lineage.',
+          );
+        }
+        const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+          app,
+          workspaceId,
+          snapshotId,
+          assetKey,
+        );
+        tx14Components = zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, tx14Components);
+        if (revenue !== tx14Components.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'TX-14 sale recognition must equal sealed agreed consideration.',
+          );
+        }
+        if (tx14Components.goodsNetToman !== '0') {
+          lines.push({
+            accountId: 'acct-4100',
+            accountRole: 'revenue_sales',
+            debitToman: '0',
+            creditToman: tx14Components.goodsNetToman,
+          });
+        }
+        if (tx14Components.labourToman !== '0') {
+          lines.push({
+            accountId: 'acct-4500',
+            accountRole: 'revenue_wage',
+            debitToman: '0',
+            creditToman: tx14Components.labourToman,
+          });
+        }
+      } else {
+        lines.push({
+          accountId: zarAccountingRevenueAccountIdForAssetKey(assetKey),
+          accountRole: 'revenue_sales',
+          debitToman: '0',
+          creditToman: revenue,
+        });
+      }
 
       const movements = [
         {
@@ -3565,7 +3668,24 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
 
       zarAccountingAssertBalanced(lines);
       return {
-        journals: [{ documentNumberPrefix: 'DLV-SELL', lines: lines }],
+        journals: [
+          {
+            documentNumberPrefix: 'DLV-SELL',
+            lines: lines,
+            memo: tx14Components
+              ? 'tx14:1;goodsNet=' +
+                tx14Components.goodsNetToman +
+                ';labour=' +
+                tx14Components.labourToman +
+                ';discount=' +
+                tx14Components.discountToman +
+                ';agreed=' +
+                tx14Components.agreedConsiderationToman +
+                ';snapshot=' +
+                String(odata.pricingSnapshotId || '')
+              : null,
+          },
+        ],
         movements: movements,
         obligations: obligations,
         costLayers: [
@@ -4206,6 +4326,7 @@ function post(e) {
           engineVersion: 'acct-engine-p3a',
           actorId: auth.id,
           reversesJournalId: journal.reversesJournalId || null,
+          memo: journal.memo || null,
           lines: journal.lines,
         });
         rec.set('revision', 1);
@@ -4321,6 +4442,7 @@ function zarAccountingRoleToAccountId(role) {
     inventory_coin: 'acct-1420',
     inventory_jewelry: 'acct-1430',
     revenue_jewelry: 'acct-4600',
+    revenue_wage: 'acct-4500',
     ar_control: 'acct-1500',
     supplier_advances: 'acct-1600',
     ap_control: 'acct-2100',
@@ -4904,6 +5026,41 @@ function injectCorruption(e) {
     }
     return e.json(200, { injected: true, kind: kind, truncated: true });
   }
+  if (kind === 'tx14ComponentSwap') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let swapped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let goods = null;
+      let wage = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const accountId = String(line.accountId || line.account_id || '');
+        const role = String(line.accountRole || '');
+        if (accountId === 'acct-4100' || role === 'revenue_sales') goods = line;
+        if (accountId === 'acct-4500' || role === 'revenue_wage') wage = line;
+      }
+      if (!goods || !wage) continue;
+      // Mission corruption witness: move 500,000 from wage into goods while
+      // keeping the journal total, AR, and piece quantity unchanged.
+      goods.creditToman = '10000000';
+      wage.creditToman = '1000000';
+      data.lines = lines;
+      rec.set('data', data);
+      e.app.save(rec);
+      swapped += 1;
+    }
+    if (swapped === 0) {
+      throw new BadRequestError('no TX-14 goods/wage journal found to swap.');
+    }
+    return e.json(200, { injected: true, kind: kind, swapped: swapped });
+  }
   throw new BadRequestError('unsupported corruption injection kind.');
 }
 
@@ -5012,6 +5169,29 @@ function seedManufactured(e) {
           ? String(nestedSnap.contractualConsiderationToman)
           : null,
     sealedAt: String(body.snapshotSealedAt || nestedSnap.sealedAt || ''),
+    pricing:
+      nestedSnap.pricing && typeof nestedSnap.pricing === 'object'
+        ? nestedSnap.pricing
+        : body.pricing && typeof body.pricing === 'object'
+          ? body.pricing
+          : null,
+    materialRefToman:
+      body.materialRefToman || nestedSnap.materialRefToman || null,
+    nonMetalCommercialToman:
+      body.nonMetalCommercialToman ||
+      nestedSnap.nonMetalCommercialToman ||
+      null,
+    labourToman: body.labourToman || nestedSnap.labourToman || null,
+    markupToman: body.markupToman || nestedSnap.markupToman || null,
+    discountToman: body.discountToman || nestedSnap.discountToman || null,
+    preTaxCommercialToman:
+      body.preTaxCommercialToman || nestedSnap.preTaxCommercialToman || null,
+    taxInclusivePreviewToman:
+      body.taxInclusivePreviewToman ||
+      nestedSnap.taxInclusivePreviewToman ||
+      null,
+    hypotheticalTaxToman:
+      body.hypotheticalTaxToman || nestedSnap.hypotheticalTaxToman || null,
   };
   if (!snapshotBody.snapshotId) {
     throw new BadRequestError('snapshotId required for manufactured seed.');

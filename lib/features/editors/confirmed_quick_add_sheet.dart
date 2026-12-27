@@ -38,6 +38,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.cashboxes = const [],
     this.preferredCashboxId,
     this.enabledTradingAssetLabels,
+    this.manufacturedCommercialPreview,
   });
   final List<AppPerson> people;
   final Future<void> Function(QuickAddDraft draft) onSave;
@@ -63,6 +64,9 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
 
   /// Industry-adaptive filter (null = full catalog). Cash/settlement tools stay available.
   final List<String>? enabledTradingAssetLabels;
+
+  /// Optional TX-14 commercial component lines for manufactured Quick Add.
+  final List<String> Function(String pieceId)? manufacturedCommercialPreview;
   @override
   State<ConfirmedQuickAddSheet> createState() => _ConfirmedQuickAddSheetState();
 }
@@ -123,6 +127,9 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   bool get _isGold => _asset == 'طلا';
   bool get _isSilver => _asset == 'نقره';
   bool get _isJewelry => _asset == 'جواهر';
+  bool get _isManufactured =>
+      _asset == 'طلای ساخته‌شده' ||
+      (_asset ?? '').startsWith('mgold:piece:');
   bool get _isWeightMetal => _isGold || _isSilver;
   bool get _isCash => _asset == 'وجه نقد';
   bool get _isCurrency => _asset == 'ارز' || _isCash;
@@ -885,6 +892,22 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
         return '$identity\nارزش اختیاری: ${toPersianNumberText(pricing.totalToman.wholeTomans.toString())} تومان';
       }
       return identity;
+    }
+    if (_isManufactured) {
+      final pieceId = _fineness.text.trim();
+      final preview = widget.manufacturedCommercialPreview?.call(pieceId) ??
+          const <String>[];
+      final agreed = (_agreedConsideration.text.trim().isNotEmpty
+              ? _agreedConsideration.text
+              : _rate.text)
+          .trim();
+      return [
+        _person!.name,
+        'طلای ساخته‌شده $pieceId',
+        ...preview,
+        if (agreed.isNotEmpty)
+          'مبلغ توافقی نهایی: ${toPersianNumberText(normalizeDecimal(agreed).split('.').first)} تومان',
+      ].join('\n');
     }
     if (_isSilver) {
       final fineness = normalizeGoldFineness(_fineness.text);

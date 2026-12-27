@@ -26,6 +26,7 @@ abstract final class ZarAccountRoleMap {
       ZarAccountSystemRole.inventorySilver => 'acct-1410',
       ZarAccountSystemRole.inventoryJewelry => 'acct-1430',
       ZarAccountSystemRole.revenueJewelry => 'acct-4600',
+      ZarAccountSystemRole.revenueWage => 'acct-4500',
       ZarAccountSystemRole.arControl => 'acct-1500',
       ZarAccountSystemRole.supplierAdvances => 'acct-1600',
       ZarAccountSystemRole.apControl => 'acct-2100',

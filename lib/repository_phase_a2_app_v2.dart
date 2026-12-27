@@ -2107,6 +2107,35 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         initialPersonId: initialPersonId,
         initialDate: initialDate,
         enabledTradingAssetLabels: enabledAssetLabels,
+        manufacturedCommercialPreview: (pieceId) {
+          if (!ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled) {
+            return const <String>[];
+          }
+          final repo = _accountingRepo;
+          if (repo == null || !repo.isReady) return const <String>[];
+          try {
+            final identity = ZarAssetIdentity.manufacturedPiece(pieceId);
+            final perms = _resolveFinancialPermissions();
+            final snapshotId = repo.db.latestAuthorizedManufacturedPricingSnapshotId(
+              boundWorkspaceId: widget.businessId,
+              identityKey: identity.key,
+              actorId: _actorId,
+              trustedPermissions: perms,
+            );
+            if (snapshotId == null) return const <String>[];
+            final snap = repo.db.loadAuthorizedManufacturedPricingSnapshot(
+              boundWorkspaceId: widget.businessId,
+              snapshotId: snapshotId,
+              actorId: _actorId,
+              trustedPermissions: perms,
+            );
+            if (snap == null) return const <String>[];
+            return ZarManufacturedTx14Posting.componentsFromSnapshot(snap)
+                .persianConfirmationLines();
+          } on Object {
+            return const <String>[];
+          }
+        },
         onSave: (draft) => _saveQuickAddDraftOrThrow(
           draft,
           onSaved: (id) => savedRecordId = id,

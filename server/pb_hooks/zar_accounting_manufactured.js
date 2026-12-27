@@ -9,6 +9,13 @@ try {
   zarAcctMath = require('./zar_accounting_math.js');
 }
 
+let zarAcctTx14;
+try {
+  zarAcctTx14 = require(`${__hooks}/zar_accounting_tx14.js`);
+} catch (_) {
+  zarAcctTx14 = require('./zar_accounting_tx14.js');
+}
+
 const DEFERRED_MSG =
   'manufactured gold financial posting is not supported on PocketBase (deferred to B5).';
 
@@ -378,6 +385,43 @@ function zarManufacturedBindAgreement(app, workspaceId, payload, side) {
       'manufactured agreement quantity must equal sealed netAlloyGrams.',
     );
   }
+  if (
+    String(side || '') === 'sell' &&
+    zarAcctTx14.zarTx14Enabled(app)
+  ) {
+    let page = 0;
+    while (true) {
+      const rows = app.findRecordsByFilter(
+        'zar_accounting_obligations',
+        'workspace = {:ws}',
+        'id',
+        200,
+        page * 200,
+        { ws: workspaceId },
+      );
+      const batch = rows || [];
+      for (let i = 0; i < batch.length; i++) {
+        const data = zarManufacturedPlainData(batch[i].get('data'));
+        const key = String(
+          data.assetIdentityKey || data.asset_identity_key || '',
+        );
+        if (key !== identityKey) continue;
+        if (String(data.direction || '') !== 'deliver') continue;
+        const kind = String(data.economicKind || data.economic_kind || '');
+        if (kind !== 'executoryTrade') continue;
+        const rem = String(
+          data.remainingQuantity || data.remaining_quantity || '0',
+        );
+        if (rem !== '0' && rem !== '0.000') {
+          throw new BadRequestError(
+            'conflicting manufactured unique-piece sale agreement.',
+          );
+        }
+      }
+      if (batch.length < 200) break;
+      page += 1;
+    }
+  }
   return {
     identityKey: identityKey,
     snapshotId: snapshotId,
@@ -640,6 +684,40 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
         : null,
     sealedAt: snapshot.sealedAt || new Date().toISOString(),
   };
+  const pricing =
+    snapshot.pricing && typeof snapshot.pricing === 'object'
+      ? snapshot.pricing
+      : snapshot;
+  if (pricing.labourToman != null || pricing.materialRefToman != null) {
+    data.pricing = pricing.materialRefToman != null || pricing.labourToman != null
+      ? pricing
+      : snapshot.pricing;
+    data.materialToman = String(
+      pricing.materialRefToman != null
+        ? pricing.materialRefToman
+        : pricing.materialToman || '0',
+    );
+    data.nonMetalToman = String(
+      pricing.nonMetalCommercialToman != null
+        ? pricing.nonMetalCommercialToman
+        : pricing.nonMetalToman || '0',
+    );
+    data.labourToman = String(pricing.labourToman || '0');
+    data.markupToman = String(pricing.markupToman || '0');
+    data.discountToman = String(pricing.discountToman || '0');
+    data.preTaxCommercialToman = String(
+      pricing.preTaxCommercialToman != null
+        ? pricing.preTaxCommercialToman
+        : snapshot.contractualConsiderationToman || '0',
+    );
+    if (zarAcctTx14 && zarAcctTx14.zarTx14Enabled(app)) {
+      zarAcctTx14.zarTx14ComponentsFromSnapshotData(data);
+    }
+  } else if (zarAcctTx14 && zarAcctTx14.zarTx14Enabled(app)) {
+    throw new BadRequestError(
+      'TX-14 snapshot upsert requires sealed commercial components.',
+    );
+  }
   const col = app.findCollectionByNameOrId('zar_manufactured_pricing_snapshots');
   let existing = null;
   try {

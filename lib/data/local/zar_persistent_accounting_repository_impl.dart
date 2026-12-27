@@ -145,6 +145,16 @@ class ZarPersistentAccountingRepository {
     _engine = ZarPostAccountingEvent(store);
   }
 
+  void _validateTx14IfBound() {
+    final store = _store;
+    if (store == null) return;
+    if (store.manufacturedPurchaseAuthority == null ||
+        store.manufacturedAuthSession == null) {
+      return;
+    }
+    ZarManufacturedTx14Reconstruct.validate(store);
+  }
+
   /// Bind trusted session permissions for manufactured catalog/pricing reads.
   void bindManufacturedAuthSession(ZarUserPermissionSnapshot permissions) {
     final store = _store;
@@ -152,6 +162,7 @@ class ZarPersistentAccountingRepository {
       throw const FormatException('مخزن حسابداری آماده نیست.');
     }
     store.manufacturedAuthSession = permissions;
+    _validateTx14IfBound();
   }
 
   /// Isolated/lab helper: membership + explicit posting grant in one step.
@@ -788,6 +799,7 @@ ON CONFLICT(id) DO UPDATE SET
     store.financialPosterIds
       ..clear()
       ..addAll(posters);
+    _validateTx14IfBound();
   }
 
   /// Authoritative C3 eligibility from persisted industry config.

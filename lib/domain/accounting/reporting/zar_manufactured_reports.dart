@@ -111,6 +111,18 @@ abstract final class ZarManufacturedReports {
       recognizedReceivableToman: ar,
       recognizedPayableToman: ap,
       recognizedRevenueToman: profitability.totalRevenueToman,
+      recognizedGoodsRevenueToman: _netComponentRevenue(
+        store,
+        scope: scope,
+        asOf: asOf,
+        wage: false,
+      ),
+      recognizedWageRevenueToman: _netComponentRevenue(
+        store,
+        scope: scope,
+        asOf: asOf,
+        wage: true,
+      ),
       actualSidCogsToman: profitability.totalCogsToman,
       grossProfitToman: profitability.totalGrossProfitToman,
       completeness: incomplete
@@ -120,6 +132,86 @@ abstract final class ZarManufacturedReports {
           ? 'شواهد مصنوعات ناقص است؛ صفر پولی به‌جای مقدار ناموجود گذاشته نشده است.'
           : null,
     );
+  }
+
+  static BigInt _accountNetCredit(
+    ZarAccountingLedgerStore store, {
+    required String code,
+    required ZarAccountingEffectScope scope,
+    DateTime? asOf,
+  }) {
+    final ids = store.accounts.values
+        .where((a) => a.workspaceId == store.workspaceId && a.code == code)
+        .map((a) => a.accountId)
+        .toSet();
+    var credit = BigInt.zero;
+    var debit = BigInt.zero;
+    for (final j in store.journals.values) {
+      if (j.workspaceId != store.workspaceId) continue;
+      if (j.status != ZarJournalStatus.posted) continue;
+      if (!store.includesEvent(j.eventId, scope)) continue;
+      if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
+      for (final line in j.lines) {
+        if (!ids.contains(line.accountId)) continue;
+        credit += line.creditToman;
+        debit += line.debitToman;
+      }
+    }
+    return credit - debit;
+  }
+
+  /// Net goods/wage after the accepted contra-revenue return convention.
+  ///
+  /// Original 4100/4500 credits stay on those accounts. Full unique-piece
+  /// returns debit 4190 for the original consideration. Net component oracles
+  /// allocate that return using the original sale journal lineage.
+  static BigInt _netComponentRevenue(
+    ZarAccountingLedgerStore store, {
+    required ZarAccountingEffectScope scope,
+    DateTime? asOf,
+    required bool wage,
+  }) {
+    final code = wage ? '4500' : '4100';
+    var net = _accountNetCredit(
+      store,
+      code: code,
+      scope: scope,
+      asOf: asOf,
+    );
+    for (final event in store.events.values) {
+      if (event.economicType != ZarSettlementEconomicType.saleReturn) continue;
+      if (!store.includesEvent(event.eventId, scope)) continue;
+      if (asOf != null && event.effectiveAt.isAfter(asOf)) continue;
+      final originalId = _returnOfOriginalEventId(store, event.eventId);
+      if (originalId == null) continue;
+      var goods = BigInt.zero;
+      var wageAmt = BigInt.zero;
+      var tx14 = false;
+      for (final j in store.journals.values) {
+        if (j.eventId != originalId) continue;
+        if ((j.memo ?? '').contains('tx14:1')) tx14 = true;
+        for (final line in j.lines) {
+          final acct = store.accounts[line.accountId];
+          if (acct?.code == '4100') goods += line.creditToman;
+          if (acct?.code == '4500') wageAmt += line.creditToman;
+        }
+      }
+      if (!tx14 && wageAmt == BigInt.zero) {
+        // Accepted B4 one-amount posting: the whole return belongs to goods.
+        if (!wage) {
+          for (final j in store.journals.values) {
+            if (j.eventId != event.eventId) continue;
+            for (final line in j.lines) {
+              final acct = store.accounts[line.accountId];
+              if (acct?.code == '4190') net -= line.debitToman;
+            }
+          }
+        }
+        continue;
+      }
+      net -= wage ? wageAmt : goods;
+    }
+    return net;
   }
 
   /// Cashbox/inventory rows for manufactured identities only.
@@ -623,6 +715,8 @@ class ZarManufacturedDashboardReport {
     required this.actualSidCogsToman,
     required this.grossProfitToman,
     required this.completeness,
+    this.recognizedGoodsRevenueToman,
+    this.recognizedWageRevenueToman,
     this.note,
   });
 
@@ -637,6 +731,10 @@ class ZarManufacturedDashboardReport {
   final BigInt recognizedReceivableToman;
   final BigInt recognizedPayableToman;
   final BigInt recognizedRevenueToman;
+  /// Goods revenue on 4100. Not legal margin.
+  final BigInt? recognizedGoodsRevenueToman;
+  /// Wage income on 4500. Distinct from managerial gross profit.
+  final BigInt? recognizedWageRevenueToman;
   final BigInt actualSidCogsToman;
   final BigInt grossProfitToman;
   final ZarReportCompleteness completeness;

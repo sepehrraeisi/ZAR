@@ -439,6 +439,94 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
+  /// Ensures dedicated manufactured wage-income account 4500.
+  /// Seed existence is not authorization. Fail-closed on conflict.
+  /// Does not rewrite incompatible accounts or steal occupied identities.
+  bool ensureManufacturedWageRevenueAccount() {
+    _assertUniqueJewelryAccountBinding(
+      code: '4500',
+      role: ZarAccountSystemRole.revenueWage,
+      expectedAccountId: 'acct-4500',
+    );
+    ZarAccount? byCode;
+    ZarAccount? byRole;
+    for (final a in accounts.values) {
+      if (a.workspaceId != workspaceId) continue;
+      if (a.code == '4500') byCode = a;
+      if ((a.systemRole ?? '').trim() == ZarAccountSystemRole.revenueWage) {
+        byRole = a;
+      }
+    }
+    if (byRole != null && byRole.code != '4500') {
+      throw const FormatException(
+        'نقش درآمد اجرت به حساب دیگری نگاشت شده؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode != null) {
+      if (byCode.accountId != 'acct-4500') {
+        throw const FormatException(
+          'شناسه حساب ۴۵۰۰ با نگاشت درآمد اجرت هم‌خوان نیست؛ ثبت مسدود شد.',
+        );
+      }
+      if (accounts.containsKey('acct-4500') &&
+          accounts['acct-4500']!.code != '4500') {
+        throw const FormatException(
+          'شناسه حساب ۴۵۰۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
+        );
+      }
+      if (byCode.accountType != ZarAccountType.revenue ||
+          byCode.normalBalance != ZarNormalBalance.credit ||
+          byCode.name.trim() != 'درآمد اجرت' ||
+          (byCode.parentAccountId ?? '') != 'acct-4000') {
+        throw const FormatException(
+          'حساب ۴۵۰۰ با نگاشت درآمد اجرت ناسازگار است؛ ثبت مسدود شد.',
+        );
+      }
+      _assertJewelryAccountPostable(byCode, '4500');
+      final role = (byCode.systemRole ?? '').trim();
+      if (role == ZarAccountSystemRole.revenueWage) return false;
+      if (role.isNotEmpty) {
+        throw const FormatException(
+          'حساب ۴۵۰۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+        );
+      }
+      accounts[byCode.accountId] = ZarAccount(
+        accountId: byCode.accountId,
+        workspaceId: byCode.workspaceId,
+        code: byCode.code,
+        name: byCode.name,
+        accountType: byCode.accountType,
+        normalBalance: byCode.normalBalance,
+        parentAccountId: byCode.parentAccountId,
+        controlAccount: byCode.controlAccount,
+        systemRole: ZarAccountSystemRole.revenueWage,
+        postingAllowed: byCode.postingAllowed,
+        active: byCode.active,
+      );
+      return true;
+    }
+    final occupied = accounts['acct-4500'];
+    if (occupied != null) {
+      throw const FormatException(
+        'شناسه حساب ۴۵۰۰ اشغال شده است؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+      );
+    }
+    accounts['acct-4500'] = ZarAccount(
+      accountId: 'acct-4500',
+      workspaceId: workspaceId,
+      code: '4500',
+      name: 'درآمد اجرت',
+      accountType: ZarAccountType.revenue,
+      normalBalance: ZarNormalBalance.credit,
+      parentAccountId: 'acct-4000',
+      controlAccount: false,
+      systemRole: ZarAccountSystemRole.revenueWage,
+      postingAllowed: true,
+      active: true,
+    );
+    return true;
+  }
+
   /// True when a coin movement journal still hits inventory gold (`1400`).
   /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
   /// until carrying can be proven. No silent migration.

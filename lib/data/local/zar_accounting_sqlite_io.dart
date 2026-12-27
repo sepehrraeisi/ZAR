@@ -873,6 +873,12 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'c4PolicyProvenance': dump(
         'SELECT * FROM zar_acct_c4_policy_provenance WHERE workspace_id = ?',
       ),
+      'mgoldCatalog': dump(
+        'SELECT * FROM zar_acct_mgold_catalog WHERE workspace_id = ?',
+      ),
+      'mgoldPricingSnapshots': dump(
+        'SELECT * FROM zar_acct_mgold_pricing_snapshots WHERE workspace_id = ?',
+      ),
     };
     if (includeUserPrefs) {
       out['userPrefs'] = dump(
@@ -1033,6 +1039,9 @@ WHERE account_id IN (
       'zar_acct_melted_lot_bindings',
       'zar_acct_melted_assays',
       'zar_acct_melted_lots',
+      if (backup.containsKey('mgoldCatalog')) 'zar_acct_mgold_catalog',
+      if (backup.containsKey('mgoldPricingSnapshots'))
+        'zar_acct_mgold_pricing_snapshots',
       if (restoreUserPrefs) 'zar_acct_user_prefs',
     ]) {
       _db.execute('DELETE FROM $table WHERE workspace_id = ?', [
@@ -1290,6 +1299,26 @@ WHERE account_id IN (
         'original_event_id',
         'reversed_by_event_id',
       ], 'c4PolicyProvenance');
+    }
+    if (backup.containsKey('mgoldCatalog')) {
+      insertRows('zar_acct_mgold_catalog', [
+        'workspace_id',
+        'identity_key',
+        'payload_json',
+        'sealed_at',
+        'actor_id',
+      ], 'mgoldCatalog');
+    }
+    if (backup.containsKey('mgoldPricingSnapshots')) {
+      insertRows('zar_acct_mgold_pricing_snapshots', [
+        'workspace_id',
+        'snapshot_id',
+        'identity_key',
+        'payload_json',
+        'content_fingerprint',
+        'captured_at',
+        'actor_id',
+      ], 'mgoldPricingSnapshots');
     }
     if (restoreUserPrefs) {
       insertRows('zar_acct_user_prefs', [
@@ -4206,6 +4235,10 @@ WHERE obligation_id = ? AND workspace_id = ?
 
     _hydrateJewelryCatalog(store, ws);
     _hydrateE2hCatalog(store, ws);
+    if (store.manufacturedPurchaseAuthority != null &&
+        store.manufacturedAuthSession != null) {
+      ZarManufacturedTx14Reconstruct.validate(store);
+    }
 
     if (local != null) {
       final codes = _db.select(

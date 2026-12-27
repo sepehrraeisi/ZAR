@@ -15,6 +15,7 @@ const BLOCKED_MANUAL_ROLES = {
   supplier_advances: true,
   sales_returns: true,
   revenue_sales: true,
+  revenue_wage: true,
 };
 
 const BLOCKED_MANUAL_IDS = {
@@ -31,6 +32,7 @@ const BLOCKED_MANUAL_IDS = {
   'acct-2200': true,
   'acct-2300': true,
   'acct-4100': true,
+  'acct-4500': true,
   'acct-4190': true,
   'acct-5000': true,
 };
@@ -422,7 +424,10 @@ function zarCorrBuildPhysicalReturn(h, app, workspaceId, payload, effectiveAt, s
           line.account_id === 'acct-4200' ||
           line.account_id === 'acct-4300' ||
           line.account_id === 'acct-4400' ||
-          line.account_id === 'acct-4600')
+          line.account_id === 'acct-4600' ||
+          role === 'revenue_wage' ||
+          line.accountId === 'acct-4500' ||
+          line.account_id === 'acct-4500')
       ) {
         originalConsideration = math.zarAcctAddIntString(originalConsideration, credit);
       }

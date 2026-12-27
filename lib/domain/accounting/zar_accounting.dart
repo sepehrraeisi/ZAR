@@ -31,6 +31,8 @@ export 'zar_c4_noloss_transformation.dart';
 export 'zar_manufactured_purchase_authority.dart';
 export 'zar_manufactured_purchase_binding.dart';
 export 'zar_manufactured_sale_binding.dart';
+export 'zar_manufactured_tx14_posting.dart';
+export 'zar_manufactured_tx14_reconstruct.dart';
 
 export 'zar_canonical_command.dart';
 export 'zar_canonical_live_writer.dart';

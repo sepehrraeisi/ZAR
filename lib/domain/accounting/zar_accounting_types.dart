@@ -158,6 +158,8 @@ abstract final class ZarAccountSystemRole {
   static const inventoryJewelry = 'inventory_jewelry';
   /// Dedicated jewelry sales revenue. Mapped to CoA 4600, never 4100/4400/4500.
   static const revenueJewelry = 'revenue_jewelry';
+  /// Manufactured wage income. Mapped to CoA 4500 only after workspace-safe validation.
+  static const revenueWage = 'revenue_wage';
   /// E2-H bank control. Mapped to CoA 1200 only when compatible.
   static const bankControl = 'bank_control';
   static const bankPrefix = 'bank:';

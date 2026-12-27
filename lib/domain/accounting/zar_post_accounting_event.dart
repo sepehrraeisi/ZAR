@@ -19,6 +19,7 @@ import 'zar_cost_layer_reconciliation.dart';
 import 'zar_journal.dart';
 import 'zar_manufactured_purchase_binding.dart';
 import 'zar_manufactured_sale_binding.dart';
+import 'zar_manufactured_tx14_posting.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -110,6 +111,11 @@ class ZarPostAccountingEvent {
         ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled) {
       store.ensureInventoryJewelryRole();
       store.ensureJewelryRevenueAccount();
+    }
+    if (ZarManufacturedTx14Posting.enabled) {
+      ZarManufacturedTx14Posting.rejectDeferredPostAcquisitionCost(
+        command.payload,
+      );
     }
 
     final now = DateTime.now().toUtc();
@@ -1840,6 +1846,27 @@ class ZarPostAccountingEvent {
       closedAt: updatedAsset.closedAt,
       allocatedConsiderationToman: (already + portion).toString(),
     );
+    if (ZarManufacturedTx14Posting.enabled &&
+        assetObl.assetIdentity.isManufacturedPiece) {
+      final snapshotId = (assetObl.pricingSnapshotId ?? '').trim();
+      if (snapshotId.isEmpty) {
+        throw const FormatException(
+          'تبار اسنپ‌شات خرید مصنوعات برای بهای تحصیل خالص موجود نیست.',
+        );
+      }
+      final snapshot = ZarManufacturedTx14Posting.requireAuthoritativeSnapshot(
+        store: store,
+        workspaceId: event.workspaceId,
+        identityKey: assetObl.assetIdentity.key,
+        pricingSnapshotId: snapshotId,
+        actorId: event.actorId,
+      );
+      ZarManufacturedTx14Posting.assertAgreedEqualsSealed(
+        snapshot: snapshot,
+        postedAmountToman: totalMoney,
+        sale: false,
+      );
+    }
     final invRole = ZarInventoryAccounting.inventoryRoleForAsset(
       assetObl.assetIdentity,
     );
@@ -2266,6 +2293,21 @@ class ZarPostAccountingEvent {
       ZarAccountSystemRole.customerAdvances,
     );
 
+    ZarManufacturedTx14Components? tx14;
+    if (ZarManufacturedTx14Posting.enabled &&
+        assetObl.assetIdentity.isManufacturedPiece) {
+      tx14 = ZarManufacturedTx14Posting.requireSaleDeliveryComponents(
+        store: store,
+        assetObl: assetObl,
+        actorId: event.actorId,
+      );
+      if (revenue != tx14.agreedConsiderationToman) {
+        throw const FormatException(
+          'شناسایی درآمد TX-14 باید کل مبلغ توافقی مهرشده باشد.',
+        );
+      }
+    }
+
     // Zero allocated COGS from rounding is valid — omit zero journal lines.
     final lines = <ZarJournalLine>[
       if (cogsAmount > BigInt.zero) ...[
@@ -2273,7 +2315,17 @@ class ZarPostAccountingEvent {
         _credit(inv.accountId, cogsAmount),
       ],
       _debit(ar.accountId, revenue, personId: assetObl.personId),
-      _credit(revenueAcct.accountId, revenue),
+      if (tx14 == null)
+        _credit(revenueAcct.accountId, revenue)
+      else ...[
+        if (tx14.goodsNetToman > BigInt.zero)
+          _credit(revenueAcct.accountId, tx14.goodsNetToman),
+        if (tx14.labourToman > BigInt.zero)
+          _credit(
+            store.requireRole(ZarAccountSystemRole.revenueWage).accountId,
+            tx14.labourToman,
+          ),
+      ],
     ];
 
     final obligationsUpdated = <ZarTradeObligation>[assetWithAlloc];
@@ -2439,9 +2491,12 @@ class ZarPostAccountingEvent {
       }
     }
 
-    final saleMemo = cogsAmount == BigInt.zero
+    final saleMemoBase = cogsAmount == BigInt.zero
         ? 'تحویل فروش، درآمد و بهای تمام‌شده;cogs:validZero'
         : 'تحویل فروش، درآمد و بهای تمام‌شده';
+    final saleMemo = tx14 == null
+        ? saleMemoBase
+        : '$saleMemoBase;${tx14.lineageMemo()}';
     if (assetObl.assetIdentity.isJewelryPiece) {
       final catalog = store.jewelryCatalog.require(
         assetObl.assetIdentity.jewelryPieceId ?? '',
