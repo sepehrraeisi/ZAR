@@ -134,10 +134,10 @@ Opening cash `100,000,000`. Acquire and pay P1 at SID `12,000,000`; cash `88,000
 
 | Step | Independent expected | Local Dart | PocketBase |
 | --- | --- | --- | --- |
-| Sale agreement | No revenue/COGS | Observed match | Observed match |
-| Delivery | AR `11,000,000`; `4100` `9,500,000`; `4500` `1,500,000`; COGS `12,000,000`; remaining carrying `0`; managerial margin `−1,000,000`; cash `88,000,000` | Observed match | Observed match |
-| Full collection | cash `99,000,000`; AR `0`; no second revenue/COGS | Observed match | Observed match |
-| Cutoff before/after delivery and collection | Agreement posts nothing; delivery recognizes once; collection does not re-recognize | Observed match | Covered by HTTP delivery/collection asserts |
+| Sale agreement | No revenue/COGS | Observed match | Observed match: `4100`/`4500` remain `0` |
+| Delivery | AR `11,000,000`; `4100` `9,500,000`; `4500` `1,500,000`; COGS `12,000,000`; remaining carrying `0`; managerial margin `−1,000,000`; cash `88,000,000` | Observed match | Partial: observed `4100` `9,500,000`, `4500` `1,500,000`, cash `88,000,000`. HTTP did **not** independently assert AR, COGS, remaining carrying, or managerial margin |
+| Full collection | cash `99,000,000`; AR `0`; no second revenue/COGS | Observed match | Partial: cash `99,000,000`; `4100`/`4500` unchanged. HTTP did **not** independently assert AR `0` |
+| Cutoff before/after delivery and collection | Agreement posts nothing; delivery recognizes once; collection does not re-recognize | Observed match via `asOf` dashboard and journal asserts | Partial: agreement/delivery/collection journal asserts; dedicated HTTP `asOf` cutoff query **NOT EXECUTED** |
 
 ### TX14-B — purchase discount
 
@@ -145,8 +145,8 @@ Opening cash `100,000,000`. Purchase `12,000,000`; discount `1,000,000`; agreed 
 
 | Step | Independent expected | Local Dart | PocketBase |
 | --- | --- | --- | --- |
-| Unpaid receive | inventory/SID/AP `11,000,000`; cash `100,000,000` | Observed match | Observed match |
-| Payment | AP `0`; cash `89,000,000` | Observed match | Observed match |
+| Unpaid receive | inventory/SID/AP `11,000,000`; cash `100,000,000` | Observed match | Partial: cash `100,000,000`; sales/wage `0`. HTTP did **not** independently assert inventory/SID/AP `11,000,000` |
+| Payment | AP `0`; cash `89,000,000` | Observed match | **NOT EXECUTED** as a dedicated HTTP TX14-B payment assert |
 | Sales/wage revenue | `0` | Observed match | Observed match |
 
 ### TX14-C — return before collection
@@ -155,7 +155,7 @@ After TX14-A delivery, full return of P1: owned P1; SID `12,000,000`; AR `0`; ne
 
 | Witness | Independent expected | Local Dart | PocketBase |
 | --- | --- | --- | --- |
-| Full return before collection | Piece/SID restored; AR `0`; net revenue/COGS `0`; cash `88,000,000` | Observed match | Observed match |
+| Full return before collection | Piece/SID restored; AR `0`; net revenue/COGS `0`; cash `88,000,000` | Observed match | Partial: cash `88,000,000`; contra-revenue `4190` `−11,000,000`. HTTP did **not** independently assert SID restore, AR `0`, or net goods/wage dashboard `0` |
 
 ### TX14-E — return after collection, then independent refund
 
@@ -163,8 +163,8 @@ After TX14-A collection: cash `99,000,000`; AR `0`. Return: SID `12,000,000`; ne
 
 | Witness | Independent expected | Local Dart | PocketBase |
 | --- | --- | --- | --- |
-| Return after collection | Refund liability `11,000,000`; cash unchanged | Observed match | Observed match on independent lab |
-| Independent refund | cash `88,000,000`; liability `0` | Observed match | Observed match |
+| Return after collection | Refund liability `11,000,000`; cash unchanged | Observed match | Partial: independent lab; cash remains `99,000,000` and a recognized payable exists. HTTP did **not** independently assert liability amount `11,000,000` or net goods/wage/COGS `0` |
+| Independent refund | cash `88,000,000`; liability `0` | Observed match | Partial: cash `88,000,000` after payable payment. HTTP did **not** independently assert liability closed |
 
 ### Negative oracles
 
@@ -185,7 +185,12 @@ After TX14-A collection: cash `99,000,000`; AR `0`. Return: SID `12,000,000`; ne
 
 ## 6. Product-path, HTTP, concurrency and recovery evidence
 
-Product-path evidence uses canonical Quick Add / `ZarFinancialCommands.postQuickAdd` and production Home/Cashbox/Person/Reports readers. Manufactured confirmation lists goods, wage, markup, discount and agreed amount from the authorized sealed snapshot. Confirmed components reach the writer. Existing B2 wage modes `none` / `fixed` / `weight` / `percent` posted from sealed snapshots. Simple/Professional dashboard amounts for goods, wage, AR and cash matched. Restricted denied reader did not receive the manufactured dashboard. Reports hub cards `درآمد کالای مصنوعات` and `درآمد اجرت` read the same ledger. Wage income is labeled separately from managerial/gross profit. Professional UI was not redesigned. GATE-06 remains OPEN.
+Product-path evidence uses canonical Quick Add / `ZarFinancialCommands.postQuickAdd` and production Home/Cashbox/Person/Reports readers. Manufactured confirmation lists goods, wage, markup, discount and agreed amount from the authorized sealed snapshot. Confirmed components reach the writer. Existing B2 wage modes `none` / `fixed` / `weight` / `percent` posted from sealed snapshots. Simple/Professional dashboard amounts for goods and wage matched at the query layer. Restricted denied reader did not receive the manufactured dashboard. Reports hub cards `درآمد کالای مصنوعات` and `درآمد اجرت` are wired to the same dashboard fields; dedicated widget render of those cards was **NOT EXECUTED**. Wage income is labeled separately from managerial/gross profit. Professional UI was not redesigned. GATE-06 remains OPEN.
+
+Workspace coverage:
+- Isolated TX-14 labs posted unique-piece manufactured sales without mixed-capability configuration.
+- The Quick Add product-path test enabled mixed capabilities (`manufacturedGold` + `meltedGold`) and posted the sealed manufactured sale.
+- Dedicated HTTP mixed-capability configuration: **NOT EXECUTED**. HTTP two-workspace isolation was executed on manufactured TX-14 labs.
 
 Disposable PocketBase HTTP evidence, with required lab flags on:
 
@@ -251,7 +256,7 @@ Five required checks SUCCESS on engineering SHA `91e80ea1aabd44ac6f70ea754e5b87c
 | secrets-scan | `161216715962` | `52136963770` | `91e80ea1aabd44ac6f70ea754e5b87c874000650` | SUCCESS |
 | dependency-sbom | `161216716245` | `52136963770` | `91e80ea1aabd44ac6f70ea754e5b87c874000650` | SUCCESS |
 
-Five SUCCESS checks are evidence, not independent acceptance. A documentation pointer is not a substitute for the engineering CI pin. Evidence documentation SHA `5daa9af87ed181855b41432559a2ee6021ad3111` is recorded by the following docs-only pointer and is not a recursive CI pin.
+Five SUCCESS checks are evidence, not independent acceptance. A documentation pointer is not a substitute for the engineering CI pin. Evidence documentation SHA `5daa9af87ed181855b41432559a2ee6021ad3111` is recorded by documentation pointer `f55b901b03bfb94e9db12ab2d4e0923fa05f3760` and is not a recursive CI pin. Later docs-only honesty corrections of HTTP observation scope do not move the engineering SHA or CI pin.
 
 ---
 
@@ -267,6 +272,10 @@ Five SUCCESS checks are evidence, not independent acceptance. A documentation po
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
+- HTTP dedicated N2/N3/N4 cases were not executed.
+- Some HTTP oracle fields were only partially asserted; local Dart remains the full numerical witness for those fields.
+- Dedicated HTTP mixed-capability configuration was not executed.
+- Dedicated reports-hub widget render was not executed.
 - Independent implementation review has not been performed. Cursor cannot self-accept.
 
 ---
