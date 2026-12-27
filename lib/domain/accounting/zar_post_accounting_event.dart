@@ -9,6 +9,7 @@ import 'zar_asset_identity.dart';
 import 'zar_asset_posting_validation.dart';
 import 'zar_inventory_accounting.dart';
 import 'zar_jewelry_piece.dart';
+import 'zar_e2h_posting.dart';
 import '../../data/local/zar_c4_trusted_atomic_authority.dart';
 import 'zar_c4_noloss_policy.dart';
 import 'zar_canonical_command.dart';
@@ -377,6 +378,28 @@ class ZarPostAccountingEvent {
         return _physicalTransformation(event, command);
       case ZarSettlementEconomicType.physicalTransformationReversal:
         return _physicalTransformationReversal(event, command);
+      case ZarSettlementEconomicType.bankAccountRegister:
+      case ZarSettlementEconomicType.bankOpening:
+      case ZarSettlementEconomicType.bankTransferInitiate:
+      case ZarSettlementEconomicType.bankTransferConfirm:
+      case ZarSettlementEconomicType.bankTransferReturn:
+      case ZarSettlementEconomicType.posCapture:
+      case ZarSettlementEconomicType.posSettlement:
+      case ZarSettlementEconomicType.posCancel:
+      case ZarSettlementEconomicType.checkReceive:
+      case ZarSettlementEconomicType.checkIssue:
+      case ZarSettlementEconomicType.checkPresent:
+      case ZarSettlementEconomicType.checkCollect:
+      case ZarSettlementEconomicType.checkPay:
+      case ZarSettlementEconomicType.checkCancel:
+      case ZarSettlementEconomicType.checkReturn:
+        final e2h = ZarE2hPosting(store).build(event, command);
+        return _BuiltEffects(
+          journals: e2h.journals,
+          movements: e2h.movements,
+          obligationsCreated: e2h.obligationsCreated,
+          obligationsUpdated: e2h.obligationsUpdated,
+        );
       default:
         throw FormatException(
           'نوع اقتصادی پشتیبانی نمی‌شود: ${command.economicType.name}',

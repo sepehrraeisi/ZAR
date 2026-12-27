@@ -826,6 +826,25 @@ class ZarReportingEngine {
       case ZarSettlementEconomicType.physicalTransformation:
       case ZarSettlementEconomicType.physicalTransformationReversal:
         return ZarCashFlowSection.operating;
+      case ZarSettlementEconomicType.bankAccountRegister:
+      case ZarSettlementEconomicType.checkPresent:
+        return ZarCashFlowSection.operating;
+      case ZarSettlementEconomicType.bankOpening:
+        return ZarCashFlowSection.openingBalance;
+      case ZarSettlementEconomicType.bankTransferInitiate:
+      case ZarSettlementEconomicType.bankTransferConfirm:
+      case ZarSettlementEconomicType.bankTransferReturn:
+        return ZarCashFlowSection.eliminatedTransfer;
+      case ZarSettlementEconomicType.posCapture:
+      case ZarSettlementEconomicType.posSettlement:
+      case ZarSettlementEconomicType.posCancel:
+      case ZarSettlementEconomicType.checkReceive:
+      case ZarSettlementEconomicType.checkIssue:
+      case ZarSettlementEconomicType.checkCollect:
+      case ZarSettlementEconomicType.checkPay:
+      case ZarSettlementEconomicType.checkCancel:
+      case ZarSettlementEconomicType.checkReturn:
+        return ZarCashFlowSection.operating;
     }
   }
 

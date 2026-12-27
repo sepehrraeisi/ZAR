@@ -447,8 +447,23 @@ class ZarCloudOfflineRepository
             if (t == 'supplierPrepayment' ||
                 t == 'customerAdvance' ||
                 t == 'payablePayment' ||
-                t == 'collection') {
+                t == 'collection' ||
+                t == 'posCapture' ||
+                t == 'checkReceive' ||
+                t == 'checkIssue' ||
+                t == 'bankTransferInitiate') {
               return 4;
+            }
+            if (t == 'posSettlement' ||
+                t == 'posCancel' ||
+                t == 'checkPresent' ||
+                t == 'checkCollect' ||
+                t == 'checkPay' ||
+                t == 'checkCancel' ||
+                t == 'checkReturn' ||
+                t == 'bankTransferConfirm' ||
+                t == 'bankTransferReturn') {
+              return 5;
             }
           } catch (_) {}
           return 1;
@@ -516,8 +531,7 @@ class ZarCloudOfflineRepository
               continue;
             }
             final pendingType = '${command['economicType'] ?? ''}';
-            if ((pendingType == 'payablePayment' ||
-                    pendingType == 'collection') &&
+            if (_isObligationLinkedSettlement(pendingType) &&
                 await _openingDeliveryStillPending(
                   command: command,
                   settlementEventId: fresh.entityId,
@@ -529,8 +543,7 @@ class ZarCloudOfflineRepository
               );
               continue;
             }
-            if (pendingType == 'payablePayment' ||
-                pendingType == 'collection') {
+            if (_isObligationLinkedSettlement(pendingType)) {
               final remappedSettlement =
                   await _remapSettlementIfAuthoritativeObligationReady(
                     outboxId: entry.id,
@@ -553,6 +566,19 @@ class ZarCloudOfflineRepository
                 jsonDecode(refreshedSettlement.single.payloadJson) as Map,
               );
               command = Map<String, Object?>.from(envSettle['command'] as Map);
+              if ((pendingType == 'posCapture' ||
+                      pendingType == 'checkReceive' ||
+                      pendingType == 'checkIssue') &&
+                  debugFailAfterCommittedRemapRemaining > 0) {
+                debugFailAfterCommittedRemapRemaining -= 1;
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError:
+                      'debug forced failure after committed E2-H remap',
+                );
+                continue;
+              }
             }
             if ('${command['economicType'] ?? ''}' == 'delivery') {
               final deliveryAsset = await _deliveryAssetIdentity(
@@ -663,6 +689,42 @@ class ZarCloudOfflineRepository
                     'acknowledged agreement fingerprint/workspace mismatch',
               );
               continue;
+            }
+            if (await _e2hLifecycleOriginStillPending(command)) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError: 'waiting for E2-H origin POST',
+              );
+              continue;
+            }
+            if (_isE2hOriginalEventLinked(
+              '${command['economicType'] ?? ''}',
+            )) {
+              final remappedOriginal =
+                  await _remapE2hOriginalEventIdIfAuthoritativeReady(
+                    outboxId: entry.id,
+                    command: command,
+                  );
+              if (!remappedOriginal) {
+                await acctOutbox.markStatus(
+                  entry.id,
+                  ZarAccountingSyncStatus.pending,
+                  lastError: 'waiting for E2-H original event remap',
+                );
+                continue;
+              }
+              final refreshedOriginal = await (_local.database.select(
+                _local.database.zarSyncOutboxEntries,
+              )..where((t) => t.id.equals(entry.id))).get();
+              if (refreshedOriginal.isEmpty) continue;
+              final envOriginal = Map<String, Object?>.from(
+                jsonDecode(refreshedOriginal.single.payloadJson) as Map,
+              );
+              command = Map<String, Object?>.from(
+                envOriginal['command'] as Map,
+              );
+              envelope = envOriginal;
             }
             if (!alreadyAckedAgreement) {
               late final Map<String, Object?> response;
@@ -1294,7 +1356,7 @@ class ZarCloudOfflineRepository
       );
       final command = Map<String, Object?>.from(envelope['command'] as Map);
       final type = '${command['economicType'] ?? ''}';
-      if (type != 'payablePayment' && type != 'collection') continue;
+      if (!_isObligationLinkedSettlement(type)) continue;
       final payload = Map<String, Object?>.from(
         (command['payload'] as Map?) ?? const {},
       );
@@ -1305,6 +1367,12 @@ class ZarCloudOfflineRepository
         envelope: envelope,
       );
       if (localObl.isEmpty) continue;
+      await _persistOpeningObligationLineage(
+        accounting: accounting,
+        outboxId: entry.id,
+        envelope: envelope,
+        localObligationId: localObl,
+      );
       final keys = accounting.obligationCorrelationKeys(localObl);
       final durable = _readRemapCorrelation(envelope);
       final linked = keys?.linkedTradeId ?? durable?.linkedTradeId ?? '';
@@ -1350,7 +1418,7 @@ class ZarCloudOfflineRepository
       );
       final command = Map<String, Object?>.from(envelope['command'] as Map);
       final type = '${command['economicType'] ?? ''}';
-      if (type != 'payablePayment' && type != 'collection') continue;
+      if (!_isObligationLinkedSettlement(type)) continue;
       if (_isC4HeldAccountingCommand(
         command: command,
         eventId: entry.entityId,
@@ -1375,7 +1443,7 @@ class ZarCloudOfflineRepository
     final accounting = _accounting;
     if (accounting == null) return false;
     final type = '${command['economicType'] ?? ''}';
-    if (type != 'payablePayment' && type != 'collection') return true;
+    if (!_isObligationLinkedSettlement(type)) return true;
     final payload = Map<String, Object?>.from(
       (command['payload'] as Map?) ?? const {},
     );
@@ -1417,6 +1485,130 @@ class ZarCloudOfflineRepository
       direction = durable.direction;
       localObl = durable.localObligationId;
     }
+    if (linked.isEmpty && localObl.isNotEmpty) {
+      if (envelope != null) {
+        await _persistOpeningObligationLineage(
+          accounting: accounting,
+          outboxId: outboxId,
+          envelope: envelope,
+          localObligationId: localObl,
+        );
+      }
+      if (pullIfNeeded) {
+        try {
+          await _pullAuthoritativeAccountingForRemap();
+        } catch (error, stack) {
+          debugPrint('opening obligation remap snapshot failed: $error\n$stack');
+          return false;
+        }
+        final refreshed = await (_local.database.select(
+          _local.database.zarSyncOutboxEntries,
+        )..where((r) => r.id.equals(outboxId))).get();
+        if (refreshed.isNotEmpty) {
+          final envRefresh = Map<String, Object?>.from(
+            jsonDecode(refreshed.single.payloadJson) as Map,
+          );
+          final cmdRefresh = Map<String, Object?>.from(
+            envRefresh['command'] as Map,
+          );
+          payload
+            ..clear()
+            ..addAll(
+              Map<String, Object?>.from(
+                (cmdRefresh['payload'] as Map?) ?? const {},
+              ),
+            );
+          envelope = envRefresh;
+          localObl = _settlementLocalObligationId(
+            accounting: accounting,
+            eventId: localEventId,
+            payload: payload,
+            envelope: envRefresh,
+          );
+        }
+      }
+      if (envelope != null) {
+        await _persistOpeningObligationLineage(
+          accounting: accounting,
+          outboxId: outboxId,
+          envelope: envelope,
+          localObligationId: localObl,
+        );
+      }
+      final opening = _openingObligationMatch(
+        accounting: accounting,
+        workspaceId: ws,
+        localObligationId: localObl,
+        personId: '${payload['personId'] ?? ''}'.trim(),
+        economicKind: _obligationLinkedKind(type),
+        envelope: envelope,
+      );
+      if (opening != null) {
+        final currentObl = (payload['obligationId'] as String?)?.trim() ?? '';
+        if (currentObl == opening) return true;
+        final remappedPayload = Map<String, Object?>.from(payload)
+          ..['obligationId'] = opening
+          ..remove('localObligationIdPrior');
+        final fp = ZarCanonicalAccountingCommand.fingerprint(
+          workspaceId: ws,
+          economicType: ZarSettlementEconomicType.values.byName(type),
+          effectiveAt: DateTime.parse(at).toUtc(),
+          payload: remappedPayload,
+        );
+        accounting.remapPendingDeliveryAtomically(
+          outboxId: outboxId,
+          eventId: localEventId,
+          localObligationId: localObl,
+          serverObligationId: opening,
+          newFingerprint: fp,
+        );
+        return true;
+      }
+      if (pullIfNeeded) {
+        try {
+          await _pullAuthoritativeAccountingForRemap();
+        } catch (error, stack) {
+          debugPrint('opening obligation remap snapshot failed: $error\n$stack');
+          return false;
+        }
+        final retryEnvelopeRows = await (_local.database.select(
+          _local.database.zarSyncOutboxEntries,
+        )..where((r) => r.id.equals(outboxId))).get();
+        final retryEnvelope = retryEnvelopeRows.isEmpty
+            ? envelope
+            : Map<String, Object?>.from(
+                jsonDecode(retryEnvelopeRows.single.payloadJson) as Map,
+              );
+        final retry = _openingObligationMatch(
+          accounting: accounting,
+          workspaceId: ws,
+          localObligationId: localObl,
+          personId: '${payload['personId'] ?? ''}'.trim(),
+          economicKind: _obligationLinkedKind(type),
+          envelope: retryEnvelope,
+        );
+        if (retry != null) {
+          final remappedPayload = Map<String, Object?>.from(payload)
+            ..['obligationId'] = retry
+            ..remove('localObligationIdPrior');
+          final fp = ZarCanonicalAccountingCommand.fingerprint(
+            workspaceId: ws,
+            economicType: ZarSettlementEconomicType.values.byName(type),
+            effectiveAt: DateTime.parse(at).toUtc(),
+            payload: remappedPayload,
+          );
+          accounting.remapPendingDeliveryAtomically(
+            outboxId: outboxId,
+            eventId: localEventId,
+            localObligationId: localObl,
+            serverObligationId: retry,
+            newFingerprint: fp,
+          );
+          return true;
+        }
+      }
+    }
+
     if (localObl.isNotEmpty &&
         linked.isNotEmpty &&
         asset.isNotEmpty &&
@@ -1442,9 +1634,7 @@ class ZarCloudOfflineRepository
         assetIdentityKey: asset,
         direction: direction,
         excludeObligationId: localObl,
-        economicKind: type == 'collection'
-            ? ZarObligationEconomicKind.recognizedReceivable.name
-            : ZarObligationEconomicKind.recognizedPayable.name,
+        economicKind: _obligationLinkedKind(type),
       );
     }
 
@@ -1651,6 +1841,7 @@ class ZarCloudOfflineRepository
   }
 
   static const _remapCorrelationKey = 'remapCorrelation';
+  static const _openingLineageKey = 'openingObligationLineage';
 
   /// Capture local obligation correlation for pending delivery outbox rows
   /// and persist it on the outbox envelope **before** snapshot supersedes
@@ -2016,6 +2207,59 @@ class ZarCloudOfflineRepository
          WHERE id = ?''',
       [jsonEncode(next), now, outboxId],
     );
+  }
+
+  ({
+    String localObligationId,
+    String openingEventId,
+    String openingIdempotencyKey,
+  })?
+  _readOpeningObligationLineage(Map<String, Object?> envelope) {
+    final raw = envelope[_openingLineageKey];
+    if (raw is! Map) return null;
+    final local = '${raw['localObligationId'] ?? ''}'.trim();
+    final eventId = '${raw['openingEventId'] ?? ''}'.trim();
+    final idem = '${raw['openingIdempotencyKey'] ?? ''}'.trim();
+    if (local.isEmpty || eventId.isEmpty || idem.isEmpty) return null;
+    return (
+      localObligationId: local,
+      openingEventId: eventId,
+      openingIdempotencyKey: idem,
+    );
+  }
+
+  Future<void> _persistOpeningObligationLineage({
+    required ZarAccountingSqlite accounting,
+    required String outboxId,
+    required Map<String, Object?> envelope,
+    required String localObligationId,
+  }) async {
+    final local = localObligationId.trim();
+    if (local.isEmpty) return;
+    final openingEventId = accounting.obligationOpeningEventId(local);
+    final openingIdem = accounting.obligationOpeningIdempotencyKey(local);
+    if (openingEventId == null ||
+        openingEventId.isEmpty ||
+        openingIdem == null ||
+        openingIdem.isEmpty) {
+      return;
+    }
+    final next = Map<String, Object?>.from(envelope);
+    next[_openingLineageKey] = {
+      'localObligationId': local,
+      'openingEventId': openingEventId,
+      'openingIdempotencyKey': openingIdem,
+    };
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    accounting.rawDatabase.execute(
+      '''UPDATE zar_sync_outbox_entries
+         SET payload_json = ?, updated_at_micros = ?
+         WHERE id = ?''',
+      [jsonEncode(next), now, outboxId],
+    );
+    envelope
+      ..clear()
+      ..addAll(next);
   }
 
   Future<void> _clearRemapCorrelation(String outboxId) async {
@@ -3024,6 +3268,170 @@ class ZarCloudOfflineRepository
   Future<void> restoreCashbox(ZarCashbox cashbox) => saveCashbox(
     cashbox.copyWith(archived: false, updatedAt: DateTime.now().toUtc()),
   );
+
+  String? _openingObligationMatch({
+    required ZarAccountingSqlite accounting,
+    required String workspaceId,
+    required String localObligationId,
+    required String personId,
+    required String economicKind,
+    Map<String, Object?>? envelope,
+  }) {
+    final localPresent = accounting.rawDatabase
+        .select(
+          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+          [localObligationId],
+        )
+        .isNotEmpty;
+    if (localPresent) {
+      return localObligationId;
+    }
+    final durable = envelope == null ? null : _readOpeningObligationLineage(envelope);
+    final openingIdem =
+        accounting.obligationOpeningIdempotencyKey(localObligationId) ??
+        durable?.openingIdempotencyKey ??
+        '';
+    if (openingIdem.trim().isEmpty) return null;
+    return accounting.findObligationIdByOpeningLineage(
+      workspaceId: workspaceId,
+      openingIdempotencyKey: openingIdem,
+      personId: personId,
+      economicKind: economicKind,
+    );
+  }
+
+  bool _isE2hOriginalEventLinked(String type) =>
+      type == 'bankTransferConfirm' ||
+      type == 'bankTransferReturn' ||
+      type == 'posCancel' ||
+      type == 'checkCancel' ||
+      type == 'checkReturn';
+
+  /// POST originalEventId must be the unique authoritative origin identity.
+  /// Local event ids are remapped only through the origin idempotency key.
+  Future<bool> _remapE2hOriginalEventIdIfAuthoritativeReady({
+    required String outboxId,
+    required Map<String, Object?> command,
+  }) async {
+    final accounting = _accounting;
+    if (accounting == null) return false;
+    final payload = Map<String, Object?>.from(
+      (command['payload'] as Map?) ?? const {},
+    );
+    final original = '${payload['originalEventId'] ?? ''}'.trim();
+    if (original.isEmpty) return false;
+    final localOrigin = accounting.rawDatabase.select(
+      '''SELECT idempotency_key FROM zar_acct_events
+         WHERE workspace_id = ? AND event_id = ? LIMIT 1''',
+      [_remote.workspaceId, original],
+    );
+    if (localOrigin.isEmpty) return true;
+    final originIdem =
+        '${localOrigin.first['idempotency_key'] ?? ''}'.trim();
+    if (originIdem.isEmpty) return false;
+    try {
+      await _pullAuthoritativeAccountingForRemap();
+    } catch (error, stack) {
+      debugPrint('E2-H original event remap snapshot failed: $error\n$stack');
+      return false;
+    }
+    final refreshed = await (_local.database.select(
+      _local.database.zarSyncOutboxEntries,
+    )..where((r) => r.id.equals(outboxId))).get();
+    if (refreshed.isEmpty) return false;
+    Map<String, Object?> remappedPayload;
+    try {
+      final envelope = Map<String, Object?>.from(
+        jsonDecode(refreshed.single.payloadJson) as Map,
+      );
+      final remappedCommand = Map<String, Object?>.from(
+        envelope['command'] as Map,
+      );
+      remappedPayload = Map<String, Object?>.from(
+        (remappedCommand['payload'] as Map?) ?? const {},
+      );
+    } catch (_) {
+      return false;
+    }
+    final remapped = '${remappedPayload['originalEventId'] ?? ''}'.trim();
+    if (remapped.isEmpty) return false;
+    final originRows = accounting.rawDatabase.select(
+      '''SELECT event_id, sync_status FROM zar_acct_events
+         WHERE workspace_id = ? AND idempotency_key = ?''',
+      [_remote.workspaceId, originIdem],
+    );
+    if (originRows.length != 1) return false;
+    final localNow = '${originRows.first['event_id'] ?? ''}'.trim();
+    if (localNow.isEmpty) return false;
+    if (remapped != original) return true;
+    if (remapped != localNow) return true;
+    // After authoritative pull, a remaining client-generated origin id is held.
+    return !localNow.startsWith('aev-') &&
+        '${originRows.first['sync_status'] ?? ''}' == 'acknowledged';
+  }
+
+  Future<bool> _e2hLifecycleOriginStillPending(
+    Map<String, Object?> command,
+  ) async {
+    final type = '${command['economicType'] ?? ''}';
+    final payload = Map<String, Object?>.from(
+      (command['payload'] as Map?) ?? const {},
+    );
+    final origins = <String>{};
+    var idKey = '';
+    switch (type) {
+      case 'checkPresent':
+      case 'checkCollect':
+      case 'checkPay':
+      case 'checkCancel':
+      case 'checkReturn':
+        origins.addAll(const {'checkReceive', 'checkIssue'});
+        idKey = 'checkId';
+      case 'posSettlement':
+      case 'posCancel':
+        origins.add('posCapture');
+        idKey = 'captureId';
+      case 'bankTransferConfirm':
+      case 'bankTransferReturn':
+        origins.add('bankTransferInitiate');
+        idKey = 'transferId';
+      default:
+        return false;
+    }
+    final id = '${payload[idKey] ?? ''}'.trim();
+    if (id.isEmpty) return false;
+    final pending = await _outbox.pending();
+    for (final entry in pending) {
+      if (entry.entityType != ZarAccountingOutbox.entityType) continue;
+      try {
+        final envelope = Map<String, Object?>.from(
+          jsonDecode(entry.payloadJson) as Map,
+        );
+        final pendingCommand = Map<String, Object?>.from(
+          envelope['command'] as Map,
+        );
+        final pendingType = '${pendingCommand['economicType'] ?? ''}';
+        if (!origins.contains(pendingType)) continue;
+        final pendingPayload = Map<String, Object?>.from(
+          (pendingCommand['payload'] as Map?) ?? const {},
+        );
+        if ('${pendingPayload[idKey] ?? ''}'.trim() == id) return true;
+      } catch (_) {}
+    }
+    return false;
+  }
 }
+
+bool _isObligationLinkedSettlement(String type) =>
+    type == 'payablePayment' ||
+    type == 'collection' ||
+    type == 'posCapture' ||
+    type == 'checkReceive' ||
+    type == 'checkIssue';
+
+String _obligationLinkedKind(String type) =>
+    type == 'payablePayment' || type == 'checkIssue'
+    ? ZarObligationEconomicKind.recognizedPayable.name
+    : ZarObligationEconomicKind.recognizedReceivable.name;
 
 enum ZarCloudSyncStatus { online, offline, degraded }

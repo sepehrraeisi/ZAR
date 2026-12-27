@@ -1669,4 +1669,35 @@ class ZarFinancialCommands {
       ),
     );
   }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postE2h({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    required ZarSettlementEconomicType economicType,
+    required Map<String, Object?> payload,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    return _captureDomainWrite(
+      () => writer.postE2h(
+        economicType: economicType,
+        payload: payload,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
 }

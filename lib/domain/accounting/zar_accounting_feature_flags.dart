@@ -38,6 +38,10 @@ abstract final class ZarAccountingFeatureFlags {
   /// `ZarFeatureRegistry` jewelry readiness. Default remains fail-closed.
   static bool jewelryFinancialPostingEnabled = false;
 
+  /// E2-H bounded DEV Toman bank / POS / whole-check posting. Default fail-closed.
+  /// Does **not** complete TX-17/TX-18 product coverage.
+  static bool bankPosCheckFinancialPostingEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -123,6 +127,20 @@ abstract final class ZarAccountingFeatureFlags {
     jewelryFinancialPostingEnabled = true;
   }
 
+  static void enableBankPosCheckForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    bankPosCheckFinancialPostingEnabled = true;
+  }
+
+  static void assertBankPosCheckFinancialPostingAllowed({
+    required String actionFa,
+  }) {
+    if (bankPosCheckFinancialPostingEnabled) return;
+    throw FormatException(
+      'ثبت مالی بانک/POS/چک ($actionFa) تا پذیرش بستهٔ DEV بعدی مجاز نیست.',
+    );
+  }
+
   static void assertJewelryFinancialPostingAllowed(
     ZarAssetIdentity? asset, {
     required String actionFa,
@@ -142,5 +160,6 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedPurchaseReceiveEnabled = false;
     manufacturedSaleReturnsEnabled = false;
     jewelryFinancialPostingEnabled = false;
+    bankPosCheckFinancialPostingEnabled = false;
   }
 }

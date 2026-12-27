@@ -69,6 +69,7 @@ import 'features/reminders/reminder_plan_editor.dart';
 import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
 import 'features/accounting/zar_accounting_mode_prefs.dart';
+import 'features/accounting/zar_e2h_bank_check_screen.dart';
 import 'features/experience/zar_experience_mode_toggle.dart';
 import 'features/home/zar_home_layout_prefs.dart';
 import 'features/home/zar_home_widget_dashboard.dart';
@@ -2664,6 +2665,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 personId: currentPerson.id,
               ).personFa
             : null,
+        bankPosCheckFa: _e2hSurfaceAvailable()
+            ? ZarE2hProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -3119,6 +3129,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
             quotes: quotes,
           ).reportsFa,
+          bankPosCheckReportsFa: _e2hSurfaceAvailable()
+              ? ZarE2hProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+          ).reportsFa
+              : null,
         ),
       ),
     );
@@ -3437,6 +3455,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     ),
                   ).dashboardFa
                 : '—',
+            bankPosCheckFa: _e2hSurfaceAvailable()
+                ? ZarE2hProductionConsumers.home(
+                    accountingRepo: _accountingRepo!,
+                    permissions: permissions,
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                  ).homeFa
+                : '—',
             financialUnavailable: financialUnavailable,
           ),
           permissions: permissions,
@@ -3459,6 +3486,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         ),
       ],
     );
+  }
+
+  bool _e2hSurfaceAvailable() {
+    if (!ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled) {
+      return false;
+    }
+    if (_accountingRepo == null || !_accountingRepo!.isReady) return false;
+    return ZarE2hCoa.isBankReady(_accountingRepo!.memoryStore);
   }
 
   @override
@@ -3692,6 +3727,34 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   actorId: _actorId,
                   cashboxId: cashboxId,
                 ).inventoryFa;
+              }
+            : null,
+        bankPosCheckFa:
+            _e2hSurfaceAvailable()
+            ? (String cashboxId) {
+                return ZarE2hProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).cashboxFa;
+              }
+            : null,
+        onOpenBankCheck:
+            (_e2hSurfaceAvailable() && _financialCommands != null)
+            ? () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ZarE2hBankCheckScreen(
+                      accountingRepo: _accountingRepo!,
+                      commands: _financialCommands!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                    ),
+                  ),
+                );
               }
             : null,
         onChanged: () {

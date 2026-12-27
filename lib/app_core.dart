@@ -1426,6 +1426,7 @@ class PersonDetailScreen extends StatelessWidget {
     this.coinPersonFa,
     this.silverPersonFa,
     this.jewelryPersonFa,
+    this.bankPosCheckFa,
   });
 
   final AppPerson person;
@@ -1446,6 +1447,7 @@ class PersonDetailScreen extends StatelessWidget {
   final String? coinPersonFa;
   final String? silverPersonFa;
   final String? jewelryPersonFa;
+  final String? bankPosCheckFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1545,6 +1547,20 @@ class PersonDetailScreen extends StatelessWidget {
                 Text(
                   jewelryPersonFa!,
                   key: const ValueKey('person-jewelry-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((bankPosCheckFa ?? '').trim().isNotEmpty &&
+              bankPosCheckFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'طلب و چک شخص',
+              children: [
+                Text(
+                  bankPosCheckFa!,
+                  key: const ValueKey('person-bank-pos-check'),
                 ),
               ],
             ),

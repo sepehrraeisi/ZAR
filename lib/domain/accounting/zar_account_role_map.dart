@@ -13,6 +13,11 @@ abstract final class ZarAccountRoleMap {
       if (id.isEmpty) return null;
       return 'acct-cashbox-$id';
     }
+    if (r.startsWith(ZarAccountSystemRole.bankPrefix)) {
+      final id = r.substring(ZarAccountSystemRole.bankPrefix.length);
+      if (id.isEmpty) return null;
+      return 'acct-bank-$id';
+    }
     return switch (r) {
       ZarAccountSystemRole.cashControl => 'acct-1100',
       ZarAccountSystemRole.inventoryFx => 'acct-1300',
@@ -34,6 +39,12 @@ abstract final class ZarAccountRoleMap {
       ZarAccountSystemRole.salesReturns => 'acct-4190',
       ZarAccountSystemRole.cogs => 'acct-5000',
       ZarAccountSystemRole.expenseOperating => 'acct-6100',
+      ZarAccountSystemRole.bankControl => 'acct-1200',
+      ZarAccountSystemRole.fundsInTransit => 'acct-1250',
+      ZarAccountSystemRole.posClearing => 'acct-1260',
+      ZarAccountSystemRole.notesReceivable => 'acct-1510',
+      ZarAccountSystemRole.notesPayable => 'acct-2400',
+      ZarAccountSystemRole.merchantFeeExpense => 'acct-6110',
       _ => null,
     };
   }

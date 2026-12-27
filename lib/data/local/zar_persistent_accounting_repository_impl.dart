@@ -733,45 +733,19 @@ ON CONFLICT(id) DO UPDATE SET
     required String actorId,
     required DateTime effectiveAt,
   }) {
-    final engine = _engine;
-    final store = _store;
-    if (engine == null || store == null) {
-      throw const FormatException('مخزن حسابداری آماده نیست.');
-    }
-    final snapshot = store.exportSnapshot();
-    try {
-      final receipt = engine.postCustomerOpeningReceivable(
-        personId: personId,
-        amountToman: amountToman,
+    return post(
+      ZarPostAccountingCommand(
+        workspaceId: workspaceId,
         idempotencyKey: idempotencyKey,
         actorId: actorId,
+        economicType: ZarSettlementEconomicType.openingReceivable,
         effectiveAt: effectiveAt,
-      );
-      if (!receipt.replayed) {
-        final pendingSync = enqueueOutbox && db.local != null;
-        db.commitReceipt(
-          receipt: receipt,
-          commandPayload: {
-            'personId': personId,
-            // Exact string — never coerce BigInt through int (precision loss).
-            'amountToman': amountToman.toString(),
-          },
-          engineVersion: ZarAccountingFeatureFlags.engineVersion,
-          ensureAccounts: store.accounts.values,
-          syncStatus: pendingSync
-              ? ZarAccountingLedgerStore.syncProvisional
-              : ZarAccountingLedgerStore.syncAcknowledged,
-        );
-        if (pendingSync) {
-          store.eventSyncStatus[receipt.event.eventId] =
-              ZarAccountingLedgerStore.syncProvisional;
-        }
-      }
-      return receipt;
-    } catch (e) {
-      store.restoreSnapshot(snapshot);
-      rethrow;
-    }
+        payload: {
+          'personId': personId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
   }
 
   ZarPostingReceipt postCustomerOpeningPayable({
@@ -781,44 +755,19 @@ ON CONFLICT(id) DO UPDATE SET
     required String actorId,
     required DateTime effectiveAt,
   }) {
-    final engine = _engine;
-    final store = _store;
-    if (engine == null || store == null) {
-      throw const FormatException('مخزن حسابداری آماده نیست.');
-    }
-    final snapshot = store.exportSnapshot();
-    try {
-      final receipt = engine.postCustomerOpeningPayable(
-        personId: personId,
-        amountToman: amountToman,
+    return post(
+      ZarPostAccountingCommand(
+        workspaceId: workspaceId,
         idempotencyKey: idempotencyKey,
         actorId: actorId,
+        economicType: ZarSettlementEconomicType.openingPayable,
         effectiveAt: effectiveAt,
-      );
-      if (!receipt.replayed) {
-        final pendingSync = enqueueOutbox && db.local != null;
-        db.commitReceipt(
-          receipt: receipt,
-          commandPayload: {
-            'personId': personId,
-            'amountToman': amountToman.toString(),
-          },
-          engineVersion: ZarAccountingFeatureFlags.engineVersion,
-          ensureAccounts: store.accounts.values,
-          syncStatus: pendingSync
-              ? ZarAccountingLedgerStore.syncProvisional
-              : ZarAccountingLedgerStore.syncAcknowledged,
-        );
-        if (pendingSync) {
-          store.eventSyncStatus[receipt.event.eventId] =
-              ZarAccountingLedgerStore.syncProvisional;
-        }
-      }
-      return receipt;
-    } catch (e) {
-      store.restoreSnapshot(snapshot);
-      rethrow;
-    }
+        payload: {
+          'personId': personId,
+          'amountToman': amountToman.toString(),
+        },
+      ),
+    );
   }
 
   ZarAccountingLedgerStore get memoryStore => _store!;
