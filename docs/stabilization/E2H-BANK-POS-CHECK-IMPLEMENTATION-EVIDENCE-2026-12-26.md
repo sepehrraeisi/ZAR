@@ -294,7 +294,7 @@ Five required checks SUCCESS on residual engineering SHA `3700d93a851102274b88f0
 | secrets-scan | `161063825141` | `52089236757` | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` | SUCCESS |
 | dependency-sbom | `161063825392` | `52089236757` | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` | SUCCESS |
 
-A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA is recorded by the following docs-only pointer and is not a recursive CI pin.
+A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA `a1e4f4193bb710ee3ac94b2c86ce42c2bd513ce1` is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 
