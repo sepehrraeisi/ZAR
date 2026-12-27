@@ -251,7 +251,7 @@ Five required checks SUCCESS on engineering SHA `91e80ea1aabd44ac6f70ea754e5b87c
 | secrets-scan | `161216715962` | `52136963770` | `91e80ea1aabd44ac6f70ea754e5b87c874000650` | SUCCESS |
 | dependency-sbom | `161216716245` | `52136963770` | `91e80ea1aabd44ac6f70ea754e5b87c874000650` | SUCCESS |
 
-Five SUCCESS checks are evidence, not independent acceptance. A documentation pointer is not a substitute for the engineering CI pin.
+Five SUCCESS checks are evidence, not independent acceptance. A documentation pointer is not a substitute for the engineering CI pin. Evidence documentation SHA `5daa9af87ed181855b41432559a2ee6021ad3111` is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 
