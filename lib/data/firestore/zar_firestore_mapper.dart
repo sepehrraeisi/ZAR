@@ -182,6 +182,14 @@ class ZarFirestoreMapper {
               .map((item) => item.toMap())
               .toList(growable: false),
         };
+      case ZarJewelryAssetAmount(:final value):
+        return {
+          'jewelryPieceId': value.pieceId,
+          'jewelryPieceCount': value.pieceCount,
+          'jewelryMetalNetGrams': value.metalNetGrams,
+          'jewelryStoneCarats': value.stoneCarats,
+          'jewelryMetalFineness': value.metalFineness,
+        };
     }
   }
 
@@ -224,6 +232,16 @@ class ZarFirestoreMapper {
                     ZarCoinLine.fromMap(Map<String, Object?>.from(item as Map)),
               )
               .toList(growable: false),
+        );
+      case ZarAssetType.jewelry:
+        return ZarJewelryAssetAmount(
+          ZarJewelryQuantity(
+            pieceId: map['jewelryPieceId']! as String,
+            pieceCount: map['jewelryPieceCount'] as String? ?? '1',
+            metalNetGrams: map['jewelryMetalNetGrams']! as String,
+            stoneCarats: map['jewelryStoneCarats']! as String,
+            metalFineness: map['jewelryMetalFineness']! as String,
+          ),
         );
     }
   }

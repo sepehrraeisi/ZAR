@@ -131,9 +131,98 @@ abstract final class ZarMarketQuoteSelection {
       if (quote.fineness != null && quote.fineness != expectedFineness) {
         return false;
       }
+    } else if (assetKey.startsWith('currency:') &&
+        assetKey != 'currency:TOMAN') {
+      if (!isFxNativeUnit(quote.unitLabel, assetKey)) return false;
     } else {
       if (quote.unitLabel.trim().isEmpty) return false;
     }
     return true;
+  }
+
+  /// Directional FX quotes are per native currency unit, never gold grams.
+  static bool isFxNativeUnit(String unitLabel, String assetKey) {
+    if (!assetKey.startsWith('currency:') || assetKey == 'currency:TOMAN') {
+      return false;
+    }
+    final code = assetKey.substring('currency:'.length).trim().toUpperCase();
+    final unit = unitLabel.trim();
+    if (unit.isEmpty) return false;
+    if (isCanonicalGoldUnit(unit) || looksLikeMithqal(unit)) return false;
+    return unit.toUpperCase() == code;
+  }
+
+  /// Directional FX board quote. Display-only. No freshness TTL is defined.
+  static ZarMarketQuoteSelectionResult selectFxDirectional({
+    required Iterable<ZarMarketRateQuote> quotes,
+    required String assetKey,
+    required String direction,
+    required DateTime asOf,
+    String? workspaceId,
+  }) {
+    if (!assetKey.startsWith('currency:') || assetKey == 'currency:TOMAN') {
+      return const ZarMarketQuoteSelectionResult(
+        status: ZarMarketQuoteStatus.unavailable,
+        noteFa: 'نقل‌قول جهتی فقط برای ارز خارجی است.',
+      );
+    }
+    if (direction != 'buy' && direction != 'sell') {
+      return const ZarMarketQuoteSelectionResult(
+        status: ZarMarketQuoteStatus.unavailable,
+        noteFa: 'جهت نقل‌قول ارز نامعتبر است.',
+      );
+    }
+    ZarMarketRateQuote? best;
+    var sawFuture = false;
+    var sawMismatch = false;
+    for (final q in quotes) {
+      if (workspaceId != null &&
+          workspaceId.isNotEmpty &&
+          q.workspaceId != workspaceId) {
+        continue;
+      }
+      if (q.assetIdentity.key != assetKey) {
+        if (q.assetIdentity.key.startsWith('currency:')) sawMismatch = true;
+        continue;
+      }
+      final quoteDir = ZarMarketRateQuote.resolvePersistedDirection(
+        explicitDirection: q.direction,
+        sourceLabel: q.sourceLabel,
+      );
+      if ((quoteDir ?? '') != direction) continue;
+      if (q.quotedAt.toUtc().isAfter(asOf.toUtc())) {
+        sawFuture = true;
+        continue;
+      }
+      if (!isEligibleForValuation(
+        quote: q,
+        assetKey: assetKey,
+        asOf: asOf,
+        workspaceId: workspaceId,
+      )) {
+        continue;
+      }
+      if (best == null || q.quotedAt.toUtc().isAfter(best.quotedAt.toUtc())) {
+        best = q;
+      }
+    }
+    if (best != null) {
+      return ZarMarketQuoteSelectionResult(
+        status: ZarMarketQuoteStatus.selected,
+        quote: best,
+      );
+    }
+    if (sawFuture) {
+      return const ZarMarketQuoteSelectionResult(
+        status: ZarMarketQuoteStatus.futureDated,
+        noteFa: 'نقل‌قول آینده برای ارزش بازار مجاز نیست.',
+      );
+    }
+    return ZarMarketQuoteSelectionResult(
+      status: sawMismatch
+          ? ZarMarketQuoteStatus.unavailable
+          : ZarMarketQuoteStatus.unavailable,
+      noteFa: 'نقل‌قول جهتی ارز ناموجود است.',
+    );
   }
 }
