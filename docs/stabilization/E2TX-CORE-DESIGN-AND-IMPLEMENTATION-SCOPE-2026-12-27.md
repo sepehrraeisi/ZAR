@@ -1,11 +1,11 @@
 # E2-TX-core — DESIGN AND IMPLEMENTATION SCOPE
 
-**Package status:** **E2-TX-core — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**Engineering status:** **E2-TX-core ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
-**Date:** 2026-12-27 / consolidated documentation correction 2026-12-27  
-**This document:** proposed bounded DEV design/scope for owner decision and independent review. It is **not** independent scope acceptance, **not** owner policy approval, **not** engineering authorization, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.** Independent acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
+**Engineering status:** **E2-TX-14 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.** TX-15/TX-16 **NOT STARTED / NOT AUTHORIZED.**  
+**Date:** 2026-12-27 / consolidated documentation correction 2026-12-27 / independent scope acceptance and E2-TX-14 implementation recording 2026-12-27  
+**This document:** accepted bounded DEV design/scope. Independent review `6521987453` accepted the corrected scope. The owner later approved TX14-D1…D13 and authorized E2-TX-14 bounded DEV implementation only. This status update does **not** independently accept the E2-TX-14 implementation, **not** product acceptance, and **not** a merge/production authorization.  
 **Historical uncorrected-scope review:** [`6521940998`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521940998) — **NOT ACCEPTED YET** on pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd` / blob `d59a5bb4deb1e29822aa2eccd40297dc77160a71`. TX-S1–TX-S4 required. That historical verdict is preserved and is not rewritten.  
-**This correction:** documentation-only response to TX-S1–TX-S4. It does **not** self-accept this scope.  
+**This correction:** documentation-only response to TX-S1–TX-S4. Independent review `6521987453` later accepted the corrected scope. The original correction text is preserved.  
 **Predecessor:** E2-H **ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY** (independent review [`6521852428`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521852428); accepted engineering `9d43c2db546585b9f7ae8cac75b6c2daef5bf56c`; tree `443f860880f4885016d2540be582b28bfce041e7`; reviewed evidence `5d643c055fe2c7d4674580a6d3960cf857610856`; reviewed pointer `dd10514668f3c41dca7059515c610838b15ab3ba`; accepted scope `803334e7baab1d2a1c5e9799e151c0859f7e6346`; scope acceptance `6516408994`; exact engineering CI pin Draft [#243](https://github.com/sepehrraeisi/ZAR/pull/243)). H-R2b and H-R5c are CLOSED on the accepted engineering SHA.  
 **Accepted engineering baseline:** unchanged `9d43c2db546585b9f7ae8cac75b6c2daef5bf56c` / tree `443f860880f4885016d2540be582b28bfce041e7`. This documentation task must not modify that engineering tree.  
 **Requirements registry blob:** `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs; InitialStatus unchanged.  
@@ -16,7 +16,7 @@
 **Remain product-incomplete / open:** **TX-14 / TX-15 / TX-16** stay PLANNED. **TX-17 / TX-18** stay PLANNED. **GLD-03** PLANNED. **MLT-03** PLANNED. **JWL-01** DESIGN; **JWL-02/03/04** PLANNED. **SLV-01** DESIGN; **SLV-02** PARTIAL; **SLV-03** PLANNED. **FX-01/02/03** PARTIAL; **FX-04** DECISION. **ACC-20/21** DECISION. **MIX-01** DESIGN. **RPT-14** DESIGN. **GATE-06** OPEN.  
 **153 Requirement IDs / InitialStatus:** unchanged.
 
-No recommendation in this document is owner-approved. Independent review and a later explicit owner authorization are required before any engineering.
+Independent review `6521987453` accepted this corrected bounded staged DEV scope. The owner then approved TX14-D1…D13 and authorized E2-TX-14 bounded DEV implementation only. TX-15/TX-16 remain unauthorized. E2-TX-14 implementation is **NOT ACCEPTED** pending independent review.
 
 ---
 
@@ -772,9 +772,9 @@ Do not start E2-TX-15 shortage/loss posting before unresolved **C4-D6 / C4-D7 / 
 
 | ID | Register InitialStatus | Current coverage note | This task |
 | --- | --- | --- | --- |
-| TX-14 | PLANNED | PARTIAL via B2 worksheet; no poster | Corrected design/scope prepared only; still PLANNED |
-| TX-15 | PLANNED | PARTIAL via C4 lab no-loss; shortage unimplemented | Corrected design/scope prepared only; still PLANNED |
-| TX-16 | PLANNED | MISSING / NOT_IMPLEMENTED | Corrected design/scope prepared only; still PLANNED |
+| TX-14 | PLANNED | Bounded E2-TX-14 DEV posting pending independent review | Still PLANNED; not product-complete |
+| TX-15 | PLANNED | PARTIAL via C4 lab no-loss; shortage unimplemented | Still PLANNED; TX-15 not authorized |
+| TX-16 | PLANNED | MISSING / NOT_IMPLEMENTED | Still PLANNED; TX-16 not authorized |
 | GLD-03 | PLANNED | PARTIAL via B2 | Unchanged; not completed |
 | MLT-03 | PLANNED | PARTIAL via C4 | Unchanged; not completed |
 | TX-17 | PLANNED | Bounded E2-H DEV accepted | Unchanged PLANNED |
@@ -790,10 +790,11 @@ No product-status upgrade is made from bounded DEV acceptance or from this desig
 ## 16. STOP
 
 **STOP: E2-H — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**STOP: E2-TX-core — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
-**STOP: E2-TX-core ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.**  
+**STOP: E2-TX-14 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-TX-15 / E2-TX-16 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent re-review of this corrected E2-TX-core design/scope. Do not self-accept. Do not start engineering. Do not merge.
+Next authorized action: independent E2-TX-14 DEV-scope implementation review. Do not self-accept. Do not start TX-15 or TX-16. Do not merge.
