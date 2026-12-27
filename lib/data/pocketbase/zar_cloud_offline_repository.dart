@@ -450,8 +450,20 @@ class ZarCloudOfflineRepository
                 t == 'collection' ||
                 t == 'posCapture' ||
                 t == 'checkReceive' ||
-                t == 'checkIssue') {
+                t == 'checkIssue' ||
+                t == 'bankTransferInitiate') {
               return 4;
+            }
+            if (t == 'posSettlement' ||
+                t == 'posCancel' ||
+                t == 'checkPresent' ||
+                t == 'checkCollect' ||
+                t == 'checkPay' ||
+                t == 'checkCancel' ||
+                t == 'checkReturn' ||
+                t == 'bankTransferConfirm' ||
+                t == 'bankTransferReturn') {
+              return 5;
             }
           } catch (_) {}
           return 1;
@@ -675,6 +687,14 @@ class ZarCloudOfflineRepository
                 ZarAccountingSyncStatus.pending,
                 lastError:
                     'acknowledged agreement fingerprint/workspace mismatch',
+              );
+              continue;
+            }
+            if (await _e2hLifecycleOriginStillPending(command)) {
+              await acctOutbox.markStatus(
+                entry.id,
+                ZarAccountingSyncStatus.pending,
+                lastError: 'waiting for E2-H origin POST',
               );
               continue;
             }
@@ -1471,6 +1491,8 @@ class ZarCloudOfflineRepository
         localObligationId: localObl,
         personId: '${payload['personId'] ?? ''}'.trim(),
         economicKind: _obligationLinkedKind(type),
+        settlementAmount:
+            '${payload['amountToman'] ?? payload['grossToman'] ?? ''}'.trim(),
       );
       if (opening != null) {
         final currentObl = (payload['obligationId'] as String?)?.trim() ?? '';
@@ -1506,6 +1528,8 @@ class ZarCloudOfflineRepository
           localObligationId: localObl,
           personId: '${payload['personId'] ?? ''}'.trim(),
           economicKind: _obligationLinkedKind(type),
+          settlementAmount:
+              '${payload['amountToman'] ?? payload['grossToman'] ?? ''}'.trim(),
         );
         if (retry != null) {
           final remappedPayload = Map<String, Object?>.from(payload)
@@ -3141,13 +3165,16 @@ class ZarCloudOfflineRepository
     required String localObligationId,
     required String personId,
     required String economicKind,
+    String settlementAmount = '',
   }) {
     final rows = accounting.rawDatabase.select(
-      '''SELECT obligation_id, payload_json FROM zar_acct_obligations
+      '''SELECT obligation_id, opened_quantity, remaining_quantity, payload_json
+         FROM zar_acct_obligations
          WHERE workspace_id = ?''',
       [workspaceId],
     );
-    final hits = <String>[];
+    final openHits = <String>[];
+    final amountHits = <String>[];
     var localPresent = false;
     for (final row in rows) {
       final id = '${row['obligation_id'] ?? ''}';
@@ -3164,18 +3191,78 @@ class ZarCloudOfflineRepository
       if (personId.isNotEmpty && '${map['personId'] ?? ''}' != personId) {
         continue;
       }
-      final remaining = '${map['remainingQuantity'] ?? '0'}';
+      final remaining =
+          '${map['remainingQuantity'] ?? row['remaining_quantity'] ?? '0'}';
+      final original =
+          '${map['originalQuantity'] ?? map['openedQuantity'] ?? row['opened_quantity'] ?? ''}';
+      if (settlementAmount.isNotEmpty && original == settlementAmount) {
+        amountHits.add(id);
+      }
       if (id != localObligationId &&
           (remaining == '0' || remaining == '0.0')) {
         continue;
       }
-      hits.add(id);
+      openHits.add(id);
     }
     if (localPresent) {
       return localObligationId;
     }
-    if (hits.length == 1) return hits.single;
+    if (openHits.length == 1) return openHits.single;
+    // Whole-check receipt locally fulfills the opening AR to remaining 0
+    // before drain. After remint, match the unique original quantity.
+    if (openHits.isEmpty && amountHits.length == 1) return amountHits.single;
     return null;
+  }
+
+  Future<bool> _e2hLifecycleOriginStillPending(
+    Map<String, Object?> command,
+  ) async {
+    final type = '${command['economicType'] ?? ''}';
+    final payload = Map<String, Object?>.from(
+      (command['payload'] as Map?) ?? const {},
+    );
+    final origins = <String>{};
+    var idKey = '';
+    switch (type) {
+      case 'checkPresent':
+      case 'checkCollect':
+      case 'checkPay':
+      case 'checkCancel':
+      case 'checkReturn':
+        origins.addAll(const {'checkReceive', 'checkIssue'});
+        idKey = 'checkId';
+      case 'posSettlement':
+      case 'posCancel':
+        origins.add('posCapture');
+        idKey = 'captureId';
+      case 'bankTransferConfirm':
+      case 'bankTransferReturn':
+        origins.add('bankTransferInitiate');
+        idKey = 'transferId';
+      default:
+        return false;
+    }
+    final id = '${payload[idKey] ?? ''}'.trim();
+    if (id.isEmpty) return false;
+    final pending = await _outbox.pending();
+    for (final entry in pending) {
+      if (entry.entityType != ZarAccountingOutbox.entityType) continue;
+      try {
+        final envelope = Map<String, Object?>.from(
+          jsonDecode(entry.payloadJson) as Map,
+        );
+        final pendingCommand = Map<String, Object?>.from(
+          envelope['command'] as Map,
+        );
+        final pendingType = '${pendingCommand['economicType'] ?? ''}';
+        if (!origins.contains(pendingType)) continue;
+        final pendingPayload = Map<String, Object?>.from(
+          (pendingCommand['payload'] as Map?) ?? const {},
+        );
+        if ('${pendingPayload[idKey] ?? ''}'.trim() == id) return true;
+      } catch (_) {}
+    }
+    return false;
   }
 }
 

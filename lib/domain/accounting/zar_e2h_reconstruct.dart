@@ -12,10 +12,40 @@ abstract final class ZarE2hReconstruct {
     DateTime? asOf,
   }) {
     store.e2hCatalog.clear();
-    for (final event in events) {
+    for (final event in causalEvents(events)) {
       if (asOf != null && event.effectiveAt.isAfter(asOf)) continue;
       _apply(store, event.eventId, event.economicType, event.payload, event.effectiveAt);
     }
+  }
+
+  /// Snapshot lists are not causal authority. Replay by effective time, then
+  /// original encounter order so receipt/capture precedes collection/settlement.
+  static List<
+    ({
+      String eventId,
+      String economicType,
+      Map<String, Object?> payload,
+      DateTime effectiveAt,
+    })
+  >
+  causalEvents(
+    List<
+      ({
+        String eventId,
+        String economicType,
+        Map<String, Object?> payload,
+        DateTime effectiveAt,
+      })
+    >
+    events,
+  ) {
+    final indexed = events.asMap().entries.toList();
+    indexed.sort((a, b) {
+      final byTime = a.value.effectiveAt.compareTo(b.value.effectiveAt);
+      if (byTime != 0) return byTime;
+      return a.key.compareTo(b.key);
+    });
+    return [for (final entry in indexed) entry.value];
   }
 
 
@@ -262,7 +292,7 @@ abstract final class ZarE2hReconstruct {
       expected[bankId] = (expected[bankId] ?? BigInt.zero) + delta;
     }
 
-    for (final event in events) {
+    for (final event in causalEvents(events)) {
       final p = event.payload;
       switch (event.economicType) {
         case 'bankAccountRegister':
@@ -385,6 +415,7 @@ abstract final class ZarE2hReconstruct {
     )) {
       return;
     }
+    final ordered = causalEvents(events);
     final journalsByEvent = <String, List<dynamic>>{};
     for (final j in store.journals.values) {
       journalsByEvent.putIfAbsent(j.eventId, () => []).add(j);
@@ -406,7 +437,7 @@ abstract final class ZarE2hReconstruct {
     }
 
     final seen = <String>{};
-    for (final event in events) {
+    for (final event in ordered) {
       final p = event.payload;
       final js = journalsByEvent[event.eventId] ?? const [];
       switch (event.economicType) {
@@ -478,6 +509,174 @@ abstract final class ZarE2hReconstruct {
           }
       }
     }
+
+    void freeze(String message) => throw FormatException(message);
+
+    for (final event in ordered) {
+      final p = event.payload;
+      final js = journalsByEvent[event.eventId] ?? const [];
+      switch (event.economicType) {
+        case 'checkCollect':
+          final id = '${p['checkId'] ?? ''}';
+          if (!seen.add('collect:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final check = store.e2hCatalog.checks[id];
+          if (check == null || check.clearanceEventId != event.eventId) {
+            freeze('شاهد وصول چک ناقص یا متناقض است؛ فریز شد.');
+          }
+          final amount = check!.amountToman;
+          final bankId = 'acct-bank-${check.bankAccountId}';
+          if (js.isEmpty ||
+              lineAmt(js.first, bankId, debit: true) != amount ||
+              lineAmt(js.first, 'acct-1510', debit: false) != amount ||
+              personOn(js.first, 'acct-1510') != check.personId) {
+            freeze('وصول چک با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'checkPay':
+          final id = '${p['checkId'] ?? ''}';
+          if (!seen.add('pay:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final check = store.e2hCatalog.checks[id];
+          if (check == null || check.clearanceEventId != event.eventId) {
+            freeze('شاهد پرداخت چک ناقص یا متناقض است؛ فریز شد.');
+          }
+          final amount = check!.amountToman;
+          final bankId = 'acct-bank-${check.bankAccountId}';
+          if (js.isEmpty ||
+              lineAmt(js.first, 'acct-2400', debit: true) != amount ||
+              lineAmt(js.first, bankId, debit: false) != amount ||
+              personOn(js.first, 'acct-2400') != check.personId) {
+            freeze('پرداخت چک با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'checkReturn':
+          final id = '${p['checkId'] ?? ''}';
+          if (!seen.add('return:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final check = store.e2hCatalog.checks[id];
+          if (check == null || check.closingEventId != event.eventId) {
+            freeze('شاهد برگشت چک ناقص یا متناقض است؛ فریز شد.');
+          }
+          if (js.isEmpty) {
+            freeze('شاهد ژورنال برگشت چک ناقص است؛ فریز شد.');
+          }
+          final amount = check!.amountToman;
+          final restoreOk = check.direction == 'receivable'
+              ? js.any(
+                  (j) =>
+                      lineAmt(j, 'acct-1500', debit: true) == amount &&
+                      lineAmt(j, 'acct-1510', debit: false) == amount &&
+                      personOn(j, 'acct-1500') == check.personId,
+                )
+              : js.any(
+                  (j) =>
+                      lineAmt(j, 'acct-2400', debit: true) == amount &&
+                      lineAmt(j, 'acct-2100', debit: false) == amount &&
+                      personOn(j, 'acct-2100') == check.personId,
+                );
+          if (!restoreOk) {
+            freeze('برگشت چک با ژورنال و تعهد اصلی هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'checkCancel':
+          final id = '${p['checkId'] ?? ''}';
+          if (!seen.add('cancel:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final check = store.e2hCatalog.checks[id];
+          if (check == null || check.closingEventId != event.eventId) {
+            freeze('شاهد لغو چک ناقص یا متناقض است؛ فریز شد.');
+          }
+          if (js.isEmpty) {
+            freeze('شاهد ژورنال لغو چک ناقص است؛ فریز شد.');
+          }
+        case 'posSettlement':
+          final id = '${p['captureId'] ?? ''}';
+          if (!seen.add('pos-set:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final cap = store.e2hCatalog.captures[id];
+          if (cap == null || cap.settlementEventId != event.eventId) {
+            freeze('شاهد تسویه کارتخوان ناقص یا متناقض است؛ فریز شد.');
+          }
+          final bankId = 'acct-bank-${cap!.bankAccountId}';
+          if (js.isEmpty ||
+              (cap.netToman > BigInt.zero &&
+                  lineAmt(js.first, bankId, debit: true) != cap.netToman) ||
+              (cap.feeToman > BigInt.zero &&
+                  lineAmt(js.first, 'acct-6110', debit: true) != cap.feeToman) ||
+              lineAmt(js.first, 'acct-1260', debit: false) != cap.grossToman) {
+            freeze('تسویه کارتخوان با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'posCancel':
+          final id = '${p['captureId'] ?? ''}';
+          if (!seen.add('pos-x:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final cap = store.e2hCatalog.captures[id];
+          if (cap == null) {
+            freeze('شاهد لغو کارتخوان ناقص است؛ فریز شد.');
+          }
+          if (js.isEmpty ||
+              lineAmt(js.first, 'acct-1500', debit: true) != cap!.grossToman ||
+              lineAmt(js.first, 'acct-1260', debit: false) != cap.grossToman ||
+              personOn(js.first, 'acct-1500') != cap.personId) {
+            freeze('لغو کارتخوان با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'bankTransferConfirm':
+          final id = '${p['transferId'] ?? ''}';
+          if (!seen.add('xfer-c:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final xfer = store.e2hCatalog.transfers[id];
+          if (xfer == null || xfer.settlementEventId != event.eventId) {
+            freeze('شاهد تأیید انتقال ناقص یا متناقض است؛ فریز شد.');
+          }
+          final amount = xfer!.amountToman;
+          final destId = xfer.destinationKind == 'bank'
+              ? 'acct-bank-${xfer.destinationId}'
+              : 'acct-cashbox-${xfer.destinationId}';
+          if (js.isEmpty ||
+              lineAmt(js.first, destId, debit: true) != amount ||
+              lineAmt(js.first, 'acct-1250', debit: false) != amount) {
+            freeze('تأیید انتقال با ژورنال و هویت ابزار هم‌خوان نیست؛ فریز شد.');
+          }
+        case 'bankTransferReturn':
+          final id = '${p['transferId'] ?? ''}';
+          if (!seen.add('xfer-r:$id')) {
+            freeze('اثر مالی تکراری ابزار یافت شد؛ فریز شد.');
+          }
+          final xfer = store.e2hCatalog.transfers[id];
+          if (xfer == null || xfer.reversalEventId != event.eventId) {
+            freeze('شاهد برگشت انتقال ناقص یا متناقض است؛ فریز شد.');
+          }
+          if ('${p['originalEventId'] ?? ''}' != xfer!.initiationEventId) {
+            freeze('پیوند رویداد اصلی انتقال در برگشت ناقص است؛ فریز شد.');
+          }
+          if (js.isEmpty) {
+            freeze('شاهد ژورنال برگشت انتقال ناقص است؛ فریز شد.');
+          }
+      }
+    }
+
+    for (final check in store.e2hCatalog.checks.values) {
+      if (check.lifecycle == 'collected' || check.lifecycle == 'paid') {
+        if (check.clearanceEventId == null ||
+            !(journalsByEvent[check.clearanceEventId!] ?? const []).isNotEmpty) {
+          freeze('شاهد مالی وصول/پرداخت چک موجود نیست؛ فریز شد.');
+        }
+      }
+    }
+    for (final cap in store.e2hCatalog.captures.values) {
+      if (cap.lifecycle == 'settled') {
+        if (cap.settlementEventId == null ||
+            !(journalsByEvent[cap.settlementEventId!] ?? const []).isNotEmpty) {
+          freeze('شاهد مالی تسویه کارتخوان موجود نیست؛ فریز شد.');
+        }
+      }
+    }
+
     for (final bank in store.e2hCatalog.banks.values) {
       ZarE2hCoaLookup.child(store, bank.bankAccountId);
     }

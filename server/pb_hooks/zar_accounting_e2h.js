@@ -356,10 +356,14 @@ function zarE2hCatalog(app, workspaceId, helpers) {
         amountToman: String(payload.amountToman || '0'),
         businessState: 'pending_settlement',
         initiationEventId: eventId,
+        effectiveAt: String(data.effectiveAt || ''),
       };
     } else if (type === 'bankTransferConfirm') {
       const id = String(payload.transferId || '').trim();
-      if (transfers[id]) transfers[id].businessState = 'confirmed_settlement';
+      if (transfers[id]) {
+        transfers[id].businessState = 'confirmed_settlement';
+        transfers[id].settledAt = String(data.effectiveAt || '');
+      }
     } else if (type === 'bankTransferReturn') {
       const id = String(payload.transferId || '').trim();
       if (transfers[id]) transfers[id].businessState = 'reversed';
@@ -377,6 +381,7 @@ function zarE2hCatalog(app, workspaceId, helpers) {
         netToman: String(payload.netToman || ''),
         lifecycle: 'accepted',
         captureEventId: eventId,
+        capturedAt: String(data.effectiveAt || ''),
       };
     } else if (type === 'posSettlement') {
       const id = String(payload.captureId || '').trim();
@@ -402,6 +407,7 @@ function zarE2hCatalog(app, workspaceId, helpers) {
         amountToman: String(payload.amountToman || '0'),
         lifecycle: type === 'checkReceive' ? 'received' : 'issued',
         originEventId: eventId,
+        originAt: String(data.effectiveAt || ''),
       };
       physical[ident] = id;
     } else if (type === 'checkPresent') {
@@ -409,10 +415,16 @@ function zarE2hCatalog(app, workspaceId, helpers) {
       if (checks[id]) checks[id].lifecycle = 'presented';
     } else if (type === 'checkCollect') {
       const id = String(payload.checkId || '').trim();
-      if (checks[id]) checks[id].lifecycle = 'collected';
+      if (checks[id]) {
+        checks[id].lifecycle = 'collected';
+        checks[id].closedAt = String(data.effectiveAt || '');
+      }
     } else if (type === 'checkPay') {
       const id = String(payload.checkId || '').trim();
-      if (checks[id]) checks[id].lifecycle = 'paid';
+      if (checks[id]) {
+        checks[id].lifecycle = 'paid';
+        checks[id].closedAt = String(data.effectiveAt || '');
+      }
     } else if (type === 'checkCancel' || type === 'checkReturn') {
       const id = String(payload.checkId || '').trim();
       if (checks[id]) {
@@ -465,7 +477,18 @@ function zarE2hSigned(app, workspaceId, helpers, role, asOf) {
       const line = helpers.plain(lines[j]);
       const lineRole = String(line.accountRole || '');
       const lineId = String(line.accountId || '');
-      if (lineRole !== role && lineId !== accountId) continue;
+      const roleHit = lineRole === role;
+      const idHit = accountId !== '' && lineId === accountId;
+      if (!roleHit && !idHit) continue;
+      if ((lineRole && lineId && accountId && (roleHit !== idHit || lineId !== accountId || lineRole !== role))) {
+        throw new BadRequestError('journal account identity is contradictory; posting blocked.');
+      }
+      if (roleHit && lineId && accountId && lineId !== accountId) {
+        throw new BadRequestError('journal account identity is contradictory; posting blocked.');
+      }
+      if (idHit && lineRole && lineRole !== role) {
+        throw new BadRequestError('journal account identity is contradictory; posting blocked.');
+      }
       debit = helpers.math.zarAcctAddIntString(debit, zarE2hInt(helpers, line.debitToman, 'debitToman'));
       credit = helpers.math.zarAcctAddIntString(credit, zarE2hInt(helpers, line.creditToman, 'creditToman'));
     }
@@ -499,6 +522,114 @@ function zarE2hCash(app, workspaceId, helpers, cashboxId, asOf) {
     return '-' + helpers.math.zarAcctSubIntString(neg, pos);
   }
   return helpers.math.zarAcctSubIntString(pos, neg);
+}
+
+function zarE2hBefore(raw, origin) {
+  if (!origin) return false;
+  const left = new Date(String(raw || '')).getTime();
+  const right = new Date(String(origin)).getTime();
+  if (isNaN(left) || isNaN(right)) return false;
+  return left < right;
+}
+
+function zarE2hAssertNotBefore(effectiveAt, originAt, message) {
+  if (zarE2hBefore(effectiveAt, originAt)) {
+    throw new BadRequestError(message);
+  }
+}
+
+function zarE2hAssertBankHeadroom(app, workspaceId, helpers, bankAccountId, amount, effectiveAt) {
+  const role = 'bank:' + bankAccountId;
+  if (helpers.math.zarAcctCmpIntString(zarE2hSigned(app, workspaceId, helpers, role, effectiveAt), amount) < 0) {
+    throw new BadRequestError('insufficient confirmed bank funds.');
+  }
+  const journals = helpers.list(app, 'zar_accounting_journals', workspaceId);
+  if (journals.truncated) {
+    throw new BadRequestError('journal history is incomplete; posting blocked.');
+  }
+  const points = [];
+  const accountId = 'acct-bank-' + bankAccountId;
+  for (let i = 0; i < journals.rows.length; i++) {
+    const data = helpers.plain(journals.rows[i].data);
+    const lines = Array.isArray(data.lines) ? data.lines : [];
+    let debit = '0';
+    let credit = '0';
+    let hit = false;
+    for (let j = 0; j < lines.length; j++) {
+      const line = helpers.plain(lines[j]);
+      const lineRole = String(line.accountRole || '');
+      const lineId = String(line.accountId || '');
+      const roleHit = lineRole === role;
+      const idHit = lineId === accountId;
+      if (!roleHit && !idHit) continue;
+      if ((lineRole && lineId) && (lineRole !== role || lineId !== accountId)) {
+        throw new BadRequestError('journal account identity is contradictory; posting blocked.');
+      }
+      hit = true;
+      debit = helpers.math.zarAcctAddIntString(debit, zarE2hInt(helpers, line.debitToman, 'debitToman'));
+      credit = helpers.math.zarAcctAddIntString(credit, zarE2hInt(helpers, line.creditToman, 'creditToman'));
+    }
+    if (!hit) continue;
+    const signed = helpers.math.zarAcctCmpIntString(debit, credit) < 0
+      ? '-' + helpers.math.zarAcctSubIntString(credit, debit)
+      : helpers.math.zarAcctSubIntString(debit, credit);
+    points.push({ at: String(data.effectiveAt || ''), delta: signed });
+  }
+  points.push({ at: String(effectiveAt || ''), delta: '-' + amount });
+  points.sort(function (a, b) {
+    const left = new Date(a.at).getTime();
+    const right = new Date(b.at).getTime();
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
+  let bal = '0';
+  for (let i = 0; i < points.length; i++) {
+    const delta = String(points[i].delta);
+    if (delta.charAt(0) === '-') {
+      bal = helpers.math.zarAcctSubIntString(bal, delta.substring(1));
+    } else {
+      bal = helpers.math.zarAcctAddIntString(bal, delta);
+    }
+    if (bal.charAt(0) === '-') {
+      throw new BadRequestError('bank debit would make a later balance negative.');
+    }
+  }
+}
+
+function zarE2hAssertCashHeadroom(app, workspaceId, helpers, cashboxId, amount, effectiveAt) {
+  if (helpers.math.zarAcctCmpIntString(zarE2hCash(app, workspaceId, helpers, cashboxId, effectiveAt), amount) < 0) {
+    throw new BadRequestError('insufficient source cash.');
+  }
+  const moves = helpers.list(app, 'zar_accounting_movements', workspaceId);
+  if (moves.truncated) {
+    throw new BadRequestError('movement history is incomplete; posting blocked.');
+  }
+  const points = [];
+  for (let i = 0; i < moves.rows.length; i++) {
+    const data = helpers.plain(moves.rows[i].data);
+    if (String(data.cashboxId || '') !== String(cashboxId)) continue;
+    if (String(data.assetIdentityKey || '') !== 'currency:TOMAN') continue;
+    points.push({ at: String(data.effectiveAt || ''), delta: String(data.quantityDelta || '0') });
+  }
+  points.push({ at: String(effectiveAt || ''), delta: '-' + amount });
+  points.sort(function (a, b) {
+    const left = new Date(a.at).getTime();
+    const right = new Date(b.at).getTime();
+    if (left === right) return 0;
+    return left < right ? -1 : 1;
+  });
+  let bal = '0';
+  for (let i = 0; i < points.length; i++) {
+    const delta = String(points[i].delta);
+    if (delta.charAt(0) === '-') {
+      bal = helpers.math.zarAcctSubIntString(bal, delta.substring(1));
+    } else {
+      bal = helpers.math.zarAcctAddIntString(bal, delta);
+    }
+    if (bal.charAt(0) === '-') {
+      throw new BadRequestError('cash debit would make a later balance negative.');
+    }
+  }
 }
 
 function zarE2hRequireBank(catalog, bankAccountId) {
@@ -669,15 +800,11 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     let sourceRole;
     if (sourceKind === 'cashbox') {
       helpers.requireCashbox(app, workspaceId, sourceId);
-      if (helpers.math.zarAcctCmpIntString(zarE2hCash(app, workspaceId, helpers, sourceId, effectiveAt), n) < 0) {
-        throw new BadRequestError('insufficient source cash.');
-      }
+      zarE2hAssertCashHeadroom(app, workspaceId, helpers, sourceId, n, effectiveAt);
       sourceRole = 'cashbox:' + sourceId;
     } else if (sourceKind === 'bank') {
       zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, sourceId);
-      if (helpers.math.zarAcctCmpIntString(zarE2hSigned(app, workspaceId, helpers, 'bank:' + sourceId, effectiveAt), n) < 0) {
-        throw new BadRequestError('insufficient confirmed bank funds.');
-      }
+      zarE2hAssertBankHeadroom(app, workspaceId, helpers, sourceId, n, effectiveAt);
       sourceRole = 'bank:' + sourceId;
     } else {
       throw new BadRequestError('invalid transfer source.');
@@ -721,6 +848,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (!String(payload.evidenceRef || '').trim()) {
       throw new BadRequestError('settlement evidence required.');
     }
+    zarE2hAssertNotBefore(effectiveAt, transfer.effectiveAt, 'transfer confirmation before initiation.');
     zarE2hAssertTransferTerms(payload, transfer, workspaceId);
     const n = transfer.amountToman;
     let destRole;
@@ -734,6 +862,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
         ownership: 'owned',
       });
     } else {
+      zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, transfer.destinationId);
       destRole = 'bank:' + transfer.destinationId;
     }
     return {
@@ -760,11 +889,18 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (String(payload.originalEventId || '') !== transfer.initiationEventId) {
       throw new BadRequestError('original transfer event linkage required.');
     }
+    zarE2hAssertNotBefore(effectiveAt, transfer.effectiveAt, 'transfer return before initiation.');
+    if (transfer.businessState === 'confirmed_settlement') {
+      zarE2hAssertNotBefore(effectiveAt, transfer.settledAt, 'transfer return before confirmation.');
+    }
     const n = transfer.amountToman;
     const sourceRole =
       transfer.sourceKind === 'cashbox'
         ? 'cashbox:' + transfer.sourceId
         : 'bank:' + transfer.sourceId;
+    if (transfer.sourceKind === 'bank') {
+      zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, transfer.sourceId);
+    }
     const journals = [];
     const movements = [];
     if (transfer.businessState === 'pending_settlement') {
@@ -786,23 +922,9 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     } else if (transfer.businessState === 'confirmed_settlement') {
       if (transfer.destinationKind === 'bank') {
         zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, transfer.destinationId);
-        if (
-          helpers.math.zarAcctCmpIntString(
-            zarE2hSigned(app, workspaceId, helpers, 'bank:' + transfer.destinationId, effectiveAt),
-            n,
-          ) < 0
-        ) {
-          throw new BadRequestError('insufficient confirmed bank funds.');
-        }
+        zarE2hAssertBankHeadroom(app, workspaceId, helpers, transfer.destinationId, n, effectiveAt);
       } else if (transfer.destinationKind === 'cashbox') {
-        if (
-          helpers.math.zarAcctCmpIntString(
-            zarE2hCash(app, workspaceId, helpers, transfer.destinationId, effectiveAt),
-            n,
-          ) < 0
-        ) {
-          throw new BadRequestError('insufficient source cash.');
-        }
+        zarE2hAssertCashHeadroom(app, workspaceId, helpers, transfer.destinationId, n, effectiveAt);
       }
       const destRole =
         transfer.destinationKind === 'cashbox'
@@ -854,7 +976,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     }
     const personId = String(payload.personId || '').trim();
     helpers.requirePerson(app, workspaceId, personId);
-    const bankId = zarE2hRequireBank(catalog, payload.bankAccountId);
+    const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     const gross = npos(payload.grossToman || payload.amountToman, 'grossToman');
     const fee = zarE2hInt(helpers, payload.feeToman || '0', 'feeToman');
     const net = payload.netToman == null
@@ -894,7 +1016,8 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (!capture) throw new BadRequestError('POS capture not found.');
     if (capture.lifecycle === 'cancelled') throw new BadRequestError('settlement of cancelled capture rejected.');
     if (capture.lifecycle !== 'accepted') throw new BadRequestError('duplicate POS settlement.');
-    const bankId = zarE2hRequireBank(catalog, payload.bankAccountId);
+    zarE2hAssertNotBefore(effectiveAt, capture.capturedAt, 'POS settlement before capture.');
+    const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     if (bankId !== capture.bankAccountId) throw new BadRequestError('settlement bank mismatch.');
     if (!String(payload.evidenceRef || '').trim()) throw new BadRequestError('settlement evidence required.');
     const expectedGross = zarE2hInt(helpers, capture.grossToman, 'grossToman');
@@ -941,6 +1064,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (String(payload.originalEventId || '') !== capture.captureEventId) {
       throw new BadRequestError('original capture linkage required.');
     }
+    zarE2hAssertNotBefore(effectiveAt, capture.capturedAt, 'POS cancel before capture.');
     return {
       journals: [
         {
@@ -972,7 +1096,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (catalog.physical[ident]) throw new BadRequestError('duplicate physical check identity.');
     const personId = String(payload.personId || '').trim();
     helpers.requirePerson(app, workspaceId, personId);
-    zarE2hRequireBank(catalog, payload.bankAccountId);
+    zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     const n = npos(payload.amountToman, 'amountToman');
     const kind = economicType === 'checkReceive' ? 'recognizedReceivable' : 'recognizedPayable';
     const obl = zarE2hRequireObligation(
@@ -1013,6 +1137,7 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     ) {
       throw new BadRequestError('check cannot be presented.');
     }
+    zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check presentation before origin.');
     return { journals: [], movements: [], obligations: [] };
   }
 
@@ -1024,7 +1149,8 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       throw new BadRequestError('check cannot be collected.');
     }
     if (!String(payload.evidenceRef || '').trim()) throw new BadRequestError('collection evidence required.');
-    const bankId = zarE2hRequireBank(catalog, payload.bankAccountId);
+    zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check collection before receipt.');
+    const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     if (bankId !== check.bankAccountId) throw new BadRequestError('collection bank mismatch.');
     return {
       journals: [
@@ -1049,16 +1175,10 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       throw new BadRequestError('check cannot be paid.');
     }
     if (!String(payload.evidenceRef || '').trim()) throw new BadRequestError('payment evidence required.');
-    const bankId = zarE2hRequireBank(catalog, payload.bankAccountId);
+    zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check payment before issue.');
+    const bankId = zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, payload.bankAccountId);
     if (bankId !== check.bankAccountId) throw new BadRequestError('payment bank mismatch.');
-    if (
-      helpers.math.zarAcctCmpIntString(
-        zarE2hSigned(app, workspaceId, helpers, 'bank:' + bankId, effectiveAt),
-        check.amountToman,
-      ) < 0
-    ) {
-      throw new BadRequestError('insufficient confirmed bank funds.');
-    }
+    zarE2hAssertBankHeadroom(app, workspaceId, helpers, bankId, check.amountToman, effectiveAt);
     return {
       journals: [
         {
@@ -1080,6 +1200,10 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
     if (String(payload.originalEventId || '') !== check.originEventId) {
       throw new BadRequestError('original check linkage required.');
     }
+    zarE2hAssertNotBefore(effectiveAt, check.originAt, 'check cancel/return before origin.');
+    if (check.lifecycle === 'collected' || check.lifecycle === 'paid') {
+      zarE2hAssertNotBefore(effectiveAt, check.closedAt, 'check return before clearance.');
+    }
     const outstanding =
       check.lifecycle === 'received' ||
       check.lifecycle === 'issued' ||
@@ -1096,15 +1220,9 @@ function zarE2hBuildEffects(app, workspaceId, economicType, payload, effectiveAt
       if (!String(payload.evidenceRef || '').trim() || !String(payload.bankEvidenceRef || '').trim()) {
         throw new BadRequestError('post-clearance return requires verified bank evidence.');
       }
+      zarE2hRequireBankMapped(app, workspaceId, helpers, catalog, check.bankAccountId);
       if (check.direction === 'receivable') {
-        if (
-          helpers.math.zarAcctCmpIntString(
-            zarE2hSigned(app, workspaceId, helpers, 'bank:' + check.bankAccountId, effectiveAt),
-            check.amountToman,
-          ) < 0
-        ) {
-          throw new BadRequestError('insufficient confirmed bank funds.');
-        }
+        zarE2hAssertBankHeadroom(app, workspaceId, helpers, check.bankAccountId, check.amountToman, effectiveAt);
       }
       if (check.direction === 'receivable') {
         journals.push({

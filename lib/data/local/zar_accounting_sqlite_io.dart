@@ -2061,6 +2061,34 @@ WHERE account_id IN (
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     hydrateInto(store);
     ZarE2hReconstruct.assertCarryingMatchesGl(store);
+    final eventRows = _db.select(
+      'SELECT event_id, payload_json, economic_type, effective_at, sync_status FROM zar_acct_events WHERE workspace_id = ? ORDER BY posting_seq ASC',
+      [workspaceId],
+    );
+    final events =
+        <
+          ({
+            String eventId,
+            String economicType,
+            Map<String, Object?> payload,
+            DateTime effectiveAt,
+          })
+        >[];
+    for (final r in eventRows) {
+      final sync = '${r['sync_status'] ?? ''}';
+      if (sync == 'rejected' || sync == 'conflict') continue;
+      final raw = r['payload_json'] as String?;
+      final payload = raw == null || raw.trim().isEmpty
+          ? <String, Object?>{}
+          : Map<String, Object?>.from(jsonDecode(raw) as Map);
+      events.add((
+        eventId: '${r['event_id']}',
+        economicType: '${r['economic_type'] ?? ''}',
+        payload: payload,
+        effectiveAt: DateTime.parse('${r['effective_at']}').toUtc(),
+      ));
+    }
+    ZarE2hReconstruct.assertInstrumentLineage(store, events: events);
   }
 
   void _validateDurableJewelryInventoryCostAndGl(String workspaceId) {
@@ -11065,8 +11093,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           '${payload['originalQuantity'] ?? payload['openedQuantity'] ?? ''}'
               .trim();
       final personId = '${payload['personId'] ?? person}'.trim();
-      if (linked.isEmpty ||
-          asset.isEmpty ||
+      if (asset.isEmpty ||
           direction.isEmpty ||
           kind.isEmpty ||
           qty.isEmpty ||
@@ -11086,6 +11113,11 @@ WHERE obligation_id = ? AND workspace_id = ?
     final localKeys = keysOf(localObligationId, local: true);
     final serverKeys = keysOf(serverObligationId, local: false);
     if (localKeys == null || serverKeys == null) return false;
+    // Opening AR/AP has no trade link; lineage already proved the opening event.
+    if ((localKeys['linked'] ?? '').isEmpty !=
+        (serverKeys['linked'] ?? '').isEmpty) {
+      return false;
+    }
     if (localKeys['linked'] != serverKeys['linked'] ||
         localKeys['asset'] != serverKeys['asset'] ||
         localKeys['direction'] != serverKeys['direction'] ||

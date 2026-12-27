@@ -268,11 +268,12 @@ class ZarE2hBankPosCheckQueries {
       };
     }
     final acct = store.findRole(ZarAccountSystemRole.bank(bankAccountId));
+    final bookCutoff = statement?.asOf ?? asOf;
     final book = acct == null
         ? null
         : store.accountBalanceToman(
             acct.accountId,
-            asOf: asOf,
+            asOf: bookCutoff,
             scope: ZarAccountingEffectScope.confirmed,
           );
     if (statement == null || statement.statementToman == null) {
@@ -304,6 +305,18 @@ class ZarE2hBankPosCheckQueries {
         'noteFa': 'شاهد پس از مقطع تاریخی در این نما اعمال نشد.',
       };
     }
+    if (asOf != null &&
+        statement.asOf != null &&
+        asOf.toUtc() != statement.asOf!.toUtc()) {
+      return {
+        'status': 'discrepancy',
+        'bookToman': hide ? null : book?.toString(),
+        'statementToman': hide ? null : statement.statementToman.toString(),
+        'differenceToman': null,
+        'itemMismatch': true,
+        'noteFa': 'مقطع گزارش و صورتحساب ناسازگار است؛ تطبیق موفق اعلام نشد.',
+      };
+    }
     if (statement.asOf == null || statement.signedItems.isEmpty) {
       return {
         'status': 'incomplete',
@@ -314,10 +327,11 @@ class ZarE2hBankPosCheckQueries {
         'noteFa': 'اقلام یا مقطع صورتحساب ناقص است؛ تطبیق موفق اعلام نشد.',
       };
     }
+    final itemCutoff = statement.asOf;
     final bookItems = <String>[];
     if (acct != null) {
       for (final j in store.journals.values) {
-        if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
+        if (itemCutoff != null && j.effectiveAt.isAfter(itemCutoff)) continue;
         if (!store.includesEvent(j.eventId, engine.scope)) continue;
         for (final line in j.lines) {
           if (line.accountId != acct.accountId) continue;

@@ -253,6 +253,11 @@ class ZarE2hPosting {
     if (!transfer.isOutstanding) {
       throw const FormatException('تأیید انتقال در این وضعیت مجاز نیست.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      transfer.effectiveAt,
+      'تأیید انتقال قبل از آغاز رد شد.',
+    );
     _requireEvidence(command.payload);
     _assertTransferTerms(command.payload, transfer, event);
     final dest = _endpointAccount(
@@ -300,6 +305,18 @@ class ZarE2hPosting {
     final original = '${command.payload['originalEventId'] ?? ''}'.trim();
     if (original.isEmpty || original != transfer.initiationEventId) {
       throw const FormatException('پیوند رویداد اصلی انتقال الزامی است.');
+    }
+    _assertNotBefore(
+      event.effectiveAt,
+      transfer.effectiveAt,
+      'برگشت انتقال قبل از آغاز رد شد.',
+    );
+    if (transfer.businessState == 'confirmed_settlement') {
+      _assertNotBefore(
+        event.effectiveAt,
+        transfer.settledAt,
+        'برگشت انتقال قبل از تأیید رد شد.',
+      );
     }
     final transit = store.requireRole(ZarAccountSystemRole.fundsInTransit);
     final source = _endpointAccount(transfer.sourceKind, transfer.sourceId);
@@ -458,6 +475,11 @@ class ZarE2hPosting {
     if (capture.lifecycle != 'accepted') {
       throw const FormatException('تسویه تکراری کارتخوان رد شد.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      capture.capturedAt,
+      'تسویه کارتخوان قبل از پذیرش رد شد.',
+    );
     final bankId = _requireBank(command.payload);
     if (bankId != capture.bankAccountId) {
       throw const FormatException('بانک تسویه با هویت دریافت هم‌خوان نیست.');
@@ -508,6 +530,11 @@ class ZarE2hPosting {
     if (capture.lifecycle != 'accepted') {
       throw const FormatException('لغو فقط برای دریافت تسویه‌نشده مجاز است.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      capture.capturedAt,
+      'لغو کارتخوان قبل از پذیرش رد شد.',
+    );
     final original = '${command.payload['originalEventId'] ?? ''}'.trim();
     if (original != capture.captureEventId) {
       throw const FormatException('پیوند رویداد اصلی کارتخوان الزامی است.');
@@ -659,6 +686,11 @@ class ZarE2hPosting {
     if (!check.isOutstanding) {
       throw const FormatException('ارائه چک در این وضعیت مجاز نیست.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.originAt,
+      'ارائه چک قبل از صدور/دریافت رد شد.',
+    );
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: 'presented',
       presented: true,
@@ -680,6 +712,11 @@ class ZarE2hPosting {
     if (!check.isOutstanding) {
       throw const FormatException('وصول چک در این وضعیت مجاز نیست.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.originAt,
+      'وصول چک قبل از دریافت رد شد.',
+    );
     _requireEvidence(command.payload);
     final bankId = _requireBank(command.payload);
     if (bankId != check.bankAccountId) {
@@ -720,6 +757,11 @@ class ZarE2hPosting {
     if (!check.isOutstanding) {
       throw const FormatException('پرداخت چک در این وضعیت مجاز نیست.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.originAt,
+      'پرداخت چک قبل از صدور رد شد.',
+    );
     _requireEvidence(command.payload);
     final bankId = _requireBank(command.payload);
     if (bankId != check.bankAccountId) {
@@ -755,6 +797,11 @@ class ZarE2hPosting {
     if (!check.isOutstanding) {
       throw const FormatException('لغو چک فقط قبل از وصول/پرداخت مجاز است.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.originAt,
+      'لغو چک قبل از صدور/دریافت رد شد.',
+    );
     final original = '${command.payload['originalEventId'] ?? ''}'.trim();
     if (original != check.originEventId) {
       throw const FormatException('پیوند رویداد اصلی چک الزامی است.');
@@ -771,9 +818,19 @@ class ZarE2hPosting {
     if (original != check.originEventId) {
       throw const FormatException('پیوند رویداد اصلی چک الزامی است.');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.originAt,
+      'برگشت چک قبل از صدور/دریافت رد شد.',
+    );
     if (check.isOutstanding) {
       return _restoreCheck(event, check, lifecycle: 'returned');
     }
+    _assertNotBefore(
+      event.effectiveAt,
+      check.closedAt,
+      'برگشت چک قبل از وصول/پرداخت رد شد.',
+    );
     if (check.lifecycle != 'collected' && check.lifecycle != 'paid') {
       throw const FormatException('برگشت چک در این وضعیت مجاز نیست.');
     }
@@ -920,40 +977,83 @@ class ZarE2hPosting {
     DateTime asOf,
   ) {
     if (kind == 'cashbox') {
-      final available = store.cashboxQuantity(
-        cashboxId: id,
-        identity: ZarAssetIdentity.currency('TOMAN'),
-        ownershipFilter: ZarOwnershipKind.owned,
-      );
-      final headroom = ZarExactDecimal.parse(
-        available,
-      ).add(ZarExactDecimal.parseSigned('-$amount'));
-      if (headroom.unscaled < BigInt.zero) {
+      final available = cashSpendable(id, asOf: asOf);
+      if (available < amount) {
         throw FormatException('موجودی نقد صندوق مبدأ کافی نیست (موجود: $available).');
       }
+      _assertCashPathNonNegative(id, asOf, amount);
       return;
     }
     if (kind == 'bank') {
-      final bal = signedBalance(_bankAccount(id).accountId, asOf: asOf);
+      final bank = _bankAccount(id);
+      final bal = spendableBalance(bank.accountId, asOf: asOf);
       if (bal < amount) {
         throw FormatException('موجودی تأییدشده بانک مبدأ کافی نیست (موجود: $bal).');
       }
+      _assertBankPathNonNegative(bank.accountId, asOf, amount);
       return;
     }
     throw const FormatException('مبدأ انتقال نامعتبر است.');
   }
 
+  /// Confirmed balance only. Provisional inbound credits are excluded.
   BigInt signedBalance(String accountId, {DateTime? asOf}) {
+    return _accountSigned(
+      accountId,
+      asOf: asOf,
+      includeProvisionalOutgoing: false,
+    );
+  }
+
+  /// Confirmed effects plus pending outgoing reservations. Inbound provisional
+  /// funds stay unspendable until acknowledgement.
+  BigInt spendableBalance(String accountId, {DateTime? asOf}) {
+    return _accountSigned(
+      accountId,
+      asOf: asOf,
+      includeProvisionalOutgoing: true,
+    );
+  }
+
+  /// Operational cash at [asOf]. Pending local inbound cash remains usable
+  /// until acknowledgement; confirmed vs operational stay distinct in reports.
+  BigInt cashSpendable(String cashboxId, {DateTime? asOf}) {
+    return ZarExactDecimal.parse(
+      store.cashboxQuantity(
+        cashboxId: cashboxId,
+        identity: ZarAssetIdentity.currency('TOMAN'),
+        ownershipFilter: ZarOwnershipKind.owned,
+        asOf: asOf,
+        scope: ZarAccountingEffectScope.operational,
+      ),
+    ).unscaled;
+  }
+
+  BigInt _accountSigned(
+    String accountId, {
+    DateTime? asOf,
+    required bool includeProvisionalOutgoing,
+  }) {
     final account = store.accounts[accountId];
     if (account == null) return BigInt.zero;
     var debit = BigInt.zero;
     var credit = BigInt.zero;
     for (final j in store.journals.values) {
       if (j.status != ZarJournalStatus.posted) continue;
-      if (!store.isConfirmedEvent(j.eventId)) continue;
       if (asOf != null && j.effectiveAt.isAfter(asOf)) continue;
+      final confirmed = store.isConfirmedEvent(j.eventId);
+      final provisional =
+          store.eventSyncStatus[j.eventId] ==
+          ZarAccountingLedgerStore.syncProvisional;
+      if (!confirmed && !(includeProvisionalOutgoing && provisional)) continue;
       for (final line in j.lines) {
         if (line.accountId != accountId) continue;
+        if (!confirmed && provisional) {
+          final reduces = account.normalBalance == ZarNormalBalance.debit
+              ? line.creditToman > BigInt.zero
+              : line.debitToman > BigInt.zero;
+          if (!reduces) continue;
+        }
         debit += line.debitToman;
         credit += line.creditToman;
       }
@@ -961,6 +1061,89 @@ class ZarE2hPosting {
     return account.normalBalance == ZarNormalBalance.debit
         ? debit - credit
         : credit - debit;
+  }
+
+  void _assertBankPathNonNegative(
+    String accountId,
+    DateTime asOf,
+    BigInt debitAmount,
+  ) {
+    final points = <({DateTime at, BigInt delta})>[];
+    final account = store.accounts[accountId];
+    if (account == null) {
+      throw const FormatException('حساب بانکی یافت نشد.');
+    }
+    for (final j in store.journals.values) {
+      if (j.status != ZarJournalStatus.posted) continue;
+      if (!store.isOperationalEvent(j.eventId) &&
+          !store.isConfirmedEvent(j.eventId)) {
+        continue;
+      }
+      var lineDebit = BigInt.zero;
+      var lineCredit = BigInt.zero;
+      for (final line in j.lines) {
+        if (line.accountId != accountId) continue;
+        lineDebit += line.debitToman;
+        lineCredit += line.creditToman;
+      }
+      if (lineDebit == BigInt.zero && lineCredit == BigInt.zero) continue;
+      final confirmed = store.isConfirmedEvent(j.eventId);
+      if (!confirmed) {
+        final reduces = account.normalBalance == ZarNormalBalance.debit
+            ? lineCredit > BigInt.zero
+            : lineDebit > BigInt.zero;
+        if (!reduces) continue;
+      }
+      final signed = account.normalBalance == ZarNormalBalance.debit
+          ? lineDebit - lineCredit
+          : lineCredit - lineDebit;
+      points.add((at: j.effectiveAt, delta: signed));
+    }
+    points.add((at: asOf, delta: -debitAmount));
+    points.sort((a, b) => a.at.compareTo(b.at));
+    var bal = BigInt.zero;
+    for (final p in points) {
+      bal += p.delta;
+      if (bal < BigInt.zero) {
+        throw const FormatException(
+          'برداشت بانکی مانده مؤخر را منفی می‌کند؛ بیش‌برداشت مجاز نیست.',
+        );
+      }
+    }
+  }
+
+  void _assertCashPathNonNegative(
+    String cashboxId,
+    DateTime asOf,
+    BigInt debitAmount,
+  ) {
+    final points = <({DateTime at, BigInt delta})>[];
+    for (final m in store.movements.values) {
+      if (m.workspaceId != store.workspaceId) continue;
+      if (m.cashboxId != cashboxId) continue;
+      if (m.assetIdentity.key != 'currency:TOMAN') continue;
+      if (m.ownership != ZarOwnershipKind.owned) continue;
+      if (!store.isOperationalEvent(m.eventId)) continue;
+      final delta = ZarExactDecimal.parseSigned(m.quantityDelta).unscaled;
+      points.add((at: m.effectiveAt, delta: delta));
+    }
+    points.add((at: asOf, delta: -debitAmount));
+    points.sort((a, b) => a.at.compareTo(b.at));
+    var bal = BigInt.zero;
+    for (final p in points) {
+      bal += p.delta;
+      if (bal < BigInt.zero) {
+        throw const FormatException(
+          'برداشت نقد مانده مؤخر را منفی می‌کند؛ بیش‌برداشت مجاز نیست.',
+        );
+      }
+    }
+  }
+
+  void _assertNotBefore(DateTime current, DateTime? origin, String message) {
+    if (origin != null && current.isBefore(origin)) {
+      throw FormatException(message);
+    }
   }
 
   ZarAccount _endpointAccount(String kind, String id) {

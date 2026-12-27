@@ -621,4 +621,129 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
     expect(bankBal(h.repo, 'B'), beforeBankB);
     h.db.close();
   });
+
+  test('H-R5b collected-check same-aggregate snapshot is rejected atomically', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('lin');
+    seedBanks(h.writer, pb!.userId);
+    Future<void> collectAgainstOpening({
+      required String checkId,
+      required String amount,
+      required String number,
+      required String suffix,
+    }) async {
+      h.writer.postOpeningReceivable(
+        personId: 'C1',
+        amountToman: BigInt.parse(amount),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'lin-$suffix',
+      );
+      await drainReady(h);
+      final obl = h.repo.memoryStore.obligations.values
+          .firstWhere(
+            (o) =>
+                o.personId == 'C1' &&
+                o.isRecognizedReceivable &&
+                o.isOpen &&
+                o.remainingQuantity == amount,
+          )
+          .obligationId;
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkReceive,
+        payload: {
+          'checkId': checkId,
+          'personId': 'C1',
+          'obligationId': obl,
+          'bankAccountId': 'A',
+          'amountToman': amount,
+          'issuerId': 'c1',
+          'drawerBank': 'melli',
+          'series': '1',
+          'number': number,
+        },
+        actorId: pb!.userId,
+        effectiveAt: day,
+        idempotencyKey: 'lin-recv-$suffix',
+      );
+      await drainReady(h);
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkCollect,
+        payload: {
+          'checkId': checkId,
+          'bankAccountId': 'A',
+          'evidenceRef': 'clr-$suffix',
+        },
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'lin-col-$suffix',
+      );
+      await drainReady(h);
+    }
+
+    await collectAgainstOpening(
+      checkId: 'CA',
+      amount: '20000000',
+      number: 'a',
+      suffix: 'a',
+    );
+    await collectAgainstOpening(
+      checkId: 'CB',
+      amount: '15000000',
+      number: 'b',
+      suffix: 'b',
+    );
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final before = durableCounts(h.db);
+    final beforeBank = bankBal(h.repo, 'A');
+    expect(beforeBank, BigInt.from(85000000));
+    final corrupted = jsonDecode(jsonEncode(snap)) as Map<String, Object?>;
+    final journals = [
+      for (final raw in (corrupted['journals'] as List? ?? const []))
+        Map<String, Object?>.from(raw as Map),
+    ];
+    var swapped = 0;
+    for (final row in journals) {
+      final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+      final lines = [
+        for (final raw in (data['lines'] as List? ?? const []))
+          Map<String, Object?>.from(raw as Map),
+      ];
+      for (final line in lines) {
+        if ('${line['accountRole']}' == 'bank:A' &&
+            '${line['debitToman']}' == '20000000') {
+          line['debitToman'] = '19000000';
+          swapped++;
+        } else if ('${line['accountRole']}' == 'bank:A' &&
+            '${line['debitToman']}' == '15000000') {
+          line['debitToman'] = '16000000';
+          swapped++;
+        } else if ('${line['accountRole']}' == 'notes_receivable' &&
+            '${line['creditToman']}' == '20000000') {
+          line['creditToman'] = '19000000';
+          swapped++;
+        } else if ('${line['accountRole']}' == 'notes_receivable' &&
+            '${line['creditToman']}' == '15000000') {
+          line['creditToman'] = '16000000';
+          swapped++;
+        }
+      }
+      data['lines'] = lines;
+      row['data'] = data;
+    }
+    expect(swapped, 4);
+    corrupted['journals'] = journals;
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        corrupted,
+        workspaceId: pb!.workspaceId,
+      ),
+      throwsA(anything),
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(durableCounts(h.db), before);
+    expect(bankBal(h.repo, 'A'), beforeBank);
+    h.db.close();
+  });
 }
