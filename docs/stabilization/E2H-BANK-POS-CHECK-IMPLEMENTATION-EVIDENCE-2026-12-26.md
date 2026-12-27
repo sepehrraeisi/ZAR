@@ -1,12 +1,13 @@
 # E2-H — Bank / POS / Check Integration Evidence (DEV)
 
-**Package status:** **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.**  
-**Date:** 2026-12-26 / correction recorded 2026-12-27 / residual correction recorded 2026-12-27  
-**This document:** consolidated implementation, material-correction and residual-correction evidence for the authorized bounded Toman bank / POS / whole-check DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R2b AND H-R5c.**  
+**Date:** 2026-12-26 / correction recorded 2026-12-27 / residual correction recorded 2026-12-27 / narrow residual correction recorded 2026-12-27  
+**This document:** consolidated implementation, material-correction, residual-correction and narrow residual-correction evidence for the authorized bounded Toman bank / POS / whole-check DEV package. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6516408994`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516408994) on pointer `803334e7baab1d2a1c5e9799e151c0859f7e6346` / blob `8401207a501068aa5f226231872387b71ec9773a`.  
 **Historical uncorrected-scope review:** [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET.** Preserved; not rewritten.  
 **Independent implementation review of historical engineering `059bd2c…`:** [`6516989977`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6516989977) — **E2-H IMPLEMENTATION — NOT ACCEPTED — MATERIAL CORRECTIONS REQUIRED.** Preserved; not rewritten.  
 **Independent residual review of corrected engineering `9115f29…`:** [`6517399071`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6517399071) — **E2-H IMPLEMENTATION — NOT ACCEPTED — MATERIAL RESIDUAL CORRECTIONS REQUIRED.** Preserved; not rewritten.  
+**Independent review of residual engineering `3700d93…`:** [`6521054069`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521054069) — **E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING NARROW CHRONOLOGY AND FINANCIAL LINEAGE CORRECTION.** Preserved; not rewritten.  
 **Owner authorization:** H-D1 through H-D22 approved; H-D7-R selected; compatible proposed mappings; dedicated `6110`; endorsement/assignment, partial check settlement, post-settlement chargeback and overdraft deferred; integrated bounded DEV implementation authorized.  
 **Authoritative implementation contract:** `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md`  
 **ECC:** FALLBACK.
@@ -38,17 +39,20 @@
 | Corrected engineering tree | `d827104b7aa70acd53397768f13a492cc23caf8a` |
 | Correction evidence documentation SHA | `e604a4090a49e8670a7e8881498798aaa224ff38` |
 | Correction documentation pointer | `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` |
-| Residual engineering SHA | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` |
+| Residual engineering SHA | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` — **NOT ACCEPTED** by review `6521054069` |
 | Residual engineering tree | `590ab76bfbd2cb6d20e013caa4a8a28fba498fe8` |
+| Narrow residual engineering SHA | `3a0cb254e0bef958ba70e1cd045273475529fb98` |
+| Narrow residual engineering tree | `445949fed1ffaed8dda3cee66cf2e2fb4ea3b2d3` |
 | Implementation branch | `feature/e2h-bank-pos-check-integration` — stacked from accepted scope pointer `803334e…` |
 | Draft implementation PR | [#238](https://github.com/sepehrraeisi/ZAR/pull/238) — stacked on `feature/e2g-jewelry-fivepath-integration`; **Draft/unmerged** |
 | Historical exact-engineering CI pin (immutable, do not merge) | Draft [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`, base `feature/e2c2-exact-weight-quotation` |
 | Corrected exact-engineering CI pin (immutable, do not merge) | Draft [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`, base `feature/e2c2-exact-weight-quotation` |
-| Residual exact-engineering CI pin (do not merge) | Draft [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…`, base `feature/e2c2-exact-weight-quotation` |
+| Residual exact-engineering CI pin (immutable, do not merge) | Draft [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…`, base `feature/e2c2-exact-weight-quotation` |
+| Narrow residual exact-engineering CI pin (do not merge) | Draft [#242](https://github.com/sepehrraeisi/ZAR/pull/242) @ `3a0cb25…`, base `feature/e2c2-exact-weight-quotation` |
 | Preserved E2-G Draft | [#233](https://github.com/sepehrraeisi/ZAR/pull/233) remains Draft/unmerged |
-| Preserved historical CI pins | [#234](https://github.com/sepehrraeisi/ZAR/pull/234) @ `e9632da…`; [#235](https://github.com/sepehrraeisi/ZAR/pull/235) @ `4df3f69…`; [#236](https://github.com/sepehrraeisi/ZAR/pull/236) @ `cf16962…`; [#237](https://github.com/sepehrraeisi/ZAR/pull/237) @ `5b40c13…`; [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`; [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…` |
+| Preserved historical CI pins | [#234](https://github.com/sepehrraeisi/ZAR/pull/234) @ `e9632da…`; [#235](https://github.com/sepehrraeisi/ZAR/pull/235) @ `4df3f69…`; [#236](https://github.com/sepehrraeisi/ZAR/pull/236) @ `cf16962…`; [#237](https://github.com/sepehrraeisi/ZAR/pull/237) @ `5b40c13…`; [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`; [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`; [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…` |
 
-Workflows were not modified. Stacked Draft #238 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence for the residual engineering SHA is Draft #241. Historical pins #239 and #240 remain immutable. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
+Workflows were not modified. Stacked Draft #238 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence for the narrow residual engineering SHA is Draft #242. Historical pins #239, #240 and #241 remain immutable. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
 
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, full TX-17/TX-18 coverage, E2-TX-core, E3, or GATE-06 design acceptance.
 
@@ -105,6 +109,17 @@ Residual engineering `3700d93…` changed:
 - `lib/data/pocketbase/zar_cloud_offline_repository.dart`
 - `server/pb_hooks/zar_accounting_e2h.js`
 - Tests: `zar_e2h_residual_correction_test.dart`, `zar_e2h_residual_correction_http_test.dart`, `zar_e2h_bank_pos_check_http_recovery_test.dart`
+
+Narrow residual engineering `3a0cb25…` changed:
+
+- `lib/domain/accounting/zar_e2h_bank_instruments.dart`
+- `lib/domain/accounting/zar_e2h_posting.dart`
+- `lib/domain/accounting/zar_e2h_reconstruct.dart`
+- `lib/data/local/zar_accounting_sqlite_io.dart`
+- `lib/data/local/zar_accounting_sqlite_stub.dart`
+- `lib/data/pocketbase/zar_cloud_offline_repository.dart`
+- `server/pb_hooks/zar_accounting_e2h.js`
+- Tests: `zar_e2h_narrow_residual_test.dart`, `zar_e2h_narrow_residual_http_test.dart`, `zar_e2h_bank_pos_check_http_recovery_test.dart`
 
 ---
 
@@ -218,9 +233,52 @@ Review `6517399071` remains **NOT ACCEPTED** for corrected engineering `9115f29�
 
 ---
 
+### Narrow residual numerical oracles
+
+| Witness | Independent expected | Local Dart | PocketBase |
+| --- | --- | --- | --- |
+| H-R2b D0 receive 20,000,000 / D2 present / D1 collect | Reject atomically; Bank A 50,000,000; notes 20,000,000; canonical identity unchanged | Observed match | HTTP reject; snapshot identity unchanged |
+| H-R2b D1 pay/cancel/return after D2 presentation | Reject atomically; durable identity unchanged | Observed match | HTTP reject; snapshot identity unchanged |
+| H-R2b legal D2 collection after presentation | Bank A 70,000,000; notes 0 | Observed match | HTTP observed match |
+| H-R2b legal D2 payment after presentation | Bank A 30,000,000; notes payable 0 | Local D1 pay reject | HTTP observed match |
+| H-R2b legal closure without presentation | Remains supported; collected notes 0 | Local bank 85,000,000 after 20,000,000 + 15,000,000 collections | HTTP Bank A 70,000,000 after 20,000,000 collection |
+| H-R2b reopen / cutoff / reconstruct | Posted closure does not become outstanding; SQLite, snapshot and cutoff agree | Observed match | Authoritative snapshot reject leaves identity unchanged |
+| H-R5c pending transfer returns A 20,000,000 / B 15,000,000 | Bank A 50,000,000; transit 0 | Observed match | HTTP observed match |
+| H-R5c same-aggregate return 19,000,000 / 16,000,000 with total 35,000,000 | Freeze hydrate/snapshot or reject restore; complete durable identity unchanged after rejection | Local rehydrate and restore reject | HTTP snapshot freeze; complete event/journal/line/movement/obligation/fulfilment identity unchanged; Bank A remains 50,000,000 |
+| H-R5c confirmed reverse, cancel, return before/after clearance | Exact journal legs, accounts, directions, amounts and person identity; cash movements when applicable | Observed match | Covered by local lineage plus recovery identity freeze |
+| H-R5c missing/duplicate/contradictory/unrelated obligation evidence | Freeze | Observed match | Covered by local freeze witnesses |
+| H-R5c opening remap | Same-person matching or differing amount cannot substitute; opening-event/idempotency lineage required; missing original remains held | Observed match | HTTP remint without substitution: remaining 0 / 20,000,000 / 15,000,000 |
+
+### H-R2b / H-R5c narrow residual correction matrix
+
+Review `6521054069` remains **NOT ACCEPTED** for residual engineering `3700d93…`. Narrow residual engineering `3a0cb25…` is the correction of those findings and is **not** self-accepted. Previously validated H-R2a / H-R4a / H-R5a / H-R5b / H-R6a corrections were not reopened.
+
+| Finding | Expected | Observed after narrow residual correction |
+| --- | --- | --- |
+| H-R2b complete check lifecycle chronology | Collection/payment/cancellation/return dated before an existing presentation reject atomically; legal presentation-or-later closure succeeds; closure without presentation remains supported; equal-time events keep deterministic origin-then-present-then-closure order; reconstruct does not reopen a posted closure | Local + HTTP PASS |
+| H-R5c complete return/cancellation lineage | Exact event-specific journal legs, accounts, directions, amounts and person identity; corresponding cash movements when applicable; same-aggregate corruption with unchanged totals is rejected | Local + HTTP PASS |
+| H-R5c opening obligation remap | Same-person open obligation or matching amount is insufficient; opening-event/idempotency lineage proves identity before rewriting outbox/event/fulfilment references; missing or ambiguous original remains held | Local + HTTP PASS |
+
+---
+
 ## 7. Test commands and results
 
-Residual-mission classifications on engineering `3700d93…`:
+Narrow-residual classifications on engineering `3a0cb25…`:
+
+1. `flutter analyze --no-fatal-infos` — **PASS** exit 0; 29 pre-existing infos; no errors/warnings. First narrow analyze **FAIL** (freeze used before declaration) is recorded below; assertions were not weakened.
+2. Focused H-R2b/H-R5c local: `flutter test test/accounting/zar_e2h_narrow_residual_test.dart` — **8 PASS**. First run **FAIL 2**; rerun **8 PASS**.
+3. Complete local E2-H integration + material + residual: **30 PASS**.
+4. Disposable PocketBase HTTP narrow + recovery with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_B5_REQUIRE_SYNC=1`: **11 PASS**. Includes H-R2b chronology, legal no-presentation closure, pending transfer-return oracle, H2, lost ACK, backup, H-R5b freeze, H-R5c same-aggregate freeze and two same-person remint.
+5. Remaining disposable PocketBase HTTP integration + material + residual: **19 PASS**.
+6. E2-F/E2-G local + remap: **81 PASS**. E2-G HTTP recovery + E2-F HTTP recovery: **36 PASS**.
+7. Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_POCKETBASE` set: **1340 PASS / 2 SKIP**. Neither SKIP is PASS.
+   - SKIP live snapshot: `Set ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE to actual PB snapshot JSON`
+   - SKIP live backup drain: `Set ZAR_LAB_EMAIL and ZAR_LAB_PASSWORD for live lab drain`
+8. Device QA: **NOT EXECUTED**. No live production tests were executed.
+
+Historical residual-mission results on `3700d93…` remain recorded and are not rewritten: analyze 29 infos; focused 8 PASS; HTTP 24 PASS; full Flutter **1326 PASS / 2 SKIP**. Those results do not accept residual engineering `3700d93…`.
+
+Historical residual-mission classifications on engineering `3700d93…`:
 
 1. `flutter analyze --no-fatal-infos` — **PASS** exit 0; 29 pre-existing infos; no errors/warnings. First residual analyze **FAIL** (unused import) is recorded below; assertions were not weakened.
 2. Focused residual local: `flutter test test/accounting/zar_e2h_residual_correction_test.dart` — **8 PASS**. First run **FAIL 2**; rerun **8 PASS**.
@@ -250,6 +308,12 @@ Correction-mission intermediate failures, later corrected without weakening asse
 - Second HTTP suite: prior HTTP/correction tests passed; H2 failed because POS capture reduces the existing AR obligation, so remaining obligation ID equals the remapped opening receivable ID. Assertions were changed to require POS event ≠ opening event and remaining `15000000`.
 - Later H2 rerun **FAIL**: distinct-state assertion over `{posEventId, posSync}` was insufficient and dump of backup `syncOutbox` returned 0 rows. Observation now reads actual sqlite outbox payload, obligation identity, `localObligationIdPrior`, pending status and remap completion. H2 rerun **PASS**.
 - H-R6 widget rerun **FAIL**: `scrollUntilVisible` matched multiple TextFields. Replaced with `ensureVisible`. Rerun **PASS**.
+
+Narrow-residual intermediate failures, later corrected without weakening assertions:
+
+- First focused local run: **FAIL 2**. Causes: reopen witness closed the database then constructed a repository without bootstrap; unrelated fulfilment UPDATE failed SQLite FK 787. Reopen now reboots the file store; contradictory evidence uses missing fulfilment delete plus duplicate insert and contradictory cancel payload obligation identity. Rerun **8 PASS**.
+- First `flutter analyze --no-fatal-infos`: **FAIL** because `freeze` was referenced before declaration and HTTP/local canonical helpers returned `Object?` as `Object`. Freeze declared before helpers; helper return types corrected. Later warning cleanup restored the residual 29-info baseline. Rerun **PASS**.
+- First HTTP/recovery run: **FAIL 4**. Canonical snapshot comparison did not recursively sort map keys. HTTP pending transfer return failed with `integer subtraction would go negative` when initiate timestamps were equal to opening. Recovery transfer-return drain left Bank A at 15,000,000 because local `originalEventId` remained a client `aev-…` identity while PocketBase catalog identity is the server event id. Canonical recursive sort, staggered initiate timestamps, and origin-idempotency remap of E2-H `originalEventId` before POST were applied. A later recovery drain held because remapped server ids already existed locally after snapshot rewrite; remap now accepts an already authoritative acknowledged origin identity and holds only remaining client-generated origin ids. Assertions were not weakened. Final narrow HTTP/recovery **11 PASS**.
 
 Residual-mission intermediate failures, later corrected without weakening assertions:
 
@@ -284,7 +348,7 @@ Five required checks SUCCESS on corrected engineering SHA `9115f2905ab9dca532918
 | secrets-scan | `160825203120` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
 | dependency-sbom | `160825202748` | `52014776980` | `9115f2905ab9dca5329181fdf9479273621ac315` | SUCCESS |
 
-Five required checks SUCCESS on residual engineering SHA `3700d93a851102274b88f0f9e3b8a12ded4b67a9` via Draft [#241](https://github.com/sepehrraeisi/ZAR/pull/241):
+Five required checks SUCCESS on residual engineering SHA `3700d93a851102274b88f0f9e3b8a12ded4b67a9` via Draft [#241](https://github.com/sepehrraeisi/ZAR/pull/241). Those IDs remain historical and that engineering remains **NOT ACCEPTED**:
 
 | Check | Check-run ID | Workflow run | Head SHA | Conclusion |
 | --- | --- | --- | --- | --- |
@@ -294,7 +358,17 @@ Five required checks SUCCESS on residual engineering SHA `3700d93a851102274b88f0
 | secrets-scan | `161063825141` | `52089236757` | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` | SUCCESS |
 | dependency-sbom | `161063825392` | `52089236757` | `3700d93a851102274b88f0f9e3b8a12ded4b67a9` | SUCCESS |
 
-A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA `a1e4f4193bb710ee3ac94b2c86ce42c2bd513ce1` is recorded by the following docs-only pointer and is not a recursive CI pin.
+Five required checks SUCCESS on narrow residual engineering SHA `3a0cb254e0bef958ba70e1cd045273475529fb98` via Draft [#242](https://github.com/sepehrraeisi/ZAR/pull/242):
+
+| Check | Check-run ID | Workflow run | Head SHA | Conclusion |
+| --- | --- | --- | --- | --- |
+| GitGuardian Security Checks | `161130388436` | — | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
+| flutter-checks | `161130228483` | `52109897239` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
+| pocketbase-authorization | `161130228251` | `52109897239` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
+| secrets-scan | `161130228423` | `52109897214` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
+| dependency-sbom | `161130227958` | `52109897214` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
+
+A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA `a1e4f4193bb710ee3ac94b2c86ce42c2bd513ce1` and residual pointer `c3267a514fad3ec5d474c6369cf7485fa2cfb1dd` remain recorded. Narrow residual evidence documentation SHA is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 
@@ -303,9 +377,10 @@ A documentation pointer is not a substitute for the engineering CI pin. Historic
 - TX-17/TX-18 remain PLANNED; this is bounded DEV evidence only.
 - Existing incompatible `1200`/`2400`/`6110` stay HOLD; no historical migration.
 - POS hardware, bank APIs, endorsement, partial checks, chargeback and overdraft remain deferred/fail-closed.
-- PB catalog reconstruct sorts events by created then id; SQLite reconstruct uses posting sequence.
+- PocketBase catalog reconstruct still sorts events by created then id. Dart/SQLite reconstruct now orders by effective time, then lifecycle rank, then encounter order. Posting guards and hydrate freeze reject contradictory check chronology independently of PocketBase catalog order.
 - Feature flag remains off outside isolated tests and non-release lab.
-- Independent implementation review of residual engineering `3700d93…` has not occurred.
+- Independent implementation review of narrow residual engineering `3a0cb25…` has not occurred.
+- Historical review `6521054069` remains **NOT ACCEPTED** for residual engineering `3700d93…`.
 - Historical review `6517399071` remains **NOT ACCEPTED** for corrected engineering `9115f29…`.
 - Device QA was not executed.
 
@@ -316,10 +391,10 @@ A documentation pointer is not a substitute for the engineering CI pin. Historic
 **STOP: E2-F — ACCEPTED — BOUNDED WEIGHT-METAL SILVER DEV SCOPE ONLY.**  
 **STOP: E2-G — ACCEPTED — BOUNDED UNIQUE-PIECE JEWELRY DEV SCOPE ONLY.**  
 **STOP: E2-H DESIGN/SCOPE — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
-**STOP: E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.**  
+**STOP: E2-H IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF H-R2b AND H-R5c.**  
 **STOP: E2-TX-core — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent E2-H DEV implementation review of residual corrections H-R2a, H-R4a, H-R5a, H-R5b and H-R6a. Do not self-accept. Do not merge.
+Next authorized action: independent E2-H DEV implementation review of H-R2b and H-R5c. Do not self-accept. Do not merge.
