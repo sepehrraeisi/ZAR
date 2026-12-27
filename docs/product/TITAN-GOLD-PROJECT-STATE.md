@@ -289,8 +289,8 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-14 correction documentation pointer | `68170c78bac91350146abcc6d4f8b8a5a7034fad` — records evidence SHA `271cd29…`; docs-only; not a recursive CI pin |
 | E2-TX-14 independent residual review of correction | [`6523001584`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6523001584) — **NOT ACCEPTED** on reviewed engineering `2f52d17…` / evidence `271cd29…` / pointer `68170c78…` / docs tip `cad8fa03…` |
 | E2-TX-14 residual-closure engineering SHA / tree | `bc40df5583a2baac58056dc5c9362e9e80485046` / `3859cf5566e0d722084f0f638fb13c7c92794b2c` — NOT ACCEPTED pending independent closure review |
-| E2-TX-14 residual-closure evidence documentation SHA | recorded by the following documentation pointer commit — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
-| E2-TX-14 residual-closure documentation pointer | recorded by the following documentation pointer commit — docs-only; not a recursive CI pin |
+| E2-TX-14 residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
+| E2-TX-14 residual-closure documentation pointer | recorded by the following honesty tip — docs-only; not a recursive CI pin |
 | E2-TX-core corrected-scope documentation SHA | `63b643f584700025dae9bf8e6a5286ed23d9c959` — docs-only vs historical pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd`; not a recursive CI pin |
 | E2-G formal closure documentation SHA | `349c7001ed38b08028f6d5b62d01b4e719402a2a` — docs-only vs reviewed pointer `4cc86df…`; not a recursive CI pin |
 | E2-H historical uncorrected scope review | [`6516359487`](https://github.com/sepehrraeisi/ZAR/pull/233#pullrequestreview-6516359487) — **NOT ACCEPTED YET** on pointer `17434a40e3e17b48679347daad554a13ce8a2762` / blob `cffe696e620a398854abe2955c77b2e32ad3e7cf`; H-S1–H-S5 required |
