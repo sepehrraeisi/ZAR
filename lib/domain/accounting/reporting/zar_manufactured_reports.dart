@@ -111,6 +111,18 @@ abstract final class ZarManufacturedReports {
       recognizedReceivableToman: ar,
       recognizedPayableToman: ap,
       recognizedRevenueToman: profitability.totalRevenueToman,
+      recognizedGoodsRevenueToman: _netComponentRevenue(
+        store,
+        scope: scope,
+        asOf: asOf,
+        wage: false,
+      ),
+      recognizedWageRevenueToman: _netComponentRevenue(
+        store,
+        scope: scope,
+        asOf: asOf,
+        wage: true,
+      ),
       actualSidCogsToman: profitability.totalCogsToman,
       grossProfitToman: profitability.totalGrossProfitToman,
       completeness: incomplete
@@ -120,6 +132,78 @@ abstract final class ZarManufacturedReports {
           ? 'شواهد مصنوعات ناقص است؛ صفر پولی به‌جای مقدار ناموجود گذاشته نشده است.'
           : null,
     );
+  }
+
+  /// Net manufactured goods/wage from unique-piece delivery and original-return
+  /// lineage. Workspace 4100/4190 totals are not manufactured-exclusive.
+  static BigInt _netComponentRevenue(
+    ZarAccountingLedgerStore store, {
+    required ZarAccountingEffectScope scope,
+    DateTime? asOf,
+    required bool wage,
+  }) {
+    var net = BigInt.zero;
+    for (final event in store.events.values) {
+      if (!store.includesEvent(event.eventId, scope)) continue;
+      if (asOf != null && event.effectiveAt.isAfter(asOf)) continue;
+      if (!_eventHasManufacturedMovement(store, event.eventId)) continue;
+      if (event.economicType == ZarSettlementEconomicType.delivery) {
+        net += _manufacturedEventComponent(
+          store,
+          eventId: event.eventId,
+          wage: wage,
+        );
+        continue;
+      }
+      if (event.economicType != ZarSettlementEconomicType.saleReturn) continue;
+      final originalId = _returnOfOriginalEventId(store, event.eventId);
+      if (originalId == null) continue;
+      if (!_eventHasManufacturedMovement(store, originalId)) continue;
+      net -= _manufacturedEventComponent(
+        store,
+        eventId: originalId,
+        wage: wage,
+      );
+    }
+    return net;
+  }
+
+  static bool _eventHasManufacturedMovement(
+    ZarAccountingLedgerStore store,
+    String eventId,
+  ) {
+    for (final m in store.movements.values) {
+      if (m.eventId != eventId) continue;
+      if (m.assetIdentity.isManufacturedGold) return true;
+    }
+    return false;
+  }
+
+  static BigInt _manufacturedEventComponent(
+    ZarAccountingLedgerStore store, {
+    required String eventId,
+    required bool wage,
+  }) {
+    var goods = BigInt.zero;
+    var wageAmt = BigInt.zero;
+    var tx14 = false;
+    for (final j in store.journals.values) {
+      if (j.eventId != eventId) continue;
+      if (j.status != ZarJournalStatus.posted) continue;
+      if ((j.memo ?? '').contains('tx14:1')) tx14 = true;
+      for (final line in j.lines) {
+        final acct = store.accounts[line.accountId];
+        if (acct?.code == '4100') goods += line.creditToman;
+        if (acct?.code == '4500' ||
+            acct?.systemRole == ZarAccountSystemRole.revenueWage) {
+          wageAmt += line.creditToman;
+        }
+      }
+    }
+    if (wage) return wageAmt;
+    if (tx14 || wageAmt > BigInt.zero) return goods;
+    // Accepted B4 one-amount posting: the whole manufactured sale is goods.
+    return goods;
   }
 
   /// Cashbox/inventory rows for manufactured identities only.
@@ -430,6 +514,20 @@ abstract final class ZarManufacturedReports {
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
   }) {
     final engine = ZarReportingEngine(store, scope: scope);
+    if (store.historicalSilverCarryingOnGoldUnproven()) {
+      return const ZarManufacturedGlReconciliationReport(
+        inventoryGoldGlToman: null,
+        meltedCarryingToman: null,
+        manufacturedCarryingToman: null,
+        subledgerTotalToman: null,
+        differenceToman: null,
+        matched: false,
+        available: false,
+        completeness: ZarReportCompleteness.incomplete,
+        note:
+            'بهای تاریخی نقره روی حساب ۱۴۰۰ با موجودی طلا مخلوط است؛ تطبیق طلا ادعا نمی‌شود.',
+      );
+    }
     final invAcct = store.findRole(ZarAccountSystemRole.inventoryGold);
     BigInt? gl;
     if (invAcct != null) {
@@ -609,6 +707,8 @@ class ZarManufacturedDashboardReport {
     required this.actualSidCogsToman,
     required this.grossProfitToman,
     required this.completeness,
+    this.recognizedGoodsRevenueToman,
+    this.recognizedWageRevenueToman,
     this.note,
   });
 
@@ -623,6 +723,10 @@ class ZarManufacturedDashboardReport {
   final BigInt recognizedReceivableToman;
   final BigInt recognizedPayableToman;
   final BigInt recognizedRevenueToman;
+  /// Goods revenue on 4100. Not legal margin.
+  final BigInt? recognizedGoodsRevenueToman;
+  /// Wage income on 4500. Distinct from managerial gross profit.
+  final BigInt? recognizedWageRevenueToman;
   final BigInt actualSidCogsToman;
   final BigInt grossProfitToman;
   final ZarReportCompleteness completeness;
