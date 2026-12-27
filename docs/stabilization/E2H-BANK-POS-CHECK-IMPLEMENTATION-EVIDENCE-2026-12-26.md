@@ -368,7 +368,7 @@ Five required checks SUCCESS on narrow residual engineering SHA `3a0cb254e0bef95
 | secrets-scan | `161130228423` | `52109897214` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
 | dependency-sbom | `161130227958` | `52109897214` | `3a0cb254e0bef958ba70e1cd045273475529fb98` | SUCCESS |
 
-A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA `a1e4f4193bb710ee3ac94b2c86ce42c2bd513ce1` and residual pointer `c3267a514fad3ec5d474c6369cf7485fa2cfb1dd` remain recorded. Narrow residual evidence documentation SHA is recorded by the following docs-only pointer and is not a recursive CI pin.
+A documentation pointer is not a substitute for the engineering CI pin. Historical evidence documentation SHA `b48a0a4898864680cd6bd318d5cecdb340dc4ca5` and pointer `9ca33a09e2d3770d42707a5ce40cd165174190f6` remain recorded. Correction evidence documentation SHA `e604a4090a49e8670a7e8881498798aaa224ff38` and correction pointer `dcebacc4a04b6fc757bb5dea7d6b2dfb25e1fa0a` remain recorded and are not recursive CI pins. Residual evidence documentation SHA `a1e4f4193bb710ee3ac94b2c86ce42c2bd513ce1` and residual pointer `c3267a514fad3ec5d474c6369cf7485fa2cfb1dd` remain recorded. Narrow residual evidence documentation SHA `cbbe1581e0768c345e3e8603e9eab41395db963d` is recorded by the following docs-only pointer and is not a recursive CI pin.
 
 ---
 
