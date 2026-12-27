@@ -82,6 +82,8 @@ abstract final class ZarE2hReconstruct {
     }
   }
 
+  static DateTime _latestPresentation(DateTime? prior, DateTime next) =>
+      prior == null || next.isAfter(prior) ? next : prior;
 
   static void _apply(
     ZarAccountingLedgerStore store,
@@ -214,7 +216,7 @@ abstract final class ZarE2hReconstruct {
           cat.checks[id] = prior.copyWith(
             lifecycle: closed ? prior.lifecycle : 'presented',
             presented: true,
-            presentedAt: prior.presentedAt ?? effectiveAt,
+            presentedAt: _latestPresentation(prior.presentedAt, effectiveAt),
           );
         }
       case 'checkCollect':

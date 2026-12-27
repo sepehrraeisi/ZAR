@@ -432,6 +432,304 @@ void main() {
     expect(store.e2hCatalog.outstandingNotesReceivable(), BigInt.zero);
   });
 
+  int eventCount(ZarAccountingSqlite db) =>
+      (db.rawDatabase
+              .select('SELECT COUNT(*) AS n FROM zar_acct_events')
+              .first['n']
+          as int?) ??
+      0;
+
+  test(
+    'H-R2b D2 collect after D1 then D3 repeated presentation is rejected atomically',
+    () async {
+      final h = await boot();
+      seedOpening(h.writer);
+      h.writer.postOpeningReceivable(
+        personId: 'C1',
+        amountToman: BigInt.from(20000000),
+        actorId: actor,
+        effectiveAt: d0,
+        idempotencyKey: 'nrw-ar-rp',
+      );
+      receiveCheck(
+        h.writer,
+        checkId: 'RP',
+        obligationId: openingObl(h.repo, '20000000'),
+        amount: '20000000',
+        number: 'rp',
+        at: d0,
+      );
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPresent,
+        payload: {'checkId': 'RP'},
+        actorId: actor,
+        effectiveAt: d1,
+        idempotencyKey: 'nrw-pre-rp-d1',
+      );
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPresent,
+        payload: {'checkId': 'RP'},
+        actorId: actor,
+        effectiveAt: d3,
+        idempotencyKey: 'nrw-pre-rp-d3',
+      );
+      expect(notesRecv(h.repo), BigInt.from(20000000));
+      expect(h.repo.memoryStore.e2hCatalog.checks['RP']!.presentedAt, d3);
+      final before = canonical(h.db);
+      expect(
+        () => h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.checkCollect,
+          payload: {
+            'checkId': 'RP',
+            'bankAccountId': 'A',
+            'evidenceRef': 'clr-rp',
+          },
+          actorId: actor,
+          effectiveAt: d2,
+        ),
+        throwsA(anything),
+      );
+      h.repo.rehydrateFromSqlite();
+      expect(canonical(h.db), before);
+      expect(bankBal(h.repo), BigInt.from(50000000));
+      expect(notesRecv(h.repo), BigInt.from(20000000));
+
+      final origin = originEvent(h.repo, 'RP');
+      expect(
+        () => h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.checkCancel,
+          payload: {'checkId': 'RP', 'originalEventId': origin},
+          actorId: actor,
+          effectiveAt: d2,
+        ),
+        throwsA(anything),
+      );
+      expect(
+        () => h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.checkReturn,
+          payload: {'checkId': 'RP', 'originalEventId': origin},
+          actorId: actor,
+          effectiveAt: d2,
+        ),
+        throwsA(anything),
+      );
+      expect(canonical(h.db), before);
+
+      final replayBefore = eventCount(h.db);
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPresent,
+        payload: {'checkId': 'RP'},
+        actorId: actor,
+        effectiveAt: d3,
+        idempotencyKey: 'nrw-pre-rp-d3',
+      );
+      expect(eventCount(h.db), replayBefore);
+      expect(canonical(h.db), before);
+
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkCollect,
+        payload: {
+          'checkId': 'RP',
+          'bankAccountId': 'A',
+          'evidenceRef': 'clr-rp',
+        },
+        actorId: actor,
+        effectiveAt: d3,
+      );
+      expect(bankBal(h.repo), BigInt.from(70000000));
+      expect(notesRecv(h.repo), BigInt.zero);
+
+      final events = loadEvents(h.db);
+      final cutoff = ZarAccountingLedgerStore(workspaceId: ws);
+      h.db.hydrateInto(cutoff);
+      ZarE2hReconstruct.into(cutoff, events: events, asOf: d2);
+      expect(cutoff.e2hCatalog.checks['RP']!.lifecycle, 'presented');
+      expect(cutoff.e2hCatalog.checks['RP']!.presentedAt, d1);
+      expect(cutoff.e2hCatalog.outstandingNotesReceivable(asOf: d2), BigInt.from(20000000));
+
+      h.db.close();
+      final reopened = await boot(path: h.path);
+      reopened.repo.rehydrateFromSqlite();
+      expect(bankBal(reopened.repo), BigInt.from(70000000));
+      expect(notesRecv(reopened.repo), BigInt.zero);
+      expect(reopened.repo.memoryStore.e2hCatalog.checks['RP']!.lifecycle, 'collected');
+      expect(reopened.repo.memoryStore.e2hCatalog.checks['RP']!.presentedAt, d3);
+      reopened.db.close();
+    },
+  );
+
+  test(
+    'H-R2b D2 pay after D1 then D3 repeated presentation is rejected atomically',
+    () async {
+      final h = await boot();
+      seedOpening(h.writer);
+      h.writer.postOpeningPayable(
+        personId: 'S1',
+        amountToman: BigInt.from(20000000),
+        actorId: actor,
+        effectiveAt: d0,
+        idempotencyKey: 'nrw-ap-rp',
+      );
+      final ap = h.repo.memoryStore.obligations.values
+          .firstWhere((o) => o.personId == 'S1' && o.isRecognizedPayable)
+          .obligationId;
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkIssue,
+        payload: {
+          'checkId': 'RPP',
+          'personId': 'S1',
+          'obligationId': ap,
+          'bankAccountId': 'A',
+          'amountToman': '20000000',
+          'issuerId': 'shop',
+          'drawerBank': 'melli',
+          'series': '2',
+          'number': 'rpp',
+        },
+        actorId: actor,
+        effectiveAt: d0,
+      );
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPresent,
+        payload: {'checkId': 'RPP'},
+        actorId: actor,
+        effectiveAt: d1,
+      );
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPresent,
+        payload: {'checkId': 'RPP'},
+        actorId: actor,
+        effectiveAt: d3,
+      );
+      final before = canonical(h.db);
+      expect(
+        () => h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.checkPay,
+          payload: {
+            'checkId': 'RPP',
+            'bankAccountId': 'A',
+            'evidenceRef': 'pay-rpp',
+          },
+          actorId: actor,
+          effectiveAt: d2,
+        ),
+        throwsA(anything),
+      );
+      expect(canonical(h.db), before);
+      h.writer.postE2h(
+        economicType: ZarSettlementEconomicType.checkPay,
+        payload: {
+          'checkId': 'RPP',
+          'bankAccountId': 'A',
+          'evidenceRef': 'pay-rpp',
+        },
+        actorId: actor,
+        effectiveAt: d3,
+      );
+      expect(bankBal(h.repo), BigInt.from(30000000));
+      h.db.close();
+    },
+  );
+
+  test('H-R2b equal-time repeated presentation and collection remain legal', () async {
+    final h = await boot();
+    seedOpening(h.writer);
+    h.writer.postOpeningReceivable(
+      personId: 'C1',
+      amountToman: BigInt.from(20000000),
+      actorId: actor,
+      effectiveAt: d0,
+      idempotencyKey: 'nrw-ar-eq',
+    );
+    receiveCheck(
+      h.writer,
+      checkId: 'EQ',
+      obligationId: openingObl(h.repo, '20000000'),
+      amount: '20000000',
+      number: 'eq',
+      at: d0,
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkPresent,
+      payload: {'checkId': 'EQ'},
+      actorId: actor,
+      effectiveAt: d1,
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkPresent,
+      payload: {'checkId': 'EQ'},
+      actorId: actor,
+      effectiveAt: d3,
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkCollect,
+      payload: {
+        'checkId': 'EQ',
+        'bankAccountId': 'A',
+        'evidenceRef': 'clr-eq',
+      },
+      actorId: actor,
+      effectiveAt: d3,
+    );
+    expect(bankBal(h.repo), BigInt.from(70000000));
+    expect(notesRecv(h.repo), BigInt.zero);
+    h.db.close();
+  });
+
+  test('H-R2b reconstruct freezes D2 collection after accepted D3 presentation', () async {
+    final h = await boot();
+    seedOpening(h.writer);
+    h.writer.postOpeningReceivable(
+      personId: 'C1',
+      amountToman: BigInt.from(20000000),
+      actorId: actor,
+      effectiveAt: d0,
+      idempotencyKey: 'nrw-ar-frz',
+    );
+    receiveCheck(
+      h.writer,
+      checkId: 'FRZ',
+      obligationId: openingObl(h.repo, '20000000'),
+      amount: '20000000',
+      number: 'frz',
+      at: d0,
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkPresent,
+      payload: {'checkId': 'FRZ'},
+      actorId: actor,
+      effectiveAt: d1,
+    );
+    h.writer.postE2h(
+      economicType: ZarSettlementEconomicType.checkPresent,
+      payload: {'checkId': 'FRZ'},
+      actorId: actor,
+      effectiveAt: d3,
+    );
+    final events = [
+      ...loadEvents(h.db),
+      (
+        eventId: 'synthetic-d2-collect',
+        economicType: 'checkCollect',
+        payload: <String, Object?>{
+          'checkId': 'FRZ',
+          'bankAccountId': 'A',
+          'evidenceRef': 'clr-frz',
+        },
+        effectiveAt: d2,
+      ),
+    ];
+    final store = ZarAccountingLedgerStore(workspaceId: ws);
+    h.db.hydrateInto(store);
+    ZarE2hReconstruct.into(store, events: loadEvents(h.db));
+    expect(store.e2hCatalog.checks['FRZ']!.presentedAt, d3);
+    expect(
+      () => ZarE2hReconstruct.assertInstrumentLineage(store, events: events),
+      throwsA(anything),
+    );
+    h.db.close();
+  });
+
   test('H-R5c pending transfer return identity and same-aggregate corruption', () async {
     final h = await boot();
     seedOpening(h.writer);

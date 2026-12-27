@@ -414,8 +414,12 @@ function zarE2hCatalog(app, workspaceId, helpers) {
       const id = String(payload.checkId || '').trim();
       if (checks[id]) {
         checks[id].lifecycle = 'presented';
-        if (!checks[id].presentedAt) {
-          checks[id].presentedAt = String(data.effectiveAt || '');
+        const at = String(data.effectiveAt || '');
+        const prior = String(checks[id].presentedAt || '');
+        // Repeated presentation is already accepted by the existing cycle.
+        // The close boundary is the latest accepted presentation, not the first.
+        if (!prior || zarE2hBefore(prior, at)) {
+          checks[id].presentedAt = at;
         }
       }
     } else if (type === 'checkCollect') {

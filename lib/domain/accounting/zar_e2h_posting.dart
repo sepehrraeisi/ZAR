@@ -694,7 +694,7 @@ class ZarE2hPosting {
     store.e2hCatalog.checks[check.checkId] = check.copyWith(
       lifecycle: 'presented',
       presented: true,
-      presentedAt: check.presentedAt ?? event.effectiveAt,
+      presentedAt: _latestPresentation(check.presentedAt, event.effectiveAt),
     );
     return _empty();
   }
@@ -1166,6 +1166,9 @@ class ZarE2hPosting {
       throw FormatException(message);
     }
   }
+
+  DateTime _latestPresentation(DateTime? prior, DateTime next) =>
+      prior == null || next.isAfter(prior) ? next : prior;
 
   ZarAccount _endpointAccount(String kind, String id) {
     if (kind == 'cashbox') {

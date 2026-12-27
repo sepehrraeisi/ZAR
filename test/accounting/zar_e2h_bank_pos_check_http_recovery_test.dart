@@ -10,6 +10,7 @@ import 'package:flutter_app/data/pocketbase/zar_pocketbase_client.dart';
 import 'package:flutter_app/data/pocketbase/zar_pocketbase_repository.dart';
 import 'package:flutter_app/domain/accounting/zar_accounting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import 'zar_e2c5_disposable_pocketbase.dart';
 
@@ -864,6 +865,156 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
     expect(bankBal(h.repo, 'A'), BigInt.from(50000000));
     h.db.close();
   });
+
+  test(
+    'H-R5c production cloud pull rejects corrupted transfer-return snapshot',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('tret-pull');
+      seedBanks(h.writer, pb!.userId);
+      await drainReady(h);
+      for (final row in [('XA', '20000000'), ('XB', '15000000')]) {
+        h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.bankTransferInitiate,
+          payload: {
+            'transferId': row.$1,
+            'sourceKind': 'bank',
+            'sourceId': 'A',
+            'destinationKind': 'cashbox',
+            'destinationId': cash,
+            'amountToman': row.$2,
+            'sourceDebitEvidenceRef': 'src-${row.$1}',
+            'sourceDebitConfirmed': true,
+          },
+          actorId: pb!.userId,
+          effectiveAt: day,
+          idempotencyKey: 'tret-pull-init-${row.$1}',
+        );
+        await drainReady(h);
+      }
+      for (final id in ['XA', 'XB']) {
+        final init =
+            h.repo.memoryStore.e2hCatalog.transfers[id]!.initiationEventId;
+        h.writer.postE2h(
+          economicType: ZarSettlementEconomicType.bankTransferReturn,
+          payload: {
+            'transferId': id,
+            'originalEventId': init,
+            'evidenceRef': 'ret-$id',
+          },
+          actorId: pb!.userId,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'tret-pull-ret-$id',
+        );
+        await drainReady(h);
+      }
+      expect(bankBal(h.repo, 'A'), BigInt.from(50000000));
+      expect(roleBal(h.repo, ZarAccountSystemRole.fundsInTransit), BigInt.zero);
+
+      Object? canon(Object? raw) {
+        if (raw is Map) {
+          final keys = raw.keys.map((k) => '$k').toList()..sort();
+          return {for (final key in keys) key: canon(raw[key])};
+        }
+        if (raw is List) {
+          final list = [for (final item in raw) canon(item)];
+          list.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
+          return list;
+        }
+        return raw;
+      }
+
+      final honest = await h.remote.fetchAccountingSnapshot();
+      final honestEvents = jsonEncode(canon(honest['events']));
+      final dbPath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+      final labDb = sqlite3.open(dbPath);
+      var swapped = 0;
+      try {
+        final rows = labDb.select(
+          'SELECT id, data FROM zar_accounting_journals WHERE workspace = ?',
+          [pb!.workspaceId],
+        );
+        for (final row in rows) {
+          final data = jsonDecode('${row['data']}') as Map<String, Object?>;
+          final lines = [
+            for (final raw in (data['lines'] as List? ?? const []))
+              Map<String, Object?>.from(raw as Map),
+          ];
+          var isReturn = false;
+          for (final line in lines) {
+            if ('${line['accountRole']}' == 'bank:A' &&
+                ('${line['debitToman']}' == '20000000' ||
+                    '${line['debitToman']}' == '15000000')) {
+              isReturn = true;
+            }
+          }
+          if (!isReturn) continue;
+          for (final line in lines) {
+            if ('${line['debitToman']}' == '20000000') {
+              line['debitToman'] = '19000000';
+              swapped++;
+            } else if ('${line['debitToman']}' == '15000000') {
+              line['debitToman'] = '16000000';
+              swapped++;
+            } else if ('${line['creditToman']}' == '20000000') {
+              line['creditToman'] = '19000000';
+              swapped++;
+            } else if ('${line['creditToman']}' == '15000000') {
+              line['creditToman'] = '16000000';
+              swapped++;
+            }
+          }
+          data['lines'] = lines;
+          labDb.execute(
+            'UPDATE zar_accounting_journals SET data = ? WHERE id = ?',
+            [jsonEncode(data), row['id']],
+          );
+        }
+      } finally {
+        labDb.close();
+      }
+      expect(swapped, 4);
+
+      final corrupted = await h.remote.fetchAccountingSnapshot();
+      expect(jsonEncode(canon(corrupted['events'])), honestEvents);
+      var saw19 = false;
+      var saw16 = false;
+      for (final raw in (corrupted['journals'] as List? ?? const [])) {
+        final data = Map<String, Object?>.from(((raw as Map)['data'] as Map?) ?? raw);
+        for (final lineRaw in (data['lines'] as List? ?? const [])) {
+          final line = Map<String, Object?>.from(lineRaw as Map);
+          final debit = '${line['debitToman'] ?? ''}';
+          final credit = '${line['creditToman'] ?? ''}';
+          if (debit == '19000000' || credit == '19000000') saw19 = true;
+          if (debit == '16000000' || credit == '16000000') saw16 = true;
+        }
+      }
+      expect(saw19, isTrue);
+      expect(saw16, isTrue);
+
+      final before = canonicalSqlite(h.db);
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      Object? pullError;
+      try {
+        await cloud.loadCompleteSnapshot();
+      } catch (error) {
+        pullError = error;
+      }
+      expect(
+        pullError != null ||
+            cloud.syncStatus.value == ZarCloudSyncStatus.degraded ||
+            cloud.accountingSyncError.value != null,
+        isTrue,
+      );
+      h.repo.rehydrateFromSqlite();
+      expect(canonicalSqlite(h.db), before);
+      expect(bankBal(h.repo, 'A'), BigInt.from(50000000));
+      expect(roleBal(h.repo, ZarAccountSystemRole.fundsInTransit), BigInt.zero);
+      h.db.close();
+    },
+  );
 
   test('H-R5c two same-person openings remint without substitution', () async {
     await skipOrFailIfNoPb();

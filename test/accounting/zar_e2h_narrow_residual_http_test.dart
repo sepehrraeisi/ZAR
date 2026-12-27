@@ -13,6 +13,7 @@ void main() {
   final d0 = DateTime.utc(2026, 12, 26, 10);
   final d1 = DateTime.utc(2026, 12, 27, 10);
   final d2 = DateTime.utc(2026, 12, 28, 10);
+  final d3 = DateTime.utc(2026, 12, 29, 10);
 
   bool requireLive() =>
       Platform.environment['ZAR_C5_REQUIRE_SERVER_SNAPSHOT'] == '1' ||
@@ -351,6 +352,167 @@ void main() {
     expect(journalRoleNet(s, 'bank:A'), BigInt.from(30000000));
     expect(journalRoleNet(s, 'notes_payable'), BigInt.zero);
   });
+
+  test(
+    'HTTP H-R2b D2 collect after D1 then D3 repeated presentation reject atomically',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      addTearDown(() async => pb?.close());
+      final remote = remoteFor();
+      await seedBanks(remote, 'rrp');
+      await post(
+        remote,
+        key: 'rrp-oar',
+        type: 'openingReceivable',
+        payload: {'personId': 'C1', 'amountToman': '20000000'},
+      );
+      final obl = openObligation(await snap(remote), 'C1', '20000000');
+      await post(
+        remote,
+        key: 'rrp-rcv',
+        type: 'checkReceive',
+        payload: {
+          'checkId': 'RP',
+          'personId': 'C1',
+          'obligationId': obl,
+          'bankAccountId': 'A',
+          'amountToman': '20000000',
+          'issuerId': 'c1',
+          'drawerBank': 'melli',
+          'series': '1',
+          'number': 'rp',
+        },
+      );
+      await post(
+        remote,
+        key: 'rrp-pre-d1',
+        type: 'checkPresent',
+        at: d1,
+        payload: {'checkId': 'RP'},
+      );
+      await post(
+        remote,
+        key: 'rrp-pre-d3',
+        type: 'checkPresent',
+        at: d3,
+        payload: {'checkId': 'RP'},
+      );
+      final origin = eventIdByKey(await snap(remote), 'rrp-rcv');
+      await reject(
+        remote,
+        'rrp-col-d2',
+        'checkCollect',
+        {'checkId': 'RP', 'bankAccountId': 'A', 'evidenceRef': 'clr-rp'},
+        at: d2,
+      );
+      await reject(
+        remote,
+        'rrp-can-d2',
+        'checkCancel',
+        {'checkId': 'RP', 'originalEventId': origin},
+        at: d2,
+      );
+      await reject(
+        remote,
+        'rrp-ret-d2',
+        'checkReturn',
+        {'checkId': 'RP', 'originalEventId': origin},
+        at: d2,
+      );
+      final afterReject = await snap(remote);
+      expect(journalRoleNet(afterReject, 'bank:A'), BigInt.from(50000000));
+      expect(journalRoleNet(afterReject, 'notes_receivable'), BigInt.from(20000000));
+
+      final beforeReplay = canonical(afterReject);
+      await post(
+        remote,
+        key: 'rrp-pre-d3',
+        type: 'checkPresent',
+        at: d3,
+        payload: {'checkId': 'RP'},
+      );
+      expect(canonical(await snap(remote)), beforeReplay);
+
+      await post(
+        remote,
+        key: 'rrp-col-d3',
+        type: 'checkCollect',
+        at: d3,
+        payload: {'checkId': 'RP', 'bankAccountId': 'A', 'evidenceRef': 'clr-rp'},
+      );
+      final collected = await snap(remote);
+      expect(journalRoleNet(collected, 'bank:A'), BigInt.from(70000000));
+      expect(journalRoleNet(collected, 'notes_receivable'), BigInt.zero);
+    },
+  );
+
+  test(
+    'HTTP H-R2b D2 pay after D1 then D3 repeated presentation reject atomically',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      addTearDown(() async => pb?.close());
+      final remote = remoteFor();
+      await seedBanks(remote, 'rpay');
+      await post(
+        remote,
+        key: 'rpay-oap',
+        type: 'openingPayable',
+        payload: {'personId': 'S1', 'amountToman': '20000000'},
+      );
+      final obl = openObligation(await snap(remote), 'S1', '20000000');
+      await post(
+        remote,
+        key: 'rpay-iss',
+        type: 'checkIssue',
+        payload: {
+          'checkId': 'RPP',
+          'personId': 'S1',
+          'obligationId': obl,
+          'bankAccountId': 'A',
+          'amountToman': '20000000',
+          'issuerId': 'shop',
+          'drawerBank': 'melli',
+          'series': '2',
+          'number': 'rpp',
+        },
+      );
+      await post(
+        remote,
+        key: 'rpay-pre-d1',
+        type: 'checkPresent',
+        at: d1,
+        payload: {'checkId': 'RPP'},
+      );
+      await post(
+        remote,
+        key: 'rpay-pre-d3',
+        type: 'checkPresent',
+        at: d3,
+        payload: {'checkId': 'RPP'},
+      );
+      await reject(
+        remote,
+        'rpay-d2',
+        'checkPay',
+        {'checkId': 'RPP', 'bankAccountId': 'A', 'evidenceRef': 'pay-rpp'},
+        at: d2,
+      );
+      await post(
+        remote,
+        key: 'rpay-d3',
+        type: 'checkPay',
+        at: d3,
+        payload: {'checkId': 'RPP', 'bankAccountId': 'A', 'evidenceRef': 'pay-rpp'},
+      );
+      final s = await snap(remote);
+      expect(journalRoleNet(s, 'bank:A'), BigInt.from(30000000));
+      expect(journalRoleNet(s, 'notes_payable'), BigInt.zero);
+    },
+  );
 
   test('HTTP H-R5c pending transfer returns restore bank A to 50000000', () async {
     await skipOrFailIfNoPb();
