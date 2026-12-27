@@ -414,7 +414,12 @@ function zarAccountingCanonical(value) {
     const out = {};
     for (const k of keys) {
       // Strip client-only / non-economic keys from fingerprint envelope payload.
-      if (k === '_debugFailAfterJournal' || k === 'clientFingerprint' || k === 'journals') {
+      if (
+        k === '_debugFailAfterJournal' ||
+        k === 'clientFingerprint' ||
+        k === 'journals' ||
+        k === 'tx14Booking'
+      ) {
         continue;
       }
       const v = value[k];
@@ -4191,6 +4196,71 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   txApp.save(frec);
 }
 
+function zarAccountingAttachTx14Booking(
+  app,
+  workspaceId,
+  economicType,
+  payload,
+  eventId,
+  effects,
+) {
+  if (String(economicType) !== 'delivery') return;
+  if (!zarAcctTx14.zarTx14Enabled(app)) return;
+  const journals = effects.journals || [];
+  let memo = '';
+  const lines = [];
+  for (let i = 0; i < journals.length; i++) {
+    const journal = journals[i] || {};
+    if (journal.memo) memo = String(journal.memo);
+    const journalLines = journal.lines || [];
+    for (let j = 0; j < journalLines.length; j++) lines.push(journalLines[j]);
+  }
+  if (String(memo).indexOf('tx14:1') < 0) return;
+  const obligationId = String(payload.obligationId || '').trim();
+  if (!obligationId) {
+    throw new BadRequestError('TX-14 booking requires obligationId.');
+  }
+  const obl = app.findRecordById('zar_accounting_obligations', obligationId);
+  if (String(obl.get('workspace') || '') !== String(workspaceId)) {
+    throw new BadRequestError('TX-14 booking obligation is outside workspace.');
+  }
+  const odata = zarAccountingPlainData(obl.get('data'));
+  const snapshotId = String(odata.pricingSnapshotId || '').trim();
+  const identityKey = String(odata.assetIdentityKey || '').trim();
+  if (!snapshotId || !identityKey) {
+    throw new BadRequestError('TX-14 booking lineage is incomplete.');
+  }
+  let goods = '0';
+  let wage = '0';
+  let agreed = '0';
+  for (let i = 0; i < lines.length; i++) {
+    const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+    const accountId = String(line.accountId || '');
+    const role = String(line.accountRole || '');
+    const credit = String(line.creditToman || '0');
+    const debit = String(line.debitToman || '0');
+    if (accountId === 'acct-4100' || role === 'revenue_sales') {
+      goods = zarAcctMath.zarAcctAddIntString(goods, credit);
+    }
+    if (accountId === 'acct-4500' || role === 'revenue_wage') {
+      wage = zarAcctMath.zarAcctAddIntString(wage, credit);
+    }
+    if (role === 'ar_control') {
+      agreed = zarAcctMath.zarAcctAddIntString(agreed, debit);
+    }
+  }
+  payload.tx14Booking = {
+    version: 'tx14-dev-v1',
+    eventId: String(eventId),
+    obligationId: obligationId,
+    pricingSnapshotId: snapshotId,
+    identityKey: identityKey,
+    goodsNetToman: goods,
+    labourToman: wage,
+    agreedConsiderationToman: agreed,
+  };
+}
+
 function post(e) {
   const app = e.app;
   if (!zarAccountingFoundationEnabled(app)) {
@@ -4216,6 +4286,7 @@ function post(e) {
   delete payload.journals;
   delete payload.clientFingerprint;
   delete payload.expectedCogsToman;
+  delete payload.tx14Booking;
 
   if (!workspaceId || !idempotencyKey || !economicType || !effectiveAt) {
     throw new BadRequestError(
@@ -4294,6 +4365,14 @@ function post(e) {
       for (const journal of effects.journals) {
         zarAccountingAssertBalanced(journal.lines);
       }
+      zarAccountingAttachTx14Booking(
+        txApp,
+        workspaceId,
+        economicType,
+        payload,
+        eventId,
+        effects,
+      );
 
       const events = txApp.findCollectionByNameOrId('zar_accounting_events');
       const event = new Record(events);
@@ -5067,6 +5146,66 @@ function injectCorruption(e) {
     }
     return e.json(200, { injected: true, kind: kind, swapped: swapped });
   }
+  if (kind === 'tx14WageDowngradeStripMemo') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let swapped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let goods = null;
+      let wage = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const accountId = String(line.accountId || line.account_id || '');
+        const role = String(line.accountRole || '');
+        if (accountId === 'acct-4100' || role === 'revenue_sales') goods = line;
+        if (accountId === 'acct-4500' || role === 'revenue_wage') wage = line;
+      }
+      if (!goods || !wage) continue;
+      goods.creditToman = '11000000';
+      const kept = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i] === wage) continue;
+        kept.push(lines[i]);
+      }
+      data.lines = kept;
+      data.memo = 'stripped';
+      rec.set('data', data);
+      e.app.save(rec);
+      swapped += 1;
+    }
+    if (swapped === 0) {
+      throw new BadRequestError('no TX-14 goods/wage journal found to downgrade.');
+    }
+    return e.json(200, { injected: true, kind: kind, swapped: swapped });
+  }
+  if (kind === 'tx14StripReturnMemo') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let stripped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const memo = String(data.memo || '');
+      if (memo.indexOf('returnOf=') < 0) continue;
+      data.memo = 'stripped-return';
+      rec.set('data', data);
+      e.app.save(rec);
+      stripped += 1;
+    }
+    if (stripped === 0) {
+      throw new BadRequestError('no return journal memo found to strip.');
+    }
+    return e.json(200, { injected: true, kind: kind, stripped: stripped });
+  }
   throw new BadRequestError('unsupported corruption injection kind.');
 }
 
@@ -5202,16 +5341,20 @@ function seedManufactured(e) {
   if (!snapshotBody.snapshotId) {
     throw new BadRequestError('snapshotId required for manufactured seed.');
   }
-  const catalogResult = zarAcctManufactured.zarManufacturedUpsertCatalog(
-    app,
-    workspaceId,
-    piece,
-  );
-  const snapResult = zarAcctManufactured.zarManufacturedUpsertSnapshot(
-    app,
-    workspaceId,
-    snapshotBody,
-  );
+  let catalogResult = null;
+  let snapResult = null;
+  app.runInTransaction((txApp) => {
+    catalogResult = zarAcctManufactured.zarManufacturedUpsertCatalog(
+      txApp,
+      workspaceId,
+      piece,
+    );
+    snapResult = zarAcctManufactured.zarManufacturedUpsertSnapshot(
+      txApp,
+      workspaceId,
+      snapshotBody,
+    );
+  });
   return e.json(200, {
     seeded: true,
     catalog: catalogResult,

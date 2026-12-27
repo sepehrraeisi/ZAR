@@ -4,6 +4,7 @@ import '../zar_accounting_types.dart';
 import '../zar_asset_identity.dart';
 import '../zar_cost_layer_reconciliation.dart';
 import '../zar_manufactured_piece.dart';
+import '../zar_manufactured_tx14_reconstruct.dart';
 import '../zar_obligation_scope.dart';
 import 'zar_report_models.dart';
 import 'zar_report_period.dart';
@@ -157,7 +158,11 @@ abstract final class ZarManufacturedReports {
       }
       if (event.economicType != ZarSettlementEconomicType.saleReturn) continue;
       final originalId = _returnOfOriginalEventId(store, event.eventId);
-      if (originalId == null) continue;
+      if (originalId == null || originalId.isEmpty) {
+        throw const FormatException(
+          'برگشت ساخته‌شده بدون تبار فروش اصلی است؛ گزارش متوقف شد.',
+        );
+      }
       if (!_eventHasManufacturedMovement(store, originalId)) continue;
       net -= _manufacturedEventComponent(
         store,
@@ -184,13 +189,20 @@ abstract final class ZarManufacturedReports {
     required String eventId,
     required bool wage,
   }) {
+    final booking = store.eventTx14Bookings[eventId];
+    if (booking != null) {
+      if (wage) {
+        return BigInt.parse('${booking['labourToman'] ?? '0'}');
+      }
+      return BigInt.parse('${booking['goodsNetToman'] ?? '0'}');
+    }
     var goods = BigInt.zero;
     var wageAmt = BigInt.zero;
-    var tx14 = false;
+    var tx14Memo = false;
     for (final j in store.journals.values) {
       if (j.eventId != eventId) continue;
       if (j.status != ZarJournalStatus.posted) continue;
-      if ((j.memo ?? '').contains('tx14:1')) tx14 = true;
+      if ((j.memo ?? '').contains('tx14:1')) tx14Memo = true;
       for (final line in j.lines) {
         final acct = store.accounts[line.accountId];
         if (acct?.code == '4100') goods += line.creditToman;
@@ -200,8 +212,12 @@ abstract final class ZarManufacturedReports {
         }
       }
     }
-    if (wage) return wageAmt;
-    if (tx14 || wageAmt > BigInt.zero) return goods;
+    if (tx14Memo || wageAmt > BigInt.zero) {
+      throw const FormatException(
+        'تبار مرجع TX-14 مفقود است؛ گزارش متوقف شد.',
+      );
+    }
+    if (wage) return BigInt.zero;
     // Accepted B4 one-amount posting: the whole manufactured sale is goods.
     return goods;
   }
@@ -419,8 +435,9 @@ abstract final class ZarManufacturedReports {
         // Exact canonical linkage: journal memo returnOf=<original delivery id>.
         final originalId = _returnOfOriginalEventId(store, event.eventId);
         if (originalId == null || originalId.isEmpty) {
-          incomplete = true;
-          continue;
+          throw const FormatException(
+            'برگشت ساخته‌شده بدون تبار فروش اصلی است؛ گزارش متوقف شد.',
+          );
         }
         final original = store.events[originalId];
         if (original == null ||
@@ -641,21 +658,15 @@ abstract final class ZarManufacturedReports {
     return false;
   }
 
-  /// Durable sale-return linkage from correction journal memo `returnOf=…`.
+  /// Structured original-event linkage. Memo `returnOf=` may corroborate only.
   static String? _returnOfOriginalEventId(
     ZarAccountingLedgerStore store,
     String returnEventId,
   ) {
-    for (final j in store.journals.values) {
-      if (j.eventId != returnEventId) continue;
-      final memo = j.memo ?? '';
-      final match = RegExp(r'returnOf=([^;]+)').firstMatch(memo);
-      if (match != null) {
-        final id = match.group(1)?.trim() ?? '';
-        if (id.isNotEmpty) return id;
-      }
-    }
-    return null;
+    return ZarManufacturedTx14Reconstruct.originalEventIdForReturn(
+      store,
+      returnEventId,
+    );
   }
 
   static BigInt _signedGl(

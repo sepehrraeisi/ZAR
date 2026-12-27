@@ -2057,4 +2057,466 @@ void main() {
     expect(afterGoldReturn.recognizedGoodsRevenueToman, BigInt.from(9500000));
     expect(afterGoldReturn.recognizedWageRevenueToman, BigInt.from(1500000));
   });
+
+  test('HTTP TX14-R1a duplicate logical acct-4500 rejects both orderings',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    Future<void> witness({required bool occupiedFirst}) async {
+      await startLab();
+      final remote = remoteFor();
+      final client =
+          ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+            ..authToken = pb!.token;
+      await post(
+        remote,
+        key: 'tx14-r1a-cash-${occupiedFirst ? 'a' : 'b'}',
+        type: 'contribution',
+        payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+      );
+      await acquirePaid(
+        remote,
+        client,
+        pieceId: 'P1',
+        buySnap: 'snap-buy-P1',
+        consideration: '12000000',
+        prefix: 'tx14-r1a-${occupiedFirst ? 'a' : 'b'}',
+      );
+      await seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(),
+      );
+      final dbPath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+      final labDb = sqlite3.open(dbPath);
+      late final List<Map<String, Object?>> beforeAccounts;
+      try {
+        labDb.execute(
+          "DELETE FROM zar_accounting_accounts WHERE workspace = ? AND json_extract(data, '\$.accountId') = 'acct-4500'",
+          [pb!.workspaceId],
+        );
+        final occupied = {
+          'accountId': 'acct-4500',
+          'workspaceId': pb!.workspaceId,
+          'code': '4699',
+          'name': 'حساب اشغال‌شده',
+          'accountType': 'revenue',
+          'normalBalance': 'credit',
+          'parentAccountId': 'acct-4000',
+          'controlAccount': false,
+          'postingAllowed': true,
+          'active': true,
+        };
+        final dormant = {
+          'accountId': 'acct-4500',
+          'workspaceId': pb!.workspaceId,
+          'code': '4500',
+          'name': 'درآمد اجرت',
+          'accountType': 'revenue',
+          'normalBalance': 'credit',
+          'parentAccountId': 'acct-4000',
+          'systemRole': 'revenue_wage',
+          'controlAccount': false,
+          'postingAllowed': true,
+          'active': true,
+        };
+        final firstId = occupiedFirst ? 'r1a-occ-1' : 'r1a-ok-1';
+        final secondId = occupiedFirst ? 'r1a-ok-2' : 'r1a-occ-2';
+        final first = occupiedFirst ? occupied : dormant;
+        final second = occupiedFirst ? dormant : occupied;
+        labDb.execute(
+          '''INSERT INTO zar_accounting_accounts
+             (id, workspace, data, revision, created, updated)
+             VALUES (?, ?, ?, 1, ?, ?)''',
+          [
+            firstId,
+            pb!.workspaceId,
+            jsonEncode(first),
+            '2026-12-20 12:00:00.000Z',
+            '2026-12-20 12:00:00.000Z',
+          ],
+        );
+        labDb.execute(
+          '''INSERT INTO zar_accounting_accounts
+             (id, workspace, data, revision, created, updated)
+             VALUES (?, ?, ?, 1, ?, ?)''',
+          [
+            secondId,
+            pb!.workspaceId,
+            jsonEncode(second),
+            '2026-12-20 12:00:01.000Z',
+            '2026-12-20 12:00:01.000Z',
+          ],
+        );
+        beforeAccounts = [
+          for (final row in labDb.select(
+            'SELECT id, data, revision FROM zar_accounting_accounts WHERE workspace = ? ORDER BY id',
+            [pb!.workspaceId],
+          ))
+            {
+              'id': row['id'],
+              'data': row['data'],
+              'revision': row['revision'],
+            },
+        ];
+      } finally {
+        labDb.close();
+      }
+      final before = await snap(remote);
+      final beforeId = durableIdentity(before);
+      await expectLater(
+        post(
+          remote,
+          key: 'tx14-r1a-agr-${occupiedFirst ? 'a' : 'b'}',
+          type: 'tradeAgreement',
+          payload: {
+            'personId': 'cust-f9',
+            'side': 'sell',
+            'assetIdentityKey': 'mgold:piece:P1',
+            'quantity': '4.000',
+            'amountToman': '11000000',
+            'tradeId': 'SELL-R1A',
+            'pricingSnapshotId': 'snap-sell-P1',
+          },
+        ),
+        throwsA(anything),
+      );
+      final after = await snap(remote);
+      expect(durableIdentity(after), beforeId);
+      final afterDb = sqlite3.open(dbPath);
+      try {
+        final afterAccounts = [
+          for (final row in afterDb.select(
+            'SELECT id, data, revision FROM zar_accounting_accounts WHERE workspace = ? ORDER BY id',
+            [pb!.workspaceId],
+          ))
+            {
+              'id': row['id'],
+              'data': row['data'],
+              'revision': row['revision'],
+            },
+        ];
+        expect(jsonEncode(afterAccounts), jsonEncode(beforeAccounts));
+      } finally {
+        afterDb.close();
+      }
+    }
+
+    await witness(occupiedFirst: true);
+    await witness(occupiedFirst: false);
+  });
+
+  test('HTTP TX14-R2a/b/c residual lineage, snapshot and seed witnesses',
+      () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await post(
+      remote,
+      key: 'tx14-res-cash',
+      type: 'contribution',
+      payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+    );
+    await acquirePaid(
+      remote,
+      client,
+      pieceId: 'P1',
+      buySnap: 'snap-buy-P1',
+      consideration: '12000000',
+      prefix: 'tx14-res',
+    );
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    String catalogSnapIdentity() {
+      final labDb = sqlite3.open(dbPath);
+      try {
+        final catalog = labDb.select(
+          'SELECT id, data, revision FROM zar_manufactured_catalog WHERE workspace = ? ORDER BY id',
+          [pb!.workspaceId],
+        );
+        final snaps = labDb.select(
+          'SELECT id, data, revision FROM zar_manufactured_pricing_snapshots WHERE workspace = ? ORDER BY id',
+          [pb!.workspaceId],
+        );
+        return jsonEncode({
+          'catalog': [
+            for (final row in catalog)
+              {
+                'id': row['id'],
+                'data': row['data'],
+                'revision': row['revision'],
+              },
+          ],
+          'snapshots': [
+            for (final row in snaps)
+              {
+                'id': row['id'],
+                'data': row['data'],
+                'revision': row['revision'],
+              },
+          ],
+        });
+      } finally {
+        labDb.close();
+      }
+    }
+
+    final seeded = catalogSnapIdentity();
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    expect(catalogSnapIdentity(), seeded);
+    await expectLater(
+      seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(labour: '1000000', discount: '0'),
+      ),
+      throwsA(anything),
+    );
+    expect(catalogSnapIdentity(), seeded);
+    await expectLater(
+      client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/manufactured-seed',
+        body: {
+          'workspaceId': remote.workspaceId,
+          'identityKey': 'mgold:piece:PMISS',
+          'pieceCount': 1,
+          'grossGrams': '5.000',
+          'nonMetalGrams': '1.000',
+          'netAlloyGrams': '4.000',
+          'fineness': '750',
+          'pureMetalGrams': '3.000',
+          'ownership': 'owned',
+          'cashboxId': 'main',
+          'snapshotId': 'snap-sell-PMISS',
+          'sealedAttributeFingerprint':
+              'mgold:piece:PMISS|4.000|750|3.000|5.000|1.000|1|main|owned|',
+          'policyVersion': 'pp-tx14',
+          'contractualConsiderationToman': '11000000',
+        },
+      ),
+      throwsA(anything),
+    );
+    expect(catalogSnapIdentity(), seeded);
+    await seedPiece(
+      client,
+      workspaceId: remote.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1-b',
+      consideration: '11000000',
+      pricing: sellPricing(labour: '1000000', discount: '500000'),
+    );
+    final afterDistinct = catalogSnapIdentity();
+    expect(afterDistinct.contains('snap-sell-P1'), isTrue);
+    final labDb = sqlite3.open(dbPath);
+    try {
+      final original = labDb.select(
+        'SELECT data FROM zar_manufactured_pricing_snapshots WHERE id = ?',
+        ['snap-sell-P1'],
+      );
+      final data = jsonDecode('${original.first['data']}');
+      final map = data is Map ? data : jsonDecode('$data');
+      expect('${map['labourToman']}', '1500000');
+      expect('${map['discountToman']}', '1000000');
+    } finally {
+      labDb.close();
+    }
+
+    File(
+      '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx14_wage_discount_dev.disabled',
+    ).writeAsStringSync('1');
+    await expectLater(
+      seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(labour: '1000000', discount: '0'),
+      ),
+      throwsA(anything),
+    );
+    File(
+      '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx14_wage_discount_dev.disabled',
+    ).deleteSync();
+    final reenabled = sqlite3.open(dbPath);
+    try {
+      final original = reenabled.select(
+        'SELECT data FROM zar_manufactured_pricing_snapshots WHERE id = ?',
+        ['snap-sell-P1'],
+      );
+      final data = jsonDecode('${original.first['data']}');
+      final map = data is Map ? data : jsonDecode('$data');
+      expect('${map['labourToman']}', '1500000');
+      expect('${map['goodsNetToman'] ?? map['preTaxCommercialToman']}', isNotEmpty);
+    } finally {
+      reenabled.close();
+    }
+
+    await post(
+      remote,
+      key: 'tx14-res-sell',
+      type: 'tradeAgreement',
+      payload: {
+        'personId': 'cust-f9',
+        'side': 'sell',
+        'assetIdentityKey': 'mgold:piece:P1',
+        'quantity': '4.000',
+        'amountToman': '11000000',
+        'tradeId': 'SELL-RES',
+        'pricingSnapshotId': 'snap-sell-P1',
+      },
+    );
+    var s = await snap(remote);
+    final dlv = obligationId(
+      s,
+      assetKey: 'mgold:piece:P1',
+      direction: 'deliver',
+      kind: 'executoryTrade',
+      tradeId: 'SELL-RES',
+    );
+    await post(
+      remote,
+      key: 'tx14-res-dlv',
+      type: 'delivery',
+      payload: {
+        'obligationId': dlv,
+        'quantity': '4.000',
+        'cashboxId': 'main',
+        'transferControl': true,
+      },
+    );
+    s = await snap(remote);
+    expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
+    expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+    final delivery = (s['events'] as List).cast<Map>().firstWhere((row) {
+      final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+      return '${data['economicType']}' == 'delivery' &&
+          '${((data['payload'] as Map?) ?? const {})['obligationId']}' == dlv;
+    });
+    final deliveryData = Map<String, Object?>.from(
+      (delivery['data'] as Map?) ?? delivery,
+    );
+    final booking = Map<String, Object?>.from(
+      ((deliveryData['payload'] as Map?) ?? const {})['tx14Booking'] as Map,
+    );
+    expect('${booking['goodsNetToman']}', '9500000');
+    expect('${booking['labourToman']}', '1500000');
+    expect('${booking['agreedConsiderationToman']}', '11000000');
+
+    await client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'tx14WageDowngradeStripMemo',
+      },
+    );
+    final corrupted = await snap(remote);
+    expect(accountNetCredit(corrupted, 'acct-4100'), BigInt.from(11000000));
+    expect(accountNetCredit(corrupted, 'acct-4500'), BigInt.zero);
+
+    final dir = await Directory.systemTemp.createTemp('e2tx14-r2a-pull-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final db = await ZarAccountingSqlite.openUnifiedFile(
+      '${dir.path}${Platform.pathSeparator}acct.sqlite',
+    );
+    addTearDown(db.closeAsync);
+    final repo = ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: pb!.workspaceId,
+      enqueueOutbox: false,
+    );
+    repo.bootstrapLab(cashboxIds: const ['main'], actorId: pb!.userId);
+    final owner = ZarUserPermissionSnapshot.localOwner(
+      userId: pb!.userId,
+      workspaceId: pb!.workspaceId,
+    );
+    final piece = ZarManufacturedPieceRecord(
+      workspaceId: pb!.workspaceId,
+      identity: ZarAssetIdentity.manufacturedPiece('P1'),
+      pieceCount: 1,
+      grossGrams: '5.000',
+      nonMetalGrams: '1.000',
+      netAlloyGrams: '4.000',
+      fineness: '750',
+      pureMetalGrams: ZarManufacturedPieceContract.computePureMetalGrams(
+        netAlloyGrams: '4.000',
+        fineness: '750',
+      ),
+      ownership: ZarOwnershipKind.owned,
+      cashboxId: 'main',
+    );
+    db.insertAuthorizedManufacturedCatalogRow(
+      record: piece,
+      actorId: pb!.userId,
+      trustedPermissions: owner,
+      boundWorkspaceId: pb!.workspaceId,
+    );
+    db.insertAuthorizedManufacturedPricingSnapshot(
+      snapshot: zarBuildManufacturedPricingSnapshot(
+        workspaceId: pb!.workspaceId,
+        snapshotId: 'snap-sell-P1',
+        sealedPiece: piece,
+        policyInput: ZarManufacturedPricingInput(
+          identity: piece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.fixed,
+          labourFixedToman: BigInt.from(1500000),
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(1000000),
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        actorId: pb!.userId,
+        capturedAt: day,
+      ),
+      actorId: pb!.userId,
+      trustedPermissions: owner,
+      boundWorkspaceId: pb!.workspaceId,
+    );
+    expect(
+      () {
+        db.applyServerAccountingSnapshot(
+          corrupted,
+          workspaceId: pb!.workspaceId,
+        );
+        repo.bindManufacturedAuthSession(owner);
+        repo.rehydrateFromSqlite();
+      },
+      throwsFormatException,
+    );
+  });
 }

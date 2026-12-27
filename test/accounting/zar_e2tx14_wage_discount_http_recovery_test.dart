@@ -110,33 +110,35 @@ void main() {
   }
 
   Map<String, Object?> buyPricing() => {
-        'materialRefToman': '12000000',
-        'nonMetalCommercialToman': '0',
-        'labourToman': '0',
-        'markupToman': '0',
-        'discountToman': '0',
-        'preTaxCommercialToman': '12000000',
-      };
+    'materialRefToman': '12000000',
+    'nonMetalCommercialToman': '0',
+    'labourToman': '0',
+    'markupToman': '0',
+    'discountToman': '0',
+    'preTaxCommercialToman': '12000000',
+  };
 
   Map<String, Object?> sellPricing() => {
-        'materialRefToman': '10000000',
-        'nonMetalCommercialToman': '0',
-        'labourToman': '1500000',
-        'markupToman': '500000',
-        'discountToman': '1000000',
-        'preTaxCommercialToman': '11000000',
-      };
+    'materialRefToman': '10000000',
+    'nonMetalCommercialToman': '0',
+    'labourToman': '1500000',
+    'markupToman': '500000',
+    'discountToman': '1000000',
+    'preTaxCommercialToman': '11000000',
+  };
 
   Future<
-      ({
-        String path,
-        ZarAccountingSqlite db,
-        ZarPersistentAccountingRepository repo,
-        ZarCanonicalLiveWriter writer,
-        ZarPocketBaseRepository remote,
-        ZarPocketBaseClient client,
-        ZarUserPermissionSnapshot owner,
-      })> boot(String label) async {
+    ({
+      String path,
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+      ZarCanonicalLiveWriter writer,
+      ZarPocketBaseRepository remote,
+      ZarPocketBaseClient client,
+      ZarUserPermissionSnapshot owner,
+    })
+  >
+  boot(String label) async {
     await pb?.close();
     pb = await ZarE2c5DisposablePocketBase.start(
       manufacturedDev: true,
@@ -171,8 +173,10 @@ void main() {
       workspaceId: lab.workspaceId,
     );
     repo.bindManufacturedAuthSession(owner);
-    final client = ZarPocketBaseClient(baseUrl: lab.baseUrl, requireHttps: false)
-      ..authToken = lab.token;
+    final client = ZarPocketBaseClient(
+      baseUrl: lab.baseUrl,
+      requireHttps: false,
+    )..authToken = lab.token;
     return (
       path: path,
       db: db,
@@ -211,7 +215,8 @@ void main() {
       ZarPocketBaseRepository remote,
       ZarPocketBaseClient client,
       ZarUserPermissionSnapshot owner,
-    }) h,
+    })
+    h,
   ) async {
     final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
     await cloud.drainOutbox();
@@ -306,7 +311,8 @@ void main() {
       ZarPocketBaseRepository remote,
       ZarPocketBaseClient client,
       ZarUserPermissionSnapshot owner,
-    }) h,
+    })
+    h,
     ZarManufacturedPieceRecord piece,
   ) async {
     await seedServerPiece(
@@ -423,98 +429,12 @@ void main() {
     expect(accountNetCredit(h.repo.memoryStore, '4500'), BigInt.from(1500000));
   });
 
-  test('lost acknowledgement after TX-14 collection replays without extra effects',
-      () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    final h = await boot('ack');
-    final piece = pieceFor(pb!.workspaceId, 'P1');
-    seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
-    await acquirePaid(h, piece);
-    await seedServerPiece(
-      client: h.client,
-      workspaceId: pb!.workspaceId,
-      pieceId: 'P1',
-      snapshotId: 'snap-sell-P1',
-      consideration: '11000000',
-      pricing: sellPricing(),
-    );
-    h.writer.postTradeAgreement(
-      personId: customer,
-      side: 'sell',
-      asset: piece.identity,
-      quantity: piece.netAlloyGrams,
-      amountToman: BigInt.from(11000000),
-      actorId: pb!.userId,
-      effectiveAt: day,
-      tradeId: 'SELL-P1',
-      idempotencyKey: 'tx14-ack-sell',
-      pricingSnapshotId: 'snap-sell-P1',
-    );
-    await drain(h);
-    final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
-      (o) =>
-          o.linkedTradeId == 'SELL-P1' &&
-          o.direction == ZarObligationDirection.deliver &&
-          o.assetIdentity.isManufacturedPiece &&
-          o.remainingQuantity != '0',
-    );
-    h.writer.postDelivery(
-      obligationId: sellObl.obligationId,
-      quantity: piece.netAlloyGrams,
-      cashboxId: cash,
-      actorId: pb!.userId,
-      effectiveAt: day.add(const Duration(minutes: 1)),
-      idempotencyKey: 'tx14-ack-dlv',
-    );
-    await drain(h);
-    final ar = h.repo.memoryStore.obligations.values.firstWhere(
-      (o) => o.linkedTradeId == 'SELL-P1' && o.isRecognizedReceivable && o.isOpen,
-    );
-    h.writer.postCollection(
-      personId: customer,
-      cashboxId: cash,
-      amountToman: BigInt.from(11000000),
-      actorId: pb!.userId,
-      effectiveAt: day.add(const Duration(minutes: 2)),
-      obligationId: ar.obligationId,
-      idempotencyKey: 'tx14-ack-col',
-    );
-    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
-    cloud.debugFailAfterAccountingPostIdempotencyKey = 'tx14-ack-col';
-    await cloud.drainOutbox();
-    h.repo.rehydrateFromSqlite();
-    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
-    await cloud.drainOutbox();
-    await cloud.loadCompleteSnapshot();
-    h.repo.rehydrateFromSqlite();
-    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), 0);
-    expect(accountNetCredit(h.repo.memoryStore, '4100'), BigInt.from(9500000));
-    expect(accountNetCredit(h.repo.memoryStore, '4500'), BigInt.from(1500000));
-    final snap = await h.remote.fetchAccountingSnapshot();
-    final collections = [
-      for (final raw in (snap['events'] as List? ?? const []))
-        Map<String, Object?>.from(raw as Map),
-    ].where((e) {
-      final data = Map<String, Object?>.from((e['data'] as Map?) ?? e);
-      return '${data['idempotencyKey'] ?? e['idempotencyKey'] ?? ''}' ==
-          'tx14-ack-col';
-    });
-    expect(collections.length, 1);
-  });
-
-  test('H2 distinct checkpoints recover TX-14 sale delivery without extra wage',
-      () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    final stages = <String, String>{};
-
-    Future<void> checkpoint({
-      required String label,
-      required void Function(ZarCloudOfflineRepository cloud) inject,
-      required int Function(ZarCloudOfflineRepository cloud) remaining,
-    }) async {
-      final h = await boot(label);
+  test(
+    'lost acknowledgement after TX-14 collection replays without extra effects',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('ack');
       final piece = pieceFor(pb!.workspaceId, 'P1');
       seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
       await acquirePaid(h, piece);
@@ -535,9 +455,10 @@ void main() {
         actorId: pb!.userId,
         effectiveAt: day,
         tradeId: 'SELL-P1',
-        idempotencyKey: '$label-sell',
+        idempotencyKey: 'tx14-ack-sell',
         pricingSnapshotId: 'snap-sell-P1',
       );
+      await drain(h);
       final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
         (o) =>
             o.linkedTradeId == 'SELL-P1' &&
@@ -551,63 +472,178 @@ void main() {
         cashboxId: cash,
         actorId: pb!.userId,
         effectiveAt: day.add(const Duration(minutes: 1)),
-        idempotencyKey: '$label-dlv',
+        idempotencyKey: 'tx14-ack-dlv',
       );
-      expect(accountNetCredit(h.repo.memoryStore, '4500'), BigInt.from(1500000));
-      var cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
-      inject(cloud);
+      await drain(h);
+      final ar = h.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-P1' &&
+            o.isRecognizedReceivable &&
+            o.isOpen,
+      );
+      h.writer.postCollection(
+        personId: customer,
+        cashboxId: cash,
+        amountToman: BigInt.from(11000000),
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        obligationId: ar.obligationId,
+        idempotencyKey: 'tx14-ack-col',
+      );
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      cloud.debugFailAfterAccountingPostIdempotencyKey = 'tx14-ack-col';
       await cloud.drainOutbox();
       h.repo.rehydrateFromSqlite();
-      expect(remaining(cloud), 0, reason: 'H2 inject did not fire for $label');
       expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
-      stages[label] =
-          '${sellObl.obligationId}|${await ZarSyncOutbox(h.db.local!).pendingCount()}';
-      await h.db.closeAsync();
-      final db2 = await ZarAccountingSqlite.openUnifiedFile(h.path);
-      addTearDown(db2.closeAsync);
-      final repo2 = ZarPersistentAccountingRepository(
-        db: db2,
-        workspaceId: pb!.workspaceId,
-        enqueueOutbox: true,
-      );
-      repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
-      repo2.bindManufacturedAuthSession(h.owner);
-      repo2.rehydrateFromSqlite();
-      cloud = cloudFor(db: db2, repo: repo2, remote: h.remote);
       await cloud.drainOutbox();
+      await cloud.loadCompleteSnapshot();
+      h.repo.rehydrateFromSqlite();
+      expect(await ZarSyncOutbox(h.db.local!).pendingCount(), 0);
+      expect(
+        accountNetCredit(h.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(h.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
       final snap = await h.remote.fetchAccountingSnapshot();
-      db2.applyServerAccountingSnapshot(snap, workspaceId: pb!.workspaceId);
-      repo2.rehydrateFromSqlite();
-      expect(accountNetCredit(repo2.memoryStore, '4100'), BigInt.from(9500000));
-      expect(accountNetCredit(repo2.memoryStore, '4500'), BigInt.from(1500000));
-      expect(await ZarSyncOutbox(db2.local!).pendingCount(), 0);
-    }
+      final collections =
+          [
+            for (final raw in (snap['events'] as List? ?? const []))
+              Map<String, Object?>.from(raw as Map),
+          ].where((e) {
+            final data = Map<String, Object?>.from((e['data'] as Map?) ?? e);
+            return '${data['idempotencyKey'] ?? e['idempotencyKey'] ?? ''}' ==
+                'tx14-ack-col';
+          });
+      expect(collections.length, 1);
+    },
+  );
 
-    await checkpoint(
-      label: 'pre',
-      inject: (cloud) => cloud.debugFailAuthoritativePullRemaining = 1,
-      remaining: (cloud) => cloud.debugFailAuthoritativePullRemaining,
-    );
-    await checkpoint(
-      label: 'postsnap',
-      inject: (cloud) => cloud.debugFailAfterAuthoritativeSnapshotRemaining = 1,
-      remaining: (cloud) => cloud.debugFailAfterAuthoritativeSnapshotRemaining,
-    );
-    await checkpoint(
-      label: 'postcmt',
-      inject: (cloud) => cloud.debugFailAfterCommittedRemapRemaining = 1,
-      remaining: (cloud) => cloud.debugFailAfterCommittedRemapRemaining,
-    );
-    expect(stages.keys.toSet(), {'pre', 'postsnap', 'postcmt'});
-    expect(
-      {
-        'pre|${stages['pre']}',
-        'postsnap|${stages['postsnap']}',
-        'postcmt|${stages['postcmt']}',
-      }.length,
-      3,
-    );
-  }, timeout: const Timeout(Duration(minutes: 8)));
+  test(
+    'H2 distinct checkpoints recover TX-14 sale delivery without extra wage',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final stages = <String, String>{};
+
+      Future<void> checkpoint({
+        required String label,
+        required void Function(ZarCloudOfflineRepository cloud) inject,
+        required int Function(ZarCloudOfflineRepository cloud) remaining,
+      }) async {
+        final h = await boot(label);
+        final piece = pieceFor(pb!.workspaceId, 'P1');
+        seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
+        await acquirePaid(h, piece);
+        await seedServerPiece(
+          client: h.client,
+          workspaceId: pb!.workspaceId,
+          pieceId: 'P1',
+          snapshotId: 'snap-sell-P1',
+          consideration: '11000000',
+          pricing: sellPricing(),
+        );
+        h.writer.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: piece.identity,
+          quantity: piece.netAlloyGrams,
+          amountToman: BigInt.from(11000000),
+          actorId: pb!.userId,
+          effectiveAt: day,
+          tradeId: 'SELL-P1',
+          idempotencyKey: '$label-sell',
+          pricingSnapshotId: 'snap-sell-P1',
+        );
+        final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
+          (o) =>
+              o.linkedTradeId == 'SELL-P1' &&
+              o.direction == ZarObligationDirection.deliver &&
+              o.assetIdentity.isManufacturedPiece &&
+              o.remainingQuantity != '0',
+        );
+        h.writer.postDelivery(
+          obligationId: sellObl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: pb!.userId,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: '$label-dlv',
+        );
+        expect(
+          accountNetCredit(h.repo.memoryStore, '4500'),
+          BigInt.from(1500000),
+        );
+        var cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+        inject(cloud);
+        await cloud.drainOutbox();
+        h.repo.rehydrateFromSqlite();
+        expect(
+          remaining(cloud),
+          0,
+          reason: 'H2 inject did not fire for $label',
+        );
+        expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+        stages[label] =
+            '${sellObl.obligationId}|${await ZarSyncOutbox(h.db.local!).pendingCount()}';
+        await h.db.closeAsync();
+        final db2 = await ZarAccountingSqlite.openUnifiedFile(h.path);
+        addTearDown(db2.closeAsync);
+        final repo2 = ZarPersistentAccountingRepository(
+          db: db2,
+          workspaceId: pb!.workspaceId,
+          enqueueOutbox: true,
+        );
+        repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+        repo2.bindManufacturedAuthSession(h.owner);
+        repo2.rehydrateFromSqlite();
+        cloud = cloudFor(db: db2, repo: repo2, remote: h.remote);
+        await cloud.drainOutbox();
+        final snap = await h.remote.fetchAccountingSnapshot();
+        db2.applyServerAccountingSnapshot(snap, workspaceId: pb!.workspaceId);
+        repo2.rehydrateFromSqlite();
+        expect(
+          accountNetCredit(repo2.memoryStore, '4100'),
+          BigInt.from(9500000),
+        );
+        expect(
+          accountNetCredit(repo2.memoryStore, '4500'),
+          BigInt.from(1500000),
+        );
+        expect(await ZarSyncOutbox(db2.local!).pendingCount(), 0);
+      }
+
+      await checkpoint(
+        label: 'pre',
+        inject: (cloud) => cloud.debugFailAuthoritativePullRemaining = 1,
+        remaining: (cloud) => cloud.debugFailAuthoritativePullRemaining,
+      );
+      await checkpoint(
+        label: 'postsnap',
+        inject: (cloud) =>
+            cloud.debugFailAfterAuthoritativeSnapshotRemaining = 1,
+        remaining: (cloud) =>
+            cloud.debugFailAfterAuthoritativeSnapshotRemaining,
+      );
+      await checkpoint(
+        label: 'postcmt',
+        inject: (cloud) => cloud.debugFailAfterCommittedRemapRemaining = 1,
+        remaining: (cloud) => cloud.debugFailAfterCommittedRemapRemaining,
+      );
+      expect(stages.keys.toSet(), {'pre', 'postsnap', 'postcmt'});
+      expect(
+        {
+          'pre|${stages['pre']}',
+          'postsnap|${stages['postsnap']}',
+          'postcmt|${stages['postcmt']}',
+        }.length,
+        3,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 
   test('backup restore after TX-14 cloud pull keeps wage lineage', () async {
     await skipOrFailIfNoPb();
@@ -665,14 +701,187 @@ void main() {
     restored.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
     restored.bindManufacturedAuthSession(h.owner);
     restored.rehydrateFromSqlite();
-    expect(accountNetCredit(restored.memoryStore, '4100'), BigInt.from(9500000));
-    expect(accountNetCredit(restored.memoryStore, '4500'), BigInt.from(1500000));
+    expect(
+      accountNetCredit(restored.memoryStore, '4100'),
+      BigInt.from(9500000),
+    );
+    expect(
+      accountNetCredit(restored.memoryStore, '4500'),
+      BigInt.from(1500000),
+    );
     expect(
       restored.memoryStore.journals.values.any(
         (j) => (j.memo ?? '').contains('tx14:1'),
       ),
       isTrue,
     );
+  });
+
+  test(
+    'TX14-R2a cloud pull freezes wage downgrade with stripped memo',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r2a');
+      final piece = pieceFor(pb!.workspaceId, 'P1');
+      seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
+      await acquirePaid(h, piece);
+      await seedServerPiece(
+        client: h.client,
+        workspaceId: pb!.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(),
+      );
+      h.writer.postTradeAgreement(
+        personId: customer,
+        side: 'sell',
+        asset: piece.identity,
+        quantity: piece.netAlloyGrams,
+        amountToman: BigInt.from(11000000),
+        actorId: pb!.userId,
+        effectiveAt: day,
+        tradeId: 'SELL-P1',
+        idempotencyKey: 'tx14-r2a-sell',
+        pricingSnapshotId: 'snap-sell-P1',
+      );
+      await drain(h);
+      final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-P1' &&
+            o.direction == ZarObligationDirection.deliver &&
+            o.assetIdentity.isManufacturedPiece &&
+            o.remainingQuantity != '0',
+      );
+      h.writer.postDelivery(
+        obligationId: sellObl.obligationId,
+        quantity: piece.netAlloyGrams,
+        cashboxId: cash,
+        actorId: pb!.userId,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'tx14-r2a-dlv',
+      );
+      await drain(h);
+      expect(
+        accountNetCredit(h.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(h.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      await h.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'tx14WageDowngradeStripMemo',
+        },
+      );
+      final corrupted = await h.remote.fetchAccountingSnapshot();
+      expect(() {
+        h.db.applyServerAccountingSnapshot(
+          corrupted,
+          workspaceId: pb!.workspaceId,
+        );
+        h.repo.bindManufacturedAuthSession(h.owner);
+        h.repo.rehydrateFromSqlite();
+      }, throwsFormatException);
+    },
+  );
+
+  test('TX14-R2c cloud pull reconstructs return after memo strip', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('r2c');
+    final piece = pieceFor(pb!.workspaceId, 'P1');
+    seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
+    await acquirePaid(h, piece);
+    await seedServerPiece(
+      client: h.client,
+      workspaceId: pb!.workspaceId,
+      pieceId: 'P1',
+      snapshotId: 'snap-sell-P1',
+      consideration: '11000000',
+      pricing: sellPricing(),
+    );
+    h.writer.postTradeAgreement(
+      personId: customer,
+      side: 'sell',
+      asset: piece.identity,
+      quantity: piece.netAlloyGrams,
+      amountToman: BigInt.from(11000000),
+      actorId: pb!.userId,
+      effectiveAt: day,
+      tradeId: 'SELL-P1',
+      idempotencyKey: 'tx14-r2c-sell',
+      pricingSnapshotId: 'snap-sell-P1',
+    );
+    await drain(h);
+    final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
+      (o) =>
+          o.linkedTradeId == 'SELL-P1' &&
+          o.direction == ZarObligationDirection.deliver &&
+          o.assetIdentity.isManufacturedPiece &&
+          o.remainingQuantity != '0',
+    );
+    final deliveryId = h.writer
+        .postDelivery(
+          obligationId: sellObl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: pb!.userId,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'tx14-r2c-dlv',
+        )
+        .event
+        .eventId;
+    await drain(h);
+    final remappedDelivery = h.repo.memoryStore.events.values.firstWhere(
+      (e) =>
+          e.economicType == ZarSettlementEconomicType.delivery &&
+          h.repo.memoryStore.movements.values.any(
+            (m) =>
+                m.eventId == e.eventId && m.assetIdentity.isManufacturedPiece,
+          ),
+    );
+    h.writer.postSaleReturn(
+      originalEventId: remappedDelivery.eventId,
+      personId: customer,
+      quantity: piece.netAlloyGrams,
+      cashboxId: cash,
+      actorId: pb!.userId,
+      effectiveAt: day.add(const Duration(minutes: 2)),
+      reason: 'full-return',
+      assetIdentityKey: piece.identity.key,
+      idempotencyKey: 'tx14-r2c-ret',
+    );
+    await drain(h);
+    expect(
+      accountNetCredit(h.repo.memoryStore, '4190'),
+      BigInt.from(-11000000),
+    );
+    final dash = ZarManufacturedReports.dashboard(store: h.repo.memoryStore);
+    expect(dash.recognizedGoodsRevenueToman, BigInt.zero);
+    expect(dash.recognizedWageRevenueToman, BigInt.zero);
+    await h.client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {'workspaceId': pb!.workspaceId, 'kind': 'tx14StripReturnMemo'},
+    );
+    final stripped = await h.remote.fetchAccountingSnapshot();
+    h.db.applyServerAccountingSnapshot(stripped, workspaceId: pb!.workspaceId);
+    h.repo.bindManufacturedAuthSession(h.owner);
+    h.repo.rehydrateFromSqlite();
+    final after = ZarManufacturedReports.dashboard(store: h.repo.memoryStore);
+    expect(after.recognizedGoodsRevenueToman, BigInt.zero);
+    expect(after.recognizedWageRevenueToman, BigInt.zero);
+    expect(
+      accountNetCredit(h.repo.memoryStore, '4190'),
+      BigInt.from(-11000000),
+    );
+    expect(deliveryId, isNotEmpty);
   });
 
   test('unauthorized and foreign workspace posts fail closed', () async {

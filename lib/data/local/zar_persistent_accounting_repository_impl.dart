@@ -148,6 +148,13 @@ class ZarPersistentAccountingRepository {
   void _validateTx14IfBound() {
     final store = _store;
     if (store == null) return;
+    if (store.eventTx14Bookings.isNotEmpty &&
+        (store.manufacturedPurchaseAuthority == null ||
+            store.manufacturedAuthSession == null)) {
+      throw const FormatException(
+        'مرجع اسنپ‌شات برای بازسازی TX-14 موجود نیست؛ بازسازی متوقف شد.',
+      );
+    }
     if (store.manufacturedPurchaseAuthority == null ||
         store.manufacturedAuthSession == null) {
       return;

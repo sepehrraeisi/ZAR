@@ -1,14 +1,92 @@
+import 'zar_account.dart';
+import 'zar_accounting_event.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_journal.dart';
 import 'zar_manufactured_pricing.dart';
 import 'zar_manufactured_tx14_posting.dart';
+import 'zar_obligation_scope.dart';
+import 'zar_physical_movement.dart';
 import 'zar_trade_obligation.dart';
+
+/// Durable TX-14 booking bound to the original event, obligation and snapshot.
+abstract final class ZarManufacturedTx14Booking {
+  static const version = 'tx14-dev-v1';
+
+  static Map<String, Object?>? captureFromReceipt({
+    required ZarAccountingEvent event,
+    required Map<String, Object?> payload,
+    required List<ZarJournalEntry> journals,
+    required List<ZarPhysicalAssetMovement> movements,
+    required List<ZarTradeObligation> obligationsUpdated,
+    required Iterable<ZarAccount> accounts,
+    ZarTradeObligation? obligation,
+  }) {
+    if (event.economicType != ZarSettlementEconomicType.delivery) {
+      return null;
+    }
+    var manufactured = false;
+    String? identityKey;
+    for (final movement in movements) {
+      if (!movement.assetIdentity.isManufacturedPiece) continue;
+      manufactured = true;
+      identityKey = movement.assetIdentity.key;
+    }
+    if (!manufactured) return null;
+    final tx14Memo = journals.any(
+      (j) => ZarManufacturedTx14Posting.isTx14SaleJournalMemo(j.memo),
+    );
+    if (!tx14Memo && !ZarManufacturedTx14Posting.enabled) return null;
+    if (!tx14Memo) return null;
+    final obligationId = '${payload['obligationId'] ?? ''}'.trim();
+    var resolved = obligation;
+    if (resolved == null || resolved.obligationId != obligationId) {
+      for (final o in obligationsUpdated) {
+        if (o.obligationId == obligationId) resolved = o;
+      }
+    }
+    final snapshotId = (resolved?.pricingSnapshotId ?? '').trim();
+    if (obligationId.isEmpty || snapshotId.isEmpty || identityKey == null) {
+      throw const FormatException('تبار رزرو TX-14 ناقص است؛ ثبت متوقف شد.');
+    }
+    final byId = {for (final account in accounts) account.accountId: account};
+    var goods = BigInt.zero;
+    var wage = BigInt.zero;
+    var agreed = BigInt.zero;
+    for (final journal in journals) {
+      for (final line in journal.lines) {
+        final acct = byId[line.accountId];
+        if (line.accountId == 'acct-4100' || acct?.code == '4100') {
+          goods += line.creditToman;
+        }
+        if (line.accountId == 'acct-4500' ||
+            acct?.code == '4500' ||
+            acct?.systemRole == ZarAccountSystemRole.revenueWage) {
+          wage += line.creditToman;
+        }
+        if (acct?.systemRole == ZarAccountSystemRole.arControl) {
+          agreed += line.debitToman;
+        }
+      }
+    }
+    return {
+      'version': version,
+      'eventId': event.eventId,
+      'obligationId': obligationId,
+      'pricingSnapshotId': snapshotId,
+      'identityKey': identityKey,
+      'goodsNetToman': goods.toString(),
+      'labourToman': wage.toString(),
+      'agreedConsiderationToman': agreed.toString(),
+    };
+  }
+}
 
 /// Durable TX-14 lineage check. Count equality is not sufficient.
 ///
-/// A goods/wage swap that preserves AR, total revenue, journal balance, and
-/// piece quantity is still a freeze. Journal memo is corroboration only.
+/// Authority is the persisted booking bound to the original event, fulfilled
+/// obligation and immutable pricing snapshot. Journal memo and a positive wage
+/// credit may corroborate, but they are not the recognition source.
 abstract final class ZarManufacturedTx14Reconstruct {
   static void validate(ZarAccountingLedgerStore store) {
     for (final journal in store.journals.values) {
@@ -17,13 +95,21 @@ abstract final class ZarManufacturedTx14Reconstruct {
       final event = store.events[journal.eventId];
       if (event == null) continue;
       if (event.economicType == ZarSettlementEconomicType.saleReturn) {
-        _validateReturnIfTx14(store, journal);
+        _validateReturn(store, journal);
         continue;
       }
       if (event.economicType != ZarSettlementEconomicType.delivery) continue;
       if (!_isManufacturedPieceDelivery(store, journal.eventId)) continue;
-      if (!_looksLikeTx14Sale(store, journal)) continue;
-      _validateSaleJournal(store, journal);
+      final booking = store.eventTx14Bookings[journal.eventId];
+      if (booking == null) {
+        if (_claimsTx14WithoutBooking(store, journal)) {
+          throw const FormatException(
+            'تبار مرجع TX-14 مفقود یا مبهم است؛ بازسازی متوقف شد.',
+          );
+        }
+        continue;
+      }
+      _validateSaleJournal(store, journal, booking);
     }
   }
 
@@ -38,54 +124,63 @@ abstract final class ZarManufacturedTx14Reconstruct {
     return false;
   }
 
-  static bool _looksLikeTx14Sale(
+  static bool _isManufacturedReturn(
+    ZarAccountingLedgerStore store,
+    String eventId,
+  ) {
+    for (final m in store.movements.values) {
+      if (m.eventId != eventId) continue;
+      if (m.assetIdentity.isManufacturedGold) return true;
+    }
+    return false;
+  }
+
+  static bool _claimsTx14WithoutBooking(
     ZarAccountingLedgerStore store,
     ZarJournalEntry journal,
   ) {
     if (ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo)) {
       return true;
     }
-    var wageCredit = BigInt.zero;
-    var goodsCredit = BigInt.zero;
     for (final line in journal.lines) {
-      final acct = store.accounts[line.accountId];
       if (line.creditToman <= BigInt.zero) continue;
+      final acct = store.accounts[line.accountId];
       if (acct?.code == '4500' ||
           acct?.systemRole == ZarAccountSystemRole.revenueWage) {
-        wageCredit += line.creditToman;
+        return true;
       }
-      if (acct?.code == '4100') goodsCredit += line.creditToman;
     }
-    if (wageCredit > BigInt.zero) return true;
-    final lineage = _resolveDeliveryLineage(store, journal, freezeIfMissing: false);
-    if (lineage == null) return false;
-    try {
-      final components = ZarManufacturedTx14Posting.componentsFromSnapshot(
-        lineage.snapshot,
-      );
-      // Split journals that match sealed goods/wage stay TX-14 even if the
-      // memo marker was stripped. Historical B4 one-amount posting credits
-      // the agreed total to 4100 and is left untouched when labour > 0.
-      return goodsCredit == components.goodsNetToman &&
-          wageCredit == components.labourToman &&
-          (components.labourToman > BigInt.zero ||
-              components.goodsNetToman == BigInt.zero ||
-              ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo));
-    } on FormatException {
-      return wageCredit > BigInt.zero ||
-          ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo);
-    }
+    return false;
   }
 
   static void _validateSaleJournal(
     ZarAccountingLedgerStore store,
     ZarJournalEntry journal,
+    Map<String, Object?> booking,
   ) {
+    if ('${booking['version'] ?? ''}' != ZarManufacturedTx14Booking.version) {
+      throw const FormatException(
+        'نسخه تبار TX-14 نامعتبر است؛ بازسازی متوقف شد.',
+      );
+    }
+    if ('${booking['eventId'] ?? ''}' != journal.eventId) {
+      throw const FormatException(
+        'تبار TX-14 به رویداد دیگری بسته شده است؛ بازسازی متوقف شد.',
+      );
+    }
     final lineage = _resolveDeliveryLineage(
       store,
       journal,
       freezeIfMissing: true,
     )!;
+    if ('${booking['obligationId'] ?? ''}' != lineage.obligation.obligationId ||
+        '${booking['pricingSnapshotId'] ?? ''}' !=
+            lineage.snapshot.snapshotId ||
+        '${booking['identityKey'] ?? ''}' != lineage.identityKey) {
+      throw const FormatException(
+        'تبار اسنپ‌شات TX-14 با تعهد اصلی ناسازگار است؛ بازسازی متوقف شد.',
+      );
+    }
     final components = ZarManufacturedTx14Posting.componentsFromSnapshot(
       lineage.snapshot,
     );
@@ -121,6 +216,16 @@ abstract final class ZarManufacturedTx14Reconstruct {
         'مبلغ توافقی تعهد TX-14 با اسنپ‌شات مهرشده هم‌خوان نیست.',
       );
     }
+    if ('${booking['goodsNetToman'] ?? ''}' !=
+            components.goodsNetToman.toString() ||
+        '${booking['labourToman'] ?? ''}' !=
+            components.labourToman.toString() ||
+        '${booking['agreedConsiderationToman'] ?? ''}' !=
+            components.agreedConsiderationToman.toString()) {
+      throw const FormatException(
+        'تبار اجزای مهرشده فروش TX-14 با رزرو پایدار ناسازگار است؛ بازسازی متوقف شد.',
+      );
+    }
 
     final goods = store.accounts.values
         .where((a) => a.workspaceId == store.workspaceId && a.code == '4100')
@@ -128,7 +233,7 @@ abstract final class ZarManufacturedTx14Reconstruct {
     final wage = store.accounts.values
         .where((a) => a.workspaceId == store.workspaceId && a.code == '4500')
         .toList();
-    if (goods.length != 1) {
+    if (components.goodsNetToman > BigInt.zero && goods.length != 1) {
       throw const FormatException(
         'حساب کالای ۴۱۰۰ برای بازسازی TX-14 یکتا نیست.',
       );
@@ -143,7 +248,7 @@ abstract final class ZarManufacturedTx14Reconstruct {
     var arDebit = BigInt.zero;
     String? arPerson;
     for (final line in journal.lines) {
-      if (line.accountId == goods.single.accountId) {
+      if (goods.isNotEmpty && line.accountId == goods.single.accountId) {
         goodsCredit += line.creditToman;
       }
       if (wage.isNotEmpty && line.accountId == wage.single.accountId) {
@@ -183,23 +288,42 @@ abstract final class ZarManufacturedTx14Reconstruct {
     }
   }
 
-  static void _validateReturnIfTx14(
+  static String? originalEventIdForReturn(
+    ZarAccountingLedgerStore store,
+    String returnEventId,
+  ) {
+    final structured = (store.eventOriginalEventIds[returnEventId] ?? '')
+        .trim();
+    String? memoId;
+    for (final journal in store.journals.values) {
+      if (journal.eventId != returnEventId) continue;
+      final match = RegExp(r'returnOf=([^;]+)').firstMatch(journal.memo ?? '');
+      if (match == null) continue;
+      final id = (match.group(1) ?? '').trim();
+      if (id.isNotEmpty) memoId = id;
+    }
+    if (structured.isNotEmpty &&
+        memoId != null &&
+        memoId.isNotEmpty &&
+        structured != memoId) {
+      throw const FormatException(
+        'تبار برگشت با یادداشت دفتر ناسازگار است؛ بازسازی متوقف شد.',
+      );
+    }
+    if (structured.isNotEmpty) return structured;
+    return null;
+  }
+
+  static void _validateReturn(
     ZarAccountingLedgerStore store,
     ZarJournalEntry journal,
   ) {
-    String? originalId;
-    final memo = journal.memo ?? '';
-    final match = RegExp(r'returnOf=([^;]+)').firstMatch(memo);
-    if (match != null) {
-      originalId = (match.group(1) ?? '').trim();
-    }
+    if (!_isManufacturedReturn(store, journal.eventId)) return;
+    final originalId = originalEventIdForReturn(store, journal.eventId);
     if (originalId == null || originalId.isEmpty) {
-      if (ZarManufacturedTx14Posting.isTx14SaleJournalMemo(memo)) {
-        throw const FormatException(
-          'برگشت TX-14 بدون تبار فروش اصلی است؛ بازسازی متوقف شد.',
-        );
-      }
-      return;
+      throw const FormatException(
+        'برگشت ساخته‌شده بدون تبار فروش اصلی است؛ بازسازی متوقف شد.',
+      );
     }
     ZarJournalEntry? original;
     for (final j in store.journals.values) {
@@ -209,21 +333,21 @@ abstract final class ZarManufacturedTx14Reconstruct {
       }
     }
     if (original == null) {
-      if (_isManufacturedPieceDelivery(store, journal.eventId) &&
-          (ZarManufacturedTx14Posting.isTx14SaleJournalMemo(memo) ||
-              memo.contains('tx14:1'))) {
+      throw const FormatException(
+        'فروش اصلی برگشت موجود نیست؛ بازسازی متوقف شد.',
+      );
+    }
+    final booking = store.eventTx14Bookings[originalId];
+    if (booking == null) {
+      if (_claimsTx14WithoutBooking(store, original) ||
+          ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo)) {
         throw const FormatException(
-          'فروش اصلی برگشت TX-14 موجود نیست؛ بازسازی متوقف شد.',
+          'تبار مرجع TX-14 برای برگشت مفقود است؛ بازسازی متوقف شد.',
         );
       }
       return;
     }
-    if (!_looksLikeTx14Sale(store, original) &&
-        !ZarManufacturedTx14Posting.isTx14SaleJournalMemo(original.memo) &&
-        !ZarManufacturedTx14Posting.isTx14SaleJournalMemo(memo)) {
-      return;
-    }
-    _validateSaleJournal(store, original);
+    _validateSaleJournal(store, original, booking);
     final lineage = _resolveDeliveryLineage(
       store,
       original,
@@ -234,11 +358,22 @@ abstract final class ZarManufacturedTx14Reconstruct {
     );
     var contra = BigInt.zero;
     var cogsCredit = BigInt.zero;
+    var arCredit = BigInt.zero;
+    var refundCredit = BigInt.zero;
+    String? settlementPerson;
     for (final line in journal.lines) {
       final acct = store.accounts[line.accountId];
       if (acct?.code == '4190') contra += line.debitToman;
       if (acct?.accountType == ZarAccountType.cogs) {
         cogsCredit += line.creditToman;
+      }
+      if (acct?.systemRole == ZarAccountSystemRole.arControl) {
+        arCredit += line.creditToman;
+        settlementPerson ??= line.personId;
+      }
+      if (acct?.systemRole == ZarAccountSystemRole.apControl) {
+        refundCredit += line.creditToman;
+        settlementPerson ??= line.personId;
       }
     }
     if (contra != components.agreedConsiderationToman) {
@@ -246,19 +381,52 @@ abstract final class ZarManufacturedTx14Reconstruct {
         'برگشت TX-14 با مبلغ توافقی اصلی هم‌خوان نیست؛ بازسازی متوقف شد.',
       );
     }
+    var originalCogs = BigInt.zero;
+    for (final line in original.lines) {
+      final acct = store.accounts[line.accountId];
+      if (acct?.accountType == ZarAccountType.cogs) {
+        originalCogs += line.debitToman;
+      }
+    }
+    if (cogsCredit != originalCogs) {
+      throw const FormatException(
+        'بهای تمام‌شده برگشت TX-14 با فروش اصلی هم‌خوان نیست؛ بازسازی متوقف شد.',
+      );
+    }
+    if (arCredit + refundCredit != components.agreedConsiderationToman) {
+      throw const FormatException(
+        'تسویه برگشت TX-14 با طلب یا بدهی استرداد اصلی هم‌خوان نیست؛ بازسازی متوقف شد.',
+      );
+    }
+    if (settlementPerson != null &&
+        settlementPerson != lineage.obligation.personId) {
+      throw const FormatException(
+        'شخص برگشت TX-14 با فروش اصلی هم‌خوان نیست؛ بازسازی متوقف شد.',
+      );
+    }
+    String? originalQty;
+    String? returnQty;
     var restored = false;
     for (final m in store.movements.values) {
-      if (m.eventId != journal.eventId) continue;
-      if (m.assetIdentity.key == lineage.identityKey) restored = true;
+      if (m.assetIdentity.key != lineage.identityKey) continue;
+      if (m.eventId == originalId) {
+        originalQty = m.quantityDelta.replaceFirst('-', '');
+      }
+      if (m.eventId == journal.eventId) {
+        restored = true;
+        returnQty = m.quantityDelta.replaceFirst('-', '');
+      }
     }
     if (!restored) {
       throw const FormatException(
         'برگشت TX-14 قطعه اصلی را بازنگردانده است؛ بازسازی متوقف شد.',
       );
     }
-    if (cogsCredit < BigInt.zero) {
+    if (originalQty != null &&
+        returnQty != null &&
+        !ZarObligationScope.quantitiesEqual(originalQty, returnQty)) {
       throw const FormatException(
-        'بهای تمام‌شده برگشت TX-14 نامعتبر است؛ بازسازی متوقف شد.',
+        'مقدار برگشت TX-14 با فروش اصلی هم‌خوان نیست؛ بازسازی متوقف شد.',
       );
     }
   }

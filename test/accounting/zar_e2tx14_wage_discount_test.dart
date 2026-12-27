@@ -54,58 +54,55 @@ void main() {
     ZarAssetIdentity identity, {
     BigInt? rate,
     BigInt? discount,
-  }) =>
-      ZarManufacturedPricingInput(
-        identity: identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: rate ?? BigInt.from(3000000),
-        labourMode: ZarManufacturedLabourMode.none,
-        discountToman: discount ?? BigInt.zero,
-        pricingPolicyVersion: 'pp-tx14',
-      );
+  }) => ZarManufacturedPricingInput(
+    identity: identity,
+    netAlloyGrams: '4.000',
+    fineness: '750',
+    referenceFineness: '750',
+    referenceRateTomanPerGram: rate ?? BigInt.from(3000000),
+    labourMode: ZarManufacturedLabourMode.none,
+    discountToman: discount ?? BigInt.zero,
+    pricingPolicyVersion: 'pp-tx14',
+  );
 
   ZarManufacturedPricingInput saleInput(
     ZarAssetIdentity identity, {
     ZarManufacturedLabourMode labourMode = ZarManufacturedLabourMode.fixed,
     BigInt? discount,
-  }) =>
-      ZarManufacturedPricingInput(
-        identity: identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: BigInt.from(2500000),
-        labourMode: labourMode,
-        labourFixedToman: labourMode == ZarManufacturedLabourMode.fixed
-            ? BigInt.from(1500000)
-            : null,
-        labourRateTomanPerGram: labourMode == ZarManufacturedLabourMode.weight
-            ? BigInt.from(375000)
-            : null,
-        labourPercent: labourMode == ZarManufacturedLabourMode.percent
-            ? ZarExactDecimal.parse('15')
-            : null,
-        labourPercentBase: labourMode == ZarManufacturedLabourMode.percent
-            ? ZarManufacturedPercentBase.materialRef
-            : null,
-        markupMode: ZarManufacturedMarkupMode.fixed,
-        markupFixedToman: BigInt.from(500000),
-        discountToman: discount ?? BigInt.from(1000000),
-        pricingPolicyVersion: 'pp-tx14',
-      );
+  }) => ZarManufacturedPricingInput(
+    identity: identity,
+    netAlloyGrams: '4.000',
+    fineness: '750',
+    referenceFineness: '750',
+    referenceRateTomanPerGram: BigInt.from(2500000),
+    labourMode: labourMode,
+    labourFixedToman: labourMode == ZarManufacturedLabourMode.fixed
+        ? BigInt.from(1500000)
+        : null,
+    labourRateTomanPerGram: labourMode == ZarManufacturedLabourMode.weight
+        ? BigInt.from(375000)
+        : null,
+    labourPercent: labourMode == ZarManufacturedLabourMode.percent
+        ? ZarExactDecimal.parse('15')
+        : null,
+    labourPercentBase: labourMode == ZarManufacturedLabourMode.percent
+        ? ZarManufacturedPercentBase.materialRef
+        : null,
+    markupMode: ZarManufacturedMarkupMode.fixed,
+    markupFixedToman: BigInt.from(500000),
+    discountToman: discount ?? BigInt.from(1000000),
+    pricingPolicyVersion: 'pp-tx14',
+  );
 
   Future<
-      ({
-        ZarAccountingSqlite db,
-        ZarPersistentAccountingRepository repo,
-        ZarCanonicalLiveWriter live,
-        ZarUserPermissionSnapshot owner,
-      })> boot({
-    String workspaceId = ws,
-    BigInt? seedCash,
-  }) async {
+    ({
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+      ZarCanonicalLiveWriter live,
+      ZarUserPermissionSnapshot owner,
+    })
+  >
+  boot({String workspaceId = ws, BigInt? seedCash}) async {
     final db = await ZarAccountingSqlite.openUnifiedMemory();
     final repo = ZarPersistentAccountingRepository(
       db: db,
@@ -173,37 +170,35 @@ void main() {
     ZarUserPermissionSnapshot owner,
     String snapshotId, {
     String workspaceId = ws,
-  }) =>
-      db
-          .loadAuthorizedManufacturedPricingSnapshot(
-            boundWorkspaceId: workspaceId,
-            snapshotId: snapshotId,
-            actorId: actor,
-            trustedPermissions: owner,
-          )!
-          .toMap();
+  }) => db
+      .loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: workspaceId,
+        snapshotId: snapshotId,
+        actorId: actor,
+        trustedPermissions: owner,
+      )!
+      .toMap();
 
   Map<String, Object?> catMap(
     ZarAccountingSqlite db,
     ZarUserPermissionSnapshot owner,
     String identityKey, {
     String workspaceId = ws,
-  }) =>
-      db
-          .loadAuthorizedManufacturedCatalogRow(
-            boundWorkspaceId: workspaceId,
-            identityKey: identityKey,
-            actorId: actor,
-            trustedPermissions: owner,
-          )!
-          .toMap();
+  }) => db
+      .loadAuthorizedManufacturedCatalogRow(
+        boundWorkspaceId: workspaceId,
+        identityKey: identityKey,
+        actorId: actor,
+        trustedPermissions: owner,
+      )!
+      .toMap();
 
   BigInt cashOf(ZarAccountingLedgerStore store) => ZarExactDecimal.parse(
-        store.cashboxQuantity(
-          cashboxId: cash,
-          identity: ZarAssetIdentity.currency('TOMAN'),
-        ),
-      ).unscaled;
+    store.cashboxQuantity(
+      cashboxId: cash,
+      identity: ZarAssetIdentity.currency('TOMAN'),
+    ),
+  ).unscaled;
 
   BigInt accountNetCredit(ZarAccountingLedgerStore store, String code) {
     final ids = store.accounts.values
@@ -269,7 +264,12 @@ void main() {
       tradeId: tradeId,
       idempotencyKey: 'buy-$tradeId',
       pricingSnapshotId: snapshotId,
-      catalogPiece: catMap(db, owner, piece.identity.key, workspaceId: workspaceId),
+      catalogPiece: catMap(
+        db,
+        owner,
+        piece.identity.key,
+        workspaceId: workspaceId,
+      ),
       pricingSnapshot: snapMap(db, owner, snapshotId, workspaceId: workspaceId),
     );
     final obl = live.repo.memoryStore.obligations.values.firstWhere(
@@ -323,7 +323,12 @@ void main() {
       tradeId: tradeId,
       idempotencyKey: 'sell-$tradeId',
       pricingSnapshotId: snapshotId,
-      catalogPiece: catMap(db, owner, piece.identity.key, workspaceId: workspaceId),
+      catalogPiece: catMap(
+        db,
+        owner,
+        piece.identity.key,
+        workspaceId: workspaceId,
+      ),
       pricingSnapshot: snapMap(db, owner, snapshotId, workspaceId: workspaceId),
     );
     final obl = live.repo.memoryStore.obligations.values.firstWhere(
@@ -401,7 +406,9 @@ void main() {
       at: day.subtract(const Duration(hours: 3)),
     );
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(12000000),
     );
     expect(cashOf(b.repo.memoryStore), BigInt.from(88000000));
@@ -422,7 +429,10 @@ void main() {
     );
     expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
     expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.zero);
-    expect(roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs), BigInt.zero);
+    expect(
+      roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs),
+      BigInt.zero,
+    );
     expect(openAr(b.repo.memoryStore), BigInt.zero);
     final beforeDelivery = ZarManufacturedReports.dashboard(
       store: b.repo.memoryStore,
@@ -452,7 +462,9 @@ void main() {
     );
     expect(
       ZarExactDecimal.parse(
-        b.repo.memoryStore.costLayerForAsset(piece.identity.key)?.remainingQuantity ??
+        b.repo.memoryStore
+                .costLayerForAsset(piece.identity.key)
+                ?.remainingQuantity ??
             '0',
       ).unscaled,
       BigInt.zero,
@@ -527,7 +539,9 @@ void main() {
       pay: false,
     );
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(11000000),
     );
     expect(
@@ -596,20 +610,26 @@ void main() {
     );
     expect(
       ZarExactDecimal.parse(
-        b.repo.memoryStore.cashboxQuantity(
-          cashboxId: cash,
-          identity: piece.identity,
-          ownershipFilter: ZarOwnershipKind.owned,
-        ),
-      ).unscaled > BigInt.zero,
+            b.repo.memoryStore.cashboxQuantity(
+              cashboxId: cash,
+              identity: piece.identity,
+              ownershipFilter: ZarOwnershipKind.owned,
+            ),
+          ).unscaled >
+          BigInt.zero,
       isTrue,
     );
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(12000000),
     );
     expect(openAr(b.repo.memoryStore), BigInt.zero);
-    expect(accountNetCredit(b.repo.memoryStore, '4190'), BigInt.from(-11000000));
+    expect(
+      accountNetCredit(b.repo.memoryStore, '4190'),
+      BigInt.from(-11000000),
+    );
     expect(
       roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs),
       BigInt.zero,
@@ -670,10 +690,15 @@ void main() {
       idempotencyKey: 'sret-P1',
     );
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(12000000),
     );
-    expect(accountNetCredit(b.repo.memoryStore, '4190'), BigInt.from(-11000000));
+    expect(
+      accountNetCredit(b.repo.memoryStore, '4190'),
+      BigInt.from(-11000000),
+    );
     expect(
       roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs),
       BigInt.zero,
@@ -699,246 +724,257 @@ void main() {
       idempotencyKey: 'refund-P1',
     );
     expect(cashOf(b.repo.memoryStore), BigInt.from(88000000));
-    expect(b.repo.memoryStore.obligations[refund.obligationId]!.isOpen, isFalse);
+    expect(
+      b.repo.memoryStore.obligations[refund.obligationId]!.isOpen,
+      isFalse,
+    );
     expect(
       roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs),
       BigInt.zero,
     );
   });
 
-  test('TX14-N1 N2 N3 N4 reject invalid commercial amounts atomically', () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'P1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-P1',
-      tradeId: 'BUY-P1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 3)),
-    );
-    final before = b.repo.memoryStore.journals.length;
-    expect(
-      () => b.live.postTradeAgreement(
-        personId: customer,
-        side: 'sell',
-        asset: piece.identity,
-        quantity: piece.netAlloyGrams,
-        amountToman: BigInt.from(10000000),
-        actorId: actor,
-        effectiveAt: day,
-        tradeId: 'SELL-N1',
-        idempotencyKey: 'sell-N1',
-        pricingSnapshotId: 'snap-sell-P1',
-        catalogPiece: catMap(b.db, b.owner, piece.identity.key),
-        pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-P1'),
-      ),
-      throwsFormatException,
-    );
-    expect(b.repo.memoryStore.journals.length, before);
-    expect(
-      () => b.live.repo.post(
-        ZarPostAccountingCommand(
-          workspaceId: ws,
-          idempotencyKey: 'n2',
+  test(
+    'TX14-N1 N2 N3 N4 reject invalid commercial amounts atomically',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final before = b.repo.memoryStore.journals.length;
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: piece.identity,
+          quantity: piece.netAlloyGrams,
+          amountToman: BigInt.from(10000000),
           actorId: actor,
-          economicType: ZarSettlementEconomicType.expense,
           effectiveAt: day,
-          payload: {
-            'cashboxId': cash,
-            'amountToman': '800000',
-            'workshopCostToman': '800000',
-            'assetIdentityKey': piece.identity.key,
-          },
+          tradeId: 'SELL-N1',
+          idempotencyKey: 'sell-N1',
+          pricingSnapshotId: 'snap-sell-P1',
+          catalogPiece: catMap(b.db, b.owner, piece.identity.key),
+          pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-P1'),
         ),
-      ),
-      throwsFormatException,
-    );
-    expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
-      BigInt.from(12000000),
-    );
-
-    final taxPiece = sealedPiece(pieceId: 'Ptax');
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: taxPiece,
-      snapshotId: 'snap-buy-tax',
-      input: purchaseInput(taxPiece.identity),
-    );
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: taxPiece,
-      snapshotId: 'snap-buy-tax',
-      tradeId: 'BUY-tax',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 1)),
-    );
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: taxPiece,
-      snapshotId: 'snap-tax',
-      input: ZarManufacturedPricingInput(
-        identity: taxPiece.identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: BigInt.from(2500000),
-        labourMode: ZarManufacturedLabourMode.fixed,
-        labourFixedToman: BigInt.from(1500000),
-        markupMode: ZarManufacturedMarkupMode.fixed,
-        markupFixedToman: BigInt.from(500000),
-        discountToman: BigInt.from(1000000),
-        taxPreviewMode: ZarManufacturedTaxPreviewMode.percent,
-        taxPreviewPercent: ZarExactDecimal.parse('10'),
-        taxPolicyVersion: 'tax-preview',
-        pricingPolicyVersion: 'pp-tx14',
-      ),
-      insertCatalog: false,
-    );
-    expect(
-      () => b.live.postTradeAgreement(
-        personId: customer,
-        side: 'sell',
-        asset: taxPiece.identity,
-        quantity: taxPiece.netAlloyGrams,
-        amountToman: BigInt.from(12100000),
-        actorId: actor,
-        effectiveAt: day,
-        tradeId: 'SELL-N3',
-        idempotencyKey: 'sell-N3',
-        pricingSnapshotId: 'snap-tax',
-        catalogPiece: catMap(b.db, b.owner, taxPiece.identity.key),
-        pricingSnapshot: snapMap(b.db, b.owner, 'snap-tax'),
-      ),
-      throwsFormatException,
-    );
-
-    final pCase1 = sealedPiece(pieceId: 'N4a');
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: pCase1,
-      snapshotId: 'snap-buy-n4a',
-      input: purchaseInput(pCase1.identity),
-    );
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: pCase1,
-      snapshotId: 'snap-buy-n4a',
-      tradeId: 'BUY-n4a',
-      consideration: BigInt.from(12000000),
-      at: day,
-    );
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: pCase1,
-      snapshotId: 'snap-n4a',
-      input: saleInput(pCase1.identity, discount: BigInt.from(11000000)),
-      insertCatalog: false,
-    );
-    expect(
-      () => b.live.postTradeAgreement(
-        personId: customer,
-        side: 'sell',
-        asset: pCase1.identity,
-        quantity: pCase1.netAlloyGrams,
-        amountToman: BigInt.from(1000000),
-        actorId: actor,
-        effectiveAt: day.add(const Duration(minutes: 10)),
-        tradeId: 'SELL-n4a',
-        idempotencyKey: 'sell-n4a',
-        pricingSnapshotId: 'snap-n4a',
-        catalogPiece: catMap(b.db, b.owner, pCase1.identity.key),
-        pricingSnapshot: snapMap(b.db, b.owner, 'snap-n4a'),
-      ),
-      throwsFormatException,
-    );
-
-    final pCase2 = sealedPiece(pieceId: 'N4b');
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: pCase2,
-      snapshotId: 'snap-buy-n4b',
-      input: purchaseInput(pCase2.identity),
-    );
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: pCase2,
-      snapshotId: 'snap-buy-n4b',
-      tradeId: 'BUY-n4b',
-      consideration: BigInt.from(12000000),
-      at: day.add(const Duration(minutes: 20)),
-    );
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: pCase2,
-      snapshotId: 'snap-n4b',
-      input: saleInput(pCase2.identity, discount: BigInt.from(10500000)),
-      insertCatalog: false,
-    );
-    sellAndDeliver(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: pCase2,
-      snapshotId: 'snap-n4b',
-      tradeId: 'SELL-n4b',
-      amount: BigInt.from(1500000),
-      at: day.add(const Duration(minutes: 21)),
-    );
-    expect(accountNetCredit(b.repo.memoryStore, '4500') >= BigInt.from(1500000), isTrue);
-    expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
-
-    expect(
-      () => ZarManufacturedTx14Posting.componentsFromSnapshot(
-        zarBuildManufacturedPricingSnapshot(
-          workspaceId: ws,
-          snapshotId: 'snap-n4c',
-          sealedPiece: sealedPiece(pieceId: 'N4c'),
-          policyInput: saleInput(
-            sealedPiece(pieceId: 'N4c').identity,
-            discount: BigInt.from(10500001),
+        throwsFormatException,
+      );
+      expect(b.repo.memoryStore.journals.length, before);
+      expect(
+        () => b.live.repo.post(
+          ZarPostAccountingCommand(
+            workspaceId: ws,
+            idempotencyKey: 'n2',
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.expense,
+            effectiveAt: day,
+            payload: {
+              'cashboxId': cash,
+              'amountToman': '800000',
+              'workshopCostToman': '800000',
+              'assetIdentityKey': piece.identity.key,
+            },
           ),
-          actorId: actor,
-          capturedAt: day,
         ),
-      ),
-      throwsFormatException,
-    );
-    expect(
-      () => b.live.postTradeAgreement(
-        personId: customer,
-        side: 'sell',
-        asset: piece.identity,
-        quantity: piece.netAlloyGrams,
-        amountToman: BigInt.zero,
-        actorId: actor,
-        effectiveAt: day,
-        tradeId: 'SELL-n4d',
-        idempotencyKey: 'sell-n4d',
-        pricingSnapshotId: 'snap-sell-P1',
-        catalogPiece: catMap(b.db, b.owner, piece.identity.key),
-        pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-P1'),
-      ),
-      throwsFormatException,
-    );
-  });
+        throwsFormatException,
+      );
+      expect(
+        b.repo.memoryStore
+            .costLayerForAsset(piece.identity.key)!
+            .carryingCostToman,
+        BigInt.from(12000000),
+      );
+
+      final taxPiece = sealedPiece(pieceId: 'Ptax');
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: taxPiece,
+        snapshotId: 'snap-buy-tax',
+        input: purchaseInput(taxPiece.identity),
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: taxPiece,
+        snapshotId: 'snap-buy-tax',
+        tradeId: 'BUY-tax',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 1)),
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: taxPiece,
+        snapshotId: 'snap-tax',
+        input: ZarManufacturedPricingInput(
+          identity: taxPiece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.fixed,
+          labourFixedToman: BigInt.from(1500000),
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(1000000),
+          taxPreviewMode: ZarManufacturedTaxPreviewMode.percent,
+          taxPreviewPercent: ZarExactDecimal.parse('10'),
+          taxPolicyVersion: 'tax-preview',
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        insertCatalog: false,
+      );
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: taxPiece.identity,
+          quantity: taxPiece.netAlloyGrams,
+          amountToman: BigInt.from(12100000),
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 'SELL-N3',
+          idempotencyKey: 'sell-N3',
+          pricingSnapshotId: 'snap-tax',
+          catalogPiece: catMap(b.db, b.owner, taxPiece.identity.key),
+          pricingSnapshot: snapMap(b.db, b.owner, 'snap-tax'),
+        ),
+        throwsFormatException,
+      );
+
+      final pCase1 = sealedPiece(pieceId: 'N4a');
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: pCase1,
+        snapshotId: 'snap-buy-n4a',
+        input: purchaseInput(pCase1.identity),
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pCase1,
+        snapshotId: 'snap-buy-n4a',
+        tradeId: 'BUY-n4a',
+        consideration: BigInt.from(12000000),
+        at: day,
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: pCase1,
+        snapshotId: 'snap-n4a',
+        input: saleInput(pCase1.identity, discount: BigInt.from(11000000)),
+        insertCatalog: false,
+      );
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: pCase1.identity,
+          quantity: pCase1.netAlloyGrams,
+          amountToman: BigInt.from(1000000),
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 10)),
+          tradeId: 'SELL-n4a',
+          idempotencyKey: 'sell-n4a',
+          pricingSnapshotId: 'snap-n4a',
+          catalogPiece: catMap(b.db, b.owner, pCase1.identity.key),
+          pricingSnapshot: snapMap(b.db, b.owner, 'snap-n4a'),
+        ),
+        throwsFormatException,
+      );
+
+      final pCase2 = sealedPiece(pieceId: 'N4b');
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: pCase2,
+        snapshotId: 'snap-buy-n4b',
+        input: purchaseInput(pCase2.identity),
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pCase2,
+        snapshotId: 'snap-buy-n4b',
+        tradeId: 'BUY-n4b',
+        consideration: BigInt.from(12000000),
+        at: day.add(const Duration(minutes: 20)),
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: pCase2,
+        snapshotId: 'snap-n4b',
+        input: saleInput(pCase2.identity, discount: BigInt.from(10500000)),
+        insertCatalog: false,
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: pCase2,
+        snapshotId: 'snap-n4b',
+        tradeId: 'SELL-n4b',
+        amount: BigInt.from(1500000),
+        at: day.add(const Duration(minutes: 21)),
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500') >= BigInt.from(1500000),
+        isTrue,
+      );
+      expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
+
+      expect(
+        () => ZarManufacturedTx14Posting.componentsFromSnapshot(
+          zarBuildManufacturedPricingSnapshot(
+            workspaceId: ws,
+            snapshotId: 'snap-n4c',
+            sealedPiece: sealedPiece(pieceId: 'N4c'),
+            policyInput: saleInput(
+              sealedPiece(pieceId: 'N4c').identity,
+              discount: BigInt.from(10500001),
+            ),
+            actorId: actor,
+            capturedAt: day,
+          ),
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => b.live.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: piece.identity,
+          quantity: piece.netAlloyGrams,
+          amountToman: BigInt.zero,
+          actorId: actor,
+          effectiveAt: day,
+          tradeId: 'SELL-n4d',
+          idempotencyKey: 'sell-n4d',
+          pricingSnapshotId: 'snap-sell-P1',
+          catalogPiece: catMap(b.db, b.owner, piece.identity.key),
+          pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-P1'),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('TX14-N5 missing or incompatible 4500 fails closed', () async {
     final b = await boot();
@@ -988,235 +1024,254 @@ void main() {
     );
     expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(12000000),
     );
   });
 
-  test('wage modes none/fixed/weight/percent post from sealed snapshots', () async {
-    for (final mode in ZarManufacturedLabourMode.values) {
-      ZarAccountingFeatureFlags.resetToSafeDefaults();
-      ZarAccountingFeatureFlags.enableManufacturedTx14ForIsolatedTests();
+  test(
+    'wage modes none/fixed/weight/percent post from sealed snapshots',
+    () async {
+      for (final mode in ZarManufacturedLabourMode.values) {
+        ZarAccountingFeatureFlags.resetToSafeDefaults();
+        ZarAccountingFeatureFlags.enableManufacturedTx14ForIsolatedTests();
+        final b = await boot();
+        addTearDown(b.db.closeAsync);
+        final piece = sealedPiece(pieceId: 'M-${mode.name}');
+        final input = ZarManufacturedPricingInput(
+          identity: piece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: mode,
+          labourFixedToman: mode == ZarManufacturedLabourMode.fixed
+              ? BigInt.from(1500000)
+              : null,
+          labourRateTomanPerGram: mode == ZarManufacturedLabourMode.weight
+              ? BigInt.from(375000)
+              : null,
+          labourPercent: mode == ZarManufacturedLabourMode.percent
+              ? ZarExactDecimal.parse('15')
+              : null,
+          labourPercentBase: mode == ZarManufacturedLabourMode.percent
+              ? ZarManufacturedPercentBase.materialRef
+              : null,
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(1000000),
+          pricingPolicyVersion: 'pp-tx14',
+        );
+        sealAndSnap(
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-buy-${mode.name}',
+          input: purchaseInput(piece.identity),
+        );
+        sealAndSnap(
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-${mode.name}',
+          input: input,
+          insertCatalog: false,
+        );
+        final preview = ZarManufacturedPricingCalculator.compute(input);
+        acquire(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-buy-${mode.name}',
+          tradeId: 'BUY-${mode.name}',
+          consideration: BigInt.from(12000000),
+          at: day.subtract(const Duration(hours: 2)),
+        );
+        sellAndDeliver(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-${mode.name}',
+          tradeId: 'SELL-${mode.name}',
+          amount: preview.preTaxCommercialToman,
+          at: day,
+        );
+        expect(
+          accountNetCredit(b.repo.memoryStore, '4500'),
+          preview.labourToman,
+        );
+        expect(
+          accountNetCredit(b.repo.memoryStore, '4100'),
+          preview.materialRefToman +
+              preview.nonMetalCommercialToman +
+              preview.markupToman -
+              preview.discountToman,
+        );
+      }
+    },
+  );
+
+  test(
+    'product path Quick Add sale uses sealed components and consumers',
+    () async {
       final b = await boot();
       addTearDown(b.db.closeAsync);
-      final piece = sealedPiece(pieceId: 'M-${mode.name}');
-      final input = ZarManufacturedPricingInput(
-        identity: piece.identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: BigInt.from(2500000),
-        labourMode: mode,
-        labourFixedToman:
-            mode == ZarManufacturedLabourMode.fixed ? BigInt.from(1500000) : null,
-        labourRateTomanPerGram: mode == ZarManufacturedLabourMode.weight
-            ? BigInt.from(375000)
-            : null,
-        labourPercent: mode == ZarManufacturedLabourMode.percent
-            ? ZarExactDecimal.parse('15')
-            : null,
-        labourPercentBase: mode == ZarManufacturedLabourMode.percent
-            ? ZarManufacturedPercentBase.materialRef
-            : null,
-        markupMode: ZarManufacturedMarkupMode.fixed,
-        markupFixedToman: BigInt.from(500000),
-        discountToman: BigInt.from(1000000),
-        pricingPolicyVersion: 'pp-tx14',
-      );
-      sealAndSnap(
-        db: b.db,
-        owner: b.owner,
-        piece: piece,
-        snapshotId: 'snap-buy-${mode.name}',
-        input: purchaseInput(piece.identity),
-      );
-      sealAndSnap(
-        db: b.db,
-        owner: b.owner,
-        piece: piece,
-        snapshotId: 'snap-${mode.name}',
-        input: input,
-        insertCatalog: false,
-      );
-      final preview = ZarManufacturedPricingCalculator.compute(input);
+      final piece = sealedPiece(pieceId: 'QA1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
       acquire(
         live: b.live,
         db: b.db,
         owner: b.owner,
         piece: piece,
-        snapshotId: 'snap-buy-${mode.name}',
-        tradeId: 'BUY-${mode.name}',
+        snapshotId: 'snap-buy-QA1',
+        tradeId: 'BUY-QA1',
         consideration: BigInt.from(12000000),
         at: day.subtract(const Duration(hours: 2)),
       );
-      sellAndDeliver(
-        live: b.live,
-        db: b.db,
-        owner: b.owner,
-        piece: piece,
-        snapshotId: 'snap-${mode.name}',
-        tradeId: 'SELL-${mode.name}',
-        amount: preview.preTaxCommercialToman,
-        at: day,
-      );
-      expect(accountNetCredit(b.repo.memoryStore, '4500'), preview.labourToman);
+      final conf = ZarSqliteIndustryConfigurationRepository(b.db);
       expect(
-        accountNetCredit(b.repo.memoryStore, '4100'),
-        preview.materialRefToman +
-            preview.nonMetalCommercialToman +
-            preview.markupToman -
-            preview.discountToman,
-      );
-    }
-  });
-
-  test('product path Quick Add sale uses sealed components and consumers', () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'QA1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-QA1',
-      tradeId: 'BUY-QA1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 2)),
-    );
-    final conf = ZarSqliteIndustryConfigurationRepository(b.db);
-    expect(
-      await conf.saveWorkspaceCapabilities(
-        ws,
-        ZarWorkspaceCapabilities(
-          enabledActivities: {
-            ZarBusinessActivity.manufacturedGold,
-            ZarBusinessActivity.meltedGold,
-          },
-          tradingAssets: ZarEnabledTradingAssets(
-            identities: [
-              ZarAssetIdentity.gold(fineness: '750'),
-              piece.identity,
-            ],
-            defaultTradingAssetKey: 'gold:750',
-            displayOrderKeys: ['gold:750', piece.identity.key],
+        await conf.saveWorkspaceCapabilities(
+          ws,
+          ZarWorkspaceCapabilities(
+            enabledActivities: {
+              ZarBusinessActivity.manufacturedGold,
+              ZarBusinessActivity.meltedGold,
+            },
+            tradingAssets: ZarEnabledTradingAssets(
+              identities: [
+                ZarAssetIdentity.gold(fineness: '750'),
+                piece.identity,
+              ],
+              defaultTradingAssetKey: 'gold:750',
+              displayOrderKeys: ['gold:750', piece.identity.key],
+            ),
           ),
         ),
-      ),
-      isTrue,
-    );
-    final cmds = ZarFinancialCommands(
-      writer: b.live,
-      industryAuthority: ZarLocalIndustryTradingAuthority(
-        loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
-      ),
-    );
-    final components = ZarManufacturedTx14Posting.componentsFromSnapshot(
-      b.db.loadAuthorizedManufacturedPricingSnapshot(
-        boundWorkspaceId: ws,
-        snapshotId: 'snap-sell-QA1',
+        isTrue,
+      );
+      final cmds = ZarFinancialCommands(
+        writer: b.live,
+        industryAuthority: ZarLocalIndustryTradingAuthority(
+          loadCapabilities: conf.loadWorkspaceCapabilitiesSync,
+        ),
+      );
+      final components = ZarManufacturedTx14Posting.componentsFromSnapshot(
+        b.db.loadAuthorizedManufacturedPricingSnapshot(
+          boundWorkspaceId: ws,
+          snapshotId: 'snap-sell-QA1',
+          actorId: actor,
+          trustedPermissions: b.owner,
+        )!,
+      );
+      expect(
+        components.persianConfirmationLines(),
+        contains('اجرت: 1500000 تومان'),
+      );
+      final posted = cmds.postQuickAdd(
+        permissions: b.owner,
+        workspaceId: ws,
+        opsDocumentId: 'doc-QA1',
+        operation: 'فروش',
+        assetLabel: piece.identity.key,
+        personId: customer,
+        amount: piece.netAlloyGrams,
+        currencyCode: null,
+        goldFineness: null,
+        totalToman: components.agreedConsiderationToman,
+        cashboxId: cash,
         actorId: actor,
-        trustedPermissions: b.owner,
-      )!,
-    );
-    expect(components.persianConfirmationLines(), contains('اجرت: 1500000 تومان'));
-    final posted = cmds.postQuickAdd(
-      permissions: b.owner,
-      workspaceId: ws,
-      opsDocumentId: 'doc-QA1',
-      operation: 'فروش',
-      assetLabel: piece.identity.key,
-      personId: customer,
-      amount: piece.netAlloyGrams,
-      currencyCode: null,
-      goldFineness: null,
-      totalToman: components.agreedConsiderationToman,
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day,
-      deliveredQuantity: piece.netAlloyGrams,
-      settledToman: BigInt.zero,
-      pricingSnapshotId: 'snap-sell-QA1',
-    );
-    expect(posted.allowed, isTrue, reason: posted.denialFa);
-    expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.from(9500000));
-    expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.from(1500000));
-    expect(cashOf(b.repo.memoryStore), BigInt.from(88000000));
-    expect(openAr(b.repo.memoryStore), BigInt.from(11000000));
+        effectiveAt: day,
+        deliveredQuantity: piece.netAlloyGrams,
+        settledToman: BigInt.zero,
+        pricingSnapshotId: 'snap-sell-QA1',
+      );
+      expect(posted.allowed, isTrue, reason: posted.denialFa);
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      expect(cashOf(b.repo.memoryStore), BigInt.from(88000000));
+      expect(openAr(b.repo.memoryStore), BigInt.from(11000000));
 
-    final queries = ZarFinancialQueries();
-    final ownerDash = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-    );
-    expect(ownerDash.hasValue, isTrue);
-    expect(ownerDash.value!.recognizedWageRevenueToman, BigInt.from(1500000));
-    final home = queries.getFinancialSummary(
-      foundationEnabled: true,
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      cashboxId: cash,
-      legacyEntries: const [],
-      legacySettlements: const [],
-      legacyAllocations: const [],
-      actorId: actor,
-    );
-    expect(home.hasValue, isTrue);
-    expect(home.value!.cashToman, BigInt.from(88000000));
-    expect(home.value!.receivablesToman, BigInt.from(11000000));
-    final cashbox = queries.projectCashbox(
-      foundationEnabled: true,
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-      cashboxId: cash,
-      legacyEntries: const [],
-      legacySettlements: const [],
-      legacyAllocations: const [],
-    );
-    expect(cashbox.hasValue, isTrue);
-    final person = queries.projectPersonBalance(
-      foundationEnabled: true,
-      accountingRepo: b.repo,
-      personId: customer,
-      legacyBalanceFor: (_) => throw StateError('legacy person balance unused'),
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-    );
-    expect(person.hasValue, isTrue);
-    final denied = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: ZarUserPermissionSnapshot.denied('restricted'),
-      workspaceId: ws,
-      actorId: 'restricted',
-    );
-    expect(denied.isUnavailable, isTrue);
-    ZarAccountingFeatureFlags.professionalUiSurfacesEnabled = true;
-    final pro = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-    );
-    expect(pro.value!.recognizedGoodsRevenueToman, BigInt.from(9500000));
-    expect(pro.value!.recognizedWageRevenueToman, BigInt.from(1500000));
-  });
+      final queries = ZarFinancialQueries();
+      final ownerDash = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(ownerDash.hasValue, isTrue);
+      expect(ownerDash.value!.recognizedWageRevenueToman, BigInt.from(1500000));
+      final home = queries.getFinancialSummary(
+        foundationEnabled: true,
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        cashboxId: cash,
+        legacyEntries: const [],
+        legacySettlements: const [],
+        legacyAllocations: const [],
+        actorId: actor,
+      );
+      expect(home.hasValue, isTrue);
+      expect(home.value!.cashToman, BigInt.from(88000000));
+      expect(home.value!.receivablesToman, BigInt.from(11000000));
+      final cashbox = queries.projectCashbox(
+        foundationEnabled: true,
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+        legacyEntries: const [],
+        legacySettlements: const [],
+        legacyAllocations: const [],
+      );
+      expect(cashbox.hasValue, isTrue);
+      final person = queries.projectPersonBalance(
+        foundationEnabled: true,
+        accountingRepo: b.repo,
+        personId: customer,
+        legacyBalanceFor: (_) =>
+            throw StateError('legacy person balance unused'),
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(person.hasValue, isTrue);
+      final denied = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: ZarUserPermissionSnapshot.denied('restricted'),
+        workspaceId: ws,
+        actorId: 'restricted',
+      );
+      expect(denied.isUnavailable, isTrue);
+      ZarAccountingFeatureFlags.professionalUiSurfacesEnabled = true;
+      final pro = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(pro.value!.recognizedGoodsRevenueToman, BigInt.from(9500000));
+      expect(pro.value!.recognizedWageRevenueToman, BigInt.from(1500000));
+    },
+  );
 
   test('two workspaces map 4500 independently', () async {
     final a = await boot(workspaceId: 'ws-a');
     final b = await boot(workspaceId: 'ws-b');
     addTearDown(a.db.closeAsync);
     addTearDown(b.db.closeAsync);
-    for (final pair in [
-      (a, 'ws-a', 'PA'),
-      (b, 'ws-b', 'PB'),
-    ]) {
+    for (final pair in [(a, 'ws-a', 'PA'), (b, 'ws-b', 'PB')]) {
       final piece = sealedPiece(pieceId: pair.$3, workspaceId: pair.$2);
       seedTx14a(
         db: pair.$1.db,
@@ -1246,8 +1301,14 @@ void main() {
         at: day,
         workspaceId: pair.$2,
       );
-      expect(accountNetCredit(pair.$1.repo.memoryStore, '4500'), BigInt.from(1500000));
-      expect(pair.$1.repo.memoryStore.accounts['acct-4500']!.workspaceId, pair.$2);
+      expect(
+        accountNetCredit(pair.$1.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      expect(
+        pair.$1.repo.memoryStore.accounts['acct-4500']!.workspaceId,
+        pair.$2,
+      );
     }
   });
 
@@ -1331,8 +1392,14 @@ void main() {
       enqueueOutbox: false,
     );
     restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
-    expect(accountNetCredit(restored.memoryStore, '4100'), BigInt.from(9500000));
-    expect(accountNetCredit(restored.memoryStore, '4500'), BigInt.from(1500000));
+    expect(
+      accountNetCredit(restored.memoryStore, '4100'),
+      BigInt.from(9500000),
+    );
+    expect(
+      accountNetCredit(restored.memoryStore, '4500'),
+      BigInt.from(1500000),
+    );
     expect(
       restored.memoryStore.journals.values.any(
         (j) => (j.memo ?? '').contains('tx14:1'),
@@ -1406,335 +1473,361 @@ void main() {
       isEmpty,
     );
     expect(
-      b.repo.memoryStore.costLayerForAsset(piece.identity.key)!.carryingCostToman,
+      b.repo.memoryStore
+          .costLayerForAsset(piece.identity.key)!
+          .carryingCostToman,
       BigInt.from(12000000),
     );
   });
 
-  test('TX14-R2 conflicting snapshot id and two legitimate snapshots', () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'P1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    final original = b.db.loadAuthorizedManufacturedPricingSnapshot(
-      boundWorkspaceId: ws,
-      snapshotId: 'snap-sell-P1',
-      actorId: actor,
-      trustedPermissions: b.owner,
-    )!;
-    expect(
-      () => b.db.insertAuthorizedManufacturedPricingSnapshot(
-        snapshot: zarBuildManufacturedPricingSnapshot(
-          workspaceId: ws,
-          snapshotId: 'snap-sell-P1',
-          sealedPiece: piece,
-          policyInput: ZarManufacturedPricingInput(
-            identity: piece.identity,
-            netAlloyGrams: '4.000',
-            fineness: '750',
-            referenceFineness: '750',
-            referenceRateTomanPerGram: BigInt.from(2500000),
-            labourMode: ZarManufacturedLabourMode.fixed,
-            labourFixedToman: BigInt.from(1000000),
-            markupMode: ZarManufacturedMarkupMode.fixed,
-            markupFixedToman: BigInt.from(500000),
-            discountToman: BigInt.from(500000),
-            pricingPolicyVersion: 'pp-tx14',
-          ),
-          actorId: actor,
-          capturedAt: day,
-        ),
+  test(
+    'TX14-R2 conflicting snapshot id and two legitimate snapshots',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      final original = b.db.loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: ws,
+        snapshotId: 'snap-sell-P1',
         actorId: actor,
         trustedPermissions: b.owner,
+      )!;
+      expect(
+        () => b.db.insertAuthorizedManufacturedPricingSnapshot(
+          snapshot: zarBuildManufacturedPricingSnapshot(
+            workspaceId: ws,
+            snapshotId: 'snap-sell-P1',
+            sealedPiece: piece,
+            policyInput: ZarManufacturedPricingInput(
+              identity: piece.identity,
+              netAlloyGrams: '4.000',
+              fineness: '750',
+              referenceFineness: '750',
+              referenceRateTomanPerGram: BigInt.from(2500000),
+              labourMode: ZarManufacturedLabourMode.fixed,
+              labourFixedToman: BigInt.from(1000000),
+              markupMode: ZarManufacturedMarkupMode.fixed,
+              markupFixedToman: BigInt.from(500000),
+              discountToman: BigInt.from(500000),
+              pricingPolicyVersion: 'pp-tx14',
+            ),
+            actorId: actor,
+            capturedAt: day,
+          ),
+          actorId: actor,
+          trustedPermissions: b.owner,
+          boundWorkspaceId: ws,
+        ),
+        throwsFormatException,
+      );
+      final afterConflict = b.db.loadAuthorizedManufacturedPricingSnapshot(
         boundWorkspaceId: ws,
-      ),
-      throwsFormatException,
-    );
-    final afterConflict = b.db.loadAuthorizedManufacturedPricingSnapshot(
-      boundWorkspaceId: ws,
-      snapshotId: 'snap-sell-P1',
-      actorId: actor,
-      trustedPermissions: b.owner,
-    )!;
-    expect(afterConflict.contentFingerprint, original.contentFingerprint);
-    expect(afterConflict.pricing.labourToman, BigInt.from(1500000));
-    expect(afterConflict.pricing.discountToman, BigInt.from(1000000));
+        snapshotId: 'snap-sell-P1',
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      expect(afterConflict.contentFingerprint, original.contentFingerprint);
+      expect(afterConflict.pricing.labourToman, BigInt.from(1500000));
+      expect(afterConflict.pricing.discountToman, BigInt.from(1000000));
 
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1-b',
-      input: ZarManufacturedPricingInput(
-        identity: piece.identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: BigInt.from(2500000),
-        labourMode: ZarManufacturedLabourMode.fixed,
-        labourFixedToman: BigInt.from(1000000),
-        markupMode: ZarManufacturedMarkupMode.fixed,
-        markupFixedToman: BigInt.from(500000),
-        discountToman: BigInt.from(500000),
-        pricingPolicyVersion: 'pp-tx14',
-      ),
-      insertCatalog: false,
-    );
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-P1',
-      tradeId: 'BUY-P1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 3)),
-    );
-    sellAndDeliver(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1',
-      tradeId: 'SELL-P1',
-      amount: BigInt.from(11000000),
-      at: day,
-    );
-    final obl = b.repo.memoryStore.obligations.values.firstWhere(
-      (o) =>
-          o.linkedTradeId == 'SELL-P1' &&
-          o.direction == ZarObligationDirection.deliver,
-    );
-    expect(obl.pricingSnapshotId, 'snap-sell-P1');
-    expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.from(9500000));
-    expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.from(1500000));
-  });
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1-b',
+        input: ZarManufacturedPricingInput(
+          identity: piece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.fixed,
+          labourFixedToman: BigInt.from(1000000),
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(500000),
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        insertCatalog: false,
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      final obl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-P1' &&
+            o.direction == ZarObligationDirection.deliver,
+      );
+      expect(obl.pricingSnapshotId, 'snap-sell-P1');
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+    },
+  );
 
-  test('TX14-R2 reconstruct freeze on stripped memo swap and wrong snapshot',
-      () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'P1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-P1',
-      tradeId: 'BUY-P1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 3)),
-    );
-    sellAndDeliver(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1',
-      tradeId: 'SELL-P1',
-      amount: BigInt.from(11000000),
-      at: day,
-    );
-    final journal = b.repo.memoryStore.journals.values.firstWhere(
-      (j) => (j.memo ?? '').contains('tx14:1'),
-    );
-    b.db.rawDatabase.execute(
-      'UPDATE zar_acct_journals SET memo = ? WHERE journal_id = ?',
-      ['stripped', journal.journalId],
-    );
-    b.repo.rehydrateFromSqlite();
-    expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.from(9500000));
-    for (final line in journal.lines) {
-      if (line.accountId == 'acct-4100') {
-        b.db.rawDatabase.execute(
-          'UPDATE zar_acct_journal_lines SET credit_toman = ? WHERE line_id = ?',
-          ['10000000', line.lineId],
-        );
+  test(
+    'TX14-R2 reconstruct freeze on stripped memo swap and wrong snapshot',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      final journal = b.repo.memoryStore.journals.values.firstWhere(
+        (j) => (j.memo ?? '').contains('tx14:1'),
+      );
+      b.db.rawDatabase.execute(
+        'UPDATE zar_acct_journals SET memo = ? WHERE journal_id = ?',
+        ['stripped', journal.journalId],
+      );
+      b.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      for (final line in journal.lines) {
+        if (line.accountId == 'acct-4100') {
+          b.db.rawDatabase.execute(
+            'UPDATE zar_acct_journal_lines SET credit_toman = ? WHERE line_id = ?',
+            ['10000000', line.lineId],
+          );
+        }
+        if (line.accountId == 'acct-4500') {
+          b.db.rawDatabase.execute(
+            'UPDATE zar_acct_journal_lines SET credit_toman = ? WHERE line_id = ?',
+            ['1000000', line.lineId],
+          );
+        }
       }
-      if (line.accountId == 'acct-4500') {
-        b.db.rawDatabase.execute(
-          'UPDATE zar_acct_journal_lines SET credit_toman = ? WHERE line_id = ?',
-          ['1000000', line.lineId],
-        );
-      }
-    }
-    expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
-  });
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+    },
+  );
 
-  test('TX14-R2 reconstruct freeze on wrong snapshot reference unchanged total',
-      () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'P1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-P1',
-      tradeId: 'BUY-P1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 3)),
-    );
-    sellAndDeliver(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1',
-      tradeId: 'SELL-P1',
-      amount: BigInt.from(11000000),
-      at: day,
-    );
-    sealAndSnap(
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1-later',
-      input: ZarManufacturedPricingInput(
-        identity: piece.identity,
-        netAlloyGrams: '4.000',
-        fineness: '750',
-        referenceFineness: '750',
-        referenceRateTomanPerGram: BigInt.from(2500000),
-        labourMode: ZarManufacturedLabourMode.fixed,
-        labourFixedToman: BigInt.from(1000000),
-        markupMode: ZarManufacturedMarkupMode.fixed,
-        markupFixedToman: BigInt.from(500000),
-        discountToman: BigInt.from(500000),
-        pricingPolicyVersion: 'pp-tx14',
-      ),
-      insertCatalog: false,
-    );
-    final obl = b.repo.memoryStore.obligations.values.firstWhere(
-      (o) =>
-          o.linkedTradeId == 'SELL-P1' &&
-          o.direction == ZarObligationDirection.deliver,
-    );
-    final rows = b.db.rawDatabase.select(
-      'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ?',
-      [obl.obligationId],
-    );
-    final payload = jsonDecode('${rows.first['payload_json']}') as Map;
-    payload['pricingSnapshotId'] = 'snap-sell-P1-later';
-    b.db.rawDatabase.execute(
-      'UPDATE zar_acct_obligations SET payload_json = ? WHERE obligation_id = ?',
-      [jsonEncode(payload), obl.obligationId],
-    );
-    expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
-  });
+  test(
+    'TX14-R2 reconstruct freeze on wrong snapshot reference unchanged total',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1-later',
+        input: ZarManufacturedPricingInput(
+          identity: piece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.fixed,
+          labourFixedToman: BigInt.from(1000000),
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(500000),
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        insertCatalog: false,
+      );
+      final obl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-P1' &&
+            o.direction == ZarObligationDirection.deliver,
+      );
+      final rows = b.db.rawDatabase.select(
+        'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ?',
+        [obl.obligationId],
+      );
+      final payload = jsonDecode('${rows.first['payload_json']}') as Map;
+      payload['pricingSnapshotId'] = 'snap-sell-P1-later';
+      b.db.rawDatabase.execute(
+        'UPDATE zar_acct_obligations SET payload_json = ? WHERE obligation_id = ?',
+        [jsonEncode(payload), obl.obligationId],
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+    },
+  );
 
-  test('TX14-R3 mixed workspace manufactured report ignores ordinary gold',
-      () async {
-    final b = await boot();
-    addTearDown(b.db.closeAsync);
-    final piece = sealedPiece(pieceId: 'P1');
-    seedTx14a(db: b.db, owner: b.owner, piece: piece);
-    acquire(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-buy-P1',
-      tradeId: 'BUY-P1',
-      consideration: BigInt.from(12000000),
-      at: day.subtract(const Duration(hours: 3)),
-    );
-    sellAndDeliver(
-      live: b.live,
-      db: b.db,
-      owner: b.owner,
-      piece: piece,
-      snapshotId: 'snap-sell-P1',
-      tradeId: 'SELL-P1',
-      amount: BigInt.from(11000000),
-      at: day,
-    );
-    b.live.postOpeningInventory(
-      asset: ZarAssetIdentity.gold(fineness: '750'),
-      quantity: '20.000',
-      carryingCostToman: BigInt.from(40000000),
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(minutes: 2)),
-      idempotencyKey: 'gold-open',
-    );
-    b.live.postTradeAgreement(
-      personId: customer,
-      side: 'sell',
-      asset: ZarAssetIdentity.gold(fineness: '750'),
-      quantity: '4.000',
-      amountToman: BigInt.from(4000000),
-      actorId: actor,
-      effectiveAt: day.add(const Duration(minutes: 3)),
-      tradeId: 'SELL-GOLD',
-      idempotencyKey: 'sell-gold',
-    );
-    final goldObl = b.repo.memoryStore.obligations.values.firstWhere(
-      (o) =>
-          o.linkedTradeId == 'SELL-GOLD' &&
-          o.direction == ZarObligationDirection.deliver,
-    );
-    final goldDelivery = b.live.postDelivery(
-      obligationId: goldObl.obligationId,
-      quantity: '4.000',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(minutes: 4)),
-      idempotencyKey: 'dlv-gold',
-    );
-    expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.from(13500000));
-    final dash = ZarManufacturedReports.dashboard(store: b.repo.memoryStore);
-    expect(dash.recognizedGoodsRevenueToman, BigInt.from(9500000));
-    expect(dash.recognizedWageRevenueToman, BigInt.from(1500000));
-    b.live.postSaleReturn(
-      originalEventId: goldDelivery.event.eventId,
-      personId: customer,
-      quantity: '4.000',
-      cashboxId: cash,
-      actorId: actor,
-      effectiveAt: day.add(const Duration(minutes: 5)),
-      reason: 'gold-return',
-      assetIdentityKey: 'gold:750',
-      idempotencyKey: 'sret-gold',
-    );
-    final afterReturn = ZarManufacturedReports.dashboard(
-      store: b.repo.memoryStore,
-    );
-    expect(afterReturn.recognizedGoodsRevenueToman, BigInt.from(9500000));
-    expect(afterReturn.recognizedWageRevenueToman, BigInt.from(1500000));
-    final cutoff = ZarManufacturedReports.dashboard(
-      store: b.repo.memoryStore,
-      asOf: day.add(const Duration(minutes: 1)),
-    );
-    expect(cutoff.recognizedGoodsRevenueToman, BigInt.from(9500000));
-    expect(cutoff.recognizedWageRevenueToman, BigInt.from(1500000));
-    ZarAccountingFeatureFlags.professionalUiSurfacesEnabled = true;
-    final queries = ZarFinancialQueries();
-    final simple = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-    );
-    final professional = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: b.owner,
-      workspaceId: ws,
-      actorId: actor,
-    );
-    expect(simple.value!.recognizedGoodsRevenueToman, BigInt.from(9500000));
-    expect(professional.value!.recognizedWageRevenueToman, BigInt.from(1500000));
-    final denied = queries.projectManufacturedDashboard(
-      accountingRepo: b.repo,
-      permissions: ZarUserPermissionSnapshot.denied('restricted'),
-      workspaceId: ws,
-      actorId: 'restricted',
-    );
-    expect(denied.isUnavailable, isTrue);
-  });
+  test(
+    'TX14-R3 mixed workspace manufactured report ignores ordinary gold',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      b.live.postOpeningInventory(
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '20.000',
+        carryingCostToman: BigInt.from(40000000),
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        idempotencyKey: 'gold-open',
+      );
+      b.live.postTradeAgreement(
+        personId: customer,
+        side: 'sell',
+        asset: ZarAssetIdentity.gold(fineness: '750'),
+        quantity: '4.000',
+        amountToman: BigInt.from(4000000),
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 3)),
+        tradeId: 'SELL-GOLD',
+        idempotencyKey: 'sell-gold',
+      );
+      final goldObl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-GOLD' &&
+            o.direction == ZarObligationDirection.deliver,
+      );
+      final goldDelivery = b.live.postDelivery(
+        obligationId: goldObl.obligationId,
+        quantity: '4.000',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 4)),
+        idempotencyKey: 'dlv-gold',
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(13500000),
+      );
+      final dash = ZarManufacturedReports.dashboard(store: b.repo.memoryStore);
+      expect(dash.recognizedGoodsRevenueToman, BigInt.from(9500000));
+      expect(dash.recognizedWageRevenueToman, BigInt.from(1500000));
+      b.live.postSaleReturn(
+        originalEventId: goldDelivery.event.eventId,
+        personId: customer,
+        quantity: '4.000',
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 5)),
+        reason: 'gold-return',
+        assetIdentityKey: 'gold:750',
+        idempotencyKey: 'sret-gold',
+      );
+      final afterReturn = ZarManufacturedReports.dashboard(
+        store: b.repo.memoryStore,
+      );
+      expect(afterReturn.recognizedGoodsRevenueToman, BigInt.from(9500000));
+      expect(afterReturn.recognizedWageRevenueToman, BigInt.from(1500000));
+      final cutoff = ZarManufacturedReports.dashboard(
+        store: b.repo.memoryStore,
+        asOf: day.add(const Duration(minutes: 1)),
+      );
+      expect(cutoff.recognizedGoodsRevenueToman, BigInt.from(9500000));
+      expect(cutoff.recognizedWageRevenueToman, BigInt.from(1500000));
+      ZarAccountingFeatureFlags.professionalUiSurfacesEnabled = true;
+      final queries = ZarFinancialQueries();
+      final simple = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      final professional = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: b.owner,
+        workspaceId: ws,
+        actorId: actor,
+      );
+      expect(simple.value!.recognizedGoodsRevenueToman, BigInt.from(9500000));
+      expect(
+        professional.value!.recognizedWageRevenueToman,
+        BigInt.from(1500000),
+      );
+      final denied = queries.projectManufacturedDashboard(
+        accountingRepo: b.repo,
+        permissions: ZarUserPermissionSnapshot.denied('restricted'),
+        workspaceId: ws,
+        actorId: 'restricted',
+      );
+      expect(denied.isUnavailable, isTrue);
+    },
+  );
 
   test('TX14-R2 backup restore rejects component-only corruption', () async {
     final b = await boot();
@@ -1782,12 +1875,497 @@ void main() {
       workspaceId: ws,
       enqueueOutbox: false,
     );
-    expect(
-      () {
-        restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
-        restored.rehydrateFromSqlite();
-      },
-      throwsFormatException,
-    );
+    expect(() {
+      restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+      restored.rehydrateFromSqlite();
+    }, throwsFormatException);
   });
+
+  test(
+    'TX14-R2a wage downgrade with stripped memo freezes from booking',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final deliveryId = sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      final payloadRows = b.db.rawDatabase.select(
+        'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+        [deliveryId],
+      );
+      final payload = jsonDecode('${payloadRows.first['payload_json']}') as Map;
+      expect(payload['tx14Booking'], isA<Map>());
+      expect('${(payload['tx14Booking'] as Map)['goodsNetToman']}', '9500000');
+      expect('${(payload['tx14Booking'] as Map)['labourToman']}', '1500000');
+      b.db.rawDatabase.execute(
+        '''UPDATE zar_acct_journal_lines SET credit_toman = ?
+         WHERE account_id = ? AND credit_toman = ?''',
+        ['11000000', 'acct-4100', '9500000'],
+      );
+      b.db.rawDatabase.execute(
+        '''DELETE FROM zar_acct_journal_lines
+         WHERE account_id = ? AND credit_toman = ?''',
+        ['acct-4500', '1500000'],
+      );
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+        [deliveryId],
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+
+      final backup = b.db.exportBackup(ws);
+      final lines = (backup['lines'] as Map)['rows'] as List;
+      expect(
+        lines.any(
+          (raw) =>
+              (raw as Map)['account_id'] == 'acct-4100' &&
+              '${raw['credit_toman']}' == '11000000',
+        ),
+        isTrue,
+      );
+      expect(
+        lines.any((raw) => (raw as Map)['account_id'] == 'acct-4500'),
+        isFalse,
+      );
+      final journals = (backup['journals'] as Map)['rows'] as List;
+      for (final raw in journals) {
+        final row = raw as Map;
+        if ('${row['event_id']}' == deliveryId) row['memo'] = 'stripped';
+      }
+      final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(restoredDb.closeAsync);
+      restoredDb.restoreBackup(backup, targetWorkspaceId: ws);
+      final restored = ZarPersistentAccountingRepository(
+        db: restoredDb,
+        workspaceId: ws,
+        enqueueOutbox: false,
+      );
+      expect(() {
+        restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+        restored.bindManufacturedAuthSession(b.owner);
+        restored.rehydrateFromSqlite();
+      }, throwsFormatException);
+    },
+  );
+
+  test(
+    'TX14-R2a zero-wage booking survives stripped memo and missing booking freezes',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P0');
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P0',
+        input: purchaseInput(piece.identity),
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P0',
+        input: ZarManufacturedPricingInput(
+          identity: piece.identity,
+          netAlloyGrams: '4.000',
+          fineness: '750',
+          referenceFineness: '750',
+          referenceRateTomanPerGram: BigInt.from(2500000),
+          labourMode: ZarManufacturedLabourMode.none,
+          markupMode: ZarManufacturedMarkupMode.fixed,
+          markupFixedToman: BigInt.from(500000),
+          discountToman: BigInt.from(1000000),
+          pricingPolicyVersion: 'pp-tx14',
+        ),
+        insertCatalog: false,
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P0',
+        tradeId: 'BUY-P0',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final deliveryId = sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P0',
+        tradeId: 'SELL-P0',
+        amount: BigInt.from(9500000),
+        at: day,
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.zero);
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+        [deliveryId],
+      );
+      b.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      final rows = b.db.rawDatabase.select(
+        'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+        [deliveryId],
+      );
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${rows.first['payload_json']}') as Map,
+      );
+      payload.remove('tx14Booking');
+      b.db.rawDatabase.execute(
+        'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+        [jsonEncode(payload), deliveryId],
+      );
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = ? WHERE event_id = ?",
+        ['tx14:1;stripped', deliveryId],
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+    },
+  );
+
+  test(
+    'TX14-R2a missing authority freezes known booking and B4 stays historical',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = false;
+      b.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      b.repo.memoryStore.manufacturedPurchaseAuthority = null;
+      b.repo.memoryStore.manufacturedAuthSession = null;
+      expect(
+        () => ZarManufacturedTx14Reconstruct.validate(b.repo.memoryStore),
+        throwsFormatException,
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+
+      ZarAccountingFeatureFlags.resetToSafeDefaults();
+      ZarAccountingFeatureFlags.enableManufacturedSaleReturnsForIsolatedTests();
+      final b4 = await boot();
+      addTearDown(b4.db.closeAsync);
+      final piece4 = sealedPiece(pieceId: 'PB4');
+      seedTx14a(db: b4.db, owner: b4.owner, piece: piece4);
+      acquire(
+        live: b4.live,
+        db: b4.db,
+        owner: b4.owner,
+        piece: piece4,
+        snapshotId: 'snap-buy-PB4',
+        tradeId: 'BUY-PB4',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final b4Delivery = sellAndDeliver(
+        live: b4.live,
+        db: b4.db,
+        owner: b4.owner,
+        piece: piece4,
+        snapshotId: 'snap-sell-PB4',
+        tradeId: 'SELL-PB4',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      expect(
+        accountNetCredit(b4.repo.memoryStore, '4100'),
+        BigInt.from(11000000),
+      );
+      expect(accountNetCredit(b4.repo.memoryStore, '4500'), BigInt.zero);
+      final b4Payload =
+          jsonDecode(
+                '${b4.db.rawDatabase.select('SELECT payload_json FROM zar_acct_events WHERE event_id = ?', [b4Delivery]).first['payload_json']}',
+              )
+              as Map;
+      expect(b4Payload.containsKey('tx14Booking'), isFalse);
+      b4.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b4.repo.memoryStore, '4100'),
+        BigInt.from(11000000),
+      );
+      final dash = ZarManufacturedReports.dashboard(store: b4.repo.memoryStore);
+      expect(dash.recognizedGoodsRevenueToman, BigInt.from(11000000));
+      expect(dash.recognizedWageRevenueToman, BigInt.zero);
+    },
+  );
+
+  test(
+    'TX14-R2b snapshot stays immutable after the feature gate is disabled',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      final original = b.db.loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: ws,
+        snapshotId: 'snap-sell-P1',
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = false;
+      expect(
+        () => b.db.insertAuthorizedManufacturedPricingSnapshot(
+          snapshot: zarBuildManufacturedPricingSnapshot(
+            workspaceId: ws,
+            snapshotId: 'snap-sell-P1',
+            sealedPiece: piece,
+            policyInput: ZarManufacturedPricingInput(
+              identity: piece.identity,
+              netAlloyGrams: '4.000',
+              fineness: '750',
+              referenceFineness: '750',
+              referenceRateTomanPerGram: BigInt.from(2500000),
+              labourMode: ZarManufacturedLabourMode.fixed,
+              labourFixedToman: BigInt.from(1000000),
+              markupMode: ZarManufacturedMarkupMode.fixed,
+              markupFixedToman: BigInt.from(500000),
+              discountToman: BigInt.zero,
+              pricingPolicyVersion: 'pp-tx14',
+            ),
+            actorId: actor,
+            capturedAt: day,
+          ),
+          actorId: actor,
+          trustedPermissions: b.owner,
+          boundWorkspaceId: ws,
+        ),
+        throwsFormatException,
+      );
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = true;
+      final after = b.db.loadAuthorizedManufacturedPricingSnapshot(
+        boundWorkspaceId: ws,
+        snapshotId: 'snap-sell-P1',
+        actorId: actor,
+        trustedPermissions: b.owner,
+      )!;
+      expect(after.contentFingerprint, original.contentFingerprint);
+      expect(after.pricing.labourToman, BigInt.from(1500000));
+      expect(after.pricing.discountToman, BigInt.from(1000000));
+    },
+  );
+
+  test(
+    'TX14-R2c stripped return memo reconstructs from structured lineage',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'P1');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-P1',
+        tradeId: 'BUY-P1',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final deliveryId = sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-P1',
+        tradeId: 'SELL-P1',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      b.live.postSaleReturn(
+        originalEventId: deliveryId,
+        personId: customer,
+        quantity: piece.netAlloyGrams,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 2)),
+        reason: 'full-return',
+        assetIdentityKey: piece.identity.key,
+        idempotencyKey: 'sret-memo',
+      );
+      final returnEvent = b.repo.memoryStore.events.values.firstWhere(
+        (e) => e.economicType == ZarSettlementEconomicType.saleReturn,
+      );
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = 'stripped-return' WHERE event_id = ?",
+        [returnEvent.eventId],
+      );
+      b.repo.rehydrateFromSqlite();
+      final dash = ZarManufacturedReports.dashboard(store: b.repo.memoryStore);
+      expect(dash.recognizedGoodsRevenueToman, BigInt.zero);
+      expect(dash.recognizedWageRevenueToman, BigInt.zero);
+      expect(
+        roleNetDebit(b.repo.memoryStore, ZarAccountSystemRole.cogs),
+        BigInt.zero,
+      );
+
+      final rows = b.db.rawDatabase.select(
+        'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+        [returnEvent.eventId],
+      );
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${rows.first['payload_json']}') as Map,
+      );
+      payload.remove('originalEventId');
+      b.db.rawDatabase.execute(
+        'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+        [jsonEncode(payload), returnEvent.eventId],
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+
+      final backup = b.db.exportBackup(ws);
+      final events = (backup['events'] as Map)['rows'] as List;
+      for (final raw in events) {
+        final row = raw as Map;
+        if ('${row['event_id']}' == returnEvent.eventId) {
+          final p = Map<String, Object?>.from(
+            jsonDecode('${row['payload_json']}') as Map,
+          );
+          p.remove('originalEventId');
+          row['payload_json'] = jsonEncode(p);
+        }
+      }
+      final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(restoredDb.closeAsync);
+      restoredDb.restoreBackup(backup, targetWorkspaceId: ws);
+      final restored = ZarPersistentAccountingRepository(
+        db: restoredDb,
+        workspaceId: ws,
+        enqueueOutbox: false,
+      );
+      expect(() {
+        restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
+        restored.bindManufacturedAuthSession(b.owner);
+        restored.rehydrateFromSqlite();
+      }, throwsFormatException);
+    },
+  );
+
+  test(
+    'TX14-R2a positive wage and zero goods remains a valid TX14 boundary',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'PZ');
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-PZ',
+        input: purchaseInput(piece.identity),
+      );
+      sealAndSnap(
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-PZ',
+        input: saleInput(piece.identity, discount: BigInt.from(10500000)),
+        insertCatalog: false,
+      );
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-PZ',
+        tradeId: 'BUY-PZ',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final deliveryId = sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-PZ',
+        tradeId: 'SELL-PZ',
+        amount: BigInt.from(1500000),
+        at: day,
+      );
+      expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      final payload =
+          jsonDecode(
+                '${b.db.rawDatabase.select('SELECT payload_json FROM zar_acct_events WHERE event_id = ?', [deliveryId]).first['payload_json']}',
+              )
+              as Map;
+      expect('${(payload['tx14Booking'] as Map)['goodsNetToman']}', '0');
+      expect('${(payload['tx14Booking'] as Map)['labourToman']}', '1500000');
+      expect(
+        '${(payload['tx14Booking'] as Map)['agreedConsiderationToman']}',
+        '1500000',
+      );
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+        [deliveryId],
+      );
+      b.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      final dash = ZarManufacturedReports.dashboard(store: b.repo.memoryStore);
+      expect(dash.recognizedGoodsRevenueToman, BigInt.zero);
+      expect(dash.recognizedWageRevenueToman, BigInt.from(1500000));
+    },
+  );
 }

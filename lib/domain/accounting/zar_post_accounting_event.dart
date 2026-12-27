@@ -20,6 +20,7 @@ import 'zar_journal.dart';
 import 'zar_manufactured_purchase_binding.dart';
 import 'zar_manufactured_sale_binding.dart';
 import 'zar_manufactured_tx14_posting.dart';
+import 'zar_manufactured_tx14_reconstruct.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -214,6 +215,19 @@ class ZarPostAccountingEvent {
       }
       for (final layer in built.costLayersUpserted) {
         store.costLayers[layer.layerId] = layer;
+      }
+      store.rememberEventPayloadAuthority(event.eventId, command.payload);
+      final booking = ZarManufacturedTx14Booking.captureFromReceipt(
+        event: event,
+        payload: command.payload,
+        journals: built.journals,
+        movements: built.movements,
+        obligationsUpdated: built.obligationsUpdated,
+        accounts: store.accounts.values,
+        obligation: store.obligations['${command.payload['obligationId'] ?? ''}'],
+      );
+      if (booking != null) {
+        store.eventTx14Bookings[event.eventId] = booking;
       }
       if (debugFailAfterPartialWrite) {
         throw const FormatException('شبیه‌سازی شکست نوشتن اتمی');

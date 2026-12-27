@@ -81,6 +81,26 @@ class ZarAccountingLedgerStore {
   /// Historical obligation reductions (memory + hydrate) for as-of reconstruction.
   final List<ZarObligationFulfilment> obligationFulfilments = [];
 
+  /// Durable TX-14 booking lineage keyed by event id. Not a journal memo.
+  final Map<String, Map<String, Object?>> eventTx14Bookings = {};
+
+  /// Structured original-event linkage keyed by correction event id.
+  final Map<String, String> eventOriginalEventIds = {};
+
+  void rememberEventPayloadAuthority(
+    String eventId,
+    Map<String, Object?> payload,
+  ) {
+    final original = '${payload['originalEventId'] ?? ''}'.trim();
+    if (original.isNotEmpty) {
+      eventOriginalEventIds[eventId] = original;
+    }
+    final booking = payload['tx14Booking'];
+    if (booking is Map) {
+      eventTx14Bookings[eventId] = Map<String, Object?>.from(booking);
+    }
+  }
+
   /// MWA / identity cost layers keyed by layerId.
   final Map<String, ZarCostBasisLayer> costLayers = {};
   final List<ZarAuditEvent> audits = [];
@@ -768,6 +788,10 @@ class ZarAccountingLedgerStore {
     'obligationFulfilments': obligationFulfilments
         .map((f) => f.toMap())
         .toList(growable: false),
+    'eventTx14Bookings': eventTx14Bookings.map(
+      (k, v) => MapEntry(k, Map<String, Object?>.from(v)),
+    ),
+    'eventOriginalEventIds': Map<String, String>.from(eventOriginalEventIds),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
@@ -863,6 +887,23 @@ class ZarAccountingLedgerStore {
           (f) => ZarObligationFulfilment.fromMap(
             Map<String, Object?>.from(f as Map),
           ),
+        ),
+      );
+    eventTx14Bookings
+      ..clear()
+      ..addAll(
+        ((snap['eventTx14Bookings'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            Map<String, Object?>.from(v as Map),
+          ),
+        ),
+      );
+    eventOriginalEventIds
+      ..clear()
+      ..addAll(
+        Map<String, String>.from(
+          (snap['eventOriginalEventIds'] as Map?) ?? const {},
         ),
       );
     costLayers

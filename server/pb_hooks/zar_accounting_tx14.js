@@ -11,6 +11,12 @@ try {
 
 function zarTx14Enabled(app) {
   try {
+    const off = String(
+      $os.readFile(app.dataDir() + '/zar_tx14_wage_discount_dev.disabled') || '',
+    );
+    if (off.trim() === '1' || off.trim().toLowerCase() === 'true') return false;
+  } catch (_) {}
+  try {
     const env = String($os.getenv('ZAR_TX14_WAGE_DISCOUNT_DEV') || '');
     if (env === '1' || env.toLowerCase() === 'true') return true;
   } catch (_) {}
@@ -310,7 +316,7 @@ function zarTx14ScanWageAccount(app, workspaceId) {
   }
   let byCode = null;
   let byRole = null;
-  let byId = null;
+  const byLogical = [];
   for (let i = 0; i < rows.length; i++) {
     const rec = rows[i];
     const data = zarTx14Plain(rec.get('data'));
@@ -330,10 +336,19 @@ function zarTx14ScanWageAccount(app, workspaceId) {
       byRole = { rec: rec, data: data, accountId: accountId };
     }
     if (accountId === 'acct-4500' || rec.id === 'acct-4500') {
-      byId = { rec: rec, data: data, accountId: accountId };
+      byLogical.push({ rec: rec, data: data, accountId: accountId });
     }
   }
-  return { byCode: byCode, byRole: byRole, byId: byId };
+  if (byLogical.length > 1) {
+    throw new BadRequestError(
+      'duplicate wage account logical identity acct-4500 in workspace.',
+    );
+  }
+  return {
+    byCode: byCode,
+    byRole: byRole,
+    byId: byLogical.length === 1 ? byLogical[0] : null,
+  };
 }
 
 function zarTx14FindWorkspaceAccountRecord(app, workspaceId, logicalAccountId) {
@@ -362,26 +377,22 @@ function zarTx14FindWorkspaceAccountRecord(app, workspaceId, logicalAccountId) {
   return null;
 }
 
-function zarTx14SaveAccount(app, workspaceId, data) {
-  const col = app.findCollectionByNameOrId('zar_accounting_accounts');
-  const logicalId = String(data.accountId || '');
-  const existing = zarTx14FindWorkspaceAccountRecord(
-    app,
-    workspaceId,
-    logicalId,
+function zarTx14SaveValidatedAccount(app, workspaceId, physicalRecordId, data) {
+  const rec = app.findRecordById(
+    'zar_accounting_accounts',
+    String(physicalRecordId || ''),
   );
-  let rec = null;
-  if (existing) {
-    rec = app.findRecordById('zar_accounting_accounts', existing.id);
-    if (String(rec.get('workspace') || '') !== String(workspaceId)) {
-      throw new BadRequestError(
-        'wage account identity is occupied; overwrite is forbidden.',
-      );
-    }
-  } else {
-    rec = new Record(col);
-    rec.set('workspace', workspaceId);
-    rec.set('revision', 1);
+  if (String(rec.get('workspace') || '') !== String(workspaceId)) {
+    throw new BadRequestError(
+      'wage account identity is occupied; overwrite is forbidden.',
+    );
+  }
+  const current = zarTx14Plain(rec.get('data'));
+  const currentLogical = String(current.accountId || rec.id || '');
+  if (currentLogical !== 'acct-4500' || String(current.code || '') !== '4500') {
+    throw new BadRequestError(
+      'wage account identity is occupied; overwrite is forbidden.',
+    );
   }
   rec.set('data', data);
   app.save(rec);
@@ -394,9 +405,37 @@ function zarTx14EnsureWageAccount(app, workspaceId) {
       'wage-income role is mapped to another account; posting blocked.',
     );
   }
+  if (scan.byId && String(scan.byId.data.code || '') !== '4500') {
+    throw new BadRequestError(
+      'wage account identity acct-4500 is occupied; overwrite is forbidden.',
+    );
+  }
+  if (
+    scan.byCode &&
+    scan.byId &&
+    String(scan.byCode.rec.id) !== String(scan.byId.rec.id)
+  ) {
+    throw new BadRequestError(
+      'wage account logical identity conflicts with the validated 4500 record.',
+    );
+  }
+  if (
+    scan.byRole &&
+    scan.byCode &&
+    String(scan.byRole.rec.id) !== String(scan.byCode.rec.id)
+  ) {
+    throw new BadRequestError(
+      'wage-income role is not bound to the validated 4500 record.',
+    );
+  }
   if (scan.byCode) {
     const data = scan.byCode.data;
     if (scan.byCode.accountId !== 'acct-4500') {
+      throw new BadRequestError(
+        '4500 physical identity does not match the validated wage mapping.',
+      );
+    }
+    if (!scan.byId || String(scan.byId.rec.id) !== String(scan.byCode.rec.id)) {
       throw new BadRequestError(
         '4500 physical identity does not match the validated wage mapping.',
       );
@@ -429,14 +468,9 @@ function zarTx14EnsureWageAccount(app, workspaceId) {
         workspaceId: workspaceId,
         systemRole: 'revenue_wage',
       });
-      zarTx14SaveAccount(app, workspaceId, next);
+      zarTx14SaveValidatedAccount(app, workspaceId, scan.byCode.rec.id, next);
     }
     return scan.byCode.accountId;
-  }
-  if (scan.byId && String(scan.byId.data.code || '') !== '4500') {
-    throw new BadRequestError(
-      'wage account identity acct-4500 is occupied; overwrite is forbidden.',
-    );
   }
   throw new BadRequestError('wage-income account 4500 is missing.');
 }

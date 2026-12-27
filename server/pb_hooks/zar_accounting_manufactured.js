@@ -628,7 +628,24 @@ function zarManufacturedUpsertCatalog(app, workspaceId, pieceData) {
         'manufactured catalog sealed attributes are immutable.',
       );
     }
-    existing.row.set('data', data);
+    const prevSealedAt = String(existing.data.sealedAt || '');
+    const nextData = Object.assign({}, data, {
+      sealedAt: prevSealedAt || data.sealedAt,
+    });
+    const same =
+      prevFp === nextFp &&
+      String(existing.data.grossGrams || '') === String(nextData.grossGrams || '') &&
+      String(existing.data.nonMetalGrams || '') ===
+        String(nextData.nonMetalGrams || '') &&
+      String(existing.data.cashboxId || '') === String(nextData.cashboxId || '') &&
+      String(existing.data.ownership || '') === String(nextData.ownership || '') &&
+      String(existing.data.skuId || '') === String(nextData.skuId || '') &&
+      String(existing.data.productLabel || '') ===
+        String(nextData.productLabel || '');
+    if (same) {
+      return { id: existing.row.id, identityKey: identityKey, revised: false };
+    }
+    existing.row.set('data', nextData);
     const rev = Number(existing.row.get('revision') || 1);
     existing.row.set('revision', rev + 1);
     app.save(existing.row);
@@ -775,6 +792,7 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
     );
     if (tx14On) {
       zarAcctTx14.zarTx14ComponentsFromSnapshotData(data);
+      data.tx14Bound = true;
     }
   } else if (tx14On) {
     throw new BadRequestError(
@@ -804,7 +822,11 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
         'existing pricing snapshot sealed binding is immutable.',
       );
     }
-    if (tx14On) {
+    const tx14Bound =
+      prev.tx14Bound === true ||
+      String(prev.tx14Bound || '') === 'true' ||
+      tx14On;
+    if (tx14Bound) {
       if (!_zarManufacturedTx14CommercialEqual(prev, data)) {
         throw new BadRequestError(
           'pricing snapshot commercial content is immutable.',
