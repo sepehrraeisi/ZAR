@@ -430,6 +430,20 @@ abstract final class ZarManufacturedReports {
     ZarAccountingEffectScope scope = ZarAccountingEffectScope.confirmed,
   }) {
     final engine = ZarReportingEngine(store, scope: scope);
+    if (store.historicalSilverCarryingOnGoldUnproven()) {
+      return const ZarManufacturedGlReconciliationReport(
+        inventoryGoldGlToman: null,
+        meltedCarryingToman: null,
+        manufacturedCarryingToman: null,
+        subledgerTotalToman: null,
+        differenceToman: null,
+        matched: false,
+        available: false,
+        completeness: ZarReportCompleteness.incomplete,
+        note:
+            'بهای تاریخی نقره روی حساب ۱۴۰۰ با موجودی طلا مخلوط است؛ تطبیق طلا ادعا نمی‌شود.',
+      );
+    }
     final invAcct = store.findRole(ZarAccountSystemRole.inventoryGold);
     BigInt? gl;
     if (invAcct != null) {
