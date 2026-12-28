@@ -301,6 +301,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-14 formal closure documentation pointer | `3a6713a03518bd222d48bb4d9a0be7e5ccce1bf1` — records closure SHA `f19ee7e…`; docs-only; not a recursive CI pin |
 | E2-TX-15 owner decision package | `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md` — owner TX15-D1…D7 recorded; implementation OWNER AUTHORIZED / NOT YET ACCEPTED |
 | E2-TX-15 engineering SHA / tree | `383057cd70b49f9581003b76a2f54632d2827653` / `f8b04ea8567dfdfc3c739dcd005f6a7ec1b0687c` — OWNER AUTHORIZED; pending independent review |
+| E2-TX-15 evidence documentation SHA | `f865fb892909d544144cd868e319007354badc91` — docs-only; not a recursive engineering CI pin |
 | E2-TX-15 implementation Draft / CI pin | Draft [#250](https://github.com/sepehrraeisi/ZAR/pull/250); exact-engineering CI pin Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…` |
 | E2-TX-14 residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
 | E2-TX-14 residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` — records evidence SHA `30ca824…`; docs-only; not a recursive CI pin |

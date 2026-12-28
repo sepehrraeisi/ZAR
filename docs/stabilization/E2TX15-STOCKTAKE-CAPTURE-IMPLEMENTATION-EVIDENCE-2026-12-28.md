@@ -60,7 +60,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` |
 | Engineering SHA | `383057cd70b49f9581003b76a2f54632d2827653` |
 | Engineering tree | `f8b04ea8567dfdfc3c739dcd005f6a7ec1b0687c` |
-| Evidence documentation SHA | recorded in the following docs-only pointer commit |
+| Evidence documentation SHA | `f865fb892909d544144cd868e319007354badc91` |
 | Documentation pointer | recorded in the following docs-only honesty tip |
 | Implementation Draft | [#250](https://github.com/sepehrraeisi/ZAR/pull/250) Draft/unmerged |
 | Exact-engineering CI pin | Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…` do-not-merge |
