@@ -1,14 +1,14 @@
 # E2-TX-15 — Owner Decision Package (capture-only stocktake)
 
 **Date:** 2026-12-28  
-**Package status:** **E2-TX-15 IMPLEMENTATION — NOT STARTED / NOT AUTHORIZED. PENDING EXPLICIT OWNER AUTHORIZATION.**  
-**This document:** concise owner decision presentation for TX15-D1 through TX15-D7. It reuses the independently accepted corrected E2-TX-core scope. It is **not** owner implementation authorization, **not** E2-TX-15 engineering, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-TX-15 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**This document:** owner decision record for TX15-D1 through TX15-D7 plus the later explicit owner implementation authorization. It reuses the independently accepted corrected E2-TX-core scope. Historical presented selections are preserved. This is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Accepted E2-TX-core scope:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`. Independent scope acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **E2-TX-14 bounded DEV closure:** independent acceptance [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273). TX-14/GLD-03 remain product **PLANNED**.  
 **Registry:** 153 IDs; blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` unchanged. TX-15 remains **PLANNED**. MLT-03 remains unchanged. GATE-06 remains **OPEN**.  
 **ECC:** FALLBACK.
 
-No new accounting policy is proposed. The presented selections below are the prepared owner-decision handoff. They do **not** authorize E2-TX-15 engineering until the owner records an explicit implementation authorization.
+No new accounting policy is proposed. The owner later recorded TX15-D1=A, TX15-D2=A, TX15-D3/D4/D5 no selection / DEFERRED, TX15-D6=A, TX15-D7=A and explicitly authorized integrated engineering of E2-TX-15 ONLY within the independently accepted bounded capture-only DEV scope. That authorization does **not** include shortage posting, surplus posting, process-loss accounting, commercial C4 activation, TX-16 or E3. Implementation remains **NOT YET ACCEPTED**.
 
 C4-D6 / C4-D7 / C4-D8 remain unresolved and are **not** TX15-D6 / TX15-D7.
 
@@ -26,7 +26,7 @@ C4-D6 / C4-D7 / C4-D8 remain unresolved and are **not** TX15-D6 / TX15-D7.
 | TX15-D6 | Commercial C4 activation | **A** | Preserve C4 laboratory-only conversion. No commercial activation. Distinct from **C4-D6**. | Do not lift `lab-c4-*` isolation |
 | TX15-D7 | Display vs physical | **A** | Display-only equivalent. No financial posting. Distinct from **C4-D7**. ACC-14 preserved. | Display grams must not become dest identity |
 
-Accepted-scope recommendations match these presented selections. Owner confirmation and a separate explicit E2-TX-15 implementation authorization remain required before any TX-15 engineering.
+Accepted-scope recommendations match these presented selections. The owner later confirmed these selections and issued a separate explicit E2-TX-15 implementation authorization for the bounded capture-only DEV slice only.
 
 ---
 
@@ -124,7 +124,7 @@ Commercial workspace transform reject. Display dest reject. This oracle is a pre
 
 ## 4. Explicit non-authorization
 
-- E2-TX-15 engineering is **NOT STARTED / NOT AUTHORIZED**.
+- E2-TX-15 engineering is **OWNER AUTHORIZED** for the bounded capture-only DEV slice and remains **NOT YET ACCEPTED**.
 - Shortage, surplus and process-loss posting remain deferred.
 - C4-D6 / C4-D7 / C4-D8 remain unresolved.
 - Commercial C4 remains unactivated.
@@ -137,9 +137,9 @@ Commercial workspace transform reject. Display dest reject. This oracle is a pre
 ## 5. STOP
 
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
-**STOP: E2-TX-15 IMPLEMENTATION — NOT STARTED / NOT AUTHORIZED. PENDING EXPLICIT OWNER AUTHORIZATION.**  
+**STOP: E2-TX-15 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
 **STOP: E2-TX-16 / E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: owner review of TX15-D1 through TX15-D7. Do not start E2-TX-15 engineering without a separate explicit owner authorization. Do not start TX-16 or E3. Do not merge.
+Next authorized action: independent implementation review of exact E2-TX-15 engineering snapshot `383057cd70b49f9581003b76a2f54632d2827653`. Do not start TX-16 or E3. Do not merge.
