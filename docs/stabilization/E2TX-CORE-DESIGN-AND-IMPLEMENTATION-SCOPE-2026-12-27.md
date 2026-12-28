@@ -1,7 +1,7 @@
 # E2-TX-core — DESIGN AND IMPLEMENTATION SCOPE
 
 **Package status:** **E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.** Independent acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
-**Engineering status:** **E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING FINAL INDEPENDENT REVIEW.** Historical engineering `91e80ea…` review `6522523371` remains **NOT ACCEPTED**. Correction engineering `2f52d17…` review `6523001584` remains **NOT ACCEPTED**. Residual-closure engineering `bc40df5…` review `6527903271` remains **NOT ACCEPTED**. TX-15/TX-16 **NOT STARTED / NOT AUTHORIZED.**  
+**Engineering status:** **E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.** Historical engineering `91e80ea…` review `6522523371` remains **NOT ACCEPTED**. Correction engineering `2f52d17…` review `6523001584` remains **NOT ACCEPTED**. Residual-closure engineering `bc40df5…` review `6527903271` remains **NOT ACCEPTED**. Final-narrow residual engineering `2ef49ae…` review `6529156478` remains **NOT ACCEPTED**. TX-15/TX-16 **NOT STARTED / NOT AUTHORIZED.**  
 **Date:** 2026-12-27 / consolidated documentation correction 2026-12-27 / independent scope acceptance and E2-TX-14 implementation recording 2026-12-27  
 **This document:** accepted bounded DEV design/scope. Independent review `6521987453` accepted the corrected scope. The owner later approved TX14-D1…D13 and authorized E2-TX-14 bounded DEV implementation only. This status update does **not** independently accept the E2-TX-14 implementation, **not** product acceptance, and **not** a merge/production authorization.  
 **Historical uncorrected-scope review:** [`6521940998`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521940998) — **NOT ACCEPTED YET** on pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd` / blob `d59a5bb4deb1e29822aa2eccd40297dc77160a71`. TX-S1–TX-S4 required. That historical verdict is preserved and is not rewritten.  
@@ -16,7 +16,7 @@
 **Remain product-incomplete / open:** **TX-14 / TX-15 / TX-16** stay PLANNED. **TX-17 / TX-18** stay PLANNED. **GLD-03** PLANNED. **MLT-03** PLANNED. **JWL-01** DESIGN; **JWL-02/03/04** PLANNED. **SLV-01** DESIGN; **SLV-02** PARTIAL; **SLV-03** PLANNED. **FX-01/02/03** PARTIAL; **FX-04** DECISION. **ACC-20/21** DECISION. **MIX-01** DESIGN. **RPT-14** DESIGN. **GATE-06** OPEN.  
 **153 Requirement IDs / InitialStatus:** unchanged.
 
-Independent review `6521987453` accepted this corrected bounded staged DEV scope. The owner then approved TX14-D1…D13 and authorized E2-TX-14 bounded DEV implementation only. TX-15/TX-16 remain unauthorized. Independent review `6522523371` found historical engineering `91e80ea…` **NOT ACCEPTED**. Independent review `6523001584` found correction engineering `2f52d17…` **NOT ACCEPTED**. Residual-closure engineering `bc40df5…` remains **NOT ACCEPTED** by independent review `6527903271`. Final-narrow residual engineering `2ef49ae…` remains **NOT ACCEPTED** pending final independent review.
+Independent review `6521987453` accepted this corrected bounded staged DEV scope. The owner then approved TX14-D1…D13 and authorized E2-TX-14 bounded DEV implementation only. TX-15/TX-16 remain unauthorized. Independent review `6522523371` found historical engineering `91e80ea…` **NOT ACCEPTED**. Independent review `6523001584` found correction engineering `2f52d17…` **NOT ACCEPTED**. Residual-closure engineering `bc40df5…` remains **NOT ACCEPTED** by independent review `6527903271`. Final-narrow residual engineering `2ef49ae…` remains **NOT ACCEPTED** by independent review `6529156478`. Classification-closure engineering `7d1d31f…` remains **NOT ACCEPTED** pending independent closure review.
 
 ---
 
@@ -772,7 +772,7 @@ Do not start E2-TX-15 shortage/loss posting before unresolved **C4-D6 / C4-D7 / 
 
 | ID | Register InitialStatus | Current coverage note | This task |
 | --- | --- | --- | --- |
-| TX-14 | PLANNED | Historical E2-TX-14 `91e80ea` review `6522523371` NOT ACCEPTED; correction `2f52d17` review `6523001584` NOT ACCEPTED; residual closure `bc40df5` review `6527903271` NOT ACCEPTED; final-narrow residual `2ef49ae` pending final independent review | Still PLANNED; not product-complete |
+| TX-14 | PLANNED | Historical E2-TX-14 `91e80ea` review `6522523371` NOT ACCEPTED; correction `2f52d17` review `6523001584` NOT ACCEPTED; residual closure `bc40df5` review `6527903271` NOT ACCEPTED; final-narrow residual `2ef49ae` review `6529156478` NOT ACCEPTED; classification-closure `7d1d31f` pending independent closure review | Still PLANNED; not product-complete |
 | TX-15 | PLANNED | PARTIAL via C4 lab no-loss; shortage unimplemented | Still PLANNED; TX-15 not authorized |
 | TX-16 | PLANNED | MISSING / NOT_IMPLEMENTED | Still PLANNED; TX-16 not authorized |
 | GLD-03 | PLANNED | PARTIAL via B2 | Unchanged; not completed |
@@ -791,7 +791,7 @@ No product-status upgrade is made from bounded DEV acceptance or from this desig
 
 **STOP: E2-H — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
 **STOP: E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.**  
-**STOP: E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING FINAL INDEPENDENT REVIEW.**  
+**STOP: E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
 **STOP: E2-TX-15 / E2-TX-16 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
