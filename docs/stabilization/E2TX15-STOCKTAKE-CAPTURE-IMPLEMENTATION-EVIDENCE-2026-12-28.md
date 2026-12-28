@@ -1,11 +1,12 @@
 # E2-TX-15 — Bounded Capture-Only Stocktake Implementation Evidence (DEV)
 
-**Package status:** **E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1a/R3a/R4a.**  
+**Package status:** **E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3a-final/R4a-final.**  
 **Date:** 2026-12-28  
-**This document:** bounded DEV implementation evidence for capture-only observational stocktake after the narrow residual correction of TX15-R1a / TX15-R3a / TX15-R4a. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** bounded DEV implementation evidence for capture-only observational stocktake after the final narrow authority/basis correction of TX15-R3a-final / TX15-R4a-final. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Independent implementation review of original snapshot:** [`6533506445`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6533506445) — **NOT ACCEPTED** for engineering `383057cd70b49f9581003b76a2f54632d2827653`. That verdict is preserved for the original snapshot and is not rewritten.  
 **Independent implementation review of R1–R5 correction:** [`6534948795`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6534948795) — **NOT ACCEPTED — PENDING NARROW RESIDUAL CORRECTIONS** for engineering `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2`. That verdict is preserved for the R1–R5 snapshot and is not rewritten.  
+**Independent implementation review of R1a/R3a/R4a residual:** [`6536338308`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6536338308) — **NOT ACCEPTED — PENDING TWO NARROW REMAINING AUTHORITY/BASIS CORRECTIONS** for engineering `550320b9f560f91b929da51f5016aeabbd9d9753`. That verdict is preserved for the residual snapshot and is not rewritten.  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner decision package:** `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md`.  
 **E2-TX-14 bounded DEV closure:** independent acceptance [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273). TX-14/GLD-03 remain product **PLANNED**.  
@@ -39,7 +40,7 @@ Preserved distinction:
 
 - E2-TX-15 DESIGN/SCOPE — **ACCEPTED**
 - E2-TX-15 IMPLEMENTATION — **OWNER AUTHORIZED**
-- E2-TX-15 IMPLEMENTATION — **NOT ACCEPTED** — pending independent review of R1a/R3a/R4a
+- E2-TX-15 IMPLEMENTATION — **NOT ACCEPTED** — pending independent review of R3a-final/R4a-final
 
 This authorization does **not** include shortage posting, surplus posting, process-loss accounting, commercial C4 activation, TX-16 or E3. C4-D6 / C4-D7 / C4-D8 remain unresolved and are not TX15-D6 / TX15-D7.
 
@@ -75,6 +76,11 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Residual exact-engineering CI pin | Draft [#253](https://github.com/sepehrraeisi/ZAR/pull/253) @ `550320b…` do-not-merge |
 | Residual evidence documentation SHA | `90e54eadfb46b435dfc97045c8098093abf4cb08` |
 | Residual documentation pointer | `adec02543df96926393c30eb60595fbc2f6a8cfc` |
+| Residual docs tip | `5890756528d203814264adf147fda7e1c9d62c8d` |
+| Independent NOT ACCEPTED review of residual | [`6536338308`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6536338308) |
+| Final-narrow engineering SHA | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
+| Final-narrow engineering tree | `6db48741c65a22eb01a2ca9c6f953fe95ebe92bf` |
+| Final-narrow exact-engineering CI pin | Draft [#254](https://github.com/sepehrraeisi/ZAR/pull/254) @ `d92dcde…` do-not-merge |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 
@@ -95,6 +101,34 @@ Independent review `6534948795` required three residual groups only. Validated R
 Historical-basis finding: a later accepted +25 g movement effective before the historical cutoff is allowed by existing accounting. Exact replay, backup restore and production pull preserve the original sealed observation book 75 / difference −0.5 using capture-time event keys. A later valid `rejected` status on a sealed event also preserves the committed observation. No historical observation was rewritten. No otherwise-valid accounting transaction was prohibited.
 
 Legitimate local provisional `recordedAt` and server acknowledgement `recordedAt` may differ. After authority is established, mutation of authoritative recording time/lineage is rejected.
+
+## 3b. Final narrow authority and basis corrections after review 6536338308
+
+Independent review `6536338308` required two remaining groups only. Validated R1a/R2/R5 and validated portions of R3a/R4a were preserved. No restatement, reseal, ledger, outbox, or feature-policy expansion was introduced.
+
+| Group | Root cause | Independent expected | Observed after correction |
+| --- | --- | --- | --- |
+| TX15-R3a-final | Authoritative `recordedAt` was parse-checked but not independently sealed; snapshot and committed replay returned a mutated time; fresh restore/pull lacked a prior local row; interrupted ACK replay could overwrite an already acknowledged time | Bind authoritative recording time to a separate authority seal over observation identity, payload fingerprint and recording-time milliseconds; keep provisional local time out of the request fingerprint; after ACK, original time is immutable | Snapshot, committed replay, fresh backup restore, fresh production `loadCompleteSnapshot()` and interrupted ACK replay reject/hold contradictory time; original observation and finance unchanged; legitimate first ACK still accepts different local/server times |
+| TX15-R4a-final | First POST computed its own capture basis and ignored supplied client basis/fingerprint; replay ignored contradictory basis even with the original fingerprint; outbox reuse did not compare capture basis | Validate explicitly supplied canonical capture basis and sealed claims before first commit; compare replay claims to the original committed sealed basis; reject capture-basis-only contradiction | Fresh contradictory POST rejects before commit with zero server observations; equal-net +25g/−25g pending drain holds without false ACK; capture-basis-only replay and outbox/drain corruption fail closed; exact historical replay keeps original basis |
+
+Authority seal is a minimal existing SHA-256 binding of `observationId`, `payloadFingerprint` and `recordedAtMs`. It is not added to the request fingerprint, so provisional local recording time and authoritative server recording time can still differ on first synchronization. Direct HTTP observe without a client seal remains allowed where the accepted contract already permitted it. If claims are supplied, they are validated before commit.
+
+### R3a-final / R4a-final negative witnesses
+
+| Witness | Independent expected | Actual observed | Server observation identity | Local observation identity | Outbox | Financial identity |
+| --- | --- | --- | --- | --- | --- | --- |
+| R3a-final A. `recordedAt`-only server snapshot/replay corruption to `2030-01-01T00:00:00.000Z`; original seal and fingerprint unchanged | Snapshot and committed replay reject; corrupted stored time cannot become valid authority | Snapshot and replay throw; stored row still has mutated time plus original seal/fingerprint/id | Identity preserved; mutation remains stored and is not re-served as valid | N/A HTTP-only witness | N/A | Snapshot financial identity captured before mutation and unchanged by the failed reads |
+| R3a-final B. Fresh local backup restore of mutated authoritative `recordedAt`; original seal and fingerprint unchanged | Restore rejects; fresh store remains empty | `restoreBackup` throws; fresh observations empty; valid backup later restores original time | N/A local restore | Fresh local observations empty after rejection; original time restored only from valid backup | N/A | Restored finance matches original financial identity |
+| R3a-final C. Fresh production `loadCompleteSnapshot()` after server `recordedAt`-only mutation | Pull holds/degrades; fresh device does not import corrupted time as valid | `accountingSyncError` set; fresh observations empty | Server identity preserved on the stored row | Fresh local observation list empty | N/A | No local financial rewrite |
+| R3a-final D. Already acknowledged local observation after interrupted ACK/outbox removal, then replay with contradictory `recordedAt` and a newly computed seal | Reject/hold; original authoritative time preserved; no false overwrite | Drain holds; original recordedAt/seal/id preserved; pending outbox remains | Server observation remains the original committed row | Local remains acknowledged with original time/seal/id | Pending remains | Local financial identity unchanged |
+| R4a-final A. Fresh POST with contradictory capture basis `[key-other]` but same book/count/difference | Reject before commit; zero server observations | Observe throws; snapshot observation list empty | Zero server observations before and after | N/A | N/A | Snapshot financial identity unchanged |
+| R4a-final B. Local pending observation, then valid +25g/−25g movements effective before cutoff, equal net quantity, different capture-time basis | No silent conflicting server commit; no false ACK; local pending held under existing parked/rejected hold | Drain parks with capture-basis error; local remains provisional; zero server observations | Zero server observations | Original pending identity/fingerprint/basis preserved | Parked with last_error containing capture basis | Local finance recorded after the legitimate +25/−25 movements and unchanged by the rejected stocktake drain |
+| R4a-final C. Valid committed observation, original fingerprint, same key, changed capture basis | Reject contradictory replay; original committed observation preserved | Replay throws; one original observation remains | Original id/fingerprint/recordedAt preserved | N/A | N/A | Snapshot financial identity unchanged |
+| R4a-final D. Same-type outbox row with ONLY capture basis modified; fingerprint unchanged | Detect semantic payload conflict before reuse | `recoverStrandedStocktakeObservations` throws; local observation basis/fingerprint preserved; pending remains | N/A | Original local identity preserved | Pending remains | Unchanged |
+| R4a-final E. Direct production drain of capture-basis-only outbox corruption | Detect before network send or ACK; no false ACK | Drain does not ACK; rehydrate fail-closes; local remains unacknowledged; pending remains | Zero new server observation | Original local identity preserved | Pending remains | Local financial identity unchanged |
+| R4a-final F. Exact replay after later accepted historical movement | Original committed basis remains unchanged | Replay returns original committed basis/fingerprint | Original committed identity preserved | N/A | N/A | Later movement is a valid accounting change; stocktake replay does not rewrite the sealed observation |
+
+Positives preserved: legitimate different local/server recording times; first successful ACK; exact committed replay; lost ACK recovery; historical observation after later backdated movement and event status change.
 
 ## 3. Independent review findings and corrections
 
@@ -177,6 +211,8 @@ Expected values are taken from the accepted scope and the independent review, no
 | TX15-R3a replaced matching IDs | Change only both outer and inner IDs; keep key, quantities, fingerprint, finance | PASS restore/import | PASS production pull freeze | PASS |
 | TX15-R3a later backdate | Later accepted +25 g before cutoff preserves sealed book 75 / difference −0.5 | PASS restore/replay | PASS pull/restore | PASS |
 | TX15-R4a claimedDifference 99 | Same key, original 75 / 74.5 / −0.5, claimedDifference 99 rejects | PASS | PASS | PASS |
+| TX15-R3a-final recordedAt-only | Mutate only authoritative `recordedAt` to `2030-01-01T00:00:00.000Z`; original identity/basis/fingerprint/finance unchanged | PASS restore | PASS snapshot/replay/pull/ACK hold | PASS |
+| TX15-R4a-final capture basis | Contradictory supplied basis with same 75 / 74.5 / −0.5 rejects before commit; capture-basis-only replay/outbox/drain fail closed | PASS outbox/drain | PASS POST/replay | PASS |
 
 ---
 
@@ -236,6 +272,9 @@ Recovery witnesses:
 | E. Identical logical key in two authorized workspaces | independent records and physical IDs |
 | F. Stocktake raw key colliding with unrelated pending financial outbox key | no overwrite or loss of the financial request |
 | G. Incomplete/conflicting authoritative response | no false ACK; necessary outbox work remains |
+| H. R3a-final fresh production pull of recordedAt-only corruption | hold/degrade; fresh device does not import corrupted time |
+| I. R3a-final interrupted ACK replay with contradictory recordedAt | original authoritative time preserved; pending remains |
+| J. R4a-final production drain of capture-basis-only outbox corruption | no false ACK; pending/hold remains |
 
 Accounting H2 checkpoints remain event-post specific. Stocktake is not an `accounting_event` post, so those checkpoints are **not claimed**. The durable recovery boundary actually exercised is atomic local persist+outbox, stranded-row recovery, exact-key replay, response validation, and production snapshot pull.
 
@@ -246,15 +285,13 @@ Accounting H2 checkpoints remain event-post specific. Stocktake is not an `accou
 | Command | Result |
 | --- | --- |
 | `flutter analyze --no-fatal-infos` | PASS; 29 pre-existing infos; no errors/warnings |
-| Focused local TX-15 `test/accounting/zar_e2tx15_stocktake_capture_test.dart` | PASS (26 tests) |
-| Live TX-15 HTTP + recovery | PASS (30 tests) |
-| C4 / TX-14 / C5 local + F / G / H local preservation | PASS (210 tests) |
-| Live TX-14 / C5 / F / G / H HTTP + backup integrity | PASS (98 tests) / 1 SKIP |
-| C5 Dart parity | PASS 34/34 |
-| C5 PB parity | PASS 34/34 |
-| C5 corruption | PASS 13/13 |
-| B5 sync lab / Dart shared / semantic negatives / PB parity | PASS |
-| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` | **1456 PASS / 1 SKIP** |
+| Focused local TX-15 `test/accounting/zar_e2tx15_stocktake_capture_test.dart` | PASS (27 tests) |
+| Live TX-15 HTTP `test/accounting/zar_e2tx15_stocktake_http_test.dart` | PASS (17 tests) |
+| Live TX-15 HTTP + recovery | PASS (23 tests) |
+| Combined TX-15 local + HTTP + recovery | PASS (67 tests) |
+| C4 / TX-14 / C5 local + F / G / H local preservation | PASS (192 tests) |
+| Live TX-14 / C5 / F / G / H / B5 batch | PASS (146 tests) / 0 SKIP |
+| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` | **1467 PASS / 1 SKIP** |
 | Device QA | **NOT EXECUTED** |
 | Production | **NOT EXECUTED** and unauthorized |
 
@@ -271,22 +308,26 @@ The SKIP is `test/zar_backup_v11_live_drain_test.dart` because `ZAR_LAB_EMAIL` /
 7. Analyze initially failed on unnecessary casts and an unused import; those were removed. Analyze now PASS with infos only.
 8. R3a production pull first appeared to succeed after both observation IDs were replaced, because `_pullAuthoritativeAccounting` degrades rather than rethrowing a non-transport snapshot fault. The witness now asserts server snapshot rejection, production `loadCompleteSnapshot()` freeze, original observation identity, and unchanged financial identity.
 9. First residual full Flutter suite: **1454 PASS / 1 SKIP / 2 FAIL**. Failures were 30-second timeouts on C3-R4b and C4 W16 under full-suite load. Isolated reruns: **PASS**. Assertions were not weakened. Final full Flutter on the residual engineering tree: **1456 PASS / 1 SKIP**.
+10. First final-narrow recovery suite: **21 PASS / 2 FAIL**. Witness B expected `pendingCount > 0` after drain, but existing hold maps rejected stocktake rows to `parked` with last_error `Supplied capture basis does not match authoritative cutoff basis.` The test now asserts parked/pending/rejected/conflict, capture-basis last_error, no false ACK, original identity, unchanged local finance, and zero server observations. Witness E expected rehydrate to succeed after drain; `rehydrateFromSqlite` calls `recoverStrandedStocktakeObservations`, which fail-closes on capture-basis-only outbox mutation. The test now expects that fail-closed rehydrate and lists observations from sqlite.
+11. Isolated R4a-final pending rerun after the first B assertion patch still failed because the intermediate patch omitted `parked`. After the parked hold was asserted, the diagnostic print was removed. Combined TX-15 local+HTTP+recovery then **67 PASS**. Assertions were not weakened.
 
 ---
 
-## 11. Exact CI on residual engineering SHA
+## 11. Exact CI on final-narrow engineering SHA
 
-All five required checks SUCCESS on exact residual engineering SHA `550320b9f560f91b929da51f5016aeabbd9d9753`:
+All five required checks SUCCESS on exact final-narrow engineering SHA `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772`:
 
 | Check | Conclusion | Check-run ID | Workflow / suite | head_sha |
 | --- | --- | --- | --- | --- |
-| GitGuardian Security Checks | success | `162014782339` | suite `141636984812` | `550320b9f560f91b929da51f5016aeabbd9d9753` |
-| flutter-checks | success | `162014790758` | Phase A2 Flutter CI `52379125612` | `550320b9f560f91b929da51f5016aeabbd9d9753` |
-| pocketbase-authorization | success | `162014789243` | Phase A2 Flutter CI `52379125612` | `550320b9f560f91b929da51f5016aeabbd9d9753` |
-| secrets-scan | success | `162014789390` | Supply Chain Checks `52379125956` | `550320b9f560f91b929da51f5016aeabbd9d9753` |
-| dependency-sbom | success | `162014788833` | Supply Chain Checks `52379125956` | `550320b9f560f91b929da51f5016aeabbd9d9753` |
+| GitGuardian Security Checks | success | `162064874661` | suite `141677331636` | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
+| flutter-checks | success | `162064883800` | Phase A2 Flutter CI `52393840660` | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
+| pocketbase-authorization | success | `162064884252` | Phase A2 Flutter CI `52393840660` | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
+| secrets-scan | success | `162064883326` | Supply Chain Checks `52393840469` | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
+| dependency-sbom | success | `162064882967` | Supply Chain Checks `52393840469` | `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772` |
 
-GitGuardian success was verified independently of the other checks. CI success is not independent acceptance. Historical pins Draft #251 @ `383057c…` and Draft #252 @ `cc9fd1f…` remain unchanged. A documentation pointer is not a substitute for the engineering CI pin.
+GitGuardian success was verified independently of the other checks. CI success is not independent acceptance. Historical pins Draft #251 @ `383057c…`, Draft #252 @ `cc9fd1f…` and Draft #253 @ `550320b…` remain unchanged. A documentation pointer is not a substitute for the engineering CI pin.
+
+Historical residual CI on `550320b9f560f91b929da51f5016aeabbd9d9753` remains SUCCESS for that snapshot and is not rewritten: GitGuardian `162014782339`; Flutter `162014790758`; PocketBase authorization `162014789243`; secrets scan `162014789390`; Dependency SBOM `162014788833`.
 
 Historical R1–R5 correction CI on `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` remains SUCCESS for that snapshot and is not rewritten: GitGuardian `161921924199`; Flutter `161921902499`; PocketBase authorization `161921901968`; secrets scan `161921902993`; Dependency SBOM `161921903563`.
 
@@ -296,7 +337,7 @@ Historical R1–R5 correction CI on `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` r
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-15 | PLANNED | Capture-only observational stocktake residual-corrected in isolated DEV; shortage/surplus/loss posting unimplemented; original implementation `383057c…` remains NOT ACCEPTED by `6533506445`; R1–R5 correction `cc9fd1f…` remains NOT ACCEPTED by `6534948795` |
+| TX-15 | PLANNED | Capture-only observational stocktake final-narrow-corrected in isolated DEV; shortage/surplus/loss posting unimplemented; original implementation `383057c…` remains NOT ACCEPTED by `6533506445`; R1–R5 correction `cc9fd1f…` remains NOT ACCEPTED by `6534948795`; residual `550320b…` remains NOT ACCEPTED by `6536338308` |
 | MLT-03 | PLANNED | C4 lab no-loss preserved; capture-only count does not complete melt-loss accounting |
 | ACC-12 | BASELINE preserved | Exact decimal difference; no floating-point approximation |
 | ACC-13 | BASELINE preserved | Native gram vs piece; silver distinct from gold; FX count rejected |
@@ -326,9 +367,10 @@ No invented requirement IDs. InitialStatus values unchanged.
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
-- Independent implementation review of the R1a/R3a/R4a residual correction is pending. This package does not self-accept.
+- Independent implementation review of the R3a-final/R4a-final final-narrow correction is pending. This package does not self-accept.
 - Original snapshot `383057c…` remains NOT ACCEPTED by review `6533506445`.
 - R1–R5 correction snapshot `cc9fd1f…` remains NOT ACCEPTED by review `6534948795`.
+- Residual snapshot `550320b…` remains NOT ACCEPTED by review `6536338308`.
 
 ---
 
@@ -338,10 +380,10 @@ No invented requirement IDs. InitialStatus values unchanged.
 **STOP: E2-TX-CORE DESIGN/SCOPE — ACCEPTED.**  
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 DESIGN/SCOPE — ACCEPTED.**  
-**STOP: E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1a/R3a/R4a.**  
+**STOP: E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R3a-final/R4a-final.**  
 **STOP: E2-TX-16 / E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent implementation review of exact residual engineering snapshot `550320b9f560f91b929da51f5016aeabbd9d9753`. Do not start TX-16 or E3. Do not merge. Do not claim production readiness.
+Next authorized action: independent implementation review of exact final-narrow engineering snapshot `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772`. Do not start TX-16 or E3. Do not merge. Do not claim production readiness.
