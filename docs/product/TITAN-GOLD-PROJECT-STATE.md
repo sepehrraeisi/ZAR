@@ -294,7 +294,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-14 independent final-narrow review of residual engineering | [`6529156478`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6529156478) — **NOT ACCEPTED** on reviewed engineering `2ef49ae…` / evidence `39b79db…` / pointer `432433d…` / docs tip `f0386d5…` |
 | E2-TX-14 classification-closure engineering SHA / tree | `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` / `b3bee14f0ae22f32804fda9d607e6c640534b7a6` — NOT ACCEPTED pending independent closure review |
 | E2-TX-14 classification-closure evidence documentation SHA | `f6f6c8f106b68e54f38a000a4caf242c57d60748` — docs-only vs engineering `7d1d31f…`; not a recursive CI pin |
-| E2-TX-14 classification-closure documentation pointer | recorded by the following honesty tip — docs-only; not a recursive CI pin |
+| E2-TX-14 classification-closure documentation pointer | `c958a935febd410b842a8f755bc55bfeba152eba` — records evidence SHA `f6f6c8f…`; docs-only; not a recursive CI pin |
 | E2-TX-14 residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
 | E2-TX-14 residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` — records evidence SHA `30ca824…`; docs-only; not a recursive CI pin |
 | E2-TX-14 final-narrow residual evidence documentation SHA | `39b79db9918dd9747d04e55fd7ee395581daa078` — docs-only vs engineering `2ef49ae…`; not a recursive CI pin |
