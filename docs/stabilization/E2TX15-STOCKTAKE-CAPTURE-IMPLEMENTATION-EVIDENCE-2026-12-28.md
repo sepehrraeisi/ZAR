@@ -73,6 +73,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Residual engineering SHA | `550320b9f560f91b929da51f5016aeabbd9d9753` |
 | Residual engineering tree | `cf36c71581e017283e08d269e360dd24d16643da` |
 | Residual exact-engineering CI pin | Draft [#253](https://github.com/sepehrraeisi/ZAR/pull/253) @ `550320b…` do-not-merge |
+| Residual evidence documentation SHA | `90e54eadfb46b435dfc97045c8098093abf4cb08` |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 

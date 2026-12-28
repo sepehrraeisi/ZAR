@@ -307,6 +307,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-15 original evidence documentation SHA | `f865fb892909d544144cd868e319007354badc91` — docs-only; original snapshot reviewed NOT ACCEPTED |
 | E2-TX-15 original documentation pointer | `da70a765f3eece3d3527d8832fa700bec279ee1d` — docs-only; original snapshot reviewed NOT ACCEPTED |
 | E2-TX-15 residual engineering SHA / tree | `550320b9f560f91b929da51f5016aeabbd9d9753` / `cf36c71581e017283e08d269e360dd24d16643da` — pending independent review of R1a/R3a/R4a |
+| E2-TX-15 residual evidence documentation SHA | `90e54eadfb46b435dfc97045c8098093abf4cb08` — docs-only; not a recursive engineering CI pin |
 | E2-TX-15 implementation Draft / CI pin | Draft [#250](https://github.com/sepehrraeisi/ZAR/pull/250); historical exact-engineering CI pin Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…`; historical correction exact-engineering CI pin Draft [#252](https://github.com/sepehrraeisi/ZAR/pull/252) @ `cc9fd1f…`; residual exact-engineering CI pin Draft [#253](https://github.com/sepehrraeisi/ZAR/pull/253) @ `550320b…` |
 | E2-TX-14 residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
 | E2-TX-14 residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` — records evidence SHA `30ca824…`; docs-only; not a recursive CI pin |
