@@ -52,8 +52,8 @@
 | Residual exact-engineering CI pin | Draft [#247](https://github.com/sepehrraeisi/ZAR/pull/247) @ `bc40df5…` — preserved |
 | Final-narrow residual engineering SHA | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` |
 | Final-narrow residual engineering tree | `a1531f3dbe8ed4d4a4f9a3ec4ba238937c983be0` |
-| Final-narrow residual evidence documentation SHA | recorded by the following documentation pointer commit |
-| Final-narrow residual documentation pointer | recorded by the following documentation pointer commit |
+| Final-narrow residual evidence documentation SHA | `39b79db9918dd9747d04e55fd7ee395581daa078` — recorded by this pointer commit |
+| Final-narrow residual documentation pointer | recorded by the following honesty tip |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
 | Final-narrow exact-engineering CI pin (do not merge) | Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…`, base `feature/e2c2-exact-weight-quotation` |
