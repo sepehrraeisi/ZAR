@@ -34,7 +34,10 @@ void main() {
   }
 
   ZarPocketBaseClient clientFor({String? token}) {
-    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false);
+    final client = ZarPocketBaseClient(
+      baseUrl: pb!.baseUrl,
+      requireHttps: false,
+    );
     client.authToken = token ?? pb!.token;
     return client;
   }
@@ -220,7 +223,8 @@ void main() {
     for (final raw in (mid['obligations'] as List)) {
       final map = Map<String, Object?>.from(raw as Map);
       final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
-      if ('${data['assetIdentityKey'] ?? data['assetIdentity']}' == 'gold:750' &&
+      if ('${data['assetIdentityKey'] ?? data['assetIdentity']}' ==
+              'gold:750' &&
           '${data['linkedTradeId'] ?? ''}' == 'tx15-http-sale') {
         obligationId = '${map['id']}';
       }
@@ -317,10 +321,7 @@ void main() {
     );
     final after = await remote.fetchAccountingSnapshot();
     expect(financialIdentity(after), before);
-    expect(
-      (after['stocktakeObservations'] as List?) ?? const [],
-      hasLength(2),
-    );
+    expect((after['stocktakeObservations'] as List?) ?? const [], hasLength(2));
   }, timeout: const Timeout(Duration(minutes: 4)));
 
   test('HTTP workspace isolation on one disposable PocketBase', () async {
@@ -350,7 +351,10 @@ void main() {
     final own = await remoteFor().fetchAccountingSnapshot();
     expect((own['stocktakeObservations'] as List?) ?? const [], isEmpty);
     final foreignSnap = await otherRemote.fetchAccountingSnapshot();
-    expect((foreignSnap['stocktakeObservations'] as List?) ?? const [], isEmpty);
+    expect(
+      (foreignSnap['stocktakeObservations'] as List?) ?? const [],
+      isEmpty,
+    );
 
     final member = await pb!.createNonOwnerMember();
     final memberRemote = remoteFor(
@@ -368,7 +372,10 @@ void main() {
     );
     final afterMember = await memberRemote.fetchAccountingSnapshot();
     expect(financialIdentity(afterMember), beforeMember);
-    expect((afterMember['stocktakeObservations'] as List?) ?? const [], isEmpty);
+    expect(
+      (afterMember['stocktakeObservations'] as List?) ?? const [],
+      isEmpty,
+    );
   }, timeout: const Timeout(Duration(minutes: 4)));
 
   test('R1 HTTP complete basis beyond 5000 movements is 100g', () async {
@@ -468,7 +475,8 @@ void main() {
       final map = Map<String, Object?>.from(raw as Map);
       final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
       if ('${data['linkedTradeId'] ?? ''}' == 'tx15-http-before-sale' &&
-          '${data['assetIdentityKey'] ?? data['assetIdentity']}' == 'gold:750') {
+          '${data['assetIdentityKey'] ?? data['assetIdentity']}' ==
+              'gold:750') {
         obligationId = '${map['id']}';
       }
     }
@@ -494,7 +502,10 @@ void main() {
     );
     final afterReject = await remote.fetchAccountingSnapshot();
     expect(financialIdentity(afterReject), before);
-    expect((afterReject['stocktakeObservations'] as List?) ?? const [], isEmpty);
+    expect(
+      (afterReject['stocktakeObservations'] as List?) ?? const [],
+      isEmpty,
+    );
     final fresh = await remote.syncStocktakeObserve(
       observeBody(
         observed: '74.500',
@@ -513,118 +524,161 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 4)));
 
-  test('R2 HTTP identity and precision negatives plus exact difference', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remote = remoteFor();
-    Future<void> reject(Map<String, Object?> body) {
-      return expectLater(
-        remote.syncStocktakeObserve(body),
-        throwsA(isA<ZarPocketBaseException>()),
+  test(
+    'R2 HTTP identity and precision negatives plus exact difference',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      Future<void> reject(Map<String, Object?> body) {
+        return expectLater(
+          remote.syncStocktakeObserve(body),
+          throwsA(isA<ZarPocketBaseException>()),
+        );
+      }
+
+      await reject(
+        observeBody(asset: 'gold:750:other', key: 'http-gold-other'),
       );
-    }
+      await reject(
+        observeBody(
+          asset: 'jewelry:piece:',
+          unit: 'piece',
+          observed: '0',
+          key: 'http-jwl-empty',
+        ),
+      );
+      await reject(
+        observeBody(
+          asset: 'mgold:piece:a:b',
+          unit: 'piece',
+          observed: '0',
+          key: 'http-mg-colon',
+        ),
+      );
+      final precise = await remote.syncStocktakeObserve(
+        observeBody(observed: '0.000000000000001', key: 'http-precise'),
+      );
+      expect(
+        '${(precise['observation'] as Map)['difference']}',
+        '-74.999999999999999',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
-    await reject(observeBody(asset: 'gold:750:other', key: 'http-gold-other'));
-    await reject(
-      observeBody(
-        asset: 'jewelry:piece:',
-        unit: 'piece',
-        observed: '0',
-        key: 'http-jwl-empty',
-      ),
-    );
-    await reject(
-      observeBody(
-        asset: 'mgold:piece:a:b',
-        unit: 'piece',
-        observed: '0',
-        key: 'http-mg-colon',
-      ),
-    );
-    final precise = await remote.syncStocktakeObserve(
-      observeBody(
-        observed: '0.000000000000001',
-        key: 'http-precise',
-      ),
-    );
-    expect(
-      '${(precise['observation'] as Map)['difference']}',
-      '-74.999999999999999',
-    );
-  }, timeout: const Timeout(Duration(minutes: 4)));
-
-  test('R4 identical logical key in two workspaces stays independent', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final other = await pb!.createAdditionalAuthorizedWorkspace(
-      cashboxId: 'vitrine1ws2',
-      personIds: const ['custws2'],
-    );
-    final otherRemote = remoteFor(
-      token: other.token,
-      workspaceId: other.workspaceId,
-    );
-    await post(
-      otherRemote,
-      key: 'tx15-http-cash-ws2',
-      type: 'contribution',
-      payload: {'amountToman': '100000000', 'cashboxId': 'vitrine1ws2'},
-    );
-    await post(
-      otherRemote,
-      key: 'tx15-http-open-ws2',
-      type: 'openingInventory',
-      payload: {
-        'assetIdentityKey': 'gold:750',
-        'quantity': '75.000',
-        'carryingCostToman': '1500000000',
-        'cashboxId': 'vitrine1ws2',
-      },
-      at: openingAt.add(const Duration(minutes: 1)),
-    );
-    const shared = 'tx15-shared-logical-key';
-    final first = await remoteFor().syncStocktakeObserve(
-      observeBody(key: shared),
-    );
-    final second = await otherRemote.syncStocktakeObserve(
-      observeBody(
-        key: shared,
-        workspaceId: other.workspaceId,
+  test(
+    'R4 identical logical key in two workspaces stays independent',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final other = await pb!.createAdditionalAuthorizedWorkspace(
         cashboxId: 'vitrine1ws2',
-      ),
-    );
-    final firstId = '${(first['observation'] as Map)['observationId']}';
-    final secondId = '${(second['observation'] as Map)['observationId']}';
-    expect(firstId, isNot(secondId));
-    expect(
-      ((await remoteFor().fetchAccountingSnapshot())['stocktakeObservations']
-              as List)
-          .length,
-      1,
-    );
-    expect(
-      ((await otherRemote.fetchAccountingSnapshot())['stocktakeObservations']
-              as List)
-          .length,
-      1,
-    );
-  }, timeout: const Timeout(Duration(minutes: 4)));
+        personIds: const ['custws2'],
+      );
+      final otherRemote = remoteFor(
+        token: other.token,
+        workspaceId: other.workspaceId,
+      );
+      await post(
+        otherRemote,
+        key: 'tx15-http-cash-ws2',
+        type: 'contribution',
+        payload: {'amountToman': '100000000', 'cashboxId': 'vitrine1ws2'},
+      );
+      await post(
+        otherRemote,
+        key: 'tx15-http-open-ws2',
+        type: 'openingInventory',
+        payload: {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '75.000',
+          'carryingCostToman': '1500000000',
+          'cashboxId': 'vitrine1ws2',
+        },
+        at: openingAt.add(const Duration(minutes: 1)),
+      );
+      const shared = 'tx15-shared-logical-key';
+      final first = await remoteFor().syncStocktakeObserve(
+        observeBody(key: shared),
+      );
+      final second = await otherRemote.syncStocktakeObserve(
+        observeBody(
+          key: shared,
+          workspaceId: other.workspaceId,
+          cashboxId: 'vitrine1ws2',
+        ),
+      );
+      final firstId = '${(first['observation'] as Map)['observationId']}';
+      final secondId = '${(second['observation'] as Map)['observationId']}';
+      expect(firstId, isNot(secondId));
+      expect(
+        ((await remoteFor().fetchAccountingSnapshot())['stocktakeObservations']
+                as List)
+            .length,
+        1,
+      );
+      expect(
+        ((await otherRemote.fetchAccountingSnapshot())['stocktakeObservations']
+                as List)
+            .length,
+        1,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
-  test('concurrent later sale does not rewrite historical observation', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remote = remoteFor();
-    await Future.wait([
-      remote.syncStocktakeObserve(observeBody(key: 'tx15-http-race')),
-      post(
+  test(
+    'concurrent later sale does not rewrite historical observation',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      await Future.wait([
+        remote.syncStocktakeObserve(observeBody(key: 'tx15-http-race')),
+        post(
+          remote,
+          key: 'tx15-http-race-sale',
+          type: 'tradeAgreement',
+          payload: {
+            'personId': 'cust-f9',
+            'side': 'sell',
+            'assetIdentityKey': 'gold:750',
+            'quantity': '1.000',
+            'amountToman': '25000000',
+            'tradeId': 'tx15-http-race-sale',
+          },
+          at: later,
+        ),
+      ]);
+      final snap = await remote.fetchAccountingSnapshot();
+      final row = observationData(
+        (snap['stocktakeObservations'] as List).first,
+      );
+      expect('${row['bookQuantity']}', anyOf('75', '75.000'));
+      expect('${row['observedQuantity']}', anyOf('74.5', '74.500'));
+      expect('${row['cutoffAt']}', cutoff.toIso8601String());
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'R1 HTTP concurrent before-cutoff delivery never accepts stale 75g',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      await post(
         remote,
-        key: 'tx15-http-race-sale',
+        key: 'tx15-http-race-sale-before',
         type: 'tradeAgreement',
         payload: {
           'personId': 'cust-f9',
@@ -632,87 +686,65 @@ void main() {
           'assetIdentityKey': 'gold:750',
           'quantity': '1.000',
           'amountToman': '25000000',
-          'tradeId': 'tx15-http-race-sale',
+          'tradeId': 'tx15-http-race-sale-before',
         },
-        at: later,
-      ),
-    ]);
-    final snap = await remote.fetchAccountingSnapshot();
-    final row = observationData((snap['stocktakeObservations'] as List).first);
-    expect('${row['bookQuantity']}', anyOf('75', '75.000'));
-    expect('${row['observedQuantity']}', anyOf('74.5', '74.500'));
-    expect('${row['cutoffAt']}', cutoff.toIso8601String());
-  }, timeout: const Timeout(Duration(minutes: 3)));
-
-  test('R1 HTTP concurrent before-cutoff delivery never accepts stale 75g', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remote = remoteFor();
-    await post(
-      remote,
-      key: 'tx15-http-race-sale-before',
-      type: 'tradeAgreement',
-      payload: {
-        'personId': 'cust-f9',
-        'side': 'sell',
-        'assetIdentityKey': 'gold:750',
-        'quantity': '1.000',
-        'amountToman': '25000000',
-        'tradeId': 'tx15-http-race-sale-before',
-      },
-      at: cutoff.subtract(const Duration(minutes: 2)),
-    );
-    final mid = await remote.fetchAccountingSnapshot();
-    String? obligationId;
-    for (final raw in (mid['obligations'] as List)) {
-      final map = Map<String, Object?>.from(raw as Map);
-      final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
-      if ('${data['linkedTradeId'] ?? ''}' == 'tx15-http-race-sale-before' &&
-          '${data['assetIdentityKey'] ?? data['assetIdentity']}' == 'gold:750') {
-        obligationId = '${map['id']}';
+        at: cutoff.subtract(const Duration(minutes: 2)),
+      );
+      final mid = await remote.fetchAccountingSnapshot();
+      String? obligationId;
+      for (final raw in (mid['obligations'] as List)) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['linkedTradeId'] ?? ''}' == 'tx15-http-race-sale-before' &&
+            '${data['assetIdentityKey'] ?? data['assetIdentity']}' ==
+                'gold:750') {
+          obligationId = '${map['id']}';
+        }
       }
-    }
-    expect(obligationId, isNotNull);
-    Object? observeError;
-    await Future.wait([
-      remote
-          .syncStocktakeObserve(
-            observeBody(book: '75', key: 'tx15-http-move-race'),
-          )
-          .then((_) {}, onError: (Object error) {
-            observeError = error;
-          }),
-      post(
-        remote,
-        key: 'tx15-http-race-dlv-before',
-        type: 'delivery',
-        payload: {
-          'obligationId': obligationId,
-          'quantity': '1.000',
-          'cashboxId': 'vitrine-1',
-          'transferControl': true,
-        },
-        at: cutoff.subtract(const Duration(minutes: 1)),
-      ),
-    ]);
-    final snap = await remote.fetchAccountingSnapshot();
-    final observations = (snap['stocktakeObservations'] as List?) ?? const [];
-    if (observations.isEmpty) {
-      expect(observeError, isNotNull);
-    } else {
-      final row = observationData(observations.first);
-      expect('${row['bookQuantity']}', isNot(anyOf('74', '74.000')));
-      expect('${row['bookQuantity']}', anyOf('75', '75.000'));
-    }
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(book: '75', key: 'tx15-http-after-race-stale'),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-  }, timeout: const Timeout(Duration(minutes: 4)));
+      expect(obligationId, isNotNull);
+      Object? observeError;
+      await Future.wait([
+        remote
+            .syncStocktakeObserve(
+              observeBody(book: '75', key: 'tx15-http-move-race'),
+            )
+            .then(
+              (_) {},
+              onError: (Object error) {
+                observeError = error;
+              },
+            ),
+        post(
+          remote,
+          key: 'tx15-http-race-dlv-before',
+          type: 'delivery',
+          payload: {
+            'obligationId': obligationId,
+            'quantity': '1.000',
+            'cashboxId': 'vitrine-1',
+            'transferControl': true,
+          },
+          at: cutoff.subtract(const Duration(minutes: 1)),
+        ),
+      ]);
+      final snap = await remote.fetchAccountingSnapshot();
+      final observations = (snap['stocktakeObservations'] as List?) ?? const [];
+      if (observations.isEmpty) {
+        expect(observeError, isNotNull);
+      } else {
+        final row = observationData(observations.first);
+        expect('${row['bookQuantity']}', isNot(anyOf('74', '74.000')));
+        expect('${row['bookQuantity']}', anyOf('75', '75.000'));
+      }
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(book: '75', key: 'tx15-http-after-race-stale'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
   test('same-key conflicting HTTP replay is rejected', () async {
     await skipOrFailIfNoPb();
@@ -761,171 +793,369 @@ void main() {
     }
   }
 
-  test('R1a HTTP orphan and missing quantityDelta fail closed in both scopes', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remote = remoteFor();
-    final eventId = await openingEventId(remote);
-    await insertLabMovement(
-      id: 'tx15orphanmv0001',
-      data: {
-        'eventId': 'missingevent0001',
-        'cashboxId': 'vitrine-1',
-        'assetIdentity': 'gold:750',
-        'quantityDelta': '25.000',
-        'ownership': 'owned',
-        'effectiveAt': cutoff
-            .subtract(const Duration(minutes: 1))
-            .toIso8601String(),
-      },
-    );
-    final beforeOrphan = financialIdentity(await remote.fetchAccountingSnapshot());
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(
-          observed: '74.500',
-          key: 'tx15-http-orphan-op',
-          effectScope: 'operational',
-        ),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(observed: '74.500', key: 'tx15-http-orphan-cf'),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    expect(
-      financialIdentity(await remote.fetchAccountingSnapshot()),
-      beforeOrphan,
-    );
-    expect(
-      ((await remote.fetchAccountingSnapshot())['stocktakeObservations'] as List?) ??
-          const [],
-      isEmpty,
-    );
-
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remoteDelta = remoteFor();
-    final openId = await openingEventId(remoteDelta);
-    await insertLabMovement(
-      id: 'tx15missdelta001',
-      data: {
-        'eventId': openId,
-        'cashboxId': 'vitrine-1',
-        'assetIdentity': 'gold:750',
-        'ownership': 'owned',
-        'effectiveAt': cutoff
-            .subtract(const Duration(minutes: 1))
-            .toIso8601String(),
-      },
-    );
-    final beforeDelta = financialIdentity(
-      await remoteDelta.fetchAccountingSnapshot(),
-    );
-    await expectLater(
-      remoteDelta.syncStocktakeObserve(
-        observeBody(
-          key: 'tx15-http-delta-op',
-          effectScope: 'operational',
-        ),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    await expectLater(
-      remoteDelta.syncStocktakeObserve(observeBody(key: 'tx15-http-delta-cf')),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    expect(
-      financialIdentity(await remoteDelta.fetchAccountingSnapshot()),
-      beforeDelta,
-    );
-    expect(eventId, isNotEmpty);
-
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remoteStatus = remoteFor();
-    final statusEventId = await openingEventId(remoteStatus);
-    final statusDbPath =
-        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
-    final statusDb = sqlite3.open(statusDbPath);
-    try {
-      final rows = statusDb.select(
-        'SELECT data FROM zar_accounting_events WHERE id = ?',
-        [statusEventId],
+  test(
+    'R1a HTTP orphan and missing quantityDelta fail closed in both scopes',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final eventId = await openingEventId(remote);
+      await insertLabMovement(
+        id: 'tx15orphanmv0001',
+        data: {
+          'eventId': 'missingevent0001',
+          'cashboxId': 'vitrine-1',
+          'assetIdentity': 'gold:750',
+          'quantityDelta': '25.000',
+          'ownership': 'owned',
+          'effectiveAt': cutoff
+              .subtract(const Duration(minutes: 1))
+              .toIso8601String(),
+        },
       );
-      final data = Map<String, Object?>.from(
-        jsonDecode('${rows.first['data']}') as Map,
+      final beforeOrphan = financialIdentity(
+        await remote.fetchAccountingSnapshot(),
       );
-      data['syncStatus'] = 'not-a-status';
-      statusDb.execute(
-        'UPDATE zar_accounting_events SET data = ? WHERE id = ?',
-        [jsonEncode(data), statusEventId],
-      );
-    } finally {
-      statusDb.close();
-    }
-    final beforeStatus = financialIdentity(
-      await remoteStatus.fetchAccountingSnapshot(),
-    );
-    await expectLater(
-      remoteStatus.syncStocktakeObserve(
-        observeBody(key: 'tx15-http-status-op', effectScope: 'operational'),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    await expectLater(
-      remoteStatus.syncStocktakeObserve(observeBody(key: 'tx15-http-status-cf')),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    expect(
-      financialIdentity(await remoteStatus.fetchAccountingSnapshot()),
-      beforeStatus,
-    );
-  }, timeout: const Timeout(Duration(minutes: 8)));
-
-  test('R4a HTTP contradictory replay difference unit and scope are rejected', () async {
-    await skipOrFailIfNoPb();
-    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
-    await startLab();
-    await seedTillAndOpening(clientFor());
-    final remote = remoteFor();
-    final original = await remote.syncStocktakeObserve(
-      observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r4a'),
-    );
-    final before = financialIdentity(await remote.fetchAccountingSnapshot());
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(
-          book: '75',
-          difference: '99',
-          key: 'tx15-http-r4a',
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(
+            observed: '74.500',
+            key: 'tx15-http-orphan-op',
+            effectScope: 'operational',
+          ),
         ),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(unit: 'piece', key: 'tx15-http-r4a'),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    await expectLater(
-      remote.syncStocktakeObserve(
-        observeBody(key: 'tx15-http-bad-scope', effectScope: 'definite'),
-      ),
-      throwsA(isA<ZarPocketBaseException>()),
-    );
-    final snap = await remote.fetchAccountingSnapshot();
-    expect(financialIdentity(snap), before);
-    final row = observationData((snap['stocktakeObservations'] as List).single);
-    expect('${row['observationId']}', '${(original['observation'] as Map)['observationId']}');
-    expect('${row['difference']}', anyOf('-0.5', '-0.500'));
-  }, timeout: const Timeout(Duration(minutes: 4)));
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(observed: '74.500', key: 'tx15-http-orphan-cf'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        financialIdentity(await remote.fetchAccountingSnapshot()),
+        beforeOrphan,
+      );
+      expect(
+        ((await remote.fetchAccountingSnapshot())['stocktakeObservations']
+                as List?) ??
+            const [],
+        isEmpty,
+      );
+
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remoteDelta = remoteFor();
+      final openId = await openingEventId(remoteDelta);
+      await insertLabMovement(
+        id: 'tx15missdelta001',
+        data: {
+          'eventId': openId,
+          'cashboxId': 'vitrine-1',
+          'assetIdentity': 'gold:750',
+          'ownership': 'owned',
+          'effectiveAt': cutoff
+              .subtract(const Duration(minutes: 1))
+              .toIso8601String(),
+        },
+      );
+      final beforeDelta = financialIdentity(
+        await remoteDelta.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        remoteDelta.syncStocktakeObserve(
+          observeBody(key: 'tx15-http-delta-op', effectScope: 'operational'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remoteDelta.syncStocktakeObserve(
+          observeBody(key: 'tx15-http-delta-cf'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        financialIdentity(await remoteDelta.fetchAccountingSnapshot()),
+        beforeDelta,
+      );
+      expect(eventId, isNotEmpty);
+
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remoteStatus = remoteFor();
+      final statusEventId = await openingEventId(remoteStatus);
+      final statusDbPath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+      final statusDb = sqlite3.open(statusDbPath);
+      try {
+        final rows = statusDb.select(
+          'SELECT data FROM zar_accounting_events WHERE id = ?',
+          [statusEventId],
+        );
+        final data = Map<String, Object?>.from(
+          jsonDecode('${rows.first['data']}') as Map,
+        );
+        data['syncStatus'] = 'not-a-status';
+        statusDb.execute(
+          'UPDATE zar_accounting_events SET data = ? WHERE id = ?',
+          [jsonEncode(data), statusEventId],
+        );
+      } finally {
+        statusDb.close();
+      }
+      final beforeStatus = financialIdentity(
+        await remoteStatus.fetchAccountingSnapshot(),
+      );
+      await expectLater(
+        remoteStatus.syncStocktakeObserve(
+          observeBody(key: 'tx15-http-status-op', effectScope: 'operational'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remoteStatus.syncStocktakeObserve(
+          observeBody(key: 'tx15-http-status-cf'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      expect(
+        financialIdentity(await remoteStatus.fetchAccountingSnapshot()),
+        beforeStatus,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
+
+  test(
+    'R3a-final recordedAt-only snapshot and replay corruption is rejected',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r3af'),
+      );
+      final originalRow = Map<String, Object?>.from(
+        original['observation'] as Map,
+      );
+      final before = financialIdentity(await remote.fetchAccountingSnapshot());
+      final snap = await remote.fetchAccountingSnapshot();
+      final rows = [
+        for (final raw in snap['stocktakeObservations'] as List)
+          Map<String, Object?>.from(raw as Map),
+      ];
+      final data = Map<String, Object?>.from(rows.first['data'] as Map);
+      final originalSeal = '${data['authoritySeal'] ?? ''}';
+      final originalFingerprint = '${data['payloadFingerprint'] ?? ''}';
+      data['recordedAt'] = '2030-01-01T00:00:00.000Z';
+      final dbPath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+      final labDb = sqlite3.open(dbPath);
+      try {
+        labDb.execute(
+          'UPDATE zar_accounting_stocktake_observations SET data = ? WHERE id = ?',
+          [jsonEncode(data), '${rows.first['id']}'],
+        );
+      } finally {
+        labDb.close();
+      }
+      await expectLater(
+        remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r3af'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final labDb2 = sqlite3.open(dbPath);
+      try {
+        final stored = labDb2.select(
+          'SELECT data FROM zar_accounting_stocktake_observations WHERE id = ?',
+          ['${rows.first['id']}'],
+        );
+        final storedData = jsonDecode('${stored.first['data']}') as Map;
+        expect('${storedData['recordedAt']}', '2030-01-01T00:00:00.000Z');
+        expect('${storedData['authoritySeal']}', originalSeal);
+        expect('${storedData['payloadFingerprint']}', originalFingerprint);
+        expect(
+          '${storedData['observationId']}',
+          '${originalRow['observationId']}',
+        );
+      } finally {
+        labDb2.close();
+      }
+      expect(before, isNotEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4a-final fresh POST contradictory captureBasis is rejected before commit',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final before = await remote.fetchAccountingSnapshot();
+      final body = observeBody(
+        book: '75',
+        difference: '-0.5',
+        key: 'tx15-http-r4af-a',
+      );
+      body['captureBasis'] = ['key-other'];
+      await expectLater(
+        remote.syncStocktakeObserve(body),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final after = await remote.fetchAccountingSnapshot();
+      expect((after['stocktakeObservations'] as List), isEmpty);
+      expect(financialIdentity(after), financialIdentity(before));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4a-final captureBasis-only replay with original fingerprint is rejected',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r4af-c'),
+      );
+      final originalRow = Map<String, Object?>.from(
+        original['observation'] as Map,
+      );
+      final before = financialIdentity(await remote.fetchAccountingSnapshot());
+      final replay = observeBody(
+        book: '75',
+        difference: '-0.5',
+        key: 'tx15-http-r4af-c',
+      );
+      replay['payloadFingerprint'] = originalRow['payloadFingerprint'];
+      replay['captureBasis'] = ['key-other'];
+      await expectLater(
+        remote.syncStocktakeObserve(replay),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final snap = await remote.fetchAccountingSnapshot();
+      expect((snap['stocktakeObservations'] as List).length, 1);
+      final row = observationData(
+        (snap['stocktakeObservations'] as List).single,
+      );
+      expect('${row['observationId']}', '${originalRow['observationId']}');
+      expect(
+        '${row['payloadFingerprint']}',
+        '${originalRow['payloadFingerprint']}',
+      );
+      expect('${row['recordedAt']}', '${originalRow['recordedAt']}');
+      expect(financialIdentity(snap), before);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4a-final exact replay after later movement keeps original committed basis',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r4af-f'),
+      );
+      final originalRow = Map<String, Object?>.from(
+        original['observation'] as Map,
+      );
+      await post(
+        remote,
+        key: 'tx15-http-r4af-f-plus',
+        type: 'openingInventory',
+        payload: {
+          'assetIdentityKey': 'gold:750',
+          'quantity': '25.000',
+          'carryingCostToman': '500000000',
+          'cashboxId': 'vitrine-1',
+        },
+        at: cutoff.subtract(const Duration(minutes: 2)),
+      );
+      final replayBody = observeBody(
+        book: '75',
+        difference: '-0.5',
+        key: 'tx15-http-r4af-f',
+      );
+      replayBody['payloadFingerprint'] = originalRow['payloadFingerprint'];
+      replayBody['captureBasis'] = originalRow['captureBasis'];
+      final replay = await remote.syncStocktakeObserve(replayBody);
+      expect(replay['replayed'], isTrue);
+      final replayRow = Map<String, Object?>.from(replay['observation'] as Map);
+      expect('${replayRow['bookQuantity']}', anyOf('75', '75.000'));
+      expect(
+        jsonEncode(replayRow['captureBasis']),
+        jsonEncode(originalRow['captureBasis']),
+      );
+      expect('${replayRow['recordedAt']}', '${originalRow['recordedAt']}');
+      expect(
+        '${replayRow['authoritySeal']}',
+        '${originalRow['authoritySeal']}',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'R4a HTTP contradictory replay difference unit and scope are rejected',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-r4a'),
+      );
+      final before = financialIdentity(await remote.fetchAccountingSnapshot());
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(book: '75', difference: '99', key: 'tx15-http-r4a'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(unit: 'piece', key: 'tx15-http-r4a'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(key: 'tx15-http-bad-scope', effectScope: 'definite'),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final snap = await remote.fetchAccountingSnapshot();
+      expect(financialIdentity(snap), before);
+      final row = observationData(
+        (snap['stocktakeObservations'] as List).single,
+      );
+      expect(
+        '${row['observationId']}',
+        '${(original['observation'] as Map)['observationId']}',
+      );
+      expect('${row['difference']}', anyOf('-0.5', '-0.500'));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
 
   tearDown(() async {
     await pb?.close();

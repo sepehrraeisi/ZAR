@@ -245,6 +245,46 @@ function zarTx15Fingerprint(payload) {
   return $security.sha256(zarTx15CanonicalJson(payload));
 }
 
+function zarTx15SameCaptureBasis(left, right) {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+}
+
+function zarTx15SuppliedCaptureBasis(body) {
+  if (body.captureBasis == null) return null;
+  if (
+    typeof body.captureBasis === 'string' &&
+    String(body.captureBasis).trim() === ''
+  ) {
+    return null;
+  }
+  return zarTx15ParseCaptureBasis(body.captureBasis);
+}
+
+function zarTx15AuthoritySeal(data) {
+  const ms = new Date(String(data.recordedAt || '')).getTime();
+  if (isNaN(ms) || ms <= 0) {
+    throw new BadRequestError('stocktake recording time invalid.');
+  }
+  return zarTx15Fingerprint({
+    observationId: String(data.observationId || ''),
+    payloadFingerprint: String(data.payloadFingerprint || ''),
+    recordedAtMs: ms,
+  });
+}
+
+function zarTx15RequireAuthoritySeal(data) {
+  const expected = zarTx15AuthoritySeal(data);
+  if (String(data.authoritySeal || '') !== expected) {
+    throw new BadRequestError(
+      'stocktake authority seal does not match recording time.',
+    );
+  }
+}
+
 function zarTx15PieceId(raw, label) {
   const id = String(raw || '');
   if (!id || id !== id.trim() || /\s/.test(id) || id.indexOf(':') >= 0) {
@@ -647,6 +687,22 @@ function zarTx15ReplayClaimedFieldsMatch(existingData, body) {
   ) {
     return false;
   }
+  const suppliedBasis = zarTx15SuppliedCaptureBasis(body);
+  if (suppliedBasis != null) {
+    const committedBasis = zarTx15ParseCaptureBasis(
+      existingData.captureBasis || [],
+    );
+    if (!zarTx15SameCaptureBasis(suppliedBasis, committedBasis)) {
+      return false;
+    }
+  }
+  if (
+    body.authoritySeal != null &&
+    String(body.authoritySeal).trim() !== '' &&
+    String(body.authoritySeal) !== String(existingData.authoritySeal || '')
+  ) {
+    return false;
+  }
   return true;
 }
 
@@ -720,6 +776,7 @@ function zarTx15Observe(e) {
       ) {
         throw new BadRequestError('observation identity mismatch.');
       }
+      zarTx15RequireAuthoritySeal(existingData);
       if (
         zarTx15ClientReplayMatches(existingData, incoming) &&
         zarTx15ReplayClaimedFieldsMatch(existingData, body)
@@ -744,6 +801,15 @@ function zarTx15Observe(e) {
       null,
     );
     const book = basis.book;
+    const suppliedBasis = zarTx15SuppliedCaptureBasis(body);
+    if (
+      suppliedBasis != null &&
+      !zarTx15SameCaptureBasis(suppliedBasis, basis.captureBasis)
+    ) {
+      throw new BadRequestError(
+        'supplied capture basis does not match authoritative cutoff basis.',
+      );
+    }
     if (body.bookQuantity != null && String(body.bookQuantity).trim() !== '') {
       if (zarTx15CmpDecimal(body.bookQuantity, book) !== 0) {
         throw new BadRequestError('forged or stale book quantity rejected.');
@@ -790,6 +856,16 @@ function zarTx15Observe(e) {
     data.payloadFingerprint = zarTx15Fingerprint(
       zarTx15SealedFingerprintPayload(data),
     );
+    if (
+      body.payloadFingerprint != null &&
+      String(body.payloadFingerprint).trim() !== '' &&
+      String(body.payloadFingerprint) !== String(data.payloadFingerprint)
+    ) {
+      throw new BadRequestError(
+        'supplied payload fingerprint does not match authoritative seal.',
+      );
+    }
+    data.authoritySeal = zarTx15AuthoritySeal(data);
     const col = txApp.findCollectionByNameOrId(
       'zar_accounting_stocktake_observations',
     );
@@ -864,6 +940,7 @@ function zarTx15List(app, workspaceId) {
           'stocktake snapshot fingerprint does not match sealed content.',
         );
       }
+      zarTx15RequireAuthoritySeal(data);
       if (
         String(row.get('idempotencyKey') || '') !==
         String(data.idempotencyKey || '')

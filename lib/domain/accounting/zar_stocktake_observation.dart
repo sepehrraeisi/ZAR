@@ -34,6 +34,7 @@ class ZarStocktakeObservation {
     required this.effectScope,
     this.captureBasis = const [],
     this.captureBasisPresent = false,
+    this.authoritySeal = '',
   });
 
   final String observationId;
@@ -60,6 +61,10 @@ class ZarStocktakeObservation {
   final List<String> captureBasis;
   final bool captureBasisPresent;
 
+  /// Authority integrity seal over observation ID, sealed fingerprint, and
+  /// authoritative recording time. Empty until server acknowledgement.
+  final String authoritySeal;
+
   Map<String, Object?> toMap() => {
     'observationId': observationId,
     'workspaceId': workspaceId,
@@ -81,51 +86,48 @@ class ZarStocktakeObservation {
     'syncStatus': syncStatus,
     'effectScope': effectScope,
     'captureBasis': captureBasis,
+    if (authoritySeal.trim().isNotEmpty) 'authoritySeal': authoritySeal,
   };
 
-  factory ZarStocktakeObservation.fromMap(Map<String, Object?> map) =>
-      ZarStocktakeObservation(
-        observationId: '${map['observationId'] ?? map['observation_id']}',
-        workspaceId: '${map['workspaceId'] ?? map['workspace_id']}',
-        cashboxId: '${map['cashboxId'] ?? map['cashbox_id']}',
-        assetIdentityKey:
-            '${map['assetIdentityKey'] ?? map['asset_identity_key']}',
-        unit: '${map['unit'] ?? ''}',
-        ownership: ZarOwnershipKind.values.byName(
-          '${map['ownership'] ?? 'owned'}',
-        ),
-        cutoffAt: DateTime.parse(
-          '${map['cutoffAt'] ?? map['cutoff_at']}',
-        ).toUtc(),
-        bookQuantity: '${map['bookQuantity'] ?? map['book_quantity']}',
-        observedQuantity:
-            '${map['observedQuantity'] ?? map['observed_quantity']}',
-        difference: '${map['difference'] ?? ''}',
-        reason: '${map['reason'] ?? ''}',
-        actorId: '${map['actorId'] ?? map['actor_id']}',
-        permission: '${map['permission'] ?? ''}',
-        recordedAt: DateTime.parse(
-          '${map['recordedAt'] ?? map['recorded_at']}',
-        ).toUtc(),
-        idempotencyKey: '${map['idempotencyKey'] ?? map['idempotency_key']}',
-        payloadFingerprint:
-            '${map['payloadFingerprint'] ?? map['payload_fingerprint']}',
-        lineage: '${map['lineage'] ?? ''}',
-        syncStatus: '${map['syncStatus'] ?? map['sync_status'] ?? 'provisional'}',
-        effectScope: '${map['effectScope'] ?? map['effect_scope'] ?? ''}',
-        captureBasis: ZarStocktakeCapture.parseCaptureBasis(
-          map['captureBasis'] ?? map['capture_basis_json'] ?? map['capture_basis'],
-        ),
-        captureBasisPresent: () {
-          final raw =
-              map['captureBasis'] ??
-              map['capture_basis_json'] ??
-              map['capture_basis'];
-          if (raw == null) return false;
-          if (raw is String && raw.trim().isEmpty) return false;
-          return true;
-        }(),
-      );
+  factory ZarStocktakeObservation.fromMap(
+    Map<String, Object?> map,
+  ) => ZarStocktakeObservation(
+    observationId: '${map['observationId'] ?? map['observation_id']}',
+    workspaceId: '${map['workspaceId'] ?? map['workspace_id']}',
+    cashboxId: '${map['cashboxId'] ?? map['cashbox_id']}',
+    assetIdentityKey: '${map['assetIdentityKey'] ?? map['asset_identity_key']}',
+    unit: '${map['unit'] ?? ''}',
+    ownership: ZarOwnershipKind.values.byName('${map['ownership'] ?? 'owned'}'),
+    cutoffAt: DateTime.parse('${map['cutoffAt'] ?? map['cutoff_at']}').toUtc(),
+    bookQuantity: '${map['bookQuantity'] ?? map['book_quantity']}',
+    observedQuantity: '${map['observedQuantity'] ?? map['observed_quantity']}',
+    difference: '${map['difference'] ?? ''}',
+    reason: '${map['reason'] ?? ''}',
+    actorId: '${map['actorId'] ?? map['actor_id']}',
+    permission: '${map['permission'] ?? ''}',
+    recordedAt: DateTime.parse(
+      '${map['recordedAt'] ?? map['recorded_at']}',
+    ).toUtc(),
+    idempotencyKey: '${map['idempotencyKey'] ?? map['idempotency_key']}',
+    payloadFingerprint:
+        '${map['payloadFingerprint'] ?? map['payload_fingerprint']}',
+    lineage: '${map['lineage'] ?? ''}',
+    syncStatus: '${map['syncStatus'] ?? map['sync_status'] ?? 'provisional'}',
+    effectScope: '${map['effectScope'] ?? map['effect_scope'] ?? ''}',
+    captureBasis: ZarStocktakeCapture.parseCaptureBasis(
+      map['captureBasis'] ?? map['capture_basis_json'] ?? map['capture_basis'],
+    ),
+    captureBasisPresent: () {
+      final raw =
+          map['captureBasis'] ??
+          map['capture_basis_json'] ??
+          map['capture_basis'];
+      if (raw == null) return false;
+      if (raw is String && raw.trim().isEmpty) return false;
+      return true;
+    }(),
+    authoritySeal: '${map['authoritySeal'] ?? map['authority_seal'] ?? ''}',
+  );
 }
 
 class ZarStocktakeCaptureRequest {
@@ -205,10 +207,7 @@ abstract final class ZarStocktakeCapture {
       if (fineness == 'unknown' || fineness.trim().isEmpty) {
         throw const FormatException('عیار فلز برای شمارش الزامی است.');
       }
-      ZarExactMoneyAndMetal.pureGoldGrams(
-        weightGrams: '1',
-        fineness: fineness,
-      );
+      ZarExactMoneyAndMetal.pureGoldGrams(weightGrams: '1', fineness: fineness);
     }
     return identity;
   }
@@ -319,6 +318,18 @@ abstract final class ZarStocktakeCapture {
     }
     keys.sort();
     return List<String>.unmodifiable(keys);
+  }
+
+  static String authoritySealFor({
+    required String observationId,
+    required String payloadFingerprint,
+    required DateTime recordedAt,
+  }) {
+    return fingerprint({
+      'observationId': observationId,
+      'payloadFingerprint': payloadFingerprint,
+      'recordedAtMs': recordedAt.toUtc().millisecondsSinceEpoch,
+    });
   }
 
   static String fingerprint(Map<String, Object?> payload) {
@@ -569,9 +580,8 @@ abstract final class ZarStocktakeCapture {
         continue;
       }
     }
-    final identities = [
-      for (final key in keys) ZarAssetIdentity.parse(key),
-    ]..sort((a, b) => a.key.compareTo(b.key));
+    final identities = [for (final key in keys) ZarAssetIdentity.parse(key)]
+      ..sort((a, b) => a.key.compareTo(b.key));
     return identities;
   }
 
@@ -638,7 +648,9 @@ abstract final class ZarStocktakeCapture {
               request.claimedDifference!.trim(),
             ).toString() !=
             ZarExactDecimal.parseSigned(difference).toString()) {
-      throw const FormatException('اختلاف ارسالی با شمارش مشاهده‌ای هم‌خوان نیست.');
+      throw const FormatException(
+        'اختلاف ارسالی با شمارش مشاهده‌ای هم‌خوان نیست.',
+      );
     }
     final recordedAt = (request.recordedAt ?? DateTime.now()).toUtc();
     final canonicalId = observationIdFor(
@@ -700,6 +712,14 @@ abstract final class ZarStocktakeCapture {
       effectScope: sealed.effectScope,
       captureBasis: sealed.captureBasis,
       captureBasisPresent: true,
+      authoritySeal:
+          sealed.syncStatus == ZarAccountingLedgerStore.syncAcknowledged
+          ? authoritySealFor(
+              observationId: sealed.observationId,
+              payloadFingerprint: fingerprint(sealedFingerprintPayload(sealed)),
+              recordedAt: sealed.recordedAt,
+            )
+          : '',
     );
   }
 
@@ -768,6 +788,19 @@ abstract final class ZarStocktakeCapture {
       throw const FormatException(
         'اثرانگشت انبارگردانی با محتوای مهرشده هم‌خوان نیست.',
       );
+    }
+    if (row.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+      final expectedSeal = authoritySealFor(
+        observationId: row.observationId,
+        payloadFingerprint: row.payloadFingerprint,
+        recordedAt: row.recordedAt,
+      );
+      if (row.authoritySeal.trim().isEmpty ||
+          row.authoritySeal != expectedSeal) {
+        throw const FormatException(
+          'مهر مرجع زمان ثبت مشاهده تأییدشده با محتوای ذخیره‌شده هم‌خوان نیست.',
+        );
+      }
     }
   }
 

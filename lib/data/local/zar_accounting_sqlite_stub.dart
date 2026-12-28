@@ -421,10 +421,12 @@ class ZarAccountingSqlite {
     required String idempotencyKey,
     DateTime? recordedAt,
     List<String>? captureBasis,
+    String? authoritySeal,
   }) => _webUnavailable();
 
-  Map<String, Object?> dumpStocktakeServerPayload(ZarStocktakeObservation row) =>
-      _webUnavailable();
+  Map<String, Object?> dumpStocktakeServerPayload(
+    ZarStocktakeObservation row,
+  ) => _webUnavailable();
 }
 
 /// Minimal stand-in for sqlite3 [Database] member access on web.
