@@ -998,6 +998,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       validateDurableMeltedBindings(targetWorkspaceId);
       _validateDurableJewelryInventoryCostAndGl(targetWorkspaceId);
       _validateDurableE2hInstruments(targetWorkspaceId);
+      _assertDurableTx14Lineage(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -7585,6 +7586,53 @@ WHERE obligation_id = ? AND workspace_id = ?
 
   /// E2-B3: authoritative durable catalog + pricing for purchase binding.
   ///
+  ({
+    ZarManufacturedPieceRecord catalogPiece,
+    ZarManufacturedPricingSnapshot pricingSnapshot,
+  })
+  _resolveTx14IntegrityBinding({
+    required String workspaceId,
+    required String identityKey,
+    required String pricingSnapshotId,
+  }) {
+    final ws = workspaceId.trim();
+    final ik = identityKey.trim();
+    final sid = pricingSnapshotId.trim();
+    final catalog = _hydrateManufacturedCatalogRecords(ws);
+    final piece = catalog[ik];
+    if (piece == null) {
+      throw const FormatException(
+        'قطعه در کاتالوگ مهرشده یافت نشد؛ بازسازی TX-14 متوقف شد.',
+      );
+    }
+    if (piece.workspaceId.trim() != ws) {
+      throw const FormatException('قطعه متعلق به فضای کاری دیگری است.');
+    }
+    final rows = _db.select(
+      '''SELECT $_pricingSnapshotSelectCols
+         FROM zar_acct_mgold_pricing_snapshots
+         WHERE workspace_id = ? AND snapshot_id = ?''',
+      [ws, sid],
+    );
+    if (rows.isEmpty) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت مهرشده یافت نشد؛ بازسازی TX-14 متوقف شد.',
+      );
+    }
+    final snapshot = _validatePricingSnapshotRow(rows.first);
+    if (snapshot.identityKey != ik) {
+      throw const FormatException(
+        'اسنپ‌شات قیمت به قطعهٔ دیگری پیوند خورده است.',
+      );
+    }
+    zarAssertPricingBoundToSealedCatalog(
+      catalogPiece: piece,
+      input: snapshot.pricing.policyInput,
+      pricing: snapshot.pricing,
+    );
+    return (catalogPiece: piece, pricingSnapshot: snapshot);
+  }
+
   /// Caller maps are ignored — both rows must exist in SQLite and pass the
   /// accepted B1/B2 hydrate / durable-row validators under [trustedPermissions].
   ({
@@ -7815,12 +7863,14 @@ WHERE obligation_id = ? AND workspace_id = ?
     );
     final priorLocal = (payload['obligationId'] as String?)?.trim() ?? '';
     payload['obligationId'] = sid;
-    final booking = payload['tx14Booking'];
-    if (booking is Map) {
-      final nextBooking = Map<String, Object?>.from(booking);
-      nextBooking['obligationId'] = sid;
-      nextBooking['eventId'] = eid;
-      payload['tx14Booking'] = nextBooking;
+    final rewrittenBooking = _rewriteTx14BookingIfProvenRemap(
+      booking: payload['tx14Booking'],
+      eventId: eid,
+      provenPriorObligationId: priorLocal,
+      nextObligationId: sid,
+    );
+    if (rewrittenBooking != null) {
+      payload['tx14Booking'] = rewrittenBooking;
     }
     payload.remove('localObligationIdPrior');
     _db.execute(
@@ -7959,12 +8009,14 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
       // Event payload mirrors transport command (no local-only keys).
       evPayload['obligationId'] = sid;
-      final booking = evPayload['tx14Booking'];
-      if (booking is Map) {
-        final nextBooking = Map<String, Object?>.from(booking);
-        nextBooking['obligationId'] = sid;
-        nextBooking['eventId'] = eid;
-        evPayload['tx14Booking'] = nextBooking;
+      final rewrittenBooking = _rewriteTx14BookingIfProvenRemap(
+        booking: evPayload['tx14Booking'],
+        eventId: eid,
+        provenPriorObligationId: local,
+        nextObligationId: sid,
+      );
+      if (rewrittenBooking != null) {
+        evPayload['tx14Booking'] = rewrittenBooking;
       }
       evPayload.remove('localObligationIdPrior');
       _db.execute(
@@ -7986,15 +8038,6 @@ WHERE obligation_id = ? AND workspace_id = ?
           eventId: eid,
           serverObligationId: sid,
           localObligationId: local,
-        );
-      }
-      final wsRows = _db.select(
-        'SELECT workspace_id FROM zar_acct_events WHERE event_id = ? LIMIT 1',
-        [eid],
-      );
-      if (wsRows.isNotEmpty) {
-        _alignTx14BookingsToNativeDeliveryObligations(
-          '${wsRows.first['workspace_id'] ?? ''}',
         );
       }
       _db.execute('COMMIT');
@@ -8509,7 +8552,6 @@ WHERE obligation_id = ? AND workspace_id = ?
         keep: keepWithNativeFulfilments,
         serverKeys: serverKeys,
       );
-      _alignTx14BookingsToNativeDeliveryObligations(workspaceId);
       _mergeInsertBackupRows({
         'c4PolicyProvenance': c4Keep['c4PolicyProvenance'],
         'costBasis': {
@@ -8537,6 +8579,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         workspaceId: workspaceId,
         eventMap: c3EventMap,
       );
+      _assertDurableTx14Lineage(workspaceId);
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -8807,13 +8850,15 @@ WHERE obligation_id = ? AND workspace_id = ?
             }
             final booking = eventPayload['tx14Booking'];
             if (booking is Map && nativeDelivery) {
-              final nextBooking = Map<String, Object?>.from(booking);
-              final booked = '${nextBooking['obligationId'] ?? ''}'.trim();
-              if (booked == oid || booked.isEmpty || booked == prior) {
-                nextBooking['obligationId'] = reminted;
+              final rewritten = _rewriteTx14BookingIfProvenRemap(
+                booking: booking,
+                eventId: eventId,
+                provenPriorObligationId: oid.isNotEmpty ? oid : prior,
+                nextObligationId: reminted,
+              );
+              if (rewritten != null) {
+                eventPayload['tx14Booking'] = rewritten;
               }
-              nextBooking['eventId'] = eventId;
-              eventPayload['tx14Booking'] = nextBooking;
             }
             eventRow['payload_json'] = jsonEncode(eventPayload);
             keepEvents[i] = eventRow;
@@ -8841,75 +8886,29 @@ WHERE obligation_id = ? AND workspace_id = ?
     };
   }
 
-  /// TX-14 booking follows the unique native manufactured deliver fulfilment.
-  /// Sibling recognized AR/AP fulfilments are never booking authority.
-  void _alignTx14BookingsToNativeDeliveryObligations(String workspaceId) {
-    final ws = workspaceId.trim();
-    if (ws.isEmpty) return;
-    final events = _db.select(
-      '''SELECT event_id, payload_json, economic_type
-         FROM zar_acct_events WHERE workspace_id = ?''',
-      [ws],
-    );
-    for (final event in events) {
-      if ('${event['economic_type'] ?? ''}' != 'delivery') continue;
-      final eventId = '${event['event_id'] ?? ''}'.trim();
-      if (eventId.isEmpty) continue;
-      Map<String, Object?> payload;
-      try {
-        payload = Map<String, Object?>.from(
-          jsonDecode('${event['payload_json'] ?? '{}'}') as Map,
-        );
-      } on Object {
-        continue;
-      }
-      final booking = payload['tx14Booking'];
-      if (booking is! Map) continue;
-      final nativeIds = <String>{};
-      final fulfilments = _db.select(
-        '''SELECT f.obligation_id, o.payload_json
-           FROM zar_acct_obligation_fulfilments f
-           JOIN zar_acct_obligations o ON o.obligation_id = f.obligation_id
-           WHERE f.workspace_id = ? AND f.event_id = ?''',
-        [ws, eventId],
-      );
-      for (final row in fulfilments) {
-        Map<String, Object?> oblPayload;
-        try {
-          oblPayload = Map<String, Object?>.from(
-            jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
-          );
-        } on Object {
-          continue;
-        }
-        final direction = '${oblPayload['direction'] ?? ''}'.trim();
-        final asset = '${oblPayload['assetIdentity'] ?? ''}'.trim();
-        final kind = '${oblPayload['economicKind'] ?? ''}'.trim();
-        if (direction != ZarObligationDirection.deliver.name) continue;
-        if (!asset.startsWith(ZarAssetIdentity.manufacturedPiecePrefix)) {
-          continue;
-        }
-        if (kind == ZarObligationEconomicKind.recognizedReceivable.name ||
-            kind == ZarObligationEconomicKind.recognizedPayable.name) {
-          continue;
-        }
-        final oid = '${row['obligation_id'] ?? ''}'.trim();
-        if (oid.isNotEmpty) nativeIds.add(oid);
-      }
-      if (nativeIds.length != 1) continue;
-      final nativeId = nativeIds.single;
-      final nextBooking = Map<String, Object?>.from(booking);
-      final booked = '${nextBooking['obligationId'] ?? ''}'.trim();
-      final bookedEvent = '${nextBooking['eventId'] ?? ''}'.trim();
-      if (booked == nativeId && bookedEvent == eventId) continue;
-      nextBooking['obligationId'] = nativeId;
-      nextBooking['eventId'] = eventId;
-      payload['tx14Booking'] = nextBooking;
-      _db.execute(
-        '''UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?''',
-        [jsonEncode(payload), eventId],
-      );
+  /// Rewrite TX-14 booking IDs only when the previous booking ID matches the
+  /// proven prior event/obligation ID. Contradictory canonical IDs stay intact
+  /// so reconstruct can freeze instead of silently healing lineage.
+  Map<String, Object?>? _rewriteTx14BookingIfProvenRemap({
+    required Object? booking,
+    required String eventId,
+    required String provenPriorObligationId,
+    required String nextObligationId,
+  }) {
+    if (booking is! Map) return null;
+    final next = Map<String, Object?>.from(booking);
+    final booked = '${next['obligationId'] ?? ''}'.trim();
+    final bookedEvent = '${next['eventId'] ?? ''}'.trim();
+    final prior = provenPriorObligationId.trim();
+    final nextId = nextObligationId.trim();
+    final eid = eventId.trim();
+    if (booked.isNotEmpty && booked == prior && nextId.isNotEmpty) {
+      next['obligationId'] = nextId;
     }
+    if (bookedEvent.isNotEmpty && bookedEvent == eid) {
+      next['eventId'] = eid;
+    }
+    return next;
   }
 
   /// Unique snapshot remint of a still-present local obligation. Fulfilment
@@ -10044,6 +10043,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         'allocatedConsiderationToman': data['allocatedConsiderationToman'],
         'pricingSnapshotId': data['pricingSnapshotId'],
         'intendedCashboxId': data['intendedCashboxId'],
+        'tx14Version': data['tx14Version'],
       };
       return {
         'obligation_id': obligationId,
@@ -10570,12 +10570,14 @@ WHERE obligation_id = ? AND workspace_id = ?
       );
       if (serverObl == resolvedServer) continue;
       serverPayload['obligationId'] = resolvedServer;
-      final booking = serverPayload['tx14Booking'];
-      if (booking is Map) {
-        final nextBooking = Map<String, Object?>.from(booking);
-        nextBooking['obligationId'] = resolvedServer;
-        nextBooking['eventId'] = serverEventId;
-        serverPayload['tx14Booking'] = nextBooking;
+      final rewrittenBooking = _rewriteTx14BookingIfProvenRemap(
+        booking: serverPayload['tx14Booking'],
+        eventId: serverEventId,
+        provenPriorObligationId: serverObl,
+        nextObligationId: resolvedServer,
+      );
+      if (rewrittenBooking != null) {
+        serverPayload['tx14Booking'] = rewrittenBooking;
       }
       row['payload_json'] = jsonEncode(serverPayload);
       final typeName = '${row['economic_type'] ?? ''}';
@@ -11517,8 +11519,11 @@ WHERE obligation_id = ? AND workspace_id = ?
       if (booking is Map) {
         final nextBooking = Map<String, Object?>.from(booking);
         final bookedEvent = '${nextBooking['eventId'] ?? ''}'.trim();
-        final mappedBooked = eventMap[bookedEvent];
-        if (mappedBooked != null) nextBooking['eventId'] = mappedBooked;
+        // Rewrite booking.eventId only when it matches the proven prior
+        // originalEventId. Contradictory canonical IDs stay intact.
+        if (bookedEvent.isNotEmpty && bookedEvent == original) {
+          nextBooking['eventId'] = mapped;
+        }
         payload['tx14Booking'] = nextBooking;
       }
       row['payload_json'] = jsonEncode(payload);
@@ -11863,6 +11868,80 @@ WHERE obligation_id = ? AND workspace_id = ?
       obligationsUpdated: receipt.obligationsUpdated,
       accounts: ensureAccounts,
       obligation: obligation,
+    );
+  }
+
+  /// Fail-closed TX-14 lineage check against durable SQLite rows.
+  /// Used before restore/snapshot commit so a rejected pull/restore leaves
+  /// prior durable identity unchanged.
+  void _assertDurableTx14Lineage(String workspaceId) {
+    if (!_workspaceHasTx14Lineage(workspaceId)) return;
+    final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
+    hydrateInto(store);
+    store.manufacturedPurchaseAuthority = _ZarTx14IntegrityAuthority(this);
+    store.manufacturedAuthSession = ZarUserPermissionSnapshot.localOwner(
+      userId: 'tx14-integrity',
+      workspaceId: workspaceId,
+    );
+    ZarManufacturedTx14Reconstruct.validate(store);
+  }
+
+  bool _workspaceHasTx14Lineage(String workspaceId) {
+    final events = _db.select(
+      'SELECT payload_json FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in events) {
+      try {
+        final payload = jsonDecode('${row['payload_json'] ?? '{}'}');
+        if (payload is Map && payload['tx14Booking'] is Map) return true;
+      } on Object {
+        // Unreadable payloads are not treated as TX-14 lineage.
+      }
+    }
+    final obligations = _db.select(
+      'SELECT payload_json FROM zar_acct_obligations WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in obligations) {
+      try {
+        final payload = jsonDecode('${row['payload_json'] ?? '{}'}');
+        if (payload is Map &&
+            '${payload['tx14Version'] ?? ''}'.trim().isNotEmpty) {
+          return true;
+        }
+      } on Object {
+        // Unreadable payloads are not treated as TX-14 lineage.
+      }
+    }
+    return false;
+  }
+}
+
+/// Internal restore/pull integrity loader. Not a user-facing catalog read
+/// and not an expansion of seed or production access.
+class _ZarTx14IntegrityAuthority implements ZarManufacturedPurchaseAuthority {
+  _ZarTx14IntegrityAuthority(this.db);
+
+  final ZarAccountingSqlite db;
+
+  @override
+  ({
+    ZarManufacturedPieceRecord catalogPiece,
+    ZarManufacturedPricingSnapshot pricingSnapshot,
+  }) resolveAuthoritativeBinding({
+    required String workspaceId,
+    required String identityKey,
+    required String pricingSnapshotId,
+    required String actorId,
+    required ZarUserPermissionSnapshot trustedPermissions,
+    Map<String, Object?>? callerCatalogPiece,
+    Map<String, Object?>? callerPricingSnapshot,
+  }) {
+    return db._resolveTx14IntegrityBinding(
+      workspaceId: workspaceId,
+      identityKey: identityKey,
+      pricingSnapshotId: pricingSnapshotId,
     );
   }
 }

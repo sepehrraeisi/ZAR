@@ -2712,6 +2712,12 @@ class ZarPostAccountingEvent {
       totalAssetQuantity: quantity,
       pricingSnapshotId: pricingSnapshotId,
       intendedCashboxId: intendedCashboxId,
+      tx14Version:
+          asset.isManufacturedGold &&
+              side == 'sell' &&
+              ZarManufacturedTx14Posting.enabled
+          ? ZarManufacturedTx14Booking.version
+          : null,
     );
     final moneyObl = ZarTradeObligation(
       obligationId: moneyOblId,

@@ -148,7 +148,10 @@ class ZarPersistentAccountingRepository {
   void _validateTx14IfBound() {
     final store = _store;
     if (store == null) return;
-    if (store.eventTx14Bookings.isNotEmpty &&
+    final hasTx14Obligation = store.obligations.values.any(
+      (o) => (o.tx14Version ?? '').trim().isNotEmpty,
+    );
+    if ((store.eventTx14Bookings.isNotEmpty || hasTx14Obligation) &&
         (store.manufacturedPurchaseAuthority == null ||
             store.manufacturedAuthSession == null)) {
       throw const FormatException(

@@ -102,7 +102,7 @@ abstract final class ZarManufacturedTx14Reconstruct {
       if (!_isManufacturedPieceDelivery(store, journal.eventId)) continue;
       final booking = store.eventTx14Bookings[journal.eventId];
       if (booking == null) {
-        if (_claimsTx14WithoutBooking(store, journal)) {
+        if (_structuredTx14SaleWithoutBooking(store, journal)) {
           throw const FormatException(
             'تبار مرجع TX-14 مفقود یا مبهم است؛ بازسازی متوقف شد.',
           );
@@ -135,22 +135,27 @@ abstract final class ZarManufacturedTx14Reconstruct {
     return false;
   }
 
-  static bool _claimsTx14WithoutBooking(
+  static bool _structuredTx14SaleWithoutBooking(
     ZarAccountingLedgerStore store,
     ZarJournalEntry journal,
   ) {
-    if (ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo)) {
-      return true;
+    final lineage = _resolveDeliveryLineage(
+      store,
+      journal,
+      freezeIfMissing: false,
+    );
+    if (lineage == null) return false;
+    if (lineage.obligation.direction != ZarObligationDirection.deliver) {
+      return false;
     }
-    for (final line in journal.lines) {
-      if (line.creditToman <= BigInt.zero) continue;
-      final acct = store.accounts[line.accountId];
-      if (acct?.code == '4500' ||
-          acct?.systemRole == ZarAccountSystemRole.revenueWage) {
-        return true;
-      }
+    final version = (lineage.obligation.tx14Version ?? '').trim();
+    if (version.isEmpty) return false;
+    if (version != ZarManufacturedTx14Booking.version) {
+      throw const FormatException(
+        'نسخه تبار TX-14 نامعتبر است؛ بازسازی متوقف شد.',
+      );
     }
-    return false;
+    return true;
   }
 
   static void _validateSaleJournal(
@@ -339,8 +344,7 @@ abstract final class ZarManufacturedTx14Reconstruct {
     }
     final booking = store.eventTx14Bookings[originalId];
     if (booking == null) {
-      if (_claimsTx14WithoutBooking(store, original) ||
-          ZarManufacturedTx14Posting.isTx14SaleJournalMemo(journal.memo)) {
+      if (_structuredTx14SaleWithoutBooking(store, original)) {
         throw const FormatException(
           'تبار مرجع TX-14 برای برگشت مفقود است؛ بازسازی متوقف شد.',
         );

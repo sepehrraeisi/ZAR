@@ -2560,6 +2560,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         assetObl.intendedCashboxId = manufacturedBind.intendedCashboxId;
         assetObl.pricingSnapshotId = manufacturedBind.snapshotId;
         assetObl.unitLabel = 'g';
+        if (side === 'sell' && zarAcctTx14.zarTx14Enabled(app)) {
+          assetObl.tx14Version = 'tx14-dev-v1';
+        }
       } else if (payload.unit || payload.unitLabel) {
         assetObl.unitLabel = String(payload.unit || payload.unitLabel);
       }
@@ -4163,6 +4166,9 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   if (obl.pricingSnapshotId) {
     oblData.pricingSnapshotId = String(obl.pricingSnapshotId);
   }
+  if (obl.tx14Version) {
+    oblData.tx14Version = String(obl.tx14Version);
+  }
   rec.set('data', oblData);
   rec.set('revision', 1);
   txApp.save(rec);
@@ -5205,6 +5211,64 @@ function injectCorruption(e) {
       throw new BadRequestError('no return journal memo found to strip.');
     }
     return e.json(200, { injected: true, kind: kind, stripped: stripped });
+  }
+  if (
+    kind === 'tx14StripBookingKeepMemoStripped' ||
+    kind === 'tx14BookingEventIdMismatch' ||
+    kind === 'tx14BookingObligationIdMismatch'
+  ) {
+    const events = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_events',
+      workspaceId,
+    ).rows;
+    let mutated = 0;
+    for (const row of events) {
+      const rec = e.app.findRecordById('zar_accounting_events', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.economicType || '') !== 'delivery') continue;
+      const payload = zarAccountingIsObject(data.payload)
+        ? Object.assign({}, data.payload)
+        : {};
+      if (!zarAccountingIsObject(payload.tx14Booking)) {
+        continue;
+      }
+      if (kind === 'tx14StripBookingKeepMemoStripped') {
+        delete payload.tx14Booking;
+      } else {
+        const booking = Object.assign({}, payload.tx14Booking);
+        if (kind === 'tx14BookingEventIdMismatch') {
+          booking.eventId = 'evt-tx14-contradictory';
+        } else {
+          booking.obligationId = 'tob-tx14-contradictory';
+        }
+        payload.tx14Booking = booking;
+      }
+      data.payload = payload;
+      rec.set('data', data);
+      e.app.save(rec);
+      mutated += 1;
+    }
+    if (kind === 'tx14StripBookingKeepMemoStripped') {
+      const journals = zarAccountingListCollection(
+        e.app,
+        'zar_accounting_journals',
+        workspaceId,
+      ).rows;
+      for (const row of journals) {
+        const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+        const data = zarAccountingPlainData(rec.get('data'));
+        const memo = String(data.memo || '');
+        if (memo.indexOf('tx14:1') < 0) continue;
+        data.memo = 'stripped';
+        rec.set('data', data);
+        e.app.save(rec);
+      }
+    }
+    if (mutated === 0) {
+      throw new BadRequestError('no TX-14 delivery booking found to mutate.');
+    }
+    return e.json(200, { injected: true, kind: kind, mutated: mutated });
   }
   throw new BadRequestError('unsupported corruption injection kind.');
 }

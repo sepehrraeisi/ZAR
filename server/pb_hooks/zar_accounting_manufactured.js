@@ -832,6 +832,12 @@ function zarManufacturedUpsertSnapshot(app, workspaceId, snapshot) {
           'pricing snapshot commercial content is immutable.',
         );
       }
+      const alreadyBound =
+        prev.tx14Bound === true || String(prev.tx14Bound || '') === 'true';
+      if (tx14On && !alreadyBound) {
+        existing.set('data', Object.assign({}, prev, { tx14Bound: true }));
+        app.save(existing);
+      }
       return { id: snapshotId, revised: false };
     }
     existing.set('data', Object.assign({}, prev, data));

@@ -1869,16 +1869,14 @@ void main() {
     }
     final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
     addTearDown(restoredDb.closeAsync);
-    restoredDb.restoreBackup(backup, targetWorkspaceId: ws);
-    final restored = ZarPersistentAccountingRepository(
-      db: restoredDb,
-      workspaceId: ws,
-      enqueueOutbox: false,
+    expect(
+      () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+      throwsFormatException,
     );
-    expect(() {
-      restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
-      restored.rehydrateFromSqlite();
-    }, throwsFormatException);
+    expect(
+      restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+      isEmpty,
+    );
   });
 
   test(
@@ -1953,17 +1951,83 @@ void main() {
       }
       final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
       addTearDown(restoredDb.closeAsync);
-      restoredDb.restoreBackup(backup, targetWorkspaceId: ws);
-      final restored = ZarPersistentAccountingRepository(
-        db: restoredDb,
-        workspaceId: ws,
-        enqueueOutbox: false,
+      expect(
+        () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+        throwsFormatException,
       );
-      expect(() {
-        restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
-        restored.bindManufacturedAuthSession(b.owner);
-        restored.rehydrateFromSqlite();
-      }, throwsFormatException);
+      expect(
+        restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'TX14-R2a wage downgrade with stripped memo and missing booking freezes',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'PM');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-PM',
+        tradeId: 'BUY-PM',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      final deliveryId = sellAndDeliver(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-sell-PM',
+        tradeId: 'SELL-PM',
+        amount: BigInt.from(11000000),
+        at: day,
+      );
+      b.db.rawDatabase.execute(
+        '''UPDATE zar_acct_journal_lines SET credit_toman = ?
+         WHERE account_id = ? AND credit_toman = ?''',
+        ['11000000', 'acct-4100', '9500000'],
+      );
+      b.db.rawDatabase.execute(
+        '''DELETE FROM zar_acct_journal_lines
+         WHERE account_id = ? AND credit_toman = ?''',
+        ['acct-4500', '1500000'],
+      );
+      b.db.rawDatabase.execute(
+        "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+        [deliveryId],
+      );
+      final rows = b.db.rawDatabase.select(
+        'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+        [deliveryId],
+      );
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${rows.first['payload_json']}') as Map,
+      );
+      payload.remove('tx14Booking');
+      b.db.rawDatabase.execute(
+        'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+        [jsonEncode(payload), deliveryId],
+      );
+      expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+
+      final backup = b.db.exportBackup(ws);
+      final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(restoredDb.closeAsync);
+      expect(
+        () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(
+        restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+        isEmpty,
+      );
     },
   );
 
@@ -2045,11 +2109,108 @@ void main() {
         'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
         [jsonEncode(payload), deliveryId],
       );
-      b.db.rawDatabase.execute(
-        "UPDATE zar_acct_journals SET memo = ? WHERE event_id = ?",
-        ['tx14:1;stripped', deliveryId],
-      );
       expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+
+      final backup = b.db.exportBackup(ws);
+      final events = (backup['events'] as Map)['rows'] as List;
+      for (final raw in events) {
+        final row = raw as Map;
+        if ('${row['event_id']}' != deliveryId) continue;
+        final restoredPayload = jsonDecode('${row['payload_json']}') as Map;
+        restoredPayload.remove('tx14Booking');
+        row['payload_json'] = jsonEncode(restoredPayload);
+      }
+      final journals = (backup['journals'] as Map)['rows'] as List;
+      for (final raw in journals) {
+        final row = raw as Map;
+        if ('${row['event_id']}' == deliveryId) row['memo'] = 'stripped';
+      }
+      final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+      addTearDown(restoredDb.closeAsync);
+      expect(
+        () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(
+        restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+        isEmpty,
+      );
+    },
+  );
+
+  test(
+    'TX14-R2a contradictory booking eventId or obligationId freezes',
+    () async {
+      Future<void> witness({required bool mutateEventId}) async {
+        final b = await boot();
+        addTearDown(b.db.closeAsync);
+        final pieceId = mutateEventId ? 'PE' : 'PO';
+        final piece = sealedPiece(pieceId: pieceId);
+        seedTx14a(db: b.db, owner: b.owner, piece: piece);
+        acquire(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-buy-$pieceId',
+          tradeId: 'BUY-$pieceId',
+          consideration: BigInt.from(12000000),
+          at: day.subtract(const Duration(hours: 3)),
+        );
+        final deliveryId = sellAndDeliver(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-sell-$pieceId',
+          tradeId: 'SELL-$pieceId',
+          amount: BigInt.from(11000000),
+          at: day,
+        );
+        final before = b.db.rawDatabase.select(
+          'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+          [deliveryId],
+        );
+        final payload = Map<String, Object?>.from(
+          jsonDecode('${before.first['payload_json']}') as Map,
+        );
+        final booking = Map<String, Object?>.from(payload['tx14Booking'] as Map);
+        if (mutateEventId) {
+          booking['eventId'] = 'evt-tx14-contradictory';
+        } else {
+          booking['obligationId'] = 'tob-tx14-contradictory';
+        }
+        payload['tx14Booking'] = booking;
+        b.db.rawDatabase.execute(
+          'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+          [jsonEncode(payload), deliveryId],
+        );
+        expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+        final after = b.db.rawDatabase.select(
+          'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+          [deliveryId],
+        );
+        final afterPayload = jsonDecode('${after.first['payload_json']}') as Map;
+        expect(
+          afterPayload['tx14Booking'],
+          payload['tx14Booking'],
+        );
+
+        final backup = b.db.exportBackup(ws);
+        final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+        addTearDown(restoredDb.closeAsync);
+        expect(
+          () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+          throwsFormatException,
+        );
+        expect(
+          restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+          isEmpty,
+        );
+      }
+
+      await witness(mutateEventId: true);
+      await witness(mutateEventId: false);
     },
   );
 
@@ -2283,17 +2444,14 @@ void main() {
       }
       final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
       addTearDown(restoredDb.closeAsync);
-      restoredDb.restoreBackup(backup, targetWorkspaceId: ws);
-      final restored = ZarPersistentAccountingRepository(
-        db: restoredDb,
-        workspaceId: ws,
-        enqueueOutbox: false,
+      expect(
+        () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+        throwsFormatException,
       );
-      expect(() {
-        restored.bootstrapLab(cashboxIds: const [cash], actorId: actor);
-        restored.bindManufacturedAuthSession(b.owner);
-        restored.rehydrateFromSqlite();
-      }, throwsFormatException);
+      expect(
+        restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+        isEmpty,
+      );
     },
   );
 

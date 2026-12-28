@@ -9,10 +9,28 @@ try {
   zarAcctMath = require('./zar_accounting_math.js');
 }
 
+function zarTx14ReadMarkerText(path) {
+  const raw = $os.readFile(path);
+  if (raw == null) return '';
+  if (typeof raw === 'string') return raw;
+  try {
+    return String(toString(raw) || '');
+  } catch (_) {
+    if (typeof raw.length === 'number') {
+      let out = '';
+      for (let i = 0; i < raw.length; i++) {
+        out += String.fromCharCode(raw[i]);
+      }
+      return out;
+    }
+    return String(raw || '');
+  }
+}
+
 function zarTx14Enabled(app) {
   try {
-    const off = String(
-      $os.readFile(app.dataDir() + '/zar_tx14_wage_discount_dev.disabled') || '',
+    const off = zarTx14ReadMarkerText(
+      app.dataDir() + '/zar_tx14_wage_discount_dev.disabled',
     );
     if (off.trim() === '1' || off.trim().toLowerCase() === 'true') return false;
   } catch (_) {}
@@ -26,7 +44,7 @@ function zarTx14Enabled(app) {
   } catch (_) {}
   try {
     const marker = app.dataDir() + '/zar_tx14_wage_discount_dev.enabled';
-    const raw = String($os.readFile(marker) || '');
+    const raw = zarTx14ReadMarkerText(marker);
     return raw.trim() === '1' || raw.trim().toLowerCase() === 'true';
   } catch (_) {
     return false;
@@ -295,6 +313,16 @@ function zarTx14RequireSnapshot(app, workspaceId, snapshotId, identityKey) {
     throw new BadRequestError('pricing snapshot identity mismatch.');
   }
   zarTx14ComponentsFromSnapshotData(data);
+  const bound =
+    data.tx14Bound === true || String(data.tx14Bound || '') === 'true';
+  if (!bound) {
+    const next = Object.assign({}, data, { tx14Bound: true });
+    rec.set('data', next);
+    const rev = Number(rec.get('revision') || 1);
+    rec.set('revision', rev + 1);
+    app.save(rec);
+    return next;
+  }
   return data;
 }
 

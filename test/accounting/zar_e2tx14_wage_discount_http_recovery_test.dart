@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
@@ -780,6 +781,7 @@ void main() {
         },
       );
       final corrupted = await h.remote.fetchAccountingSnapshot();
+      final before = jsonEncode(h.db.exportBackup(pb!.workspaceId));
       expect(() {
         h.db.applyServerAccountingSnapshot(
           corrupted,
@@ -788,6 +790,7 @@ void main() {
         h.repo.bindManufacturedAuthSession(h.owner);
         h.repo.rehydrateFromSqlite();
       }, throwsFormatException);
+      expect(jsonEncode(h.db.exportBackup(pb!.workspaceId)), before);
     },
   );
 
@@ -883,6 +886,87 @@ void main() {
     );
     expect(deliveryId, isNotEmpty);
   });
+
+  test(
+    'TX14-R2a-final cloud pull freezes missing booking and contradictory IDs',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+      Future<void> pullFreeze(String label, String kind) async {
+        final h = await boot(label);
+        final piece = pieceFor(pb!.workspaceId, 'P1');
+        seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
+        await acquirePaid(h, piece);
+        await seedServerPiece(
+          client: h.client,
+          workspaceId: pb!.workspaceId,
+          pieceId: 'P1',
+          snapshotId: 'snap-sell-P1',
+          consideration: '11000000',
+          pricing: sellPricing(),
+        );
+        h.writer.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: piece.identity,
+          quantity: piece.netAlloyGrams,
+          amountToman: BigInt.from(11000000),
+          actorId: pb!.userId,
+          effectiveAt: day,
+          tradeId: 'SELL-P1',
+          idempotencyKey: 'tx14-$label-sell',
+          pricingSnapshotId: 'snap-sell-P1',
+        );
+        await drain(h);
+        final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
+          (o) =>
+              o.linkedTradeId == 'SELL-P1' &&
+              o.direction == ZarObligationDirection.deliver &&
+              o.assetIdentity.isManufacturedPiece &&
+              o.remainingQuantity != '0',
+        );
+        h.writer.postDelivery(
+          obligationId: sellObl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: pb!.userId,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'tx14-$label-dlv',
+        );
+        await drain(h);
+        expect(
+          accountNetCredit(h.repo.memoryStore, '4100'),
+          BigInt.from(9500000),
+        );
+        expect(
+          accountNetCredit(h.repo.memoryStore, '4500'),
+          BigInt.from(1500000),
+        );
+        await h.client.requestJson(
+          'POST',
+          '/api/zar/accounting/test/inject-corruption',
+          body: {'workspaceId': pb!.workspaceId, 'kind': kind},
+        );
+        final corrupted = await h.remote.fetchAccountingSnapshot();
+        final before = jsonEncode(h.db.exportBackup(pb!.workspaceId));
+        expect(() {
+          h.db.applyServerAccountingSnapshot(
+            corrupted,
+            workspaceId: pb!.workspaceId,
+          );
+          h.repo.bindManufacturedAuthSession(h.owner);
+          h.repo.rehydrateFromSqlite();
+        }, throwsFormatException);
+        expect(jsonEncode(h.db.exportBackup(pb!.workspaceId)), before);
+      }
+
+      await pullFreeze('miss', 'tx14StripBookingKeepMemoStripped');
+      await pullFreeze('eid', 'tx14BookingEventIdMismatch');
+      await pullFreeze('oid', 'tx14BookingObligationIdMismatch');
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 
   test('unauthorized and foreign workspace posts fail closed', () async {
     await skipOrFailIfNoPb();
