@@ -1,12 +1,13 @@
 # E2-TX-14 — Manufactured Gold Wage / Discount / Commercial Posting Evidence (DEV)
 
-**Package status:** **E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**Date:** 2026-12-27 / consolidated material correction 2026-12-27 / narrow residual closure 2026-12-27  
+**Package status:** **E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING FINAL INDEPENDENT REVIEW.**  
+**Date:** 2026-12-27 / consolidated material correction 2026-12-27 / narrow residual closure 2026-12-27 / final narrow residual correction 2026-12-28  
 **This document:** bounded DEV implementation evidence for manufactured unique-piece wage/discount commercial posting. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Historical uncorrected-scope review:** [`6521940998`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521940998) — **NOT ACCEPTED YET** on pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd` / blob `d59a5bb4deb1e29822aa2eccd40297dc77160a71`. Preserved; not rewritten.  
 **Independent implementation review of engineering `91e80ea…`:** [`6522523371`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6522523371) — **NOT ACCEPTED — PENDING CONSOLIDATED MATERIAL CORRECTION** on reviewed engineering `91e80ea1aabd44ac6f70ea754e5b87c874000650` / tree `3490b1051dd41178d6096f240ba39851d5aa4e8e`, evidence `5daa9af87ed181855b41432559a2ee6021ad3111`, pointer `f55b901b03bfb94e9db12ab2d4e0923fa05f3760`, docs-only honesty tip `14d5f26501e15942fc47eea30ad62164b67a0bd1`. That verdict is preserved.  
 **Independent residual review of engineering `2f52d17…`:** [`6523001584`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6523001584) — **NOT ACCEPTED — PENDING NARROW ACCOUNT IDENTITY AND DURABLE LINEAGE CORRECTION** on reviewed engineering `2f52d17b63b9d7a424fe807c79e8f842b2781aeb` / tree `43a5de9f77ec8beb9f70c9d8328863a4d552c89e`, evidence `271cd2991073892aff84262c0930568702d6967e`, pointer `68170c78bac91350146abcc6d4f8b8a5a7034fad`, docs tip `cad8fa036814b853222d3c9081d99505077d1373`. That verdict is preserved.  
+**Independent closure review of engineering `bc40df5…`:** [`6527903271`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6527903271) — **NOT ACCEPTED — PENDING NARROW DURABLE BOOKING / SNAPSHOT BINDING CORRECTION** on reviewed engineering `bc40df5583a2baac58056dc5c9362e9e80485046` / tree `3859cf5566e0d722084f0f638fb13c7c92794b2c`, evidence `30ca824b1b8cea262707ca4c567dfad33a5ae94b`, pointer `a2e5413bad02e589a4f56f52add7d56af7381cc0`, docs tip `5b624b26a5ba5e45265a8d7a53959908f04c6cd7`. That verdict is preserved.  
 **Scope correction recording SHA:** `63b643f584700025dae9bf8e6a5286ed23d9c959`.  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner authorization:** TX14-D1 through TX14-D13 approved with selections **B, A, A, A, C, A, A, A, B, A, A, A, A** and approved deferrals; integrated bounded DEV implementation of **E2-TX-14 only**. Owner-approved TX14-D1 through TX14-D13 remain unchanged.  
@@ -43,17 +44,23 @@
 | Correction documentation pointer | `68170c78bac91350146abcc6d4f8b8a5a7034fad` |
 | Correction docs tip at residual review | `cad8fa036814b853222d3c9081d99505077d1373` |
 | Correction exact-engineering CI pin | Draft [#246](https://github.com/sepehrraeisi/ZAR/pull/246) @ `2f52d17…` — preserved |
-| Residual-closure engineering SHA | `bc40df5583a2baac58056dc5c9362e9e80485046` |
+| Residual-closure engineering SHA | `bc40df5583a2baac58056dc5c9362e9e80485046` — review `6527903271` **NOT ACCEPTED** |
 | Residual-closure engineering tree | `3859cf5566e0d722084f0f638fb13c7c92794b2c` |
 | Residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` |
-| Residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` — recorded by this honesty tip |
+| Residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` |
+| Residual-closure docs tip at closure review | `5b624b26a5ba5e45265a8d7a53959908f04c6cd7` |
+| Residual exact-engineering CI pin | Draft [#247](https://github.com/sepehrraeisi/ZAR/pull/247) @ `bc40df5…` — preserved |
+| Final-narrow residual engineering SHA | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` |
+| Final-narrow residual engineering tree | `a1531f3dbe8ed4d4a4f9a3ec4ba238937c983be0` |
+| Final-narrow residual evidence documentation SHA | recorded by the following documentation pointer commit |
+| Final-narrow residual documentation pointer | recorded by the following documentation pointer commit |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
-| Residual exact-engineering CI pin (do not merge) | Draft [#247](https://github.com/sepehrraeisi/ZAR/pull/247) @ `bc40df5…`, base `feature/e2c2-exact-weight-quotation` |
+| Final-narrow exact-engineering CI pin (do not merge) | Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…`, base `feature/e2c2-exact-weight-quotation` |
 | Preserved predecessor Draft | [#238](https://github.com/sepehrraeisi/ZAR/pull/238) remains Draft/unmerged at pointer `c2655ae…` |
-| Preserved historical CI pins | [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`; [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`; [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…`; [#242](https://github.com/sepehrraeisi/ZAR/pull/242) @ `3a0cb25…`; [#243](https://github.com/sepehrraeisi/ZAR/pull/243) @ `9d43c2d…`; [#245](https://github.com/sepehrraeisi/ZAR/pull/245) @ `91e80ea…`; [#246](https://github.com/sepehrraeisi/ZAR/pull/246) @ `2f52d17…` |
+| Preserved historical CI pins | [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`; [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`; [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…`; [#242](https://github.com/sepehrraeisi/ZAR/pull/242) @ `3a0cb25…`; [#243](https://github.com/sepehrraeisi/ZAR/pull/243) @ `9d43c2d…`; [#245](https://github.com/sepehrraeisi/ZAR/pull/245) @ `91e80ea…`; [#246](https://github.com/sepehrraeisi/ZAR/pull/246) @ `2f52d17…`; [#247](https://github.com/sepehrraeisi/ZAR/pull/247) @ `bc40df5…` |
 
-Workflows were not modified. Stacked Draft #244 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence for the residual-closure engineering SHA is Draft #247. Historical pins #245 and #246 remain immutable at `91e80ea…` and `2f52d17…`. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
+Workflows were not modified. Stacked Draft #244 does not by itself substitute for the exact-SHA pin. Exact-SHA check evidence for the final-narrow residual engineering SHA is Draft #248. Historical pins #245, #246 and #247 remain immutable at `91e80ea…`, `2f52d17…` and `bc40df5…`. Documentation-only tips are not claimed as recursive five-check pins. No merge, force-push, or production.
 
 **Not:** product acceptance, commercial compliance, specialist accountant approval, merge, production, full TX-14/GLD-03 coverage, TX-15, TX-16, E3, or GATE-06 design acceptance.
 
@@ -100,9 +107,9 @@ Sale after control transfer: Dr AR / Cr `4100` goodsNet / Cr `4500` labour; Dr `
 
 `4500` mapping reuses E2-G/E2-H workspace isolation. A missing `4500` fail-closes. Compatible dormant seed activation is allowed only after unique logical ID, code, role and physical identity are proven. PocketBase workspace bootstrap may seed a dormant `4500` as default CoA initialization; TX-14 agreement/posting does not create a missing account. PocketBase physical IDs are not used as global logical identity. Occupied or duplicate logical `acct-4500` is rejected regardless of physical record order. The save path writes only the previously validated physical record. Incompatible existing accounts are not rewritten or stolen. Mapping completion in this grant is limited to `4500`. The validated logical account is the account credited in the journal.
 
-Authoritative TX-14 posting identity is persisted as `tx14Booking` on the original delivery event payload, bound to event, fulfilled native obligation, identity key and immutable pricing snapshot. Booking version is `tx14-dev-v1`. Fingerprints strip client `tx14Booking`. Journal memo `tx14:1` and positive wage credit may corroborate; they are not the authority. Reconstruct treats an intact booking as TX-14 authority independent of memo and wage. Booking absent while memo or manufactured `4500` credit indicates TX-14 freezes. Genuine historical B4 with no booking, no TX-14 memo, and one-amount `4100` remains valid. Feature-gate changes do not reclassify persisted bookings. Missing validation authority for known bookings freezes.
+Authoritative TX-14 posting identity is persisted as `tx14Booking` on the original delivery event payload, bound to event, fulfilled native obligation, identity key and immutable pricing snapshot. Booking version is `tx14-dev-v1`. Manufactured sell agreements posted with TX-14 enabled also persist `tx14Version=tx14-dev-v1` on the native deliver obligation. Fingerprints strip client `tx14Booking`. Journal memo `tx14:1` and positive wage credit may corroborate; they are not the recognition source. Reconstruct treats an intact booking as TX-14 authority independent of memo and wage. Booking absent on a sale whose original obligation carries valid TX-14 lineage freezes, including zero-wage sales with stripped memo. Genuine historical B4 with no booking, no `tx14Version`, no TX-14 memo, and one-amount `4100` remains valid. Feature-gate changes do not reclassify persisted bookings. Missing validation authority for known bookings or `tx14Version` obligations freezes. Booking ID rewrite is limited to a proven old-to-new remap in which the previous booking ID matches the proven prior event or obligation ID. Contradictory canonical booking IDs freeze; they are not globally rewritten.
 
-Sealed commercial snapshot content bound to TX-14 remains immutable under the original snapshot ID even if the TX-14 feature gate is later disabled. Exact replay of identical content is idempotent. Conflicting commercial content under the same ID rejects. A later legitimate distinct snapshot does not replace the agreement's bound snapshot. Missing component fields do not default to zero. Disposable-lab manufactured seed applies catalog and snapshot changes atomically for TX-14 lineage.
+Any snapshot actually used as TX-14 accounting basis remains permanently immutable under the original snapshot ID even if the TX-14 feature gate is later disabled. If a previously unmarked snapshot is used by TX-14 agreement or delivery, or exact-replayed while the gate is on, `tx14Bound` is persisted before later commercial overwrite can succeed. Exact replay of identical content is idempotent. Conflicting commercial content under the same ID rejects. A later legitimate distinct snapshot does not replace the agreement's bound snapshot. Historical B4 snapshots that were never used by TX-14 are not rewritten. Missing component fields do not default to zero. Disposable-lab manufactured seed applies catalog and snapshot changes atomically for TX-14 lineage. Seed access was not enlarged.
 
 Returns keep the accepted TX-13 / B4 contract. Contra-revenue `4190` remains the accepted return posting convention. Manufactured goods/wage dashboards walk manufactured movement and original-return lineage; workspace `4100`/`4190` totals are not treated as manufactured-exclusive. Return reconstruct uses structured `originalEventId` as authority. Journal memo `returnOf=` may corroborate; it is not the sole source. Missing or contradictory original lineage freezes rather than skipping the return.
 
@@ -118,15 +125,15 @@ Historical engineering SHA `91e80ea1aabd44ac6f70ea754e5b87c874000650` remains th
 
 Correction engineering SHA `2f52d17b63b9d7a424fe807c79e8f842b2781aeb` remains the independently reviewed snapshot recorded as NOT ACCEPTED by `6523001584`.
 
-Residual-closure engineering SHA `bc40df5583a2baac58056dc5c9362e9e80485046` changed:
+Residual-closure engineering SHA `bc40df5583a2baac58056dc5c9362e9e80485046` remains the independently reviewed snapshot recorded as NOT ACCEPTED by `6527903271`.
+
+Final-narrow residual engineering SHA `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` changed:
 
 - `lib/data/local/zar_accounting_sqlite_io.dart`
 - `lib/data/local/zar_persistent_accounting_repository_impl.dart`
-- `lib/domain/accounting/reporting/zar_manufactured_reports.dart`
-- `lib/domain/accounting/zar_accounting_ledger_store.dart`
-- `lib/domain/accounting/zar_canonical_command.dart`
 - `lib/domain/accounting/zar_manufactured_tx14_reconstruct.dart`
 - `lib/domain/accounting/zar_post_accounting_event.dart`
+- `lib/domain/accounting/zar_trade_obligation.dart`
 - `server/pb_hooks/zar_accounting.js`
 - `server/pb_hooks/zar_accounting_manufactured.js`
 - `server/pb_hooks/zar_accounting_tx14.js`
@@ -214,6 +221,34 @@ Mandatory same-workspace witness: physical record A logical ID `acct-4500` code 
 | Missing required components | No partial catalog mutation | Fail-closed | Observed match |
 | Legitimate distinct snapshot | Original `snap-sell-P1` labour `1,500,000` / discount `1,000,000` retained | Observed match | Observed match |
 
+### Final-narrow TX14-R2a-final — durable immutable booking lineage
+
+Independent oracle remains TX14-A: goods net `9,500,000`; wage `1,500,000`; agreed `11,000,000`. Zero-wage boundary: goods `9,500,000`; wage `0`; agreed `9,500,000`.
+
+| Witness | Independent expected | Local Dart | PocketBase / recovery |
+| --- | --- | --- | --- |
+| Zero-wage TX-14 with valid booking and stripped memo | Reconstruct goods `9,500,000`; wage `0` | Observed match | Covered by local booking authority |
+| Same sale with booking removed and memo still stripped | Freeze; no silent B4 reclassification | Observed match; local restore also freezes | Observed match after cloud pull; durable identity unchanged |
+| All wage `1,500,000` moved to goods, total `11,000,000`, memo stripped, booking removed | Freeze | Observed match; local restore also freezes | Covered by local reconstruct |
+| Only `booking.eventId` changed to a contradictory ID | Freeze | Observed match; local restore also freezes | Observed match after cloud pull; durable identity unchanged |
+| Only `booking.obligationId` changed to a contradictory ID | Freeze | Observed match; local restore also freezes | Observed match after cloud pull; durable identity unchanged |
+| Genuine historical B4 | One-amount `4100`; no fabricated TX-14 provenance | Observed match | Historical B4 path unchanged |
+| Exact replay / H2 / lost-ack / remint | Valid TX-14 recovery preserved | Observed match | Observed match |
+
+### Final-narrow TX14-R2b-final — snapshot immutability after TX-14 use
+
+Independent oracle: goods before discount `10,500,000`; discount `1,000,000`; goods revenue `9,500,000`; wage `1,500,000`; agreed `11,000,000`. Conflicting same-ID attempt: discount `500,000`; goods `10,000,000`; wage `1,000,000`; agreed `11,000,000`.
+
+| Witness | Independent expected | Local Dart | PocketBase |
+| --- | --- | --- | --- |
+| Gate off; seed oracle snapshot | Snapshot created unbound | Local historical B4 remains valid with gate off | Observed match: `tx14Bound` unset |
+| Gate on; exact replay | Persist `tx14Bound`; commercial content unchanged | Observed match on exact replay | Observed match |
+| Use snapshot in TX-14 agreement and delivery | `4100` `9,500,000`; `4500` `1,500,000` | Observed match | Observed match |
+| Gate off; same-ID conflicting split with unchanged total | Atomic reject; catalog, snapshot, revision and financial identity unchanged | Local overwrite rejects | Observed match |
+| Re-enable gate | Original discount `1,000,000` / labour `1,500,000` retained | Observed match | Observed match |
+| Valid return | Original lineage and COGS `12,000,000` | Observed match | Observed match |
+| Historical B4 never bound to TX-14 | Remains unbound and valid | Observed match | Observed match |
+
 ### Residual TX14-R2c — authoritative original-return lineage
 
 TX14-A full return: original goods `9,500,000`; wage `1,500,000`; SID/COGS `12,000,000`; return `11,000,000`; net goods/wage/COGS after return `0`.
@@ -273,6 +308,9 @@ Disposable PocketBase HTTP evidence, with required lab flags on:
 - R2a wage-downgrade with stripped memo freezes after actual cloud pull
 - R2b snapshot remains immutable after feature-gate disable; seed remains atomic
 - R2c return reconstructs after memo strip through actual cloud pull
+- R2a-final missing booking with stripped memo freezes after actual cloud pull
+- R2a-final contradictory booking eventId or obligationId freezes after actual cloud pull
+- R2b-final gate-off snapshot binds on TX-14 use and rejects later conflicting overwrite after gate disable
 
 Durable identity comparison includes events, journals, journal lines, movements, obligations, SID, snapshot lineage and accounts where the rejection itself did not require a lab fixture account mutation.
 
@@ -283,13 +321,13 @@ Production: **NOT EXECUTED**.
 
 ## 7. Test commands and results
 
-Classifications on residual-closure engineering SHA `bc40df5583a2baac58056dc5c9362e9e80485046`:
+Classifications on final-narrow residual engineering SHA `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6`:
 
 1. `flutter analyze --no-fatal-infos` — **PASS** exit 0; 29 pre-existing infos; no errors/warnings.
-2. Focused local TX-14: `flutter test test/accounting/zar_e2tx14_wage_discount_test.dart` — **23 PASS**.
-3. Disposable PocketBase HTTP TX-14 + recovery with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_B5_REQUIRE_SYNC=1`: **18 PASS** (11 HTTP + 7 recovery), including residual R1a/R2a/R2b/R2c witnesses. Isolated rerun after leftover disposable PocketBase cleanup also **18 PASS**.
-4. Accepted B4/B5 manufactured regression slice: **34 PASS**.
-5. Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_POCKETBASE` set, `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE=build/e1-c5/snapshots/E-p5-report.json`: **1390 PASS / 1 SKIP**. The SKIP is not PASS.
+2. Focused local TX-14: `flutter test test/accounting/zar_e2tx14_wage_discount_test.dart` — **25 PASS**.
+3. Disposable PocketBase HTTP TX-14 + recovery with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_B5_REQUIRE_SYNC=1`: **20 PASS**, including R2a-final missing-booking / contradictory-ID cloud-pull freezes and the R2b-final gate-off snapshot witness.
+4. Accepted B4/B5 manufactured regression slice plus hydration/C5 parity: **44 PASS**. Remap integrity: **5 PASS**.
+5. Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_POCKETBASE` set, `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE=build/e1-c5/snapshots/E-p5-report.json`: **1394 PASS / 1 SKIP**. The SKIP is not PASS.
    - Live disposable PocketBase snapshot import **ran and PASS** in this suite.
    - SKIP live v11 backup drain: `Set ZAR_LAB_EMAIL and ZAR_LAB_PASSWORD for live lab drain` — **SKIP**, not PASS.
 6. Device QA: **NOT EXECUTED**. No live production tests were executed.
@@ -308,7 +346,7 @@ Residual-closure failures:
 - Local restore of wage-downgrade backup failed XOR validation because wage credit `0` is neither debit nor credit. The corruption witness removes the `4500` line and sets goods credit to `11,000,000`.
 - HTTP R1a initially posted agreement outside the expected rejection. Sale agreement itself calls wage-account mapping; the test now expects agreement rejection.
 - HTTP R2c return quantity comparison failed on string form of `quantityDelta`. Comparison now uses exact quantity equality.
-- H2 interrupted drain froze reconstruct because keep-fulfilment remint overwrote `tx14Booking.obligationId` onto a sibling AR obligation. Keep rewrite is now native-delivery-only, pending delivery remap always rewrites the booking to the native obligation, and snapshot merge/remap aligns the booking to the unique native manufactured deliver fulfilment.
+- H2 interrupted drain froze reconstruct because keep-fulfilment remint overwrote `tx14Booking.obligationId` onto a sibling AR obligation. Residual-closure kept native-delivery-only rewrite and then globally aligned bookings to the unique native manufactured deliver fulfilment. Review `6527903271` later found that global align silently repaired contradictory canonical bookings. Final-narrow residual removed the global align and rewrites booking IDs only when the previous booking ID matches the proven prior remap ID.
 - Analyze warned on unused `priorEventObl` after remap rewrite. The unused variable was removed. Later analyze **PASS** (infos only).
 - First B4/B5 regression attempt failed because concurrent HTTP tests held `sqlite3mc.dll`. Isolated rerun after HTTP completed **34 PASS**.
 - Full Flutter run 1: **1388 PASS / 1 SKIP / 2 FAIL**. Failures were 30s timeouts on E2-H backup restore outstanding transit and E2-H HTTP T-A2/T-A3. Isolated reruns **PASS**.
@@ -317,19 +355,27 @@ Residual-closure failures:
 - Isolated C5 rerun while a full suite was running failed because `sqlite3mc.dll` was locked. Later isolated rerun **PASS**. Isolated E2-H T-A2 later **PASS**.
 - Clean full Flutter after leftover PocketBase cleanup: **1390 PASS / 1 SKIP**.
 
+Final-narrow residual failures:
+
+- First R2b-final HTTP witness left `tx14Bound` unset because Windows PocketBase `$os.readFile` returned bytes; `String(bytes)` of marker `1` became `"49"`, so the lab disable marker never applied. Marker text is now decoded as bytes. Isolated R2b-final later **PASS**.
+- Full Flutter run 1 after the booking/snapshot correction: **1392 PASS / 1 SKIP / 2 FAIL**. Failures were E2-H HTTP T-A2/T-A3 30s timeout and v11 UI backup restore hydrate of dummy obligation payload `{}`. Isolated E2-H T-A2 later **PASS**. Restore TX-14 integrity now runs only when durable booking or `tx14Version` lineage exists, so incomplete non-TX-14 dummy payloads no longer TypeError. Isolated v11 UI backup later **PASS**.
+- Clean full Flutter after leftover PocketBase cleanup: **1394 PASS / 1 SKIP**.
+
 ---
 
 ## 8. Exact-SHA CI
 
-Five required checks SUCCESS on residual-closure engineering SHA `bc40df5583a2baac58056dc5c9362e9e80485046` via Draft [#247](https://github.com/sepehrraeisi/ZAR/pull/247):
+Five required checks SUCCESS on final-narrow residual engineering SHA `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` via Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248):
 
 | Check | Check-run ID | Workflow run | Head SHA | Conclusion |
 | --- | --- | --- | --- | --- |
-| GitGuardian Security Checks | `161328466376` | — | `bc40df5583a2baac58056dc5c9362e9e80485046` | SUCCESS |
-| flutter-checks | `161328473877` | `52171822649` | `bc40df5583a2baac58056dc5c9362e9e80485046` | SUCCESS |
-| pocketbase-authorization | `161328473521` | `52171822649` | `bc40df5583a2baac58056dc5c9362e9e80485046` | SUCCESS |
-| secrets-scan | `161328473803` | `52171822691` | `bc40df5583a2baac58056dc5c9362e9e80485046` | SUCCESS |
-| dependency-sbom | `161328473513` | `52171822691` | `bc40df5583a2baac58056dc5c9362e9e80485046` | SUCCESS |
+| GitGuardian Security Checks | `161659594137` | — | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` | SUCCESS |
+| flutter-checks | `161659562855` | `52274572358` | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` | SUCCESS |
+| pocketbase-authorization | `161659563234` | `52274572358` | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` | SUCCESS |
+| secrets-scan | `161659562828` | `52274572348` | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` | SUCCESS |
+| dependency-sbom | `161659562531` | `52274572348` | `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` | SUCCESS |
+
+Historical five SUCCESS checks on `bc40df5…` via Draft #247 remain recorded and are not rewritten: GitGuardian `161328466376`; flutter-checks `161328473877`; pocketbase-authorization `161328473521`; secrets-scan `161328473803`; dependency-sbom `161328473513`. Those checks did not constitute independent acceptance. Review `6527903271` remains **NOT ACCEPTED** for that snapshot.
 
 Historical five SUCCESS checks on `2f52d17…` via Draft #246 remain recorded and are not rewritten: GitGuardian `161253962438`; flutter-checks `161253970522`; pocketbase-authorization `161253970784`; secrets-scan `161253970651`; dependency-sbom `161253970984`. Those checks did not constitute independent acceptance. Review `6523001584` remains **NOT ACCEPTED** for that snapshot.
 
@@ -352,9 +398,12 @@ Five SUCCESS checks are evidence, not independent acceptance. A documentation po
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
-- Independent implementation review of the residual-closure SHA has not been performed. Cursor cannot self-accept.
+- Independent implementation review of the final-narrow residual SHA has not been performed. Cursor cannot self-accept.
 - Review `6522523371` remains **NOT ACCEPTED** for the historical `91e80ea…` snapshot.
 - Review `6523001584` remains **NOT ACCEPTED** for the reviewed `2f52d17…` snapshot.
+- Review `6527903271` remains **NOT ACCEPTED** for the reviewed `bc40df5…` snapshot.
+- Zero-wage missing-booking freeze was executed locally, including restore. The dedicated cloud-pull missing-booking freeze used TX14-A `9,500,000` / `1,500,000` with stripped memo and absent booking. Both rely on structured `tx14Version` lineage rather than wage amount.
+- Wage-downgrade missing-booking freeze was executed locally, including restore. Cloud pull wage-downgrade freeze kept the original booking intact.
 
 ---
 
@@ -362,10 +411,10 @@ Five SUCCESS checks are evidence, not independent acceptance. A documentation po
 
 **STOP: E2-H — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
 **STOP: E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.**  
-**STOP: E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**STOP: E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING FINAL INDEPENDENT REVIEW.**  
 **STOP: E2-TX-15 / E2-TX-16 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent residual-closure review of E2-TX-14. Do not self-accept. Do not start TX-15 or TX-16. Do not merge.
+Next authorized action: independent final residual review of E2-TX-14. Do not self-accept. Do not start TX-15 or TX-16. Do not merge.
