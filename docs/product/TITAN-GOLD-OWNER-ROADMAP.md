@@ -150,5 +150,5 @@ Snapshot جدول پوشش در مبنای این سند (۱۵۳ شناسه):
 - [E2-TX-core design and implementation scope](../stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md) — دامنه پذیرفته‌شده staged DEV؛ بازبینی تاریخی `6521940998` پذیرفته نشد
 - [E2-TX-14 implementation evidence](../stabilization/E2TX14-MANUFACTURED-WAGE-DISCOUNT-IMPLEMENTATION-EVIDENCE-2026-12-27.md) — پذیرش مستقل `6530202273` در دامنه محدود DEV؛ بازبینی‌های تاریخی `6522523371`، `6523001584`، `6527903271` و `6529156478` برای snapshotهای اصلی پذیرفته نشدند؛ TX-14/GLD-03 PLANNED می‌مانند
 - [E2-TX-15 owner decision package](../stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md) — TX15-D1 تا TX15-D7 و مجوز مالک ثبت شد؛ پیاده‌سازی هنوز پذیرفته نشده است
-- [E2-TX-15 implementation evidence](../stabilization/E2TX15-STOCKTAKE-CAPTURE-IMPLEMENTATION-EVIDENCE-2026-12-28.md) — پیاده‌سازی capture-only DEV؛ snapshot اصلی `383057c…` با `6533506445` پذیرفته نشد؛ اصلاح R1–R5 روی `cc9fd1f…` در انتظار بازبینی مستقل
+- [E2-TX-15 implementation evidence](../stabilization/E2TX15-STOCKTAKE-CAPTURE-IMPLEMENTATION-EVIDENCE-2026-12-28.md) — پیاده‌سازی capture-only DEV؛ snapshot اصلی `383057c…` با `6533506445` پذیرفته نشد؛ اصلاح R1–R5 روی `cc9fd1f…`؛ SHA مستندات شواهد اصلاح `6e5b1736de32e5ae16bf1dfdc029325bc1543015`؛ در انتظار بازبینی مستقل
 - [Product index](README.md) — فهرست مراجع

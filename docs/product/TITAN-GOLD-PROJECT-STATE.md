@@ -302,6 +302,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-15 owner decision package | `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md` — owner TX15-D1…D7 recorded; implementation NOT ACCEPTED |
 | E2-TX-15 original engineering SHA / tree | `383057cd70b49f9581003b76a2f54632d2827653` / `f8b04ea8567dfdfc3c739dcd005f6a7ec1b0687c` — NOT ACCEPTED by review `6533506445` |
 | E2-TX-15 correction engineering SHA / tree | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` / `8d705f1115c940d46c880bfc17fa2b318df84db6` — pending independent review of R1-R5 |
+| E2-TX-15 correction evidence documentation SHA | `6e5b1736de32e5ae16bf1dfdc029325bc1543015` — docs-only; not a recursive engineering CI pin |
 | E2-TX-15 original evidence documentation SHA | `f865fb892909d544144cd868e319007354badc91` — docs-only; original snapshot reviewed NOT ACCEPTED |
 | E2-TX-15 original documentation pointer | `da70a765f3eece3d3527d8832fa700bec279ee1d` — docs-only; original snapshot reviewed NOT ACCEPTED |
 | E2-TX-15 implementation Draft / CI pin | Draft [#250](https://github.com/sepehrraeisi/ZAR/pull/250); historical exact-engineering CI pin Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…`; correction exact-engineering CI pin Draft [#252](https://github.com/sepehrraeisi/ZAR/pull/252) @ `cc9fd1f…` |
