@@ -1,9 +1,10 @@
 # E2-TX-15 — Bounded Capture-Only Stocktake Implementation Evidence (DEV)
 
-**Package status:** **E2-TX-15 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**Package status:** **E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1–R5 CORRECTIONS.**  
 **Date:** 2026-12-28  
-**This document:** bounded DEV implementation evidence for capture-only observational stocktake. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** bounded DEV implementation evidence for capture-only observational stocktake after the consolidated R1–R5 correction. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
+**Independent implementation review of original snapshot:** [`6533506445`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6533506445) — **NOT ACCEPTED** for engineering `383057cd70b49f9581003b76a2f54632d2827653`. That verdict is preserved for the original snapshot and is not rewritten.  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner decision package:** `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md`.  
 **E2-TX-14 bounded DEV closure:** independent acceptance [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273). TX-14/GLD-03 remain product **PLANNED**.  
@@ -37,7 +38,7 @@ Preserved distinction:
 
 - E2-TX-15 DESIGN/SCOPE — **ACCEPTED**
 - E2-TX-15 IMPLEMENTATION — **OWNER AUTHORIZED**
-- E2-TX-15 IMPLEMENTATION — **NOT YET ACCEPTED**
+- E2-TX-15 IMPLEMENTATION — **NOT ACCEPTED** — pending independent review of R1–R5 corrections
 
 This authorization does **not** include shortage posting, surplus posting, process-loss accounting, commercial C4 activation, TX-16 or E3. C4-D6 / C4-D7 / C4-D8 remain unresolved and are not TX15-D6 / TX15-D7.
 
@@ -50,114 +51,110 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Accepted design/scope pointer | `c2655aefa2b104d7040b5c95cb98d93bca949011` |
 | Accepted scope blob | `5385554b63d7e69329784cf993f23c83733765f8` |
 | Independent scope acceptance | [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) |
-| Owner decision package blob at start | `0ec17a3a0fac15dbdcc1bc81ecb0eb41da35e37e` |
 | Accepted E2-TX-14 engineering SHA | `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` |
-| Accepted E2-TX-14 engineering tree | `b3bee14f0ae22f32804fda9d607e6c640534b7a6` |
 | Independent E2-TX-14 acceptance | [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273) |
-| E2-TX-14 formal closure documentation | `f19ee7e47f78a44c5e2a66739a174862fcc0bd0c` |
-| E2-TX-14 closure documentation pointer | `3a6713a03518bd222d48bb4d9a0be7e5ccce1bf1` |
 | E2-TX-15 branch starting point | `3b6912d0b38013caf31bb1c5ac5a9f6a39b23b7f` |
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` |
-| Engineering SHA | `383057cd70b49f9581003b76a2f54632d2827653` |
-| Engineering tree | `f8b04ea8567dfdfc3c739dcd005f6a7ec1b0687c` |
-| Evidence documentation SHA | `f865fb892909d544144cd868e319007354badc91` |
-| Documentation pointer | `da70a765f3eece3d3527d8832fa700bec279ee1d` |
+| Original reviewed engineering SHA | `383057cd70b49f9581003b76a2f54632d2827653` |
+| Original reviewed engineering tree | `f8b04ea8567dfdfc3c739dcd005f6a7ec1b0687c` |
+| Original reviewed evidence | `f865fb892909d544144cd868e319007354badc91` |
+| Original reviewed pointer | `da70a765f3eece3d3527d8832fa700bec279ee1d` |
+| Original reviewed docs tip | `5d0b2d269d5f466ed71ce80f738f85fa635a7235` |
+| Independent NOT ACCEPTED review | [`6533506445`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6533506445) |
+| Historical exact-engineering CI pin | Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…` preserved |
+| Correction engineering SHA | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
+| Correction engineering tree | `8d705f1115c940d46c880bfc17fa2b318df84db6` |
 | Implementation Draft | [#250](https://github.com/sepehrraeisi/ZAR/pull/250) Draft/unmerged |
-| Exact-engineering CI pin | Draft [#251](https://github.com/sepehrraeisi/ZAR/pull/251) @ `383057c…` do-not-merge |
+| Correction exact-engineering CI pin | Draft [#252](https://github.com/sepehrraeisi/ZAR/pull/252) @ `cc9fd1f…` do-not-merge |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 
-Starting-boundary verification matched the authorized start. Tracked worktree was clean except pre-existing untracked helpers/shots, which were not committed.
+Evidence documentation SHA and documentation pointer are recorded in the later docs-only pointer commits. Those documentation SHAs are not recursive engineering CI pins.
 
 ---
 
-## 3. Actual source routes reused
+## 3. Independent review findings and corrections
+
+Independent review `6533506445` required five material groups. This correction addresses those groups only.
+
+| Group | Original defect | Correction |
+| --- | --- | --- |
+| TX15-R1 | `zarTx15BookQuantity` read at most 5000 movements; missing confirmed provenance could silently exclude a movement; book validation sat outside the observation write transaction; concurrency witness raced a trade agreement | Paginate the complete movement basis or fail closed; missing event provenance is not treated as zero; workspace/permission/location/cutoff/book/idempotency are validated inside the authoritative transaction; actual inventory delivery/movement race is exercised |
+| TX15-R2 | JS accepted `gold:750:other`, `jewelry:piece:`, `mgold:piece:a:b`; unique-piece book used alloy grams against a piece observation; fixed decimal padding produced incorrect subtraction | Reuse canonical identity/native-unit contracts; unique-piece book is presence count `0`/`1`; exact decimal uses actual scale; Dart/PocketBase parity witnesses added |
+| TX15-R3 | Arithmetic-only validation; outer/inner workspace overwrite; snapshot read errors could look like empty lists; same-key pending rows could skip content comparison | Bind and verify sealed observation lineage; outer/inner identity agreement; read error is not an empty list; acknowledged same-key conflict rejects; production `loadCompleteSnapshot()` is the cloud-pull evidence path |
+| TX15-R4 | Local observation persisted before separate outbox enqueue; raw keys could collide; physical IDs were not workspace-safe; effect scope omitted from fingerprint; ACK/removal preceded complete response validation | Atomic persist+outbox on unified SQLite plus stranded-row recovery; scoped outbox/physical IDs; fingerprint includes effect scope and sealed basis; response identity/content validated before ACK/removal |
+| TX15-R5 | Production callback hard-coded `gold:750` / gram / owned / current cutoff | Bounded DEV sheet uses eligible persisted inventory, derived native unit, ownership/custody and explicit cutoff; Cashbox production entry is exercised; restricted-reader overlay is gated by existing `canViewSensitiveFinancial` |
+
+Documentation claims corrected:
+
+- A trade-agreement race is not a movement race.
+- Direct `applyServerAccountingSnapshot` is not corrupted production cloud-pull proof.
+- Non-owner write rejection alone is not restricted-read output proof.
+- A zero-balance unacquired piece is not positive acquired-piece inventory evidence.
+
+---
+
+## 4. Actual source routes reused
 
 Existing code, not a replacement architecture:
 
 | Route | Actual source |
 | --- | --- |
-| A. Physical inventory movement authority | `ZarPhysicalAssetMovement`; `cashboxQuantity` in `zar_accounting_ledger_store.dart` |
-| B. Historical cutoff reconstruction | `asOf` on `cashboxQuantity` / reporting inventory valuation; confirmed vs operational scopes |
+| A. Physical inventory movement authority | `ZarPhysicalAssetMovement`; complete movement pagination in `zar_accounting_tx15.js` |
+| B. Historical cutoff reconstruction | `bookQuantityAtCutoff` / `zarTx15BookQuantity`; confirmed vs operational scopes |
 | C. WAC / SID ownership | homogeneous WAC pools; unique-piece SID; `owned` / `consignment` |
 | D. Workspace / location scopes | workspace-scoped cashboxes; oracle location `vitrine-1` is a real cashbox |
-| E. Canonical accounting writer | `ZarCanonicalLiveWriter` / `ZarPersistentAccountingRepository.runAtomic` / `POST /api/zar/accounting/post` — **not** used for stocktake |
-| F. SQLite transaction boundaries | `ZarAccountingSqlite` schema 10; overlay table `zar_acct_stocktake_observations` |
+| E. Canonical accounting writer | `ZarCanonicalLiveWriter` / `POST /api/zar/accounting/post` — **not** used for stocktake |
+| F. SQLite transaction boundaries | schema 10 overlay `zar_acct_stocktake_observations`; atomic persist+outbox |
 | G. PocketBase hooks / authz / snapshot | `zar_accounting.js` snapshot + `zar_accounting_tx15.js` observe/list |
-| H. Outbox / remap / replay | `stocktake_observation` drain after financial posts; exact-key replay |
+| H. Outbox / remap / replay | scoped `stocktake:<workspace>:<key>` drain; exact committed replay vs fresh post |
 | I. Product consumers | Cashbox DEV sheet; Home/Cashbox keep book quantity; reports overlay; Person financial state unchanged |
-| J. Restricted reader | reports remain gated by `canViewSensitiveFinancial`; member cannot post stocktake |
+| J. Restricted reader | reports overlay gated by `canViewSensitiveFinancial`; member cannot post stocktake |
 | K. C4 lab isolation | `lab-c4-*` preserved; commercial transform still rejects |
 | L. Legacy cash-count | remains `ZarCashEntryKind.adjustment`; not promoted |
-| M. Exact decimal / native units | `ZarExactDecimal` / `ZarAssetPostingValidation` / server `zarTx15RequireObserved` |
+| M. Exact decimal / native units | `ZarExactDecimal` / canonical identity parse / unique-piece native unit `piece` |
 
----
-
-## 4. Files changed and purposes
-
-| Path | Purpose |
-| --- | --- |
-| `lib/domain/accounting/zar_stocktake_observation.dart` | Capture-only observation model, exact difference, fail-closed identity/unit/lineage |
-| `lib/domain/accounting/zar_accounting.dart` | Barrel export |
-| `lib/domain/accounting/zar_accounting_feature_flags.dart` | `stocktakeCaptureEnabled` default false |
-| `lib/data/local/zar_accounting_ddl.dart` | Schema 10 additive overlay table |
-| `lib/data/local/zar_accounting_sqlite_io.dart` | Persist/list/restore/pull/validate observations; schema 9 restore remains allowed |
-| `lib/data/local/zar_accounting_sqlite_stub.dart` | Web stubs |
-| `lib/data/local/zar_persistent_accounting_repository_impl.dart` | Owner-gated `recordStocktakeCapture`; never posts journals/movements |
-| `lib/data/pocketbase/zar_pocketbase_repository.dart` | `POST /api/zar/accounting/stocktake/observe` |
-| `lib/data/pocketbase/zar_cloud_offline_repository.dart` | Drain/lost-ack/replay for observational outbox rows |
-| `lib/features/inventory/zar_observational_stocktake_sheet.dart` | DEV product sheet with Persian non-posting copy |
-| `lib/features/inventory/cashbox_screen.dart` | Optional observational stocktake entry |
-| `lib/features/reports/financial_reports_hub_screen.dart` | Observation overlay distinct from financial inventory |
-| `lib/repository_phase_a2_app_v2.dart` | Wire Cashbox/Reports when flag+repo ready |
-| `lib/main.dart` | Non-release lab dart-define enables capture |
-| `server/pb_migrations/1793604716_zar_stocktake_observations.js` | Additive collection; hook-only writes; numbered below restore top |
-| `server/pb_hooks/zar_accounting_tx15.js` | Independent server validation, book reconstruction, replay/conflict, adjust reject |
-| `server/pb_hooks/zar_accounting.js` | Snapshot includes `stocktakeObservations` |
-| `server/pb_hooks/zar_accounting_routes.pb.js` | Observe + adjust-reject routes; Record API deny |
-| `test/accounting/zar_e2tx15_stocktake_capture_test.dart` | Local oracles and product-path widget |
-| `test/accounting/zar_e2tx15_stocktake_http_test.dart` | Live disposable PocketBase HTTP |
-| `test/accounting/zar_e2tx15_stocktake_http_recovery_test.dart` | Lost-ack, restore, corruption, H2 non-applicability |
-| `test/accounting/zar_e2c5_disposable_pocketbase.dart` | Disposable TX-15 lab marker and non-owner member helper |
-| `test/accounting/zar_e2h_bank_pos_check_http_recovery_test.dart` | Explicit timeouts on two E2-H HTTP recovery tests that timed out under full-suite load |
-| `test/zar_domain_backup_v11_accounting_test.dart` / `test/zar_backup_v11_owner_auth_test.dart` | Backup fixtures include `stocktakeObservations` |
-
-No second ledger, writer, reporting engine, or WAC/SID engine was added. No production migration. No workflow change.
+No second ledger, writer, reporting engine, or WAC/SID engine was added. No production migration. No workflow change. Gram-based manufacturing movements and SID carrying were not rewritten.
 
 ---
 
 ## 5. Real product path
 
-The DEV path is Cashbox → `ZarObservationalStocktakeSheet` → `recordStocktakeCapture`. The sheet shows موجودی دفتری, مقدار شمارش‌شده, اختلاف مشاهده‌شده, identity/unit/location/ownership/cutoff/reason, and the copy that recording a count does not adjust accounting inventory. Enabled actions labelled ثبت کسری / ثبت مازاد / اصلاح مانده / ثبت زیان ذوب are absent.
+The DEV path is Cashbox → `ZarObservationalStocktakeSheet` → `recordStocktakeCapture`. The production callback no longer hard-codes `gold:750`, gram, owned, or a forced identity. The sheet uses the authorized workspace and selected cashbox/location, eligible identities derived from persisted movements at that location, the derived native unit, ownership/custody, explicit cutoff, authoritative book quantity, counted quantity, exact difference, reason and permission.
 
-Feature remains disabled outside isolated tests and authorized non-release DEV lab (`ZAR_ACCOUNTING_FOUNDATION_LAB` and not release). GATE-06 remains OPEN. Professional UI was not redesigned.
+The focused product-path witness opens the real Cashbox production entry and records `silver:925` from persisted inventory. A standalone sheet harness is not treated as shell-integration proof.
 
-Home and Cashbox continue to read movement-derived book inventory. Reports distinguish observation from financial inventory. Person financial projection is unchanged by a location count. Simple and Professional modes keep the same canonical financial source.
+Feature remains disabled outside isolated tests and authorized non-release DEV lab. GATE-06 remains OPEN. Professional UI was not redesigned.
+
+Home and Cashbox continue to read movement-derived book inventory. Reports distinguish observation from financial inventory and hide the overlay from restricted readers. Person financial projection is unchanged by a location count. Simple and Professional modes keep the same canonical financial source.
 
 ---
 
 ## 6. Independent numerical oracle matrix
 
-Expected values are taken from the accepted scope, not from implementation outputs.
+Expected values are taken from the accepted scope and the independent review, not from implementation outputs.
 
 | Oracle | Independent expected | Dart/SQLite | PocketBase | Classification |
 | --- | --- | --- | --- | --- |
 | TX15-A | Book 75.000; counted 74.500; difference −0.500; on-hand 75.000; carrying 1,500,000,000; cash 100,000,000; journal/movement delta zero; same-key replay one observation | PASS | PASS | PASS |
-| TX15-A2 | Later sale 1.000 g → book 74.000; remaining carrying 1,480,000,000; historical observation remains T_c / 75.000 / 74.500 / −0.500 after later movement, reopen, restore | PASS | PASS | PASS |
-| TX15-B | Preserve C4 W2 lab oracle; commercial/display dest reject | PASS (preservation witness + C4 regressions) | C4 remains lab-only; no commercial PB C4 posting added | PASS |
+| TX15-A2 | Later sale 1.000 g → book 74.000; remaining carrying 1,480,000,000; historical observation remains T_c / 75.000 / 74.500 / −0.500 | PASS | PASS | PASS |
+| TX15-R1 completeness | Opening 75 g + 4999 unrelated valid movements + relevant 25 g receipt before cutoff → independent book 100 g; never accept incomplete 75 g | PASS | PASS | PASS |
+| TX15-R1 stale book | Initial book 75 g; observed 74.5 g; concurrent/valid 1 g delivery effective before cutoff → authoritative book 74 g; stale claimed book 75 g rejects; new count on 74 g has difference +0.5 g | PASS | PASS | PASS |
+| TX15-R1 later movement | Movement effective AFTER cutoff: historical observation retains book 75 g / observed 74.5 g / difference −0.5 g | PASS | PASS | PASS |
+| TX15-R2 unique piece | Recognized manufactured piece P-A, sealed alloy 4.5 g, present at cutoff: native unit piece; book 1; observed 1; difference 0. Absent piece: book 0 | PASS | N/A local identity witness; HTTP negatives PASS | PASS |
+| TX15-R2 jewelry piece | Acquired jewelry piece P-A present at cutoff: book 1 / observed 1 / difference 0 | PASS | HTTP identity negatives PASS | PASS |
+| TX15-R2 exact decimal | Book 75; observed 0.000000000000001 → difference −74.999999999999999; old JS −0.074999999999999 is rejected | PASS | PASS | PASS |
+| TX15-B | Preserve C4 W2 lab oracle; commercial/display dest reject | PASS | C4 remains lab-only | PASS |
 | TX15-C | 100 g @740 → pure 74; 750-equivalent 98.666666666667; native gold:740 remains 100 g; no dest movement | PASS | N/A display-only | PASS |
-| TX15-N1 | Direct overwrite 75.000 → 74.500 without movement rejects; financial identity unchanged | PASS | PASS (adjust route reject) | PASS |
+| TX15-N1 | Direct overwrite 75.000 → 74.500 without movement rejects; financial identity unchanged | PASS | PASS | PASS |
 | TX15-N2 | Shortage/surplus financial posting rejects because C4-D7 unresolved; observation remains valid | PASS | PASS | PASS |
 | TX15-N3 | 100@740 → 98@750 process-loss posting rejects; C4-D6 unresolved | PASS | C4 lab poster remains fail-closed | PASS |
-
-NEW E2-TX-15 witnesses: TX15-A, A2, N1, N2, capture negatives, positive/zero discrepancy, conflict replay, isolation, recovery.  
-Preservation/regression witnesses: TX15-B, TX15-C, C4/C5, TX-14, E2-F/G/H.
 
 ---
 
 ## 7. Financial non-mutation proof
 
-Local TX15-A compares full persistent financial identity before/after: events, journals, lines, movements, obligations, fulfilments, receipts, costBasis, accounts. Counts and hashes were not used as a substitute for that content comparison.
+Local TX15-A compares full persistent financial identity before/after: events, journals, lines, movements, obligations, fulfilments, receipts, costBasis, accounts.
 
 Observed TX15-A result:
 
@@ -169,27 +166,50 @@ Observed TX15-A result:
 
 HTTP TX15-A compares canonicalized snapshot financial identity before/after observe and replay. Observation rows and sync metadata are excluded from the financial-identity comparison and are asserted separately.
 
+R1 rejection after a before-cutoff delivery preserves the original observation identity and does not rewrite the stale claimed book into an accepted observation.
+
 ---
 
 ## 8. Authorization, isolation, historical cutoff
 
 - Missing cutoff/reason/lineage, foreign location, wrong unit, invalid asset, FX, SKU-WAC, negative observed quantity, forged book, forged difference, member writer, anonymous HTTP, and foreign workspace reject atomically.
+- Negative identity witnesses reject: `gold:750:other`, `jewelry:piece:`, `mgold:piece:a:b`, incompatible native unit, fractional indivisible piece count, unique-piece count above 1, unauthorized FX and SKU-WAC, invalid precision.
 - Custody count on an owned-only till records book `0` and does not treat owned `75` as custody.
-- Location `main` book basis is `0` when opening inventory is on `vitrine-1`.
-- Two authorized workspaces on one disposable PocketBase cannot read or write each other's observations.
+- Two authorized workspaces on one disposable PocketBase cannot read or write each other's observations. Identical logical stocktake keys in two workspaces produce independent records and physical IDs.
 - Non-owner workspace member HTTP observe rejects; snapshot financial identity unchanged.
+- Restricted reader does not receive the reports observation overlay.
 - Historical observation retains original cutoff, book, observed, difference, location and ownership after a later valid sale.
-- Server reconstructs book quantity from movements at cutoff and rejects forged/stale client book.
+- Server reconstructs book quantity from the complete movement basis at cutoff and rejects forged/stale client book.
 
 ---
 
-## 9. Concurrency, recovery, backup, corruption
+## 9. Integrity, recovery, backup, corruption
 
-- Concurrent later sale does not rewrite the historical observation.
-- Lost acknowledgement then exact replay yields one observation, zero financial effect, and empty pending outbox.
-- SQLite reopen and backup/restore preserve original cutoff/book/observed/difference/identity/location/ownership/lineage.
-- Corrupted difference or substituted identity/cutoff cannot become an accepted observation; pre-existing durable financial state remains intact.
-- Accounting H2 checkpoints are event-post specific. Stocktake is not an `accounting_event` post, so those checkpoints are **not claimed**. The durable recovery boundary actually exercised is local persist + outbox drain + exact-key replay + snapshot pull.
+Mandatory isolated corruption witnesses:
+
+| Witness | Result |
+| --- | --- |
+| A. Identity-only change `gold:750` → `gold:740` with arithmetic unchanged | reject/hold; original observation preserved |
+| B. Cutoff-only change with quantity and difference unchanged | reject/hold; original observation preserved |
+| C. Location or ownership change with arithmetic unchanged | reject/hold |
+| D. Book 70 / difference +4.5 with counted 74.5 | reject/hold; arithmetic agreement is not provenance |
+| E. Foreign outer/inner workspace discrepancy | reject/hold |
+| F. Same-key conflicting acknowledged record | reject; no silent replacement |
+| G. Failed/incomplete observation snapshot or omitted known acknowledged observation | fail closed on production `ZarCloudOfflineRepository.loadCompleteSnapshot()` |
+
+Recovery witnesses:
+
+| Witness | Result |
+| --- | --- |
+| A. Interrupt after local persist before outbox enqueue; reopen same SQLite | exactly one durable observation; zero finance mutation; no stranded provisional row |
+| B. Lost server ACK and exact replay | exactly one committed observation |
+| C. Interrupt ACK/outbox-removal boundary | recover without duplicate or lost record |
+| D. EffectScope-only conflicting same key | reject |
+| E. Identical logical key in two authorized workspaces | independent records and physical IDs |
+| F. Stocktake raw key colliding with unrelated pending financial outbox key | no overwrite or loss of the financial request |
+| G. Incomplete/conflicting authoritative response | no false ACK; necessary outbox work remains |
+
+Accounting H2 checkpoints remain event-post specific. Stocktake is not an `accounting_event` post, so those checkpoints are **not claimed**. The durable recovery boundary actually exercised is atomic local persist+outbox, stranded-row recovery, exact-key replay, response validation, and production snapshot pull.
 
 ---
 
@@ -198,15 +218,15 @@ HTTP TX15-A compares canonicalized snapshot financial identity before/after obse
 | Command | Result |
 | --- | --- |
 | `flutter analyze --no-fatal-infos` | PASS; 29 pre-existing infos; no errors/warnings |
-| Focused local TX-15 `test/accounting/zar_e2tx15_stocktake_capture_test.dart` | PASS (11 tests) |
-| Live TX-15 HTTP + recovery | PASS |
-| Relevant C4 / TX-14 / backup / C5 / F / G / H local regressions | PASS |
-| Live TX-14 / C5 / F / G / H HTTP regressions | PASS |
+| Focused local TX-15 `test/accounting/zar_e2tx15_stocktake_capture_test.dart` | PASS (18 tests) |
+| Live TX-15 HTTP + recovery | PASS (23 tests) |
+| C4 / TX-14 / C5 local + TX-14 HTTP / F / G / H local preservation | PASS (231 tests) |
+| Live C5 / F / G / H HTTP + backup integrity | PASS (82 tests) |
 | C5 Dart parity | PASS 34/34 |
 | C5 PB parity | PASS 34/34 |
 | C5 corruption | PASS 13/13 |
 | B5 sync lab / Dart shared / semantic negatives / PB parity | PASS |
-| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` | **1421 PASS / 1 SKIP** |
+| Full Flutter with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` | **1441 PASS / 1 SKIP** |
 | Device QA | **NOT EXECUTED** |
 | Production | **NOT EXECUTED** and unauthorized |
 
@@ -214,27 +234,29 @@ The SKIP is `test/zar_backup_v11_live_drain_test.dart` because `ZAR_LAB_EMAIL` /
 
 ### Intermediate failures and fixes
 
-1. First full Flutter suite: **1418 PASS / 1 SKIP / 2 FAIL**. Failures were 30-second timeouts on E2-H recovery tests `plausible bank reallocation snapshot is rejected atomically` and `H-R5b collected-check same-aggregate snapshot is rejected atomically`. Isolated rerun of those two tests: **2 PASS**. Explicit 3-minute timeouts were added, matching other HTTP recovery tests. Assertions were not weakened.
-2. Native-identity witness first failed because jewelry opening inventory is unsupported; the witness now counts an unacquired unique piece as book `0` and still rejects count `2`.
-3. Non-owner member helper first failed with stale workspace epoch `0` vs `5`; the helper now reads the current epoch from the members list.
-4. Earlier HTTP book reconstruction returned `0` until `zarTx15Plain` handled PocketBase JSONRaw without treating stringify byte arrays as payload. After that fix, TX15-A HTTP passed.
-5. HTTP cashbox seed keys shorter than 16 characters were rejected; keys were lengthened.
+1. First correction full Flutter suite: **1440 PASS / 1 SKIP / 1 FAIL**. Failure was a 30-second timeout on E2-H HTTP `T-A2 T-A3` under full-suite load. Isolated rerun of `zar_e2h_bank_pos_check_http_test.dart`: **12 PASS**. Assertions were not weakened. Final full Flutter on the correction engineering tree: **1441 PASS / 1 SKIP**.
+2. Local 4999-row completeness witness hung when posting 4999 full opening-inventory commands; the witness now inserts 4999 sqlite event/movement rows, then rehydrates.
+3. HTTP 4999-row completeness and omitted-observation fixtures cannot use Record API writes/deletes because accounting Record API is hook-denied; disposable lab fixtures insert/delete via sqlite on the disposable PocketBase data file.
+4. Two-workspace HTTP isolation first failed because `createAdditionalAuthorizedWorkspace` already seeded cashbox `vitrine1ws2`; the extra upsert was removed.
+5. Recovery tests first expected `drainOutbox` to throw; drain swallows the error and keeps the pending row. Tests now assert pending remains and no false ACK.
+6. C4 synthetic snapshots lacked `stocktakeObservations`. Missing key is allowed only when no local acknowledged observations exist; a present non-list or omitted acknowledged observation still fail-closes.
+7. Analyze initially failed on unnecessary casts and an unused import; those were removed. Analyze now PASS with infos only.
 
 ---
 
-## 11. Exact CI on engineering SHA
+## 11. Exact CI on correction engineering SHA
 
-All five required checks SUCCESS on exact engineering SHA `383057cd70b49f9581003b76a2f54632d2827653`:
+All five required checks SUCCESS on exact correction engineering SHA `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2`:
 
 | Check | Conclusion | Check-run ID | Workflow / suite | head_sha |
 | --- | --- | --- | --- | --- |
-| GitGuardian Security Checks | success | `161868275827` | suite `141517164667` | `383057cd70b49f9581003b76a2f54632d2827653` |
-| flutter-checks | success | `161868258773` | Phase A2 Flutter CI `52336413466` | `383057cd70b49f9581003b76a2f54632d2827653` |
-| pocketbase-authorization | success | `161868259472` | Phase A2 Flutter CI `52336413466` | `383057cd70b49f9581003b76a2f54632d2827653` |
-| secrets-scan | success | `161868259323` | Supply Chain Checks `52336413481` | `383057cd70b49f9581003b76a2f54632d2827653` |
-| dependency-sbom | success | `161868259762` | Supply Chain Checks `52336413481` | `383057cd70b49f9581003b76a2f54632d2827653` |
+| GitGuardian Security Checks | success | `161921924199` | suite `141561270927` | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
+| flutter-checks | success | `161921902499` | Phase A2 Flutter CI `52352040575` | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
+| pocketbase-authorization | success | `161921901968` | Phase A2 Flutter CI `52352040575` | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
+| secrets-scan | success | `161921902993` | Supply Chain Checks `52352040407` | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
+| dependency-sbom | success | `161921903563` | Supply Chain Checks `52352040407` | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
 
-GitGuardian success was verified independently of the other checks. CI success is not independent acceptance. A documentation pointer is not a substitute for the engineering CI pin.
+GitGuardian success was verified independently of the other checks. CI success is not independent acceptance. Historical pin Draft #251 remains at `383057c…`. A documentation pointer is not a substitute for the engineering CI pin.
 
 ---
 
@@ -242,7 +264,7 @@ GitGuardian success was verified independently of the other checks. CI success i
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-15 | PLANNED | Capture-only observational stocktake implemented in isolated DEV; shortage/surplus/loss posting unimplemented |
+| TX-15 | PLANNED | Capture-only observational stocktake corrected in isolated DEV; shortage/surplus/loss posting unimplemented; original implementation `383057c…` remains NOT ACCEPTED by `6533506445` |
 | MLT-03 | PLANNED | C4 lab no-loss preserved; capture-only count does not complete melt-loss accounting |
 | ACC-12 | BASELINE preserved | Exact decimal difference; no floating-point approximation |
 | ACC-13 | BASELINE preserved | Native gram vs piece; silver distinct from gold; FX count rejected |
@@ -267,13 +289,13 @@ No invented requirement IDs. InitialStatus values unchanged.
 - Commercial C4 remains unactivated.
 - FX count is unsupported and rejected.
 - SKU-WAC count remains deferred.
-- Jewelry opening inventory remains unsupported; unique-piece capture uses existing purchase-derived identity.
-- Product sheet currently defaults to gold:750 / gram / owned and current UTC cutoff; tests cover location/identity/cutoff explicitly.
+- Jewelry opening inventory remains unsupported; unique-piece capture uses existing purchase-derived identity and location/ownership history.
 - Feature flag remains off outside isolated tests and non-release lab.
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
-- Independent implementation review is pending. This package does not self-accept.
+- Independent implementation review of the R1–R5 correction is pending. This package does not self-accept.
+- Original snapshot `383057c…` remains NOT ACCEPTED by review `6533506445`.
 
 ---
 
@@ -282,10 +304,11 @@ No invented requirement IDs. InitialStatus values unchanged.
 **STOP: E2-A THROUGH E2-H — ACCEPTED IN THEIR EXISTING BOUNDED DEV SCOPES.**  
 **STOP: E2-TX-CORE DESIGN/SCOPE — ACCEPTED.**  
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
-**STOP: E2-TX-15 IMPLEMENTATION — OWNER-AUTHORIZED IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT DEV SCOPE REVIEW.**  
+**STOP: E2-TX-15 DESIGN/SCOPE — ACCEPTED.**  
+**STOP: E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1–R5 CORRECTIONS.**  
 **STOP: E2-TX-16 / E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent implementation review of exact engineering snapshot `383057cd70b49f9581003b76a2f54632d2827653`. Do not start TX-16 or E3. Do not merge. Do not claim production readiness.
+Next authorized action: independent implementation review of exact correction engineering snapshot `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2`. Do not start TX-16 or E3. Do not merge. Do not claim production readiness.
