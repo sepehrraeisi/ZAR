@@ -297,7 +297,7 @@ Visual I2/I3 and GATE-06 remain open. No automatic P7 / release / production act
 | E2-TX-14 reviewed documentation pointer at acceptance | `c958a935febd410b842a8f755bc55bfeba152eba` — records evidence SHA `f6f6c8f…`; docs-only; review `6530202273`; not a recursive CI pin |
 | E2-TX-14 independent implementation acceptance | [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273) — **ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY**; TX14-R2a-final-c CLOSED; historical NOT ACCEPTED reviews preserved |
 | E2-TX-14 formal closure documentation SHA | `f19ee7e47f78a44c5e2a66739a174862fcc0bd0c` — docs-only vs reviewed pointer `c958a935febd410b842a8f755bc55bfeba152eba`; not a recursive CI pin |
-| E2-TX-14 formal closure documentation pointer | recorded by the following honesty tip |
+| E2-TX-14 formal closure documentation pointer | `3a6713a03518bd222d48bb4d9a0be7e5ccce1bf1` — records closure SHA `f19ee7e…`; docs-only; not a recursive CI pin |
 | E2-TX-15 owner decision package | `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md` — prepared; **NOT STARTED / NOT AUTHORIZED**; pending explicit owner authorization |
 | E2-TX-14 residual-closure evidence documentation SHA | `30ca824b1b8cea262707ca4c567dfad33a5ae94b` — docs-only vs engineering `bc40df5…`; not a recursive CI pin |
 | E2-TX-14 residual-closure documentation pointer | `a2e5413bad02e589a4f56f52add7d56af7381cc0` — records evidence SHA `30ca824…`; docs-only; not a recursive CI pin |

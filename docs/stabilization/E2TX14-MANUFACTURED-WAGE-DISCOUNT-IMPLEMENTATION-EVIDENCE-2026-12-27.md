@@ -63,7 +63,7 @@
 | Reviewed documentation pointer at acceptance | `c958a935febd410b842a8f755bc55bfeba152eba` |
 | Independent implementation acceptance | [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273) |
 | Formal closure documentation SHA | `f19ee7e47f78a44c5e2a66739a174862fcc0bd0c` |
-| Formal closure documentation pointer | recorded by the following honesty tip |
+| Formal closure documentation pointer | `3a6713a03518bd222d48bb4d9a0be7e5ccce1bf1` — recorded by this honesty tip |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
 | Final-narrow exact-engineering CI pin | Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…` — preserved |
