@@ -1,0 +1,649 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_app/data/local/zar_accounting_sqlite.dart';
+import 'package:flutter_app/data/local/zar_local_repository.dart';
+import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart';
+import 'package:flutter_app/data/local/zar_sync_outbox.dart';
+import 'package:flutter_app/data/pocketbase/zar_cloud_offline_repository.dart';
+import 'package:flutter_app/data/pocketbase/zar_pocketbase_client.dart';
+import 'package:flutter_app/data/pocketbase/zar_pocketbase_repository.dart';
+import 'package:flutter_app/data/local/zar_accounting_outbox.dart';
+import 'package:flutter_app/domain/accounting/zar_accounting.dart';
+import 'package:flutter_app/domain/industry/zar_security_permissions.dart';
+import 'package:flutter_app/domain/zar_domain_models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart';
+
+import 'zar_e2c5_disposable_pocketbase.dart';
+
+/// E2-TX-15 recovery: drain, lost ACK, reopen, backup, corruption pull.
+void main() {
+  const cash = 'vitrine-1';
+  final openingAt = DateTime.utc(2026, 12, 28, 8);
+  final cutoff = DateTime.utc(2026, 12, 28, 10);
+  ZarE2c5DisposablePocketBase? pb;
+
+  bool requireLive() =>
+      Platform.environment['ZAR_C5_REQUIRE_SERVER_SNAPSHOT'] == '1' ||
+      Platform.environment['ZAR_B5_REQUIRE_SYNC'] == '1';
+
+  Future<void> skipOrFailIfNoPb() async {
+    if (ZarE2c5DisposablePocketBase.findBinary() != null) return;
+    if (requireLive()) {
+      fail('PocketBase E2-TX-15 recovery lab was not started');
+    }
+    markTestSkipped('PocketBase binary absent; E2-TX-15 recovery not executed');
+  }
+
+  setUp(() {
+    ZarAccountingFeatureFlags.resetToSafeDefaults();
+    ZarAccountingFeatureFlags.enableStocktakeCaptureForIsolatedTests();
+  });
+  tearDown(() async {
+    ZarAccountingFeatureFlags.resetToSafeDefaults();
+    await pb?.close();
+    pb = null;
+  });
+
+  String financialIdentity(ZarAccountingSqlite db, String workspaceId) {
+    final backup = db.exportBackup(workspaceId);
+    Object? canonicalize(Object? value) {
+      if (value is Map) {
+        final keys = value.keys.map((k) => '$k').toList()..sort();
+        return {for (final k in keys) k: canonicalize(value[k])};
+      }
+      if (value is List) {
+        final items = [for (final item in value) canonicalize(item)];
+        items.sort((a, b) => jsonEncode(a).compareTo(jsonEncode(b)));
+        return items;
+      }
+      if (value is String && value.startsWith('{')) {
+        try {
+          return canonicalize(jsonDecode(value));
+        } on FormatException {
+          return value;
+        }
+      }
+      return value;
+    }
+
+    return jsonEncode(
+      canonicalize({
+        'events': backup['events'],
+        'journals': backup['journals'],
+        'lines': backup['lines'],
+        'movements': backup['movements'],
+        'obligations': backup['obligations'],
+        'fulfilments': backup['fulfilments'],
+        'receipts': backup['receipts'],
+        'costBasis': backup['costBasis'],
+        'accounts': backup['accounts'],
+      }),
+    );
+  }
+
+  Future<
+    ({
+      String path,
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+      ZarCanonicalLiveWriter writer,
+      ZarPocketBaseRepository remote,
+      ZarPocketBaseClient client,
+      ZarUserPermissionSnapshot owner,
+    })
+  >
+  boot(String label) async {
+    await pb?.close();
+    pb = await ZarE2c5DisposablePocketBase.start(tx15Dev: true);
+    final lab = pb!;
+    final client = ZarPocketBaseClient(
+      baseUrl: lab.baseUrl,
+      requireHttps: false,
+    )..authToken = lab.token;
+    await client.requestJson(
+      'POST',
+      '/api/zar/write/upsert',
+      body: {
+        'collection': 'zar_cashboxes',
+        'id': cash,
+        'workspaceId': lab.workspaceId,
+        'expectedRevision': 0,
+        'idempotencyKey': 'tx15-rec-cashbox-$label-seed',
+        'data': {
+          'id': cash,
+          'name': cash,
+          'archived': false,
+          'createdAt': openingAt.toIso8601String(),
+          'updatedAt': openingAt.toIso8601String(),
+          'createdBy': lab.userId,
+        },
+      },
+    );
+    final dir = await Directory.systemTemp.createTemp('e2tx15-rec-$label-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+    final db = await ZarAccountingSqlite.openUnifiedFile(path);
+    addTearDown(db.closeAsync);
+    final repo = ZarPersistentAccountingRepository(
+      db: db,
+      workspaceId: lab.workspaceId,
+      enqueueOutbox: true,
+    );
+    repo.bootstrapLab(cashboxIds: const [cash], actorId: lab.userId);
+    final owner = ZarUserPermissionSnapshot.localOwner(
+      userId: lab.userId,
+      workspaceId: lab.workspaceId,
+    );
+    final writer = ZarCanonicalLiveWriter(repo);
+    writer.postContribution(
+      cashboxId: cash,
+      amountToman: BigInt.from(100000000),
+      actorId: lab.userId,
+      effectiveAt: openingAt,
+      idempotencyKey: 'tx15-rec-cash',
+    );
+    writer.postOpeningInventory(
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '75.000',
+      carryingCostToman: BigInt.from(1500000000),
+      cashboxId: cash,
+      actorId: lab.userId,
+      effectiveAt: openingAt.add(const Duration(minutes: 1)),
+      idempotencyKey: 'tx15-rec-open',
+    );
+    return (
+      path: path,
+      db: db,
+      repo: repo,
+      writer: writer,
+      remote: ZarPocketBaseRepository(
+        client: client,
+        workspaceId: lab.workspaceId,
+        businessId: lab.workspaceId,
+      ),
+      client: client,
+      owner: owner,
+    );
+  }
+
+  ZarCloudOfflineRepository cloudFor({
+    required ZarAccountingSqlite db,
+    required ZarPersistentAccountingRepository repo,
+    required ZarPocketBaseRepository remote,
+  }) {
+    return ZarCloudOfflineRepository(
+      remote: remote,
+      local: ZarLocalRepository(db.local!),
+      outbox: ZarSyncOutbox(db.local!),
+      accounting: db,
+      onAccountingSnapshotApplied: repo.rehydrateFromSqlite,
+    );
+  }
+
+  Future<void> drain(
+    ({
+      String path,
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+      ZarCanonicalLiveWriter writer,
+      ZarPocketBaseRepository remote,
+      ZarPocketBaseClient client,
+      ZarUserPermissionSnapshot owner,
+    })
+    h,
+  ) async {
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.drainOutbox();
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+  }
+
+  ZarStocktakeCaptureRequest request({
+    required String workspaceId,
+    required String actorId,
+    String key = 'tx15-rec-a',
+  }) {
+    return ZarStocktakeCaptureRequest(
+      workspaceId: workspaceId,
+      cashboxId: cash,
+      assetIdentityKey: 'gold:750',
+      unit: 'gram',
+      ownership: ZarOwnershipKind.owned,
+      cutoffAt: cutoff,
+      observedQuantity: '74.500',
+      reason: 'شمارش ویترین',
+      actorId: actorId,
+      idempotencyKey: key,
+      recordedAt: cutoff.add(const Duration(minutes: 5)),
+      effectScope: ZarAccountingEffectScope.confirmed,
+    );
+  }
+
+  test('lost acknowledgement replays one observation and zero financial effect', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('ack');
+    await drain(h);
+    final before = financialIdentity(h.db, pb!.workspaceId);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    cloud.debugFailAfterStocktakeObserveIdempotencyKey = 'tx15-rec-a';
+    await cloud.drainOutbox();
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+    await cloud.drainOutbox();
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    expect(
+      ZarExactDecimal.parse(
+        h.repo.listStocktakeObservations().single.bookQuantity,
+      ).toString(),
+      '75',
+    );
+    expect(financialIdentity(h.db, pb!.workspaceId), before);
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), 0);
+    final snap = await h.remote.fetchAccountingSnapshot();
+    expect((snap['stocktakeObservations'] as List).length, 1);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('backup restore and SQLite reopen preserve historical observation', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('restore');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    h.writer.postTradeAgreement(
+      personId: 'cust-f9',
+      side: 'sell',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '1.000',
+      amountToman: BigInt.from(25000000),
+      actorId: pb!.userId,
+      effectiveAt: cutoff.add(const Duration(hours: 1)),
+      tradeId: 'tx15-rec-sale',
+      idempotencyKey: 'tx15-rec-sale',
+    );
+    final goldLeg = h.repo.memoryStore.obligations.values.firstWhere(
+      (o) =>
+          o.linkedTradeId == 'tx15-rec-sale' &&
+          o.assetIdentity.key == 'gold:750',
+    );
+    h.writer.postDelivery(
+      obligationId: goldLeg.obligationId,
+      quantity: '1.000',
+      cashboxId: cash,
+      actorId: pb!.userId,
+      effectiveAt: cutoff.add(const Duration(hours: 1, minutes: 1)),
+      idempotencyKey: 'tx15-rec-dlv',
+    );
+    await drain(h);
+    final backup = h.db.exportBackup(pb!.workspaceId);
+    h.db.restoreBackup(backup, targetWorkspaceId: pb!.workspaceId);
+    h.repo.rehydrateFromSqlite();
+    final restored = h.repo.listStocktakeObservations().single;
+    expect(restored.cutoffAt, cutoff);
+    expect(ZarExactDecimal.parse(restored.bookQuantity).toString(), '75');
+    expect(ZarExactDecimal.parse(restored.observedQuantity).toString(), '74.5');
+    expect(ZarExactDecimal.parseSigned(restored.difference).toString(), '-0.5');
+    expect(restored.cashboxId, cash);
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.gold(fineness: '750'),
+        ownershipFilter: ZarOwnershipKind.owned,
+      ),
+      '74',
+    );
+    await h.db.closeAsync();
+    final reopened = await ZarAccountingSqlite.openUnifiedFile(h.path);
+    addTearDown(reopened.closeAsync);
+    final repo2 = ZarPersistentAccountingRepository(
+      db: reopened,
+      workspaceId: pb!.workspaceId,
+    );
+    repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+    final again = repo2.listStocktakeObservations().single;
+    expect(ZarExactDecimal.parse(again.bookQuantity).toString(), '75');
+    expect(ZarExactDecimal.parseSigned(again.difference).toString(), '-0.5');
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('corrupted observation snapshot cannot become authoritative', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('corrupt');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final beforeObs = h.repo.listStocktakeObservations().single;
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final rows = [
+      for (final raw in snap['stocktakeObservations'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final rawData = rows.first['data'];
+    final data = rawData is Map
+        ? Map<String, Object?>.from(rawData)
+        : Map<String, Object?>.from(rows.first);
+    data['difference'] = '9.999';
+    data['assetIdentityKey'] = 'gold:740';
+    rows.first['data'] = data;
+    snap['stocktakeObservations'] = rows;
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: pb!.workspaceId,
+      ),
+      throwsFormatException,
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+    final after = h.repo.listStocktakeObservations().single;
+    expect(after.difference, beforeObs.difference);
+    expect(after.assetIdentityKey, 'gold:750');
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3 production loadCompleteSnapshot keeps acknowledged observation', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('pull');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    expect(
+      h.repo.listStocktakeObservations().single.assetIdentityKey,
+      'gold:750',
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3 omitted acknowledged observation fails closed on production pull', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('omit');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final rows = snap['stocktakeObservations'] as List;
+    expect(rows, isNotEmpty);
+    final observationId = '${(rows.first as Map)['id']}';
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    final labDb = sqlite3.open(dbPath);
+    try {
+      labDb.execute(
+        'DELETE FROM zar_accounting_stocktake_observations WHERE id = ?',
+        [observationId],
+      );
+    } finally {
+      labDb.close();
+    }
+    final omitted = await h.remote.fetchAccountingSnapshot();
+    expect((omitted['stocktakeObservations'] as List?) ?? const [], isEmpty);
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    expect(
+      h.repo.listStocktakeObservations().single.assetIdentityKey,
+      'gold:750',
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3 identity-only production snapshot corruption fails closed', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('idonly');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final rows = [
+      for (final raw in snap['stocktakeObservations'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final data = Map<String, Object?>.from(rows.first['data'] as Map);
+    data['assetIdentityKey'] = 'gold:740';
+    rows.first['data'] = data;
+    snap['stocktakeObservations'] = rows;
+    expect(
+      () => h.db.applyServerAccountingSnapshot(
+        snap,
+        workspaceId: pb!.workspaceId,
+      ),
+      throwsFormatException,
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+    expect(
+      h.repo.listStocktakeObservations().single.assetIdentityKey,
+      'gold:750',
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4 stranded observation recovers outbox after reopen', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('strand');
+    await drain(h);
+    final before = financialIdentity(h.db, pb!.workspaceId);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        key: 'tx15-strand-a',
+      ),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    h.db.rawDatabase.execute('DELETE FROM zar_sync_outbox_entries');
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    await h.db.closeAsync();
+    final reopened = await ZarAccountingSqlite.openUnifiedFile(h.path);
+    addTearDown(reopened.closeAsync);
+    final repo2 = ZarPersistentAccountingRepository(
+      db: reopened,
+      workspaceId: pb!.workspaceId,
+      enqueueOutbox: true,
+    );
+    repo2.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+    expect(repo2.listStocktakeObservations(), hasLength(1));
+    expect(
+      reopened.rawDatabase
+          .select(
+            "SELECT COUNT(*) AS c FROM zar_sync_outbox_entries WHERE entity_type = 'stocktake_observation'",
+          )
+          .first['c'],
+      1,
+    );
+    final remote = h.remote;
+    final cloud = ZarCloudOfflineRepository(
+      remote: remote,
+      local: ZarLocalRepository(reopened.local!),
+      outbox: ZarSyncOutbox(reopened.local!),
+      accounting: reopened,
+      onAccountingSnapshotApplied: repo2.rehydrateFromSqlite,
+    );
+    await cloud.drainOutbox();
+    await cloud.loadCompleteSnapshot();
+    repo2.rehydrateFromSqlite();
+    expect(repo2.listStocktakeObservations(), hasLength(1));
+    expect(repo2.listStocktakeObservations().single.observationId, recorded.observationId);
+    expect(financialIdentity(reopened, pb!.workspaceId), before);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4 ACK then interrupted outbox removal recovers one observation', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('ackrm');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        key: 'tx15-ack-rm',
+      ),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    cloud.debugFailAfterStocktakeAckIdempotencyKey = 'tx15-ack-rm';
+    await cloud.drainOutbox();
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+    await cloud.drainOutbox();
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), 0);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4 effectScope-only same key conflict is rejected', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('scope');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await expectLater(
+      h.repo.recordStocktakeCapture(
+        request: ZarStocktakeCaptureRequest(
+          workspaceId: pb!.workspaceId,
+          cashboxId: cash,
+          assetIdentityKey: 'gold:750',
+          unit: 'gram',
+          ownership: ZarOwnershipKind.owned,
+          cutoffAt: cutoff,
+          observedQuantity: '74.500',
+          reason: 'شمارش ویترین',
+          actorId: pb!.userId,
+          idempotencyKey: 'tx15-rec-a',
+          recordedAt: cutoff.add(const Duration(minutes: 5)),
+          effectScope: ZarAccountingEffectScope.operational,
+        ),
+        permissions: h.owner,
+        knownCashboxIds: {cash},
+      ),
+      throwsFormatException,
+    );
+    expect(
+      h.repo.listStocktakeObservations().single.effectScope,
+      ZarAccountingEffectScope.confirmed.name,
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4 stocktake key does not overwrite unrelated financial outbox', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('collide');
+    await drain(h);
+    const collide = 'tx15-collide-financial-key';
+    await ZarSyncOutbox(h.db.local!).enqueue(
+      entityType: ZarAccountingOutbox.entityType,
+      entityId: 'evt-collide',
+      op: 'post',
+      payload: {
+        'syncUnit': 'accounting_event',
+        'command': {'idempotencyKey': collide},
+      },
+      baseRevision: 1,
+      idempotencyKey: collide,
+    );
+    await h.repo.recordStocktakeCapture(
+      request: request(
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        key: collide,
+      ),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    final rows = h.db.rawDatabase.select(
+      'SELECT id, entity_type FROM zar_sync_outbox_entries',
+    );
+    expect(
+      rows.any(
+        (r) =>
+            '${r['id']}' == collide &&
+            '${r['entity_type']}' == ZarAccountingOutbox.entityType,
+      ),
+      isTrue,
+    );
+    expect(
+      rows.any((r) => '${r['entity_type']}' == 'stocktake_observation'),
+      isTrue,
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4 incomplete observe response does not ACK or drop outbox', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('badack');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        key: 'tx15-bad-ack',
+      ),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    cloud.debugStocktakeObserveResponseOverride = {'replayed': false};
+    await cloud.drainOutbox();
+    expect(
+      h.repo.listStocktakeObservations().single.syncStatus,
+      isNot(ZarAccountingLedgerStore.syncAcknowledged),
+    );
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('H2 accounting event checkpoints are not the stocktake command path', () {
+    // Stocktake is not an accounting_event post, so event H2 checkpoints
+    // (before/after journal, movement, receipt) are not reached. The durable
+    // recovery boundary for this command is local persist + outbox drain +
+    // exact-key replay, exercised by the lost-acknowledgement witness.
+    expect('stocktake_observation', isNot(ZarAccountingOutbox.entityType));
+  });
+}

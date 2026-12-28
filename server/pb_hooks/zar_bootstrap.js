@@ -111,6 +111,65 @@ function zarBootstrapLoadOrCreate(app, userId, displayName) {
 
 const ZAR_DEFAULT_CASHBOX_ID = 'cashbox-main';
 
+function zarBootstrapEnsureDormantWageAccount(app, workspaceId) {
+  // Default CoA seed only. TX-14 posting must not create a missing 4500.
+  let col = null;
+  try {
+    col = app.findCollectionByNameOrId('zar_accounting_accounts');
+  } catch (_) {
+    return;
+  }
+  if (!col) return;
+  const listed = [];
+  let page = 0;
+  while (true) {
+    const batch = app.findRecordsByFilter(
+      'zar_accounting_accounts',
+      'workspace = {:ws}',
+      'id',
+      200,
+      page * 200,
+      { ws: workspaceId },
+    );
+    for (let i = 0; i < batch.length; i++) listed.push(batch[i]);
+    if (batch.length < 200) break;
+    page += 1;
+  }
+  for (let i = 0; i < listed.length; i++) {
+    const rec = listed[i];
+    let data = rec.get('data');
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch (_) {
+        data = {};
+      }
+    }
+    if (!data || typeof data !== 'object') data = {};
+    const code = String(data.code || '');
+    const accountId = String(data.accountId || rec.id || '');
+    if (code === '4500' || accountId === 'acct-4500') {
+      return;
+    }
+  }
+  const rec = new Record(col);
+  rec.set('workspace', workspaceId);
+  rec.set('revision', 1);
+  rec.set('data', {
+    accountId: 'acct-4500',
+    workspaceId: workspaceId,
+    code: '4500',
+    name: 'درآمد اجرت',
+    accountType: 'revenue',
+    normalBalance: 'credit',
+    parentAccountId: 'acct-4000',
+    controlAccount: false,
+    postingAllowed: true,
+    active: true,
+  });
+  app.save(rec);
+}
+
 function zarBootstrapEnsureDefaultCashbox(app, workspaceId) {
   let existing = null;
   try {
@@ -195,6 +254,7 @@ function zarBootstrapWorkspace(e) {
     const workspaceId = result.workspace.getString('id');
     const pinnedNow = zarBootstrapPinUser(txApp, user, workspaceId);
     zarBootstrapEnsureDefaultCashbox(txApp, workspaceId);
+    zarBootstrapEnsureDormantWageAccount(txApp, workspaceId);
     response = {
       workspaceId: workspaceId,
       created: result.created,
