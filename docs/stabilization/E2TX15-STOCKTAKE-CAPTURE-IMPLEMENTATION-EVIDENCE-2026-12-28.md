@@ -82,6 +82,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Final-narrow engineering tree | `6db48741c65a22eb01a2ca9c6f953fe95ebe92bf` |
 | Final-narrow exact-engineering CI pin | Draft [#254](https://github.com/sepehrraeisi/ZAR/pull/254) @ `d92dcde…` do-not-merge |
 | Final-narrow evidence documentation SHA | `5bc182726d0ee6b298a8b14786bf90030056d6c4` |
+| Final-narrow documentation pointer | `38e61fdec3475274826def94b08b587122128d70` |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 
