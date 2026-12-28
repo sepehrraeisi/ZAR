@@ -65,6 +65,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Correction engineering SHA | `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` |
 | Correction engineering tree | `8d705f1115c940d46c880bfc17fa2b318df84db6` |
 | Correction evidence documentation SHA | `6e5b1736de32e5ae16bf1dfdc029325bc1543015` |
+| Correction documentation pointer | `965c9f98b27e7631722389b6820666e5695700c3` |
 | Implementation Draft | [#250](https://github.com/sepehrraeisi/ZAR/pull/250) Draft/unmerged |
 | Correction exact-engineering CI pin | Draft [#252](https://github.com/sepehrraeisi/ZAR/pull/252) @ `cc9fd1f…` do-not-merge |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
