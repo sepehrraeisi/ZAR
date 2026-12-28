@@ -32,6 +32,7 @@ String cashAssetLabel(ZarAssetAmount asset) => switch (asset) {
     'نقره · عیار ${value.purity ?? zarDefaultSilverFineness} (گرم)',
   ZarCurrencyAssetAmount(:final value) => value.code == 'TOMAN' ? 'وجه نقد (تومان)' : '${value.code} (واحد)',
   ZarCoinBundleAmount(:final lines) => '${lines.single.coinTypeNameSnapshot}${lines.single.weightPerPieceGrams == null ? '' : ' · ${lines.single.weightPerPieceGrams} گرم'}${lines.single.fineness == null ? '' : ' · عیار ${lines.single.fineness}'} (عدد)',
+  ZarJewelryAssetAmount(:final value) => 'جواهر · ${value.pieceId} (قطعه)',
 };
 
 class ZarCashProjector {

@@ -326,6 +326,24 @@ class ZarPocketBaseRepository
     }
   }
 
+  /// Capture-only observational stocktake. Never a financial post.
+  Future<Map<String, Object?>> syncStocktakeObserve(
+    Map<String, Object?> body,
+  ) async {
+    try {
+      return await _client.requestJson(
+        'POST',
+        '/api/zar/accounting/stocktake/observe',
+        body: body,
+      );
+    } on ZarPocketBaseException catch (error) {
+      if (zarIsMembershipDenied(error)) {
+        throw const ZarMembershipRevokedException();
+      }
+      rethrow;
+    }
+  }
+
   /// Authoritative accounting pull (events/journals/obligations/movements/COGS).
   Future<Map<String, Object?>> fetchAccountingSnapshot() async {
     try {

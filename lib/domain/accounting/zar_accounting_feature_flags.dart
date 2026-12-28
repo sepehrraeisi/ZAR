@@ -34,6 +34,24 @@ abstract final class ZarAccountingFeatureFlags {
   /// custody acquisition, transfers, or broad Quick Add.
   static bool manufacturedSaleReturnsEnabled = false;
 
+  /// E2-G bounded DEV unique-piece jewelry posting. Does **not** promote
+  /// `ZarFeatureRegistry` jewelry readiness. Default remains fail-closed.
+  static bool jewelryFinancialPostingEnabled = false;
+
+  /// E2-H bounded DEV Toman bank / POS / whole-check posting. Default fail-closed.
+  /// Does **not** complete TX-17/TX-18 product coverage.
+  static bool bankPosCheckFinancialPostingEnabled = false;
+
+  /// E2-TX-14 bounded DEV manufactured wage/discount split posting.
+  /// Default fail-closed. Does **not** complete TX-14 / GLD-03 product coverage.
+  /// Accepted B3/B4 one-amount posting remains when this flag is off.
+  static bool manufacturedWageDiscountPostingEnabled = false;
+
+  /// E2-TX-15 bounded DEV capture-only observational stocktake.
+  /// Default fail-closed. Does **not** complete TX-15 / MLT-03 product coverage.
+  /// Recording a count never posts shortage, surplus, or book rewrite.
+  static bool stocktakeCaptureEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -95,7 +113,10 @@ abstract final class ZarAccountingFeatureFlags {
   }
 
   /// P3-B lab shell: same as isolated tests.
-  static void enableLiveIntegrationLab() => enableFoundationForIsolatedTests();
+  static void enableLiveIntegrationLab() {
+    enableFoundationForIsolatedTests();
+    jewelryFinancialPostingEnabled = true;
+  }
 
   /// E2-B3 isolated tests: foundation + narrow manufactured acquisition only.
   static void enableManufacturedPurchaseForIsolatedTests() {
@@ -111,6 +132,48 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedSaleReturnsEnabled = true;
   }
 
+  /// E2-TX-14 isolated tests: B4 sale/returns plus wage/discount split posting.
+  static void enableManufacturedTx14ForIsolatedTests() {
+    enableManufacturedSaleReturnsForIsolatedTests();
+    manufacturedWageDiscountPostingEnabled = true;
+  }
+
+  /// E2-TX-15 isolated tests: foundation plus capture-only stocktake.
+  static void enableStocktakeCaptureForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    stocktakeCaptureEnabled = true;
+  }
+
+  static void enableJewelryForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    jewelryFinancialPostingEnabled = true;
+  }
+
+  static void enableBankPosCheckForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    bankPosCheckFinancialPostingEnabled = true;
+  }
+
+  static void assertBankPosCheckFinancialPostingAllowed({
+    required String actionFa,
+  }) {
+    if (bankPosCheckFinancialPostingEnabled) return;
+    throw FormatException(
+      'ثبت مالی بانک/POS/چک ($actionFa) تا پذیرش بستهٔ DEV بعدی مجاز نیست.',
+    );
+  }
+
+  static void assertJewelryFinancialPostingAllowed(
+    ZarAssetIdentity? asset, {
+    required String actionFa,
+  }) {
+    if (asset == null || !asset.isJewelryPiece) return;
+    if (jewelryFinancialPostingEnabled) return;
+    throw FormatException(
+      'ثبت مالی جواهر ($actionFa) تا پذیرش بستهٔ DEV بعدی مجاز نیست.',
+    );
+  }
+
   static void resetToSafeDefaults() {
     foundationEnabled = false;
     professionalUiSurfacesEnabled = false;
@@ -118,5 +181,9 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedFinancialPostingEnabled = false;
     manufacturedPurchaseReceiveEnabled = false;
     manufacturedSaleReturnsEnabled = false;
+    jewelryFinancialPostingEnabled = false;
+    bankPosCheckFinancialPostingEnabled = false;
+    manufacturedWageDiscountPostingEnabled = false;
+    stocktakeCaptureEnabled = false;
   }
 }
