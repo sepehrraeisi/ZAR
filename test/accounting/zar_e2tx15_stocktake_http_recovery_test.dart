@@ -615,6 +615,50 @@ void main() {
     );
   }, timeout: const Timeout(Duration(minutes: 4)));
 
+  Future<Map<String, Object?>> completeAckMap(
+    ZarStocktakeObservation local,
+  ) async {
+    return {
+      ...local.toMap(),
+      'syncStatus': ZarAccountingLedgerStore.syncAcknowledged,
+      'recordedAt': DateTime.now().toUtc().toIso8601String(),
+    };
+  }
+
+  Future<void> expectDrainRejected({
+    required ({
+      String path,
+      ZarAccountingSqlite db,
+      ZarPersistentAccountingRepository repo,
+      ZarCanonicalLiveWriter writer,
+      ZarPocketBaseRepository remote,
+      ZarPocketBaseClient client,
+      ZarUserPermissionSnapshot owner,
+    })
+    h,
+    required Map<String, Object?> observation,
+  }) async {
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final before = h.repo.listStocktakeObservations().single;
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    cloud.debugStocktakeObserveResponseOverride = {
+      'replayed': false,
+      'observation': observation,
+    };
+    await cloud.drainOutbox();
+    h.repo.rehydrateFromSqlite();
+    expect(
+      h.repo.listStocktakeObservations().single.syncStatus,
+      isNot(ZarAccountingLedgerStore.syncAcknowledged),
+    );
+    expect(
+      h.repo.listStocktakeObservations().single.observationId,
+      before.observationId,
+    );
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+  }
+
   test('R4 incomplete observe response does not ACK or drop outbox', () async {
     await skipOrFailIfNoPb();
     if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
@@ -638,6 +682,260 @@ void main() {
     );
     expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
   }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R4a production drain rejects incomplete and contradictory ACK maps', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+    Future<void> withPending(
+      String label,
+      Future<void> Function(
+        ({
+          String path,
+          ZarAccountingSqlite db,
+          ZarPersistentAccountingRepository repo,
+          ZarCanonicalLiveWriter writer,
+          ZarPocketBaseRepository remote,
+          ZarPocketBaseClient client,
+          ZarUserPermissionSnapshot owner,
+        })
+        h,
+        ZarStocktakeObservation local,
+      )
+      body,
+    ) async {
+      final h = await boot(label);
+      await drain(h);
+      await h.repo.recordStocktakeCapture(
+        request: request(
+          workspaceId: pb!.workspaceId,
+          actorId: pb!.userId,
+          key: 'tx15-r4a-$label',
+        ),
+        permissions: h.owner,
+        knownCashboxIds: {cash},
+      );
+      await body(h, h.repo.listStocktakeObservations().single);
+    }
+
+    await withPending('partial', (h, local) async {
+      await expectDrainRejected(
+        h: h,
+        observation: {
+          'workspaceId': local.workspaceId,
+          'cashboxId': local.cashboxId,
+          'assetIdentityKey': local.assetIdentityKey,
+          'idempotencyKey': local.idempotencyKey,
+          'effectScope': local.effectScope,
+          'observedQuantity': local.observedQuantity,
+          'bookQuantity': local.bookQuantity,
+          'difference': local.difference,
+        },
+      );
+    });
+    await withPending('own', (h, local) async {
+      final map = await completeAckMap(local);
+      map['ownership'] = 'consignment';
+      await expectDrainRejected(h: h, observation: map);
+    });
+    await withPending('cut', (h, local) async {
+      final map = await completeAckMap(local);
+      map['cutoffAt'] = cutoff.add(const Duration(hours: 1)).toIso8601String();
+      await expectDrainRejected(h: h, observation: map);
+    });
+    await withPending('oid', (h, local) async {
+      final map = await completeAckMap(local);
+      map['observationId'] = 'stk0000000000000000000000000000';
+      await expectDrainRejected(h: h, observation: map);
+    });
+    await withPending('fp', (h, local) async {
+      final map = await completeAckMap(local);
+      map['payloadFingerprint'] = '0' * 64;
+      await expectDrainRejected(h: h, observation: map);
+    });
+  }, timeout: const Timeout(Duration(minutes: 12)));
+
+  test('R4a contradictory stocktake outbox payload fails closed', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('outbox');
+    await drain(h);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        key: 'tx15-outbox-mismatch',
+      ),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    final outboxId = ZarStocktakeCapture.outboxIdFor(
+      workspaceId: recorded.workspaceId,
+      idempotencyKey: recorded.idempotencyKey,
+    );
+    h.db.rawDatabase.execute(
+      'UPDATE zar_sync_outbox_entries SET payload_json = ? WHERE id = ?',
+      [
+        jsonEncode({
+          'syncUnit': 'stocktake_observation',
+          'observation': {
+            ...recorded.toMap(),
+            'observedQuantity': '1',
+          },
+        }),
+        outboxId,
+      ],
+    );
+    expect(
+      () => h.repo.recoverStrandedStocktakeObservations(),
+      throwsFormatException,
+    );
+    expect(
+      ZarExactDecimal.parse(
+        h.repo.listStocktakeObservations().single.observedQuantity,
+      ).toString(),
+      '74.5',
+    );
+    expect(await ZarSyncOutbox(h.db.local!).pendingCount(), greaterThan(0));
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3a production pull rejects replaced observation IDs', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('idr3a');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final original = h.repo.listStocktakeObservations().single;
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final rows = [
+      for (final raw in snap['stocktakeObservations'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final data = Map<String, Object?>.from(rows.first['data'] as Map);
+    final serverId = '${rows.first['id']}';
+    const fakeId = 'stk0000000000000000000000000000';
+    data['observationId'] = fakeId;
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    final labDb = sqlite3.open(dbPath);
+    try {
+      labDb.execute(
+        'UPDATE zar_accounting_stocktake_observations SET id = ?, data = ? WHERE id = ?',
+        [fakeId, jsonEncode(data), serverId],
+      );
+      final mutated = labDb.select(
+        'SELECT id FROM zar_accounting_stocktake_observations',
+      );
+      expect(mutated, isNotEmpty);
+      expect('${mutated.first['id']}', fakeId);
+    } finally {
+      labDb.close();
+    }
+    await expectLater(
+      h.remote.fetchAccountingSnapshot(),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.loadCompleteSnapshot();
+    expect(cloud.accountingSyncError.value, isNotNull);
+    h.repo.rehydrateFromSqlite();
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+    expect(
+      h.repo.listStocktakeObservations().single.observationId,
+      original.observationId,
+    );
+    expect(
+      h.repo.listStocktakeObservations().single.observationId,
+      isNot(fakeId),
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3a production pull freezes mutated authoritative recordedAt', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('recr3a');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    final beforeFinancial = financialIdentity(h.db, pb!.workspaceId);
+    final original = h.repo.listStocktakeObservations().single;
+    final snap = await h.remote.fetchAccountingSnapshot();
+    final rows = [
+      for (final raw in snap['stocktakeObservations'] as List)
+        Map<String, Object?>.from(raw as Map),
+    ];
+    final data = Map<String, Object?>.from(rows.first['data'] as Map);
+    final serverId = '${rows.first['id']}';
+    data['recordedAt'] = cutoff.add(const Duration(days: 1)).toIso8601String();
+    final dbPath =
+        '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+    final labDb = sqlite3.open(dbPath);
+    try {
+      labDb.execute(
+        'UPDATE zar_accounting_stocktake_observations SET data = ? WHERE id = ?',
+        [jsonEncode(data), serverId],
+      );
+    } finally {
+      labDb.close();
+    }
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.loadCompleteSnapshot();
+    expect(cloud.accountingSyncError.value, isNotNull);
+    h.repo.rehydrateFromSqlite();
+    expect(financialIdentity(h.db, pb!.workspaceId), beforeFinancial);
+    expect(
+      h.repo.listStocktakeObservations().single.recordedAt.toUtc(),
+      original.recordedAt.toUtc(),
+    );
+  }, timeout: const Timeout(Duration(minutes: 4)));
+
+  test('R3a later backdated movement preserves sealed observation on pull and restore', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    final h = await boot('hist');
+    await drain(h);
+    await h.repo.recordStocktakeCapture(
+      request: request(workspaceId: pb!.workspaceId, actorId: pb!.userId),
+      permissions: h.owner,
+      knownCashboxIds: {cash},
+    );
+    await drain(h);
+    h.writer.postOpeningInventory(
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '25.000',
+      carryingCostToman: BigInt.from(500000000),
+      cashboxId: cash,
+      actorId: pb!.userId,
+      effectiveAt: cutoff.subtract(const Duration(minutes: 1)),
+      idempotencyKey: 'tx15-rec-later-25',
+    );
+    await drain(h);
+    final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+    await cloud.loadCompleteSnapshot();
+    h.repo.rehydrateFromSqlite();
+    final pulled = h.repo.listStocktakeObservations().single;
+    expect(ZarExactDecimal.parse(pulled.bookQuantity).toString(), '75');
+    expect(ZarExactDecimal.parseSigned(pulled.difference).toString(), '-0.5');
+    final backup = h.db.exportBackup(pb!.workspaceId);
+    h.db.restoreBackup(backup, targetWorkspaceId: pb!.workspaceId);
+    h.repo.rehydrateFromSqlite();
+    expect(
+      ZarExactDecimal.parse(
+        h.repo.listStocktakeObservations().single.bookQuantity,
+      ).toString(),
+      '75',
+    );
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('H2 accounting event checkpoints are not the stocktake command path', () {
     // Stocktake is not an accounting_event post, so event H2 checkpoints

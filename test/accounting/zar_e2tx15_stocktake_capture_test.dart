@@ -1016,6 +1016,374 @@ void main() {
     h.db.close();
   });
 
+  Future<void> insertCutoffMovement({
+    required ZarAccountingSqlite db,
+    required String movementId,
+    required String eventId,
+    String? quantityDelta = '25.000',
+    String asset = 'gold:750',
+  }) async {
+    db.rawDatabase.execute('PRAGMA foreign_keys = OFF');
+    db.rawDatabase.execute(
+      '''INSERT INTO zar_acct_movements(
+        movement_id, workspace_id, event_id, cashbox_id, asset_identity_key,
+        quantity_delta, ownership, effective_at
+      ) VALUES (?,?,?,?,?,?,?,?)''',
+      [
+        movementId,
+        ws,
+        eventId,
+        cash,
+        asset,
+        quantityDelta ?? '',
+        'owned',
+        cutoff.subtract(const Duration(minutes: 1)).toIso8601String(),
+      ],
+    );
+    db.rawDatabase.execute('PRAGMA foreign_keys = ON');
+  }
+
+  test('R1a orphan and missing quantityDelta fail closed in both scopes', () async {
+    Future<void> rejectAfter(
+      Future<void> Function(dynamic h) contaminate, {
+      required ZarAccountingEffectScope scope,
+      required String key,
+    }) async {
+      final h = await boot();
+      await seedOpening(h.writer);
+      await contaminate(h);
+      final before = jsonEncode(financialIdentity(h.db));
+      await expectLater(() async {
+        h.repo.rehydrateFromSqlite();
+        await h.repo.recordStocktakeCapture(
+          request: ZarStocktakeCaptureRequest(
+            workspaceId: ws,
+            cashboxId: cash,
+            assetIdentityKey: 'gold:750',
+            unit: 'gram',
+            ownership: ZarOwnershipKind.owned,
+            cutoffAt: cutoff,
+            observedQuantity: '74.500',
+            reason: 'شمارش ویترین',
+            actorId: actor,
+            idempotencyKey: key,
+            recordedAt: cutoff.add(const Duration(minutes: 5)),
+            effectScope: scope,
+          ),
+          permissions: owner(),
+          knownCashboxIds: {cash},
+        );
+      }(), throwsFormatException);
+      expect(jsonEncode(financialIdentity(h.db)), before);
+      expect(h.repo.listStocktakeObservations(), isEmpty);
+      h.db.close();
+    }
+
+    await rejectAfter(
+      (h) => insertCutoffMovement(
+        db: h.db,
+        movementId: 'tx15-orphan-op',
+        eventId: 'missing-event-op',
+      ),
+      scope: ZarAccountingEffectScope.operational,
+      key: 'tx15-orphan-op',
+    );
+    await rejectAfter(
+      (h) => insertCutoffMovement(
+        db: h.db,
+        movementId: 'tx15-orphan-cf',
+        eventId: 'missing-event-cf',
+      ),
+      scope: ZarAccountingEffectScope.confirmed,
+      key: 'tx15-orphan-cf',
+    );
+    await rejectAfter((h) async {
+      final eventId = h.repo.memoryStore.events.values
+          .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+          .eventId;
+      await insertCutoffMovement(
+        db: h.db,
+        movementId: 'tx15-missing-delta-op',
+        eventId: eventId,
+        quantityDelta: '',
+      );
+    }, scope: ZarAccountingEffectScope.operational, key: 'tx15-missing-delta-op');
+    await rejectAfter((h) async {
+      final eventId = h.repo.memoryStore.events.values
+          .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+          .eventId;
+      await insertCutoffMovement(
+        db: h.db,
+        movementId: 'tx15-missing-delta-cf',
+        eventId: eventId,
+        quantityDelta: '',
+      );
+    }, scope: ZarAccountingEffectScope.confirmed, key: 'tx15-missing-delta-cf');
+    await rejectAfter((h) async {
+      final eventId = h.repo.memoryStore.events.values
+          .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+          .eventId;
+      h.db.rawDatabase.execute(
+        'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+        ['not-a-status', eventId],
+      );
+    }, scope: ZarAccountingEffectScope.operational, key: 'tx15-bad-status-op');
+    await rejectAfter((h) async {
+      final eventId = h.repo.memoryStore.events.values
+          .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+          .eventId;
+      h.db.rawDatabase.execute(
+        'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+        ['not-a-status', eventId],
+      );
+    }, scope: ZarAccountingEffectScope.confirmed, key: 'tx15-bad-status-cf');
+  });
+
+  test('R1a operational and confirmed scopes keep inclusion distinction', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final eventId = h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+        .eventId;
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+      [ZarAccountingLedgerStore.syncProvisional, eventId],
+    );
+    h.repo.rehydrateFromSqlite();
+    final confirmed = await h.repo.recordStocktakeCapture(
+      request: ZarStocktakeCaptureRequest(
+        workspaceId: ws,
+        cashboxId: cash,
+        assetIdentityKey: 'gold:750',
+        unit: 'gram',
+        ownership: ZarOwnershipKind.owned,
+        cutoffAt: cutoff,
+        observedQuantity: '0',
+        reason: 'شمارش ویترین',
+        actorId: actor,
+        idempotencyKey: 'tx15-confirmed-prov',
+        recordedAt: cutoff.add(const Duration(minutes: 5)),
+        effectScope: ZarAccountingEffectScope.confirmed,
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(ZarExactDecimal.parse(confirmed.bookQuantity).toString(), '0');
+    final operational = await h.repo.recordStocktakeCapture(
+      request: ZarStocktakeCaptureRequest(
+        workspaceId: ws,
+        cashboxId: cash,
+        assetIdentityKey: 'gold:750',
+        unit: 'gram',
+        ownership: ZarOwnershipKind.owned,
+        cutoffAt: cutoff,
+        observedQuantity: '74.500',
+        reason: 'شمارش ویترین',
+        actorId: actor,
+        idempotencyKey: 'tx15-operational-prov',
+        recordedAt: cutoff.add(const Duration(minutes: 5)),
+        effectScope: ZarAccountingEffectScope.operational,
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(ZarExactDecimal.parse(operational.bookQuantity).toString(), '75');
+    h.db.close();
+  });
+
+  test('R3a replaced matching observation IDs cannot restore', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    final backup = h.db.exportBackup(ws);
+    final rows = ((backup['stocktakeObservations'] as Map)['rows'] as List);
+    final row = Map<String, Object?>.from(rows.first as Map);
+    row['observation_id'] = 'stk0000000000000000000000000000';
+    (backup['stocktakeObservations'] as Map)['rows'] = [row];
+    final before = jsonEncode(financialIdentity(h.db));
+    expect(
+      () => h.db.restoreBackup(backup, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(jsonEncode(financialIdentity(h.db)), before);
+    expect(
+      h.repo.listStocktakeObservations().single.observationId,
+      recorded.observationId,
+    );
+    h.db.close();
+  });
+
+  test('R3a later backdated movement preserves sealed observation on restore', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    h.writer.postOpeningInventory(
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '25.000',
+      carryingCostToman: BigInt.from(500000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: cutoff.subtract(const Duration(minutes: 1)),
+      idempotencyKey: 'tx15-later-backdate-25',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.gold(fineness: '750'),
+      ),
+      '100',
+    );
+    final replay = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(replay.bookQuantity, recorded.bookQuantity);
+    expect(replay.observationId, recorded.observationId);
+    final backup = h.db.exportBackup(ws);
+    h.db.restoreBackup(backup, targetWorkspaceId: ws);
+    h.repo.rehydrateFromSqlite();
+    final restored = h.repo.listStocktakeObservations().single;
+    expect(ZarExactDecimal.parse(restored.bookQuantity).toString(), '75');
+    expect(ZarExactDecimal.parseSigned(restored.difference).toString(), '-0.5');
+    expect(restored.observationId, recorded.observationId);
+    h.db.close();
+  });
+
+  test('R3a authoritative recordedAt mutation cannot restore', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    final original = h.repo.listStocktakeObservations().single;
+    final backup = h.db.exportBackup(ws);
+    final rows = ((backup['stocktakeObservations'] as Map)['rows'] as List);
+    final row = Map<String, Object?>.from(rows.first as Map);
+    row['recorded_at'] = later.toIso8601String();
+    (backup['stocktakeObservations'] as Map)['rows'] = [row];
+    expect(
+      () => h.db.restoreBackup(backup, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(
+      h.repo.listStocktakeObservations().single.recordedAt,
+      original.recordedAt,
+    );
+    h.db.close();
+  });
+
+  test('R3a fresh local snapshot import rejects replaced matching IDs', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    final valid = h.db.exportBackup(ws);
+    final mutated = jsonDecode(jsonEncode(valid)) as Map<String, Object?>;
+    final rows = ((mutated['stocktakeObservations'] as Map)['rows'] as List);
+    final row = Map<String, Object?>.from(rows.first as Map);
+    row['observation_id'] = 'stk0000000000000000000000000000';
+    (mutated['stocktakeObservations'] as Map)['rows'] = [row];
+    final fresh = await ZarAccountingSqlite.openUnifiedMemory();
+    expect(
+      () => fresh.restoreBackup(mutated, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(fresh.listStocktakeObservations(ws), isEmpty);
+    fresh.restoreBackup(valid, targetWorkspaceId: ws);
+    expect(
+      fresh.listStocktakeObservations(ws).single.observationId,
+      recorded.observationId,
+    );
+    fresh.close();
+    h.db.close();
+  });
+
+  test('R3a later rejected sealed event preserves committed observation', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    final eventId = h.repo.memoryStore.events.values
+        .firstWhere((e) => e.idempotencyKey == 'tx15-open-750')
+        .eventId;
+    h.db.markEventSyncStatus(eventId, ZarAccountingLedgerStore.syncRejected);
+    h.repo.rehydrateFromSqlite();
+    final replay = await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(replay.observationId, recorded.observationId);
+    expect(ZarExactDecimal.parse(replay.bookQuantity).toString(), '75');
+    final backup = h.db.exportBackup(ws);
+    h.db.restoreBackup(backup, targetWorkspaceId: ws);
+    h.repo.rehydrateFromSqlite();
+    expect(
+      ZarExactDecimal.parse(
+        h.repo.listStocktakeObservations().single.bookQuantity,
+      ).toString(),
+      '75',
+    );
+    h.db.close();
+  });
+
+  test('R4a contradictory claimed difference and unit are rejected on replay', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(book: '75.000', difference: '-0.500'),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    final before = jsonEncode(financialIdentity(h.db));
+    await expectLater(
+      h.repo.recordStocktakeCapture(
+        request: request(
+          book: '75.000',
+          difference: '99',
+          key: recorded.idempotencyKey,
+        ),
+        permissions: owner(),
+        knownCashboxIds: {cash},
+      ),
+      throwsFormatException,
+    );
+    await expectLater(
+      h.repo.recordStocktakeCapture(
+        request: request(unit: 'piece', key: recorded.idempotencyKey),
+        permissions: owner(),
+        knownCashboxIds: {cash},
+      ),
+      throwsFormatException,
+    );
+    expect(jsonEncode(financialIdentity(h.db)), before);
+    expect(h.repo.listStocktakeObservations(), hasLength(1));
+    expect(
+      ZarExactDecimal.parseSigned(
+        h.repo.listStocktakeObservations().single.difference,
+      ).toString(),
+      '-0.5',
+    );
+    h.db.close();
+  });
+
   testWidgets('R5 cashbox production entry uses eligible non-default identity', (
     tester,
   ) async {

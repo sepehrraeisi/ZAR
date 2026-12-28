@@ -334,7 +334,8 @@ CREATE TABLE IF NOT EXISTS zar_acct_stocktake_observations (
   payload_fingerprint TEXT NOT NULL,
   lineage TEXT NOT NULL,
   sync_status TEXT NOT NULL,
-  effect_scope TEXT NOT NULL
+  effect_scope TEXT NOT NULL,
+  capture_basis_json TEXT
 )''',
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_acct_stocktake_idem ON zar_acct_stocktake_observations (workspace_id, idempotency_key)',
     'CREATE INDEX IF NOT EXISTS idx_acct_stocktake_ws ON zar_acct_stocktake_observations (workspace_id)',

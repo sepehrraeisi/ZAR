@@ -15,6 +15,7 @@ import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_accounting_types.dart';
+import '../../domain/accounting/zar_stocktake_observation.dart';
 import '../../domain/accounting/zar_c4_noloss_policy.dart';
 import '../../domain/accounting/zar_canonical_command.dart';
 import '../../domain/accounting/zar_cost_basis.dart';
@@ -1239,32 +1240,17 @@ class ZarCloudOfflineRepository
       if (local == null) {
         throw const FormatException('local stocktake observation missing.');
       }
-      if ('${remoteObservation['workspaceId'] ?? ''}' != local.workspaceId ||
-          '${remoteObservation['cashboxId'] ?? ''}' != local.cashboxId ||
-          '${remoteObservation['assetIdentityKey'] ?? ''}' !=
-              local.assetIdentityKey ||
-          '${remoteObservation['idempotencyKey'] ?? ''}' !=
-              local.idempotencyKey ||
-          '${remoteObservation['effectScope'] ?? ''}' != local.effectScope ||
-          ZarExactDecimal.parse(
-                '${remoteObservation['observedQuantity'] ?? ''}',
-              ).toString() !=
-              ZarExactDecimal.parse(local.observedQuantity).toString() ||
-          ZarExactDecimal.parse(
-                '${remoteObservation['bookQuantity'] ?? ''}',
-              ).toString() !=
-              ZarExactDecimal.parse(local.bookQuantity).toString() ||
-          ZarExactDecimal.parseSigned(
-                '${remoteObservation['difference'] ?? ''}',
-              ).toString() !=
-              ZarExactDecimal.parseSigned(local.difference).toString()) {
-        throw const FormatException(
-          'stocktake observe response conflicts with local observation.',
-        );
-      }
+      _assertAuthoritativeStocktakeAck(
+        local: local,
+        remote: remoteObservation,
+      );
       accounting.markStocktakeAcknowledged(
         workspaceId: _remote.workspaceId,
         idempotencyKey: key,
+        recordedAt: DateTime.parse('${remoteObservation['recordedAt']}').toUtc(),
+        captureBasis: ZarStocktakeCapture.parseCaptureBasis(
+          remoteObservation['captureBasis'],
+        ),
       );
       final ackInterrupt =
           debugFailAfterStocktakeAckIdempotencyKey?.trim() ?? '';
@@ -1291,6 +1277,97 @@ class ZarCloudOfflineRepository
         lastError: error.message,
       );
     }
+  }
+
+  void _assertAuthoritativeStocktakeAck({
+    required ZarStocktakeObservation local,
+    required Map<String, Object?> remote,
+  }) {
+    const requiredFields = [
+      'observationId',
+      'workspaceId',
+      'cashboxId',
+      'assetIdentityKey',
+      'unit',
+      'ownership',
+      'cutoffAt',
+      'bookQuantity',
+      'observedQuantity',
+      'difference',
+      'reason',
+      'actorId',
+      'permission',
+      'recordedAt',
+      'idempotencyKey',
+      'payloadFingerprint',
+      'lineage',
+      'syncStatus',
+      'effectScope',
+      'captureBasis',
+    ];
+    for (final field in requiredFields) {
+      if (!remote.containsKey(field) || remote[field] == null) {
+        throw const FormatException(
+          'stocktake observe response incomplete.',
+        );
+      }
+      if (field != 'captureBasis' && '${remote[field]}'.trim().isEmpty) {
+        throw const FormatException(
+          'stocktake observe response incomplete.',
+        );
+      }
+    }
+    final canonicalId = ZarStocktakeCapture.observationIdFor(
+      workspaceId: local.workspaceId,
+      idempotencyKey: local.idempotencyKey,
+    );
+    final remoteRecordedAt = DateTime.tryParse('${remote['recordedAt']}');
+    final remoteCutoff = DateTime.tryParse('${remote['cutoffAt']}');
+    if (remoteRecordedAt == null || remoteCutoff == null) {
+      throw const FormatException(
+        'stocktake observe response recording/cutoff time invalid.',
+      );
+    }
+    if ('${remote['syncStatus']}' !=
+        ZarAccountingLedgerStore.syncAcknowledged) {
+      throw const FormatException(
+        'stocktake observe response is not authoritatively acknowledged.',
+      );
+    }
+    if ('${remote['observationId']}' != canonicalId ||
+        local.observationId != canonicalId ||
+        '${remote['workspaceId']}' != local.workspaceId ||
+        '${remote['cashboxId']}' != local.cashboxId ||
+        '${remote['assetIdentityKey']}' != local.assetIdentityKey ||
+        '${remote['unit']}' != local.unit ||
+        '${remote['ownership']}' != local.ownership.name ||
+        remoteCutoff.toUtc().toIso8601String() !=
+            local.cutoffAt.toUtc().toIso8601String() ||
+        '${remote['reason']}' != local.reason ||
+        '${remote['actorId']}' != local.actorId ||
+        '${remote['permission']}' != local.permission ||
+        '${remote['idempotencyKey']}' != local.idempotencyKey ||
+        '${remote['effectScope']}' != local.effectScope ||
+        '${remote['payloadFingerprint']}' != local.payloadFingerprint ||
+        '${remote['lineage']}' != local.lineage ||
+        jsonEncode(ZarStocktakeCapture.parseCaptureBasis(remote['captureBasis'])) !=
+            jsonEncode(local.captureBasis) ||
+        ZarExactDecimal.parse('${remote['observedQuantity']}').toString() !=
+            ZarExactDecimal.parse(local.observedQuantity).toString() ||
+        ZarExactDecimal.parse('${remote['bookQuantity']}').toString() !=
+            ZarExactDecimal.parse(local.bookQuantity).toString() ||
+        ZarExactDecimal.parseSigned('${remote['difference']}').toString() !=
+            ZarExactDecimal.parseSigned(local.difference).toString()) {
+      throw const FormatException(
+        'stocktake observe response conflicts with local observation.',
+      );
+    }
+    ZarStocktakeCapture.assertInternallyConsistent(
+      ZarStocktakeObservation.fromMap({
+        ...remote,
+        'syncStatus': ZarAccountingLedgerStore.syncAcknowledged,
+      }),
+    );
   }
 
   /// Lab witness: transport classification uses the shared durable hold.

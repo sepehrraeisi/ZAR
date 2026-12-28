@@ -419,6 +419,8 @@ class ZarAccountingSqlite {
   void markStocktakeAcknowledged({
     required String workspaceId,
     required String idempotencyKey,
+    DateTime? recordedAt,
+    List<String>? captureBasis,
   }) => _webUnavailable();
 
   Map<String, Object?> dumpStocktakeServerPayload(ZarStocktakeObservation row) =>
