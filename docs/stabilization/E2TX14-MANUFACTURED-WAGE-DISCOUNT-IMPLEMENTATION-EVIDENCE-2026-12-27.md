@@ -1,14 +1,15 @@
 # E2-TX-14 — Manufactured Gold Wage / Discount / Commercial Posting Evidence (DEV)
 
-**Package status:** **E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**Date:** 2026-12-27 / consolidated material correction 2026-12-27 / narrow residual closure 2026-12-27 / final narrow residual correction 2026-12-28 / classification closure 2026-12-28  
-**This document:** bounded DEV implementation evidence for manufactured unique-piece wage/discount commercial posting. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
+**Date:** 2026-12-27 / consolidated material correction 2026-12-27 / narrow residual closure 2026-12-27 / final narrow residual correction 2026-12-28 / classification closure 2026-12-28 / independent bounded DEV acceptance 2026-12-28  
+**This document:** bounded DEV implementation evidence for manufactured unique-piece wage/discount commercial posting. Independent review `6530202273` accepted this bounded DEV package. It is **not** product acceptance and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Historical uncorrected-scope review:** [`6521940998`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521940998) — **NOT ACCEPTED YET** on pointer `e4036a8b8d4266438acccc2b5af0aa9452e50ddd` / blob `d59a5bb4deb1e29822aa2eccd40297dc77160a71`. Preserved; not rewritten.  
 **Independent implementation review of engineering `91e80ea…`:** [`6522523371`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6522523371) — **NOT ACCEPTED — PENDING CONSOLIDATED MATERIAL CORRECTION** on reviewed engineering `91e80ea1aabd44ac6f70ea754e5b87c874000650` / tree `3490b1051dd41178d6096f240ba39851d5aa4e8e`, evidence `5daa9af87ed181855b41432559a2ee6021ad3111`, pointer `f55b901b03bfb94e9db12ab2d4e0923fa05f3760`, docs-only honesty tip `14d5f26501e15942fc47eea30ad62164b67a0bd1`. That verdict is preserved.  
 **Independent residual review of engineering `2f52d17…`:** [`6523001584`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6523001584) — **NOT ACCEPTED — PENDING NARROW ACCOUNT IDENTITY AND DURABLE LINEAGE CORRECTION** on reviewed engineering `2f52d17b63b9d7a424fe807c79e8f842b2781aeb` / tree `43a5de9f77ec8beb9f70c9d8328863a4d552c89e`, evidence `271cd2991073892aff84262c0930568702d6967e`, pointer `68170c78bac91350146abcc6d4f8b8a5a7034fad`, docs tip `cad8fa036814b853222d3c9081d99505077d1373`. That verdict is preserved.  
 **Independent closure review of engineering `bc40df5…`:** [`6527903271`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6527903271) — **NOT ACCEPTED — PENDING NARROW DURABLE BOOKING / SNAPSHOT BINDING CORRECTION** on reviewed engineering `bc40df5583a2baac58056dc5c9362e9e80485046` / tree `3859cf5566e0d722084f0f638fb13c7c92794b2c`, evidence `30ca824b1b8cea262707ca4c567dfad33a5ae94b`, pointer `a2e5413bad02e589a4f56f52add7d56af7381cc0`, docs tip `5b624b26a5ba5e45265a8d7a53959908f04c6cd7`. That verdict is preserved.  
 **Independent final-narrow review of engineering `2ef49ae…`:** [`6529156478`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6529156478) — **NOT ACCEPTED — PENDING SINGLE TX14 DURABLE CLASSIFICATION / RECOGNITION GATE CONSISTENCY CLOSURE** on reviewed engineering `2ef49ae40da62cda189d1bb701625d0ccc0cf8d6` / tree `a1531f3dbe8ed4d4a4f9a3ec4ba238937c983be0`, evidence `39b79db9918dd9747d04e55fd7ee395581daa078`, pointer `432433dc9aa9b7a7cb3f554a68e948338e4dfd0a`, docs tip `f0386d5a33d4108beda9940b729c86ad0d666192`. That verdict is preserved.  
+**Independent closure acceptance of engineering `7d1d31f…`:** [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273) — **ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY** on accepted engineering `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` / tree `b3bee14f0ae22f32804fda9d607e6c640534b7a6`, reviewed evidence `f6f6c8f106b68e54f38a000a4caf242c57d60748`, reviewed pointer `c958a935febd410b842a8f755bc55bfeba152eba`, reviewed docs tip `c8c40c2f0f76444a476d99d8904fcf04945896da`. TX14-R2a-final-c CLOSED.  
 **Scope correction recording SHA:** `63b643f584700025dae9bf8e6a5286ed23d9c959`.  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner authorization:** TX14-D1 through TX14-D13 approved with selections **B, A, A, A, C, A, A, A, B, A, A, A, A** and approved deferrals; integrated bounded DEV implementation of **E2-TX-14 only**. Owner-approved TX14-D1 through TX14-D13 remain unchanged.  
@@ -56,14 +57,17 @@
 | Final-narrow residual evidence documentation SHA | `39b79db9918dd9747d04e55fd7ee395581daa078` |
 | Final-narrow residual documentation pointer | `432433dc9aa9b7a7cb3f554a68e948338e4dfd0a` |
 | Final-narrow residual docs tip at classification review | `f0386d5a33d4108beda9940b729c86ad0d666192` |
-| Classification-closure engineering SHA | `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` |
-| Classification-closure engineering tree | `b3bee14f0ae22f32804fda9d607e6c640534b7a6` |
-| Classification-closure evidence documentation SHA | `f6f6c8f106b68e54f38a000a4caf242c57d60748` |
-| Classification-closure documentation pointer | `c958a935febd410b842a8f755bc55bfeba152eba` — recorded by this honesty tip |
+| Accepted engineering SHA | `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` — independently accepted by `6530202273` |
+| Accepted engineering tree | `b3bee14f0ae22f32804fda9d607e6c640534b7a6` |
+| Reviewed evidence documentation SHA at acceptance | `f6f6c8f106b68e54f38a000a4caf242c57d60748` |
+| Reviewed documentation pointer at acceptance | `c958a935febd410b842a8f755bc55bfeba152eba` |
+| Independent implementation acceptance | [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273) |
+| Formal closure documentation SHA | recorded by the following documentation pointer commit |
+| Formal closure documentation pointer | recorded by the following honesty tip |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
 | Final-narrow exact-engineering CI pin | Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…` — preserved |
-| Classification exact-engineering CI pin (do not merge) | Draft [#249](https://github.com/sepehrraeisi/ZAR/pull/249) @ `7d1d31f…`, base `feature/e2c2-exact-weight-quotation` |
+| Accepted exact-engineering CI pin (do not merge) | Draft [#249](https://github.com/sepehrraeisi/ZAR/pull/249) @ `7d1d31f…`, base `feature/e2c2-exact-weight-quotation` — preserved |
 | Preserved predecessor Draft | [#238](https://github.com/sepehrraeisi/ZAR/pull/238) remains Draft/unmerged at pointer `c2655ae…` |
 | Preserved historical CI pins | [#239](https://github.com/sepehrraeisi/ZAR/pull/239) @ `059bd2c…`; [#240](https://github.com/sepehrraeisi/ZAR/pull/240) @ `9115f29…`; [#241](https://github.com/sepehrraeisi/ZAR/pull/241) @ `3700d93…`; [#242](https://github.com/sepehrraeisi/ZAR/pull/242) @ `3a0cb25…`; [#243](https://github.com/sepehrraeisi/ZAR/pull/243) @ `9d43c2d…`; [#245](https://github.com/sepehrraeisi/ZAR/pull/245) @ `91e80ea…`; [#246](https://github.com/sepehrraeisi/ZAR/pull/246) @ `2f52d17…`; [#247](https://github.com/sepehrraeisi/ZAR/pull/247) @ `bc40df5…`; [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…` |
 
@@ -408,7 +412,7 @@ Classification-closure failures:
 
 ## 8. Exact-SHA CI
 
-Five required checks SUCCESS on classification-closure engineering SHA `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` via Draft [#249](https://github.com/sepehrraeisi/ZAR/pull/249):
+Five required checks SUCCESS on accepted engineering SHA `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` via Draft [#249](https://github.com/sepehrraeisi/ZAR/pull/249). Independent review `6530202273` later accepted the bounded DEV package on this SHA:
 
 | Check | Check-run ID | Workflow run | Head SHA | Conclusion |
 | --- | --- | --- | --- | --- |
@@ -443,7 +447,8 @@ Five SUCCESS checks are evidence, not independent acceptance. A documentation po
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
-- Independent implementation review of the classification-closure SHA has not been performed. Cursor cannot self-accept.
+- Independent implementation review `6530202273` accepted the bounded DEV package on engineering `7d1d31f…`. This is not product acceptance. Cursor cannot self-accept.
+- Documentation-only formal closure mission: engineering tests **NOT EXECUTED** for this docs-only change. Prior reported 1400 PASS / 1 SKIP is retained as prior evidence. SKIP is not PASS. Device QA and Production remain **NOT EXECUTED**.
 - Review `6522523371` remains **NOT ACCEPTED** for the historical `91e80ea…` snapshot.
 - Review `6523001584` remains **NOT ACCEPTED** for the reviewed `2f52d17…` snapshot.
 - Review `6527903271` remains **NOT ACCEPTED** for the reviewed `bc40df5…` snapshot.
@@ -458,10 +463,11 @@ Five SUCCESS checks are evidence, not independent acceptance. A documentation po
 
 **STOP: E2-H — ACCEPTED — BOUNDED TOMAN BANK / POS / WHOLE-CHECK DEV SCOPE ONLY.**  
 **STOP: E2-TX-core DESIGN/SCOPE — ACCEPTED — BOUNDED STAGED DEV SCOPE ONLY.**  
-**STOP: E2-TX-14 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**STOP: E2-TX-15 / E2-TX-16 — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
+**STOP: E2-TX-15 IMPLEMENTATION — NOT STARTED / NOT AUTHORIZED. PENDING EXPLICIT OWNER AUTHORIZATION.**  
+**STOP: E2-TX-16 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent classification-closure review of E2-TX-14. Do not self-accept. Do not start TX-15 or TX-16. Do not merge.
+Next authorized action: owner review of the prepared E2-TX-15 decision package. Do not start TX-15 engineering without a separate explicit owner authorization. Do not start TX-16. Do not merge.
