@@ -139,16 +139,11 @@ abstract final class ZarManufacturedTx14Reconstruct {
     ZarAccountingLedgerStore store,
     ZarJournalEntry journal,
   ) {
-    final lineage = _resolveDeliveryLineage(
-      store,
-      journal,
-      freezeIfMissing: false,
-    );
-    if (lineage == null) return false;
-    if (lineage.obligation.direction != ZarObligationDirection.deliver) {
-      return false;
-    }
-    final version = (lineage.obligation.tx14Version ?? '').trim();
+    // Classify from durable fulfilled obligation lineage first. Snapshot,
+    // authority and session recovery are independent later checks.
+    final obligation = _resolveFulfilledDeliverObligation(store, journal);
+    if (obligation == null) return false;
+    final version = (obligation.tx14Version ?? '').trim();
     if (version.isEmpty) return false;
     if (version != ZarManufacturedTx14Booking.version) {
       throw const FormatException(
@@ -156,6 +151,33 @@ abstract final class ZarManufacturedTx14Reconstruct {
       );
     }
     return true;
+  }
+
+  static ZarTradeObligation? _resolveFulfilledDeliverObligation(
+    ZarAccountingLedgerStore store,
+    ZarJournalEntry journal,
+  ) {
+    final keys = <String>{};
+    for (final m in store.movements.values) {
+      if (m.eventId != journal.eventId) continue;
+      if (m.assetIdentity.isManufacturedPiece) {
+        keys.add(m.assetIdentity.key);
+      }
+    }
+    if (keys.length != 1) return null;
+    final identityKey = keys.single;
+    final matched = <ZarTradeObligation>[];
+    for (final f in store.obligationFulfilments) {
+      if (f.eventId != journal.eventId) continue;
+      if (f.workspaceId != store.workspaceId) continue;
+      final obl = store.obligations[f.obligationId];
+      if (obl == null) continue;
+      if (obl.direction != ZarObligationDirection.deliver) continue;
+      if (obl.assetIdentity.key != identityKey) continue;
+      matched.add(obl);
+    }
+    if (matched.length != 1) return null;
+    return matched.single;
   }
 
   static void _validateSaleJournal(

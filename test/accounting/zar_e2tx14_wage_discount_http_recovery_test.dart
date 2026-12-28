@@ -207,6 +207,23 @@ void main() {
     );
   }
 
+  String financialIdentity(ZarAccountingSqlite db, String workspaceId) {
+    final backup = db.exportBackup(workspaceId);
+    return jsonEncode({
+      'events': backup['events'],
+      'journals': backup['journals'],
+      'lines': backup['lines'],
+      'movements': backup['movements'],
+      'obligations': backup['obligations'],
+      'fulfilments': backup['fulfilments'],
+      'receipts': backup['receipts'],
+      'costBasis': backup['costBasis'],
+      'accounts': backup['accounts'],
+      'mgoldCatalog': backup['mgoldCatalog'],
+      'mgoldPricingSnapshots': backup['mgoldPricingSnapshots'],
+    });
+  }
+
   Future<void> drain(
     ({
       String path,
@@ -966,6 +983,157 @@ void main() {
       await pullFreeze('oid', 'tx14BookingObligationIdMismatch');
     },
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'TX14-R2a-final-c production cloud pull freezes marked lineage with incomplete snapshot',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+      Future<void> productionPullFreeze(String label, String kind) async {
+        final h = await boot(label);
+        final piece = pieceFor(pb!.workspaceId, 'P1');
+        seedLocalSnapshots(db: h.db, owner: h.owner, piece: piece);
+        await acquirePaid(h, piece);
+        await seedServerPiece(
+          client: h.client,
+          workspaceId: pb!.workspaceId,
+          pieceId: 'P1',
+          snapshotId: 'snap-sell-P1',
+          consideration: '11000000',
+          pricing: sellPricing(),
+        );
+        h.writer.postTradeAgreement(
+          personId: customer,
+          side: 'sell',
+          asset: piece.identity,
+          quantity: piece.netAlloyGrams,
+          amountToman: BigInt.from(11000000),
+          actorId: pb!.userId,
+          effectiveAt: day,
+          tradeId: 'SELL-P1',
+          idempotencyKey: 'tx14-$label-sell',
+          pricingSnapshotId: 'snap-sell-P1',
+        );
+        await drain(h);
+        final sellObl = h.repo.memoryStore.obligations.values.firstWhere(
+          (o) =>
+              o.linkedTradeId == 'SELL-P1' &&
+              o.direction == ZarObligationDirection.deliver &&
+              o.assetIdentity.isManufacturedPiece &&
+              o.remainingQuantity != '0',
+        );
+        h.writer.postDelivery(
+          obligationId: sellObl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: pb!.userId,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'tx14-$label-dlv',
+        );
+        await drain(h);
+        expect(
+          accountNetCredit(h.repo.memoryStore, '4100'),
+          BigInt.from(9500000),
+        );
+        expect(
+          accountNetCredit(h.repo.memoryStore, '4500'),
+          BigInt.from(1500000),
+        );
+        await h.client.requestJson(
+          'POST',
+          '/api/zar/accounting/test/inject-corruption',
+          body: {'workspaceId': pb!.workspaceId, 'kind': kind},
+        );
+        final before = financialIdentity(h.db, pb!.workspaceId);
+        final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+        try {
+          await cloud.loadCompleteSnapshot();
+        } on Object {
+          // Production pull may surface or swallow; durable identity must hold.
+        }
+        expect(financialIdentity(h.db, pb!.workspaceId), before);
+        expect(cloud.accountingSyncError.value, isNotNull);
+        final corrupted = await h.remote.fetchAccountingSnapshot();
+        expect(() {
+          h.db.applyServerAccountingSnapshot(
+            corrupted,
+            workspaceId: pb!.workspaceId,
+          );
+          h.repo.bindManufacturedAuthSession(h.owner);
+          h.repo.rehydrateFromSqlite();
+        }, throwsFormatException);
+        expect(financialIdentity(h.db, pb!.workspaceId), before);
+
+        final deliveryId = h.repo.memoryStore.events.values
+            .firstWhere((e) => e.idempotencyKey == 'tx14-$label-dlv')
+            .eventId;
+        h.db.rawDatabase.execute(
+          "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+          [deliveryId],
+        );
+        final rows = h.db.rawDatabase.select(
+          'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+          [deliveryId],
+        );
+        final payload = Map<String, Object?>.from(
+          jsonDecode('${rows.first['payload_json']}') as Map,
+        );
+        payload.remove('tx14Booking');
+        h.db.rawDatabase.execute(
+          'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+          [jsonEncode(payload), deliveryId],
+        );
+        if (kind == 'tx14StripBookingMemoMissingSnapshot') {
+          h.db.rawDatabase.execute(
+            'DELETE FROM zar_acct_mgold_pricing_snapshots WHERE snapshot_id = ?',
+            ['snap-sell-P1'],
+          );
+        } else {
+          final oblRows = h.db.rawDatabase.select(
+            "SELECT obligation_id, payload_json FROM zar_acct_obligations WHERE remaining_quantity = '0'",
+          );
+          for (final row in oblRows) {
+            final oblPayload = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json']}') as Map,
+            );
+            if ('${oblPayload['tx14Version'] ?? ''}' != 'tx14-dev-v1') {
+              continue;
+            }
+            oblPayload['pricingSnapshotId'] = 'snap-tx14-mismatch';
+            h.db.rawDatabase.execute(
+              'UPDATE zar_acct_obligations SET payload_json = ? WHERE obligation_id = ?',
+              [jsonEncode(oblPayload), row['obligation_id']],
+            );
+          }
+        }
+        final mutated = h.db.exportBackup(pb!.workspaceId);
+        final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+        addTearDown(restoredDb.closeAsync);
+        expect(
+          () => restoredDb.restoreBackup(
+            mutated,
+            targetWorkspaceId: pb!.workspaceId,
+          ),
+          throwsFormatException,
+        );
+        expect(
+          restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+          isEmpty,
+        );
+      }
+
+      await productionPullFreeze(
+        'snapmiss',
+        'tx14StripBookingMemoMissingSnapshot',
+      );
+      await productionPullFreeze(
+        'snapmis',
+        'tx14StripBookingMemoMismatchedSnapshot',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
   );
 
   test('unauthorized and foreign workspace posts fail closed', () async {

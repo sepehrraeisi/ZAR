@@ -224,7 +224,8 @@ class ZarPostAccountingEvent {
         movements: built.movements,
         obligationsUpdated: built.obligationsUpdated,
         accounts: store.accounts.values,
-        obligation: store.obligations['${command.payload['obligationId'] ?? ''}'],
+        obligation:
+            store.obligations['${command.payload['obligationId'] ?? ''}'],
       );
       if (booking != null) {
         store.eventTx14Bookings[event.eventId] = booking;
@@ -849,7 +850,9 @@ class ZarPostAccountingEvent {
             'انتقال قطعه جواهر فقط با تعداد دقیقاً ۱ مجاز است.',
           );
         }
-        final catalog = store.jewelryCatalog.require(asset.jewelryPieceId ?? '');
+        final catalog = store.jewelryCatalog.require(
+          asset.jewelryPieceId ?? '',
+        );
         if (!catalog.active || catalog.ownership != ZarOwnershipKind.owned) {
           throw const FormatException(
             'انتقال فقط برای قطعه جواهر مالک‌شده فعال مجاز است.',
@@ -876,7 +879,9 @@ class ZarPostAccountingEvent {
         );
       }
       if (asset.isJewelryPiece) {
-        final catalog = store.jewelryCatalog.require(asset.jewelryPieceId ?? '');
+        final catalog = store.jewelryCatalog.require(
+          asset.jewelryPieceId ?? '',
+        );
         store.jewelryCatalog.upsert(catalog.copyWith(cashboxId: toId));
       }
       return _BuiltEffects(
@@ -1549,8 +1554,8 @@ class ZarPostAccountingEvent {
   void _rejectUnsupportedNativeFxOpening(Map<String, Object?> payload) {
     final assetKey = '${payload['assetIdentityKey'] ?? ''}'.trim();
     final quantity = '${payload['quantity'] ?? ''}'.trim();
-    final nativeFx = assetKey.startsWith('currency:') &&
-        assetKey != 'currency:TOMAN';
+    final nativeFx =
+        assetKey.startsWith('currency:') && assetKey != 'currency:TOMAN';
     if (nativeFx || (quantity.isNotEmpty && nativeFx)) {
       throw const FormatException(
         'افتتاح طلب/بدهی ارزی بومی شناسایی‌شده بدون سیاست حسابداری و بهای تاریخی مجاز نیست.',
@@ -1679,8 +1684,7 @@ class ZarPostAccountingEvent {
         'تحویل مالکیتی جواهر با transferControl به امانت تبدیل نمی‌شود.',
       );
     }
-    final rawRequestedAssetKey =
-        '${command.payload['assetIdentityKey'] ?? ''}';
+    final rawRequestedAssetKey = '${command.payload['assetIdentityKey'] ?? ''}';
     if (target.assetIdentity.isJewelryPiece &&
         rawRequestedAssetKey.isNotEmpty) {
       if (rawRequestedAssetKey != rawRequestedAssetKey.trim()) {
@@ -2306,6 +2310,21 @@ class ZarPostAccountingEvent {
     final advancesAcct = store.requireRole(
       ZarAccountSystemRole.customerAdvances,
     );
+
+    if (assetObl.assetIdentity.isManufacturedPiece) {
+      final marked = (assetObl.tx14Version ?? '').trim();
+      if (marked.isNotEmpty && marked != ZarManufacturedTx14Booking.version) {
+        throw const FormatException(
+          'نسخه تبار TX-14 روی تعهد نامعتبر است؛ ثبت متوقف شد.',
+        );
+      }
+      final tx14Marked = marked == ZarManufacturedTx14Booking.version;
+      if (tx14Marked != ZarManufacturedTx14Posting.enabled) {
+        throw const FormatException(
+          'تبار TX-14 تعهد با وضعیت قابلیت هم‌خوان نیست؛ ثبت متوقف شد.',
+        );
+      }
+    }
 
     ZarManufacturedTx14Components? tx14;
     if (ZarManufacturedTx14Posting.enabled &&
@@ -3207,7 +3226,8 @@ ZarAssetIdentity _resolveAssetIdentity(Map<String, Object?> payload) {
     return ZarAssetIdentity.silver(fineness: fineness);
   }
   if (jewelryIntent) {
-    final pieceId = (payload['jewelryPieceId'] as String?)?.trim() ??
+    final pieceId =
+        (payload['jewelryPieceId'] as String?)?.trim() ??
         (payload['pieceId'] as String?)?.trim();
     if (pieceId == null || pieceId.isEmpty) {
       throw const FormatException('شناسه قطعه جواهر الزامی است.');
@@ -3476,9 +3496,7 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
         );
       }
       if (existing != null && existing.active) {
-        throw const FormatException(
-          'تحصیل متعارض قطعه جواهر فعال رد شد.',
-        );
+        throw const FormatException('تحصیل متعارض قطعه جواهر فعال رد شد.');
       }
       if (existing != null && !existing.active) {
         throw const FormatException(
@@ -3584,8 +3602,7 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
       if (existing == null) {
         final metal =
             (command.payload['metalNetGrams'] as String?)?.trim() ?? '';
-        final stone =
-            (command.payload['stoneCarats'] as String?)?.trim() ?? '';
+        final stone = (command.payload['stoneCarats'] as String?)?.trim() ?? '';
         final fineness =
             (command.payload['metalFineness'] as String?)?.trim() ?? '';
         if (metal.isEmpty || stone.isEmpty || fineness.isEmpty) {
@@ -3668,9 +3685,7 @@ extension ZarPostAccountingEventOpeningAr on ZarPostAccountingEvent {
     }
     final claimedPerson = '${command.payload['personId'] ?? ''}'.trim();
     if (claimedPerson.isNotEmpty && claimedPerson != target.personId) {
-      throw const FormatException(
-        'بازگشت امانی برای مالک اصلی دیگری رد شد.',
-      );
+      throw const FormatException('بازگشت امانی برای مالک اصلی دیگری رد شد.');
     }
     store.jewelryCatalog.upsert(catalog.copyWith(active: false));
     final updated = <ZarTradeObligation>[

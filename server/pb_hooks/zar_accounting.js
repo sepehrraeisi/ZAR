@@ -3072,6 +3072,20 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const isBuy = dir === 'receive';
       const tradeId = odata.linkedTradeId || null;
       const personId = odata.personId;
+      if (isManufacturedPiece && !isBuy) {
+        const marked = String(odata.tx14Version || '').trim();
+        if (marked && marked !== 'tx14-dev-v1') {
+          throw new BadRequestError(
+            'TX-14 obligation lineage version is invalid.',
+          );
+        }
+        const tx14Marked = marked === 'tx14-dev-v1';
+        if (tx14Marked !== zarAcctTx14.zarTx14Enabled(app)) {
+          throw new BadRequestError(
+            'TX-14 obligation lineage conflicts with current feature gate.',
+          );
+        }
+      }
       if (isManufacturedPiece && isBuy && payload.settleAmountToman != null) {
         throw new BadRequestError(
           'simultaneous settle on manufactured purchase receipt is not supported.',
@@ -5267,6 +5281,90 @@ function injectCorruption(e) {
     }
     if (mutated === 0) {
       throw new BadRequestError('no TX-14 delivery booking found to mutate.');
+    }
+    return e.json(200, { injected: true, kind: kind, mutated: mutated });
+  }
+  if (
+    kind === 'tx14StripBookingMemoMissingSnapshot' ||
+    kind === 'tx14StripBookingMemoMismatchedSnapshot'
+  ) {
+    const events = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_events',
+      workspaceId,
+    ).rows;
+    let mutated = 0;
+    for (const row of events) {
+      const rec = e.app.findRecordById('zar_accounting_events', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.economicType || '') !== 'delivery') continue;
+      const payload = zarAccountingIsObject(data.payload)
+        ? Object.assign({}, data.payload)
+        : {};
+      if (!zarAccountingIsObject(payload.tx14Booking)) {
+        continue;
+      }
+      delete payload.tx14Booking;
+      data.payload = payload;
+      rec.set('data', data);
+      e.app.save(rec);
+      mutated += 1;
+    }
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const memo = String(data.memo || '');
+      if (memo.indexOf('tx14:1') < 0) continue;
+      data.memo = 'stripped';
+      rec.set('data', data);
+      e.app.save(rec);
+    }
+    if (mutated === 0) {
+      throw new BadRequestError('no TX-14 delivery booking found to mutate.');
+    }
+    const obligations = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_obligations',
+      workspaceId,
+    ).rows;
+    const snapshotIds = [];
+    for (const row of obligations) {
+      const rec = e.app.findRecordById('zar_accounting_obligations', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.tx14Version || '') !== 'tx14-dev-v1') continue;
+      if (String(data.direction || '') !== 'deliver') continue;
+      const snapshotId = String(data.pricingSnapshotId || '').trim();
+      if (snapshotId) snapshotIds.push(snapshotId);
+      if (kind === 'tx14StripBookingMemoMismatchedSnapshot') {
+        data.pricingSnapshotId = 'snap-tx14-mismatch';
+        rec.set('data', data);
+        e.app.save(rec);
+      }
+    }
+    if (kind === 'tx14StripBookingMemoMissingSnapshot') {
+      let deleted = 0;
+      for (let i = 0; i < snapshotIds.length; i++) {
+        try {
+          const rec = e.app.findRecordById(
+            'zar_manufactured_pricing_snapshots',
+            snapshotIds[i],
+          );
+          e.app.delete(rec);
+          deleted += 1;
+        } catch (_) {}
+      }
+      if (deleted === 0) {
+        throw new BadRequestError('no TX-14 sale snapshot found to delete.');
+      }
+    } else if (snapshotIds.length === 0) {
+      throw new BadRequestError(
+        'no TX-14 deliver obligation found to mismatch.',
+      );
     }
     return e.json(200, { injected: true, kind: kind, mutated: mutated });
   }

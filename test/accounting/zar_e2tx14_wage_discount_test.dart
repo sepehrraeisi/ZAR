@@ -2174,7 +2174,9 @@ void main() {
         final payload = Map<String, Object?>.from(
           jsonDecode('${before.first['payload_json']}') as Map,
         );
-        final booking = Map<String, Object?>.from(payload['tx14Booking'] as Map);
+        final booking = Map<String, Object?>.from(
+          payload['tx14Booking'] as Map,
+        );
         if (mutateEventId) {
           booking['eventId'] = 'evt-tx14-contradictory';
         } else {
@@ -2190,11 +2192,9 @@ void main() {
           'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
           [deliveryId],
         );
-        final afterPayload = jsonDecode('${after.first['payload_json']}') as Map;
-        expect(
-          afterPayload['tx14Booking'],
-          payload['tx14Booking'],
-        );
+        final afterPayload =
+            jsonDecode('${after.first['payload_json']}') as Map;
+        expect(afterPayload['tx14Booking'], payload['tx14Booking']);
 
         final backup = b.db.exportBackup(ws);
         final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
@@ -2524,6 +2524,304 @@ void main() {
       final dash = ZarManufacturedReports.dashboard(store: b.repo.memoryStore);
       expect(dash.recognizedGoodsRevenueToman, BigInt.zero);
       expect(dash.recognizedWageRevenueToman, BigInt.from(1500000));
+    },
+  );
+
+  test(
+    'TX14-R2a-final-c marked delivery after disable fails closed then re-enables',
+    () async {
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'PGA');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-PGA',
+        tradeId: 'BUY-PGA',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      b.live.postTradeAgreement(
+        personId: customer,
+        side: 'sell',
+        asset: piece.identity,
+        quantity: piece.netAlloyGrams,
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-PGA',
+        idempotencyKey: 'sell-PGA',
+        pricingSnapshotId: 'snap-sell-PGA',
+        catalogPiece: catMap(b.db, b.owner, piece.identity.key),
+        pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-PGA'),
+      );
+      final obl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-PGA' &&
+            o.direction == ZarObligationDirection.deliver &&
+            o.assetIdentity.isManufacturedPiece,
+      );
+      expect(obl.tx14Version, ZarManufacturedTx14Booking.version);
+      final beforeDisable = jsonEncode(b.db.exportBackup(ws));
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = false;
+      expect(
+        () => b.live.postDelivery(
+          obligationId: obl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'dlv-sell-PGA',
+        ),
+        throwsFormatException,
+      );
+      expect(jsonEncode(b.db.exportBackup(ws)), beforeDisable);
+      expect(accountNetCredit(b.repo.memoryStore, '4100'), BigInt.zero);
+      expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.zero);
+      expect(
+        b.repo.memoryStore
+            .costLayerForAsset(piece.identity.key)!
+            .carryingCostToman,
+        BigInt.from(12000000),
+      );
+
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = true;
+      final deliveryId = b.live
+          .postDelivery(
+            obligationId: obl.obligationId,
+            quantity: piece.netAlloyGrams,
+            cashboxId: cash,
+            actorId: actor,
+            effectiveAt: day.add(const Duration(minutes: 1)),
+            idempotencyKey: 'dlv-sell-PGA',
+          )
+          .event
+          .eventId;
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(9500000),
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4500'),
+        BigInt.from(1500000),
+      );
+      final afterDelivery = jsonEncode(b.db.exportBackup(ws));
+      final replay = b.live.postDelivery(
+        obligationId: obl.obligationId,
+        quantity: piece.netAlloyGrams,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'dlv-sell-PGA',
+      );
+      expect(replay.replayed, isTrue);
+      expect(replay.event.eventId, deliveryId);
+      expect(jsonEncode(b.db.exportBackup(ws)), afterDelivery);
+    },
+  );
+
+  test(
+    'TX14-R2a-final-c unmarked B4 agreement then enable fails closed',
+    () async {
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = false;
+      final b = await boot();
+      addTearDown(b.db.closeAsync);
+      final piece = sealedPiece(pieceId: 'PGB');
+      seedTx14a(db: b.db, owner: b.owner, piece: piece);
+      acquire(
+        live: b.live,
+        db: b.db,
+        owner: b.owner,
+        piece: piece,
+        snapshotId: 'snap-buy-PGB',
+        tradeId: 'BUY-PGB',
+        consideration: BigInt.from(12000000),
+        at: day.subtract(const Duration(hours: 3)),
+      );
+      b.live.postTradeAgreement(
+        personId: customer,
+        side: 'sell',
+        asset: piece.identity,
+        quantity: piece.netAlloyGrams,
+        amountToman: BigInt.from(11000000),
+        actorId: actor,
+        effectiveAt: day,
+        tradeId: 'SELL-PGB',
+        idempotencyKey: 'sell-PGB',
+        pricingSnapshotId: 'snap-sell-PGB',
+        catalogPiece: catMap(b.db, b.owner, piece.identity.key),
+        pricingSnapshot: snapMap(b.db, b.owner, 'snap-sell-PGB'),
+      );
+      final obl = b.repo.memoryStore.obligations.values.firstWhere(
+        (o) =>
+            o.linkedTradeId == 'SELL-PGB' &&
+            o.direction == ZarObligationDirection.deliver &&
+            o.assetIdentity.isManufacturedPiece,
+      );
+      expect((obl.tx14Version ?? '').trim(), isEmpty);
+      final beforeEnable = jsonEncode(b.db.exportBackup(ws));
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = true;
+      expect(
+        () => b.live.postDelivery(
+          obligationId: obl.obligationId,
+          quantity: piece.netAlloyGrams,
+          cashboxId: cash,
+          actorId: actor,
+          effectiveAt: day.add(const Duration(minutes: 1)),
+          idempotencyKey: 'dlv-sell-PGB',
+        ),
+        throwsFormatException,
+      );
+      expect(jsonEncode(b.db.exportBackup(ws)), beforeEnable);
+
+      ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = false;
+      b.live.postDelivery(
+        obligationId: obl.obligationId,
+        quantity: piece.netAlloyGrams,
+        cashboxId: cash,
+        actorId: actor,
+        effectiveAt: day.add(const Duration(minutes: 1)),
+        idempotencyKey: 'dlv-sell-PGB',
+      );
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(11000000),
+      );
+      expect(accountNetCredit(b.repo.memoryStore, '4500'), BigInt.zero);
+      b.repo.rehydrateFromSqlite();
+      expect(
+        accountNetCredit(b.repo.memoryStore, '4100'),
+        BigInt.from(11000000),
+      );
+    },
+  );
+
+  test(
+    'TX14-R2a-final-c marked lineage with missing booking and snapshot or authority freezes',
+    () async {
+      Future<void> witness({
+        required String pieceId,
+        required void Function(
+          ({
+            ZarAccountingSqlite db,
+            ZarPersistentAccountingRepository repo,
+            ZarCanonicalLiveWriter live,
+            ZarUserPermissionSnapshot owner,
+          })
+          b,
+          String deliveryId,
+        )
+        mutate,
+        bool restore = true,
+        bool clearSession = false,
+      }) async {
+        final b = await boot();
+        addTearDown(b.db.closeAsync);
+        final piece = sealedPiece(pieceId: pieceId);
+        seedTx14a(db: b.db, owner: b.owner, piece: piece);
+        acquire(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-buy-$pieceId',
+          tradeId: 'BUY-$pieceId',
+          consideration: BigInt.from(12000000),
+          at: day.subtract(const Duration(hours: 3)),
+        );
+        final deliveryId = sellAndDeliver(
+          live: b.live,
+          db: b.db,
+          owner: b.owner,
+          piece: piece,
+          snapshotId: 'snap-sell-$pieceId',
+          tradeId: 'SELL-$pieceId',
+          amount: BigInt.from(11000000),
+          at: day,
+        );
+        b.db.rawDatabase.execute(
+          "UPDATE zar_acct_journals SET memo = 'stripped' WHERE event_id = ?",
+          [deliveryId],
+        );
+        final rows = b.db.rawDatabase.select(
+          'SELECT payload_json FROM zar_acct_events WHERE event_id = ?',
+          [deliveryId],
+        );
+        final payload = Map<String, Object?>.from(
+          jsonDecode('${rows.first['payload_json']}') as Map,
+        );
+        payload.remove('tx14Booking');
+        b.db.rawDatabase.execute(
+          'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+          [jsonEncode(payload), deliveryId],
+        );
+        mutate(b, deliveryId);
+        if (clearSession) {
+          b.repo.memoryStore.manufacturedPurchaseAuthority = null;
+          b.repo.memoryStore.manufacturedAuthSession = null;
+          expect(
+            () => ZarManufacturedTx14Reconstruct.validate(b.repo.memoryStore),
+            throwsFormatException,
+          );
+        }
+        expect(() => b.repo.rehydrateFromSqlite(), throwsFormatException);
+        if (!restore) return;
+        final backup = b.db.exportBackup(ws);
+        final restoredDb = await ZarAccountingSqlite.openUnifiedMemory();
+        addTearDown(restoredDb.closeAsync);
+        expect(
+          () => restoredDb.restoreBackup(backup, targetWorkspaceId: ws),
+          throwsFormatException,
+        );
+        expect(
+          restoredDb.rawDatabase.select('SELECT event_id FROM zar_acct_events'),
+          isEmpty,
+        );
+      }
+
+      await witness(
+        pieceId: 'PGC',
+        mutate: (b, _) {
+          b.db.rawDatabase.execute(
+            'DELETE FROM zar_acct_mgold_pricing_snapshots WHERE snapshot_id = ?',
+            ['snap-sell-PGC'],
+          );
+        },
+      );
+      await witness(
+        pieceId: 'PGD',
+        mutate: (b, _) {
+          final oblRows = b.db.rawDatabase.select(
+            "SELECT obligation_id, payload_json FROM zar_acct_obligations WHERE remaining_quantity = '0'",
+          );
+          var mutated = false;
+          for (final row in oblRows) {
+            final payload = Map<String, Object?>.from(
+              jsonDecode('${row['payload_json']}') as Map,
+            );
+            if ('${payload['tx14Version'] ?? ''}' !=
+                ZarManufacturedTx14Booking.version) {
+              continue;
+            }
+            payload['pricingSnapshotId'] = 'snap-tx14-mismatch';
+            b.db.rawDatabase.execute(
+              'UPDATE zar_acct_obligations SET payload_json = ? WHERE obligation_id = ?',
+              [jsonEncode(payload), row['obligation_id']],
+            );
+            mutated = true;
+          }
+          expect(mutated, isTrue);
+        },
+      );
+      await witness(
+        pieceId: 'PGE',
+        mutate: (_, _) {},
+        restore: true,
+        clearSession: true,
+      );
     },
   );
 }

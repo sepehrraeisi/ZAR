@@ -2800,4 +2800,235 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  test(
+    'HTTP TX14-R2a-final-c marked delivery after disable fails closed then re-enables',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      final remote = remoteFor();
+      final client = ZarPocketBaseClient(
+        baseUrl: pb!.baseUrl,
+        requireHttps: false,
+      )..authToken = pb!.token;
+      final disablePath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx14_wage_discount_dev.disabled';
+      await post(
+        remote,
+        key: 'tx14-r2afc-a-cash',
+        type: 'contribution',
+        payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+      );
+      await acquirePaid(
+        remote,
+        client,
+        pieceId: 'P1',
+        buySnap: 'snap-buy-P1',
+        consideration: '12000000',
+        prefix: 'tx14-r2afc-a',
+      );
+      await seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'P1',
+        snapshotId: 'snap-sell-P1',
+        consideration: '11000000',
+        pricing: sellPricing(),
+      );
+      await post(
+        remote,
+        key: 'tx14-r2afc-a-sell',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:P1',
+          'quantity': '4.000',
+          'amountToman': '11000000',
+          'tradeId': 'SELL-P1',
+          'pricingSnapshotId': 'snap-sell-P1',
+        },
+      );
+      var s = await snap(remote);
+      final marked = [
+        for (final raw in (s['obligations'] as List? ?? const []))
+          Map<String, Object?>.from(((raw as Map)['data'] as Map?) ?? raw),
+      ].firstWhere(
+        (data) =>
+            '${data['linkedTradeId']}' == 'SELL-P1' &&
+            '${data['direction']}' == 'deliver' &&
+            '${data['assetIdentityKey']}' == 'mgold:piece:P1',
+      );
+      expect('${marked['tx14Version']}', 'tx14-dev-v1');
+      File(disablePath).writeAsStringSync('1');
+      final before = durableIdentity(s);
+      final dlv = obligationId(
+        s,
+        assetKey: 'mgold:piece:P1',
+        direction: 'deliver',
+        kind: 'executoryTrade',
+        tradeId: 'SELL-P1',
+      );
+      await expectLater(
+        post(
+          remote,
+          key: 'tx14-r2afc-a-dlv',
+          type: 'delivery',
+          payload: {
+            'obligationId': dlv,
+            'quantity': '4.000',
+            'cashboxId': 'main',
+            'transferControl': true,
+          },
+        ),
+        throwsA(anything),
+      );
+      s = await snap(remote);
+      expect(durableIdentity(s), before);
+      expect(accountNetCredit(s, 'acct-4100'), BigInt.zero);
+      expect(accountNetCredit(s, 'acct-4500'), BigInt.zero);
+      expect(sidCarrying(s, 'P1'), BigInt.from(12000000));
+
+      File(disablePath).deleteSync();
+      await post(
+        remote,
+        key: 'tx14-r2afc-a-dlv',
+        type: 'delivery',
+        payload: {
+          'obligationId': dlv,
+          'quantity': '4.000',
+          'cashboxId': 'main',
+          'transferControl': true,
+        },
+      );
+      s = await snap(remote);
+      expect(accountNetCredit(s, 'acct-4100'), BigInt.from(9500000));
+      expect(accountNetCredit(s, 'acct-4500'), BigInt.from(1500000));
+      expect(sidCarrying(s, 'P1'), BigInt.zero);
+      final afterDelivery = durableIdentity(s);
+      await post(
+        remote,
+        key: 'tx14-r2afc-a-dlv',
+        type: 'delivery',
+        payload: {
+          'obligationId': dlv,
+          'quantity': '4.000',
+          'cashboxId': 'main',
+          'transferControl': true,
+        },
+      );
+      expect(durableIdentity(await snap(remote)), afterDelivery);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'HTTP TX14-R2a-final-c unmarked B4 agreement then enable fails closed',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      final remote = remoteFor();
+      final client = ZarPocketBaseClient(
+        baseUrl: pb!.baseUrl,
+        requireHttps: false,
+      )..authToken = pb!.token;
+      final disablePath =
+          '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx14_wage_discount_dev.disabled';
+      File(disablePath).writeAsStringSync('1');
+      await post(
+        remote,
+        key: 'tx14-r2afc-b-cash',
+        type: 'contribution',
+        payload: {'cashboxId': 'main', 'amountToman': '100000000'},
+      );
+      await acquirePaid(
+        remote,
+        client,
+        pieceId: 'PB4C',
+        buySnap: 'snap-buy-PB4C',
+        consideration: '12000000',
+        prefix: 'tx14-r2afc-b',
+      );
+      await seedPiece(
+        client,
+        workspaceId: remote.workspaceId,
+        pieceId: 'PB4C',
+        snapshotId: 'snap-sell-PB4C',
+        consideration: '11000000',
+        pricing: sellPricing(),
+      );
+      await post(
+        remote,
+        key: 'tx14-r2afc-b-sell',
+        type: 'tradeAgreement',
+        payload: {
+          'personId': 'cust-f9',
+          'side': 'sell',
+          'assetIdentityKey': 'mgold:piece:PB4C',
+          'quantity': '4.000',
+          'amountToman': '11000000',
+          'tradeId': 'SELL-PB4C',
+          'pricingSnapshotId': 'snap-sell-PB4C',
+        },
+      );
+      var s = await snap(remote);
+      final unmarked = [
+        for (final raw in (s['obligations'] as List? ?? const []))
+          Map<String, Object?>.from(((raw as Map)['data'] as Map?) ?? raw),
+      ].firstWhere(
+        (data) =>
+            '${data['linkedTradeId']}' == 'SELL-PB4C' &&
+            '${data['direction']}' == 'deliver' &&
+            '${data['assetIdentityKey']}' == 'mgold:piece:PB4C',
+      );
+      expect('${unmarked['tx14Version'] ?? ''}'.trim(), isEmpty);
+      File(disablePath).deleteSync();
+      final before = durableIdentity(s);
+      final dlv = obligationId(
+        s,
+        assetKey: 'mgold:piece:PB4C',
+        direction: 'deliver',
+        kind: 'executoryTrade',
+        tradeId: 'SELL-PB4C',
+      );
+      await expectLater(
+        post(
+          remote,
+          key: 'tx14-r2afc-b-dlv',
+          type: 'delivery',
+          payload: {
+            'obligationId': dlv,
+            'quantity': '4.000',
+            'cashboxId': 'main',
+            'transferControl': true,
+          },
+        ),
+        throwsA(anything),
+      );
+      s = await snap(remote);
+      expect(durableIdentity(s), before);
+      expect(accountNetCredit(s, 'acct-4100'), BigInt.zero);
+      expect(sidCarrying(s, 'PB4C'), BigInt.from(12000000));
+
+      File(disablePath).writeAsStringSync('1');
+      await post(
+        remote,
+        key: 'tx14-r2afc-b-dlv',
+        type: 'delivery',
+        payload: {
+          'obligationId': dlv,
+          'quantity': '4.000',
+          'cashboxId': 'main',
+          'transferControl': true,
+        },
+      );
+      s = await snap(remote);
+      expect(accountNetCredit(s, 'acct-4100'), BigInt.from(11000000));
+      expect(accountNetCredit(s, 'acct-4500'), BigInt.zero);
+      expect(sidCarrying(s, 'PB4C'), BigInt.zero);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }
