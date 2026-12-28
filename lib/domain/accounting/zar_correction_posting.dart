@@ -698,6 +698,7 @@ abstract final class ZarCorrectionPosting {
     ZarAccountSystemRole.supplierAdvances,
     ZarAccountSystemRole.salesReturns,
     ZarAccountSystemRole.revenueSales,
+    ZarAccountSystemRole.revenueWage,
   };
 
   static bool _cancellationBlockedKind(ZarObligationEconomicKind kind) {
@@ -969,10 +970,15 @@ abstract final class ZarCorrectionPosting {
     // FX sales post to acct-4400, coin sales to acct-4300, and silver sales
     // to acct-4200; none of those dedicated revenue accounts carry the generic
     // sales-role tag on the default COA.
+    if (store.accounts[line.accountId]?.systemRole ==
+        ZarAccountSystemRole.revenueWage) {
+      return true;
+    }
     return line.accountId == 'acct-4400' ||
         line.accountId == 'acct-4300' ||
         line.accountId == 'acct-4200' ||
-        line.accountId == 'acct-4600';
+        line.accountId == 'acct-4600' ||
+        line.accountId == 'acct-4500';
   }
 
   static ({String qty, BigInt cost, BigInt money}) _priorReturns(

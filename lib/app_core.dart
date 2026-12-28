@@ -309,6 +309,12 @@ class QuickAddDraft {
     this.jewelryCertificate,
     this.jewelrySku,
     this.jewelryCustody = false,
+    this.manufacturedPieceId,
+    this.manufacturedPricingSnapshotId,
+    this.manufacturedSnapshotFingerprint,
+    this.manufacturedIdentityKey,
+    this.manufacturedWorkspaceId,
+    this.manufacturedAgreedConsiderationToman,
   });
 
   final String operation;
@@ -359,6 +365,24 @@ class QuickAddDraft {
   final String? jewelryCertificate;
   final String? jewelrySku;
   final bool jewelryCustody;
+
+  /// Exact manufactured piece confirmed by the user.
+  final String? manufacturedPieceId;
+
+  /// Exact B2 snapshot ID shown and confirmed before posting.
+  final String? manufacturedPricingSnapshotId;
+
+  /// Immutable commercial fingerprint of the confirmed snapshot.
+  final String? manufacturedSnapshotFingerprint;
+
+  /// Bound `mgold:piece:` identity confirmed with the snapshot.
+  final String? manufacturedIdentityKey;
+
+  /// Workspace confirmed with the snapshot.
+  final String? manufacturedWorkspaceId;
+
+  /// Integer Toman consideration confirmed by the user.
+  final String? manufacturedAgreedConsiderationToman;
 }
 
 String formatJalaliDate(Jalali date) =>

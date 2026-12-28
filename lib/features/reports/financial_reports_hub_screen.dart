@@ -523,6 +523,18 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         'درآمد شناسایی‌شده مصنوعات',
         _money(dash.recognizedRevenueToman, definitive: !incomplete),
       ),
+      if (dash.recognizedGoodsRevenueToman != null)
+        _card(
+          context,
+          'درآمد کالای مصنوعات',
+          _money(dash.recognizedGoodsRevenueToman!, definitive: !incomplete),
+        ),
+      if (dash.recognizedWageRevenueToman != null)
+        _card(
+          context,
+          'درآمد اجرت',
+          _money(dash.recognizedWageRevenueToman!, definitive: !incomplete),
+        ),
       _card(
         context,
         'سود ناخالص حسابداری مصنوعات',

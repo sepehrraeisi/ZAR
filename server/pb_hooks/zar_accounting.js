@@ -30,6 +30,13 @@ try {
   zarAcctE2h = require('./zar_accounting_e2h.js');
 }
 
+let zarAcctTx14;
+try {
+  zarAcctTx14 = require(`${__hooks}/zar_accounting_tx14.js`);
+} catch (_) {
+  zarAcctTx14 = require('./zar_accounting_tx14.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -407,7 +414,12 @@ function zarAccountingCanonical(value) {
     const out = {};
     for (const k of keys) {
       // Strip client-only / non-economic keys from fingerprint envelope payload.
-      if (k === '_debugFailAfterJournal' || k === 'clientFingerprint' || k === 'journals') {
+      if (
+        k === '_debugFailAfterJournal' ||
+        k === 'clientFingerprint' ||
+        k === 'journals' ||
+        k === 'tx14Booking'
+      ) {
         continue;
       }
       const v = value[k];
@@ -2428,6 +2440,19 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         );
         assetKey = manufacturedBind.identityKey;
         qty = manufacturedBind.sealedNetAlloyGrams;
+        if (zarAcctTx14.zarTx14Enabled(app)) {
+          zarAcctTx14.zarTx14RejectDeferredCost(payload);
+          const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+            app,
+            workspaceId,
+            manufacturedBind.snapshotId,
+            assetKey,
+          );
+          const components =
+            zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+          zarAcctTx14.zarTx14AssertClientSplitMatches(payload, components);
+          zarAcctTx14.zarTx14AssertAgreed(payload, components);
+        }
       } else {
         qty = zarAccountingCanonicalQuantity(
           app,
@@ -2499,6 +2524,25 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         payload.amountToman,
         'amountToman',
       );
+      if (manufacturedBind && zarAcctTx14.zarTx14Enabled(app)) {
+        if (side === 'sell') {
+          zarAcctTx14.zarTx14EnsureWageAccount(app, workspaceId);
+        }
+        const components = zarAcctTx14.zarTx14ComponentsFromSnapshotData(
+          zarAcctTx14.zarTx14RequireSnapshot(
+            app,
+            workspaceId,
+            manufacturedBind.snapshotId,
+            assetKey,
+          ),
+        );
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, components);
+        if (consideration !== components.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'agreed amount must equal the sealed pre-tax commercial total.',
+          );
+        }
+      }
       const assetDir = side === 'buy' ? 'receive' : 'deliver';
       const moneyDir = side === 'buy' ? 'deliver' : 'receive';
       // Unfulfilled trade: obligations only — no AR/AP recognition.
@@ -2516,6 +2560,9 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         assetObl.intendedCashboxId = manufacturedBind.intendedCashboxId;
         assetObl.pricingSnapshotId = manufacturedBind.snapshotId;
         assetObl.unitLabel = 'g';
+        if (side === 'sell' && zarAcctTx14.zarTx14Enabled(app)) {
+          assetObl.tx14Version = 'tx14-dev-v1';
+        }
       } else if (payload.unit || payload.unitLabel) {
         assetObl.unitLabel = String(payload.unit || payload.unitLabel);
       }
@@ -3025,10 +3072,47 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
       const isBuy = dir === 'receive';
       const tradeId = odata.linkedTradeId || null;
       const personId = odata.personId;
+      if (isManufacturedPiece && !isBuy) {
+        const marked = String(odata.tx14Version || '').trim();
+        if (marked && marked !== 'tx14-dev-v1') {
+          throw new BadRequestError(
+            'TX-14 obligation lineage version is invalid.',
+          );
+        }
+        const tx14Marked = marked === 'tx14-dev-v1';
+        if (tx14Marked !== zarAcctTx14.zarTx14Enabled(app)) {
+          throw new BadRequestError(
+            'TX-14 obligation lineage conflicts with current feature gate.',
+          );
+        }
+      }
       if (isManufacturedPiece && isBuy && payload.settleAmountToman != null) {
         throw new BadRequestError(
           'simultaneous settle on manufactured purchase receipt is not supported.',
         );
+      }
+      if (isManufacturedPiece && zarAcctTx14.zarTx14Enabled(app)) {
+        zarAcctTx14.zarTx14RejectDeferredCost(payload);
+        const snapshotId = String(odata.pricingSnapshotId || '').trim();
+        if (!snapshotId) {
+          throw new BadRequestError(
+            'TX-14 manufactured delivery requires pricingSnapshotId lineage.',
+          );
+        }
+        const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+          app,
+          workspaceId,
+          snapshotId,
+          assetKey,
+        );
+        const buyOrSaleComponents =
+          zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, buyOrSaleComponents);
+        if (String(totalMoney) !== buyOrSaleComponents.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'TX-14 consideration must equal sealed agreed amount.',
+          );
+        }
       }
 
       const allObl = zarAccountingListWorkspaceObligations(app, workspaceId);
@@ -3393,12 +3477,56 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
         creditToman: '0',
         personId: personId,
       });
-      lines.push({
-        accountId: zarAccountingRevenueAccountIdForAssetKey(assetKey),
-        accountRole: 'revenue_sales',
-        debitToman: '0',
-        creditToman: revenue,
-      });
+      let tx14Components = null;
+      if (isManufacturedPiece && zarAcctTx14.zarTx14Enabled(app)) {
+        zarAcctTx14.zarTx14RejectDeferredCost(payload);
+        const wageAccountId = zarAcctTx14.zarTx14EnsureWageAccount(
+          app,
+          workspaceId,
+        );
+        const snapshotId = String(odata.pricingSnapshotId || '').trim();
+        if (!snapshotId) {
+          throw new BadRequestError(
+            'TX-14 manufactured sale delivery requires pricingSnapshotId lineage.',
+          );
+        }
+        const snapData = zarAcctTx14.zarTx14RequireSnapshot(
+          app,
+          workspaceId,
+          snapshotId,
+          assetKey,
+        );
+        tx14Components = zarAcctTx14.zarTx14ComponentsFromSnapshotData(snapData);
+        zarAcctTx14.zarTx14AssertClientSplitMatches(payload, tx14Components);
+        if (revenue !== tx14Components.agreedConsiderationToman) {
+          throw new BadRequestError(
+            'TX-14 sale recognition must equal sealed agreed consideration.',
+          );
+        }
+        if (tx14Components.goodsNetToman !== '0') {
+          lines.push({
+            accountId: 'acct-4100',
+            accountRole: 'revenue_sales',
+            debitToman: '0',
+            creditToman: tx14Components.goodsNetToman,
+          });
+        }
+        if (tx14Components.labourToman !== '0') {
+          lines.push({
+            accountId: wageAccountId,
+            accountRole: 'revenue_wage',
+            debitToman: '0',
+            creditToman: tx14Components.labourToman,
+          });
+        }
+      } else {
+        lines.push({
+          accountId: zarAccountingRevenueAccountIdForAssetKey(assetKey),
+          accountRole: 'revenue_sales',
+          debitToman: '0',
+          creditToman: revenue,
+        });
+      }
 
       const movements = [
         {
@@ -3565,7 +3693,24 @@ function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effe
 
       zarAccountingAssertBalanced(lines);
       return {
-        journals: [{ documentNumberPrefix: 'DLV-SELL', lines: lines }],
+        journals: [
+          {
+            documentNumberPrefix: 'DLV-SELL',
+            lines: lines,
+            memo: tx14Components
+              ? 'tx14:1;goodsNet=' +
+                tx14Components.goodsNetToman +
+                ';labour=' +
+                tx14Components.labourToman +
+                ';discount=' +
+                tx14Components.discountToman +
+                ';agreed=' +
+                tx14Components.agreedConsiderationToman +
+                ';snapshot=' +
+                String(odata.pricingSnapshotId || '')
+              : null,
+          },
+        ],
         movements: movements,
         obligations: obligations,
         costLayers: [
@@ -3782,6 +3927,9 @@ function zarAccountingRequireCashbox(app, workspaceId, cashboxId) {
 }
 
 function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
+  if (zarAcctTx14.zarTx14Enabled(app)) {
+    zarAcctTx14.zarTx14RejectDeferredCost(payload);
+  }
   if (
     economicType === 'opening' ||
     economicType === 'openingInventory' ||
@@ -4032,6 +4180,9 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   if (obl.pricingSnapshotId) {
     oblData.pricingSnapshotId = String(obl.pricingSnapshotId);
   }
+  if (obl.tx14Version) {
+    oblData.tx14Version = String(obl.tx14Version);
+  }
   rec.set('data', oblData);
   rec.set('revision', 1);
   txApp.save(rec);
@@ -4065,6 +4216,71 @@ function zarAccountingApplyObligationDelta(txApp, workspaceId, eventId, obl, eff
   txApp.save(frec);
 }
 
+function zarAccountingAttachTx14Booking(
+  app,
+  workspaceId,
+  economicType,
+  payload,
+  eventId,
+  effects,
+) {
+  if (String(economicType) !== 'delivery') return;
+  if (!zarAcctTx14.zarTx14Enabled(app)) return;
+  const journals = effects.journals || [];
+  let memo = '';
+  const lines = [];
+  for (let i = 0; i < journals.length; i++) {
+    const journal = journals[i] || {};
+    if (journal.memo) memo = String(journal.memo);
+    const journalLines = journal.lines || [];
+    for (let j = 0; j < journalLines.length; j++) lines.push(journalLines[j]);
+  }
+  if (String(memo).indexOf('tx14:1') < 0) return;
+  const obligationId = String(payload.obligationId || '').trim();
+  if (!obligationId) {
+    throw new BadRequestError('TX-14 booking requires obligationId.');
+  }
+  const obl = app.findRecordById('zar_accounting_obligations', obligationId);
+  if (String(obl.get('workspace') || '') !== String(workspaceId)) {
+    throw new BadRequestError('TX-14 booking obligation is outside workspace.');
+  }
+  const odata = zarAccountingPlainData(obl.get('data'));
+  const snapshotId = String(odata.pricingSnapshotId || '').trim();
+  const identityKey = String(odata.assetIdentityKey || '').trim();
+  if (!snapshotId || !identityKey) {
+    throw new BadRequestError('TX-14 booking lineage is incomplete.');
+  }
+  let goods = '0';
+  let wage = '0';
+  let agreed = '0';
+  for (let i = 0; i < lines.length; i++) {
+    const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+    const accountId = String(line.accountId || '');
+    const role = String(line.accountRole || '');
+    const credit = String(line.creditToman || '0');
+    const debit = String(line.debitToman || '0');
+    if (accountId === 'acct-4100' || role === 'revenue_sales') {
+      goods = zarAcctMath.zarAcctAddIntString(goods, credit);
+    }
+    if (accountId === 'acct-4500' || role === 'revenue_wage') {
+      wage = zarAcctMath.zarAcctAddIntString(wage, credit);
+    }
+    if (role === 'ar_control') {
+      agreed = zarAcctMath.zarAcctAddIntString(agreed, debit);
+    }
+  }
+  payload.tx14Booking = {
+    version: 'tx14-dev-v1',
+    eventId: String(eventId),
+    obligationId: obligationId,
+    pricingSnapshotId: snapshotId,
+    identityKey: identityKey,
+    goodsNetToman: goods,
+    labourToman: wage,
+    agreedConsiderationToman: agreed,
+  };
+}
+
 function post(e) {
   const app = e.app;
   if (!zarAccountingFoundationEnabled(app)) {
@@ -4090,6 +4306,7 @@ function post(e) {
   delete payload.journals;
   delete payload.clientFingerprint;
   delete payload.expectedCogsToman;
+  delete payload.tx14Booking;
 
   if (!workspaceId || !idempotencyKey || !economicType || !effectiveAt) {
     throw new BadRequestError(
@@ -4168,6 +4385,14 @@ function post(e) {
       for (const journal of effects.journals) {
         zarAccountingAssertBalanced(journal.lines);
       }
+      zarAccountingAttachTx14Booking(
+        txApp,
+        workspaceId,
+        economicType,
+        payload,
+        eventId,
+        effects,
+      );
 
       const events = txApp.findCollectionByNameOrId('zar_accounting_events');
       const event = new Record(events);
@@ -4206,6 +4431,7 @@ function post(e) {
           engineVersion: 'acct-engine-p3a',
           actorId: auth.id,
           reversesJournalId: journal.reversesJournalId || null,
+          memo: journal.memo || null,
           lines: journal.lines,
         });
         rec.set('revision', 1);
@@ -4321,6 +4547,7 @@ function zarAccountingRoleToAccountId(role) {
     inventory_coin: 'acct-1420',
     inventory_jewelry: 'acct-1430',
     revenue_jewelry: 'acct-4600',
+    revenue_wage: 'acct-4500',
     ar_control: 'acct-1500',
     supplier_advances: 'acct-1600',
     ap_control: 'acct-2100',
@@ -4904,6 +5131,243 @@ function injectCorruption(e) {
     }
     return e.json(200, { injected: true, kind: kind, truncated: true });
   }
+  if (kind === 'tx14ComponentSwap') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let swapped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let goods = null;
+      let wage = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const accountId = String(line.accountId || line.account_id || '');
+        const role = String(line.accountRole || '');
+        if (accountId === 'acct-4100' || role === 'revenue_sales') goods = line;
+        if (accountId === 'acct-4500' || role === 'revenue_wage') wage = line;
+      }
+      if (!goods || !wage) continue;
+      // Mission corruption witness: move 500,000 from wage into goods while
+      // keeping the journal total, AR, and piece quantity unchanged.
+      goods.creditToman = '10000000';
+      wage.creditToman = '1000000';
+      data.lines = lines;
+      rec.set('data', data);
+      e.app.save(rec);
+      swapped += 1;
+    }
+    if (swapped === 0) {
+      throw new BadRequestError('no TX-14 goods/wage journal found to swap.');
+    }
+    return e.json(200, { injected: true, kind: kind, swapped: swapped });
+  }
+  if (kind === 'tx14WageDowngradeStripMemo') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let swapped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const lines = Array.isArray(data.lines) ? data.lines : [];
+      let goods = null;
+      let wage = null;
+      for (let i = 0; i < lines.length; i++) {
+        const line = zarAccountingIsObject(lines[i]) ? lines[i] : {};
+        const accountId = String(line.accountId || line.account_id || '');
+        const role = String(line.accountRole || '');
+        if (accountId === 'acct-4100' || role === 'revenue_sales') goods = line;
+        if (accountId === 'acct-4500' || role === 'revenue_wage') wage = line;
+      }
+      if (!goods || !wage) continue;
+      goods.creditToman = '11000000';
+      const kept = [];
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i] === wage) continue;
+        kept.push(lines[i]);
+      }
+      data.lines = kept;
+      data.memo = 'stripped';
+      rec.set('data', data);
+      e.app.save(rec);
+      swapped += 1;
+    }
+    if (swapped === 0) {
+      throw new BadRequestError('no TX-14 goods/wage journal found to downgrade.');
+    }
+    return e.json(200, { injected: true, kind: kind, swapped: swapped });
+  }
+  if (kind === 'tx14StripReturnMemo') {
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    let stripped = 0;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const memo = String(data.memo || '');
+      if (memo.indexOf('returnOf=') < 0) continue;
+      data.memo = 'stripped-return';
+      rec.set('data', data);
+      e.app.save(rec);
+      stripped += 1;
+    }
+    if (stripped === 0) {
+      throw new BadRequestError('no return journal memo found to strip.');
+    }
+    return e.json(200, { injected: true, kind: kind, stripped: stripped });
+  }
+  if (
+    kind === 'tx14StripBookingKeepMemoStripped' ||
+    kind === 'tx14BookingEventIdMismatch' ||
+    kind === 'tx14BookingObligationIdMismatch'
+  ) {
+    const events = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_events',
+      workspaceId,
+    ).rows;
+    let mutated = 0;
+    for (const row of events) {
+      const rec = e.app.findRecordById('zar_accounting_events', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.economicType || '') !== 'delivery') continue;
+      const payload = zarAccountingIsObject(data.payload)
+        ? Object.assign({}, data.payload)
+        : {};
+      if (!zarAccountingIsObject(payload.tx14Booking)) {
+        continue;
+      }
+      if (kind === 'tx14StripBookingKeepMemoStripped') {
+        delete payload.tx14Booking;
+      } else {
+        const booking = Object.assign({}, payload.tx14Booking);
+        if (kind === 'tx14BookingEventIdMismatch') {
+          booking.eventId = 'evt-tx14-contradictory';
+        } else {
+          booking.obligationId = 'tob-tx14-contradictory';
+        }
+        payload.tx14Booking = booking;
+      }
+      data.payload = payload;
+      rec.set('data', data);
+      e.app.save(rec);
+      mutated += 1;
+    }
+    if (kind === 'tx14StripBookingKeepMemoStripped') {
+      const journals = zarAccountingListCollection(
+        e.app,
+        'zar_accounting_journals',
+        workspaceId,
+      ).rows;
+      for (const row of journals) {
+        const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+        const data = zarAccountingPlainData(rec.get('data'));
+        const memo = String(data.memo || '');
+        if (memo.indexOf('tx14:1') < 0) continue;
+        data.memo = 'stripped';
+        rec.set('data', data);
+        e.app.save(rec);
+      }
+    }
+    if (mutated === 0) {
+      throw new BadRequestError('no TX-14 delivery booking found to mutate.');
+    }
+    return e.json(200, { injected: true, kind: kind, mutated: mutated });
+  }
+  if (
+    kind === 'tx14StripBookingMemoMissingSnapshot' ||
+    kind === 'tx14StripBookingMemoMismatchedSnapshot'
+  ) {
+    const events = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_events',
+      workspaceId,
+    ).rows;
+    let mutated = 0;
+    for (const row of events) {
+      const rec = e.app.findRecordById('zar_accounting_events', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.economicType || '') !== 'delivery') continue;
+      const payload = zarAccountingIsObject(data.payload)
+        ? Object.assign({}, data.payload)
+        : {};
+      if (!zarAccountingIsObject(payload.tx14Booking)) {
+        continue;
+      }
+      delete payload.tx14Booking;
+      data.payload = payload;
+      rec.set('data', data);
+      e.app.save(rec);
+      mutated += 1;
+    }
+    const journals = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_journals',
+      workspaceId,
+    ).rows;
+    for (const row of journals) {
+      const rec = e.app.findRecordById('zar_accounting_journals', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      const memo = String(data.memo || '');
+      if (memo.indexOf('tx14:1') < 0) continue;
+      data.memo = 'stripped';
+      rec.set('data', data);
+      e.app.save(rec);
+    }
+    if (mutated === 0) {
+      throw new BadRequestError('no TX-14 delivery booking found to mutate.');
+    }
+    const obligations = zarAccountingListCollection(
+      e.app,
+      'zar_accounting_obligations',
+      workspaceId,
+    ).rows;
+    const snapshotIds = [];
+    for (const row of obligations) {
+      const rec = e.app.findRecordById('zar_accounting_obligations', row.id);
+      const data = zarAccountingPlainData(rec.get('data'));
+      if (String(data.tx14Version || '') !== 'tx14-dev-v1') continue;
+      if (String(data.direction || '') !== 'deliver') continue;
+      const snapshotId = String(data.pricingSnapshotId || '').trim();
+      if (snapshotId) snapshotIds.push(snapshotId);
+      if (kind === 'tx14StripBookingMemoMismatchedSnapshot') {
+        data.pricingSnapshotId = 'snap-tx14-mismatch';
+        rec.set('data', data);
+        e.app.save(rec);
+      }
+    }
+    if (kind === 'tx14StripBookingMemoMissingSnapshot') {
+      let deleted = 0;
+      for (let i = 0; i < snapshotIds.length; i++) {
+        try {
+          const rec = e.app.findRecordById(
+            'zar_manufactured_pricing_snapshots',
+            snapshotIds[i],
+          );
+          e.app.delete(rec);
+          deleted += 1;
+        } catch (_) {}
+      }
+      if (deleted === 0) {
+        throw new BadRequestError('no TX-14 sale snapshot found to delete.');
+      }
+    } else if (snapshotIds.length === 0) {
+      throw new BadRequestError(
+        'no TX-14 deliver obligation found to mismatch.',
+      );
+    }
+    return e.json(200, { injected: true, kind: kind, mutated: mutated });
+  }
   throw new BadRequestError('unsupported corruption injection kind.');
 }
 
@@ -5012,20 +5476,47 @@ function seedManufactured(e) {
           ? String(nestedSnap.contractualConsiderationToman)
           : null,
     sealedAt: String(body.snapshotSealedAt || nestedSnap.sealedAt || ''),
+    pricing:
+      nestedSnap.pricing && typeof nestedSnap.pricing === 'object'
+        ? nestedSnap.pricing
+        : body.pricing && typeof body.pricing === 'object'
+          ? body.pricing
+          : null,
+    materialRefToman:
+      body.materialRefToman || nestedSnap.materialRefToman || null,
+    nonMetalCommercialToman:
+      body.nonMetalCommercialToman ||
+      nestedSnap.nonMetalCommercialToman ||
+      null,
+    labourToman: body.labourToman || nestedSnap.labourToman || null,
+    markupToman: body.markupToman || nestedSnap.markupToman || null,
+    discountToman: body.discountToman || nestedSnap.discountToman || null,
+    preTaxCommercialToman:
+      body.preTaxCommercialToman || nestedSnap.preTaxCommercialToman || null,
+    taxInclusivePreviewToman:
+      body.taxInclusivePreviewToman ||
+      nestedSnap.taxInclusivePreviewToman ||
+      null,
+    hypotheticalTaxToman:
+      body.hypotheticalTaxToman || nestedSnap.hypotheticalTaxToman || null,
   };
   if (!snapshotBody.snapshotId) {
     throw new BadRequestError('snapshotId required for manufactured seed.');
   }
-  const catalogResult = zarAcctManufactured.zarManufacturedUpsertCatalog(
-    app,
-    workspaceId,
-    piece,
-  );
-  const snapResult = zarAcctManufactured.zarManufacturedUpsertSnapshot(
-    app,
-    workspaceId,
-    snapshotBody,
-  );
+  let catalogResult = null;
+  let snapResult = null;
+  app.runInTransaction((txApp) => {
+    catalogResult = zarAcctManufactured.zarManufacturedUpsertCatalog(
+      txApp,
+      workspaceId,
+      piece,
+    );
+    snapResult = zarAcctManufactured.zarManufacturedUpsertSnapshot(
+      txApp,
+      workspaceId,
+      snapshotBody,
+    );
+  });
   return e.json(200, {
     seeded: true,
     catalog: catalogResult,

@@ -42,6 +42,11 @@ abstract final class ZarAccountingFeatureFlags {
   /// Does **not** complete TX-17/TX-18 product coverage.
   static bool bankPosCheckFinancialPostingEnabled = false;
 
+  /// E2-TX-14 bounded DEV manufactured wage/discount split posting.
+  /// Default fail-closed. Does **not** complete TX-14 / GLD-03 product coverage.
+  /// Accepted B3/B4 one-amount posting remains when this flag is off.
+  static bool manufacturedWageDiscountPostingEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -122,6 +127,12 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedSaleReturnsEnabled = true;
   }
 
+  /// E2-TX-14 isolated tests: B4 sale/returns plus wage/discount split posting.
+  static void enableManufacturedTx14ForIsolatedTests() {
+    enableManufacturedSaleReturnsForIsolatedTests();
+    manufacturedWageDiscountPostingEnabled = true;
+  }
+
   static void enableJewelryForIsolatedTests() {
     enableFoundationForIsolatedTests();
     jewelryFinancialPostingEnabled = true;
@@ -161,5 +172,6 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedSaleReturnsEnabled = false;
     jewelryFinancialPostingEnabled = false;
     bankPosCheckFinancialPostingEnabled = false;
+    manufacturedWageDiscountPostingEnabled = false;
   }
 }

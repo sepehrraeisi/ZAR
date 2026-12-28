@@ -57,7 +57,10 @@ class ZarE2c5DisposablePocketBase {
     }
   }
 
-  static Future<ZarE2c5DisposablePocketBase> start() async {
+  static Future<ZarE2c5DisposablePocketBase> start({
+    bool manufacturedDev = false,
+    bool tx14Dev = false,
+  }) async {
     final binary = findBinary();
     if (binary == null) {
       throw StateError('PocketBase binary not found');
@@ -100,6 +103,16 @@ class ZarE2c5DisposablePocketBase {
     File(
       '${dataDir.path}${Platform.pathSeparator}zar_accounting_test_truncate_history',
     ).writeAsStringSync('0');
+    if (manufacturedDev) {
+      File(
+        '${dataDir.path}${Platform.pathSeparator}zar_manufactured_financial_dev.enabled',
+      ).writeAsStringSync('1');
+    }
+    if (tx14Dev) {
+      File(
+        '${dataDir.path}${Platform.pathSeparator}zar_tx14_wage_discount_dev.enabled',
+      ).writeAsStringSync('1');
+    }
 
     final superSecret = _disposableLabSecret('Su', _hex(12));
     final upsert = await Process.run(
@@ -137,6 +150,8 @@ class ZarE2c5DisposablePocketBase {
         ...Platform.environment,
         'ZAR_ACCOUNTING_FOUNDATION': '1',
         'ZAR_ACCOUNTING_TEST_INJECT': '1',
+        if (manufacturedDev) 'ZAR_MANUFACTURED_FINANCIAL_DEV': '1',
+        if (tx14Dev) 'ZAR_TX14_WAGE_DISCOUNT_DEV': '1',
       },
     );
     process.stdout.listen(logSink.add);
@@ -162,6 +177,12 @@ class ZarE2c5DisposablePocketBase {
     final meta = Map<String, Object?>.from((settings['meta'] as Map?) ?? const {});
     meta['zarAccountingFoundation'] = true;
     meta['zarAccountingTestInject'] = true;
+    if (manufacturedDev) {
+      meta['zarManufacturedFinancialDevEnabled'] = true;
+    }
+    if (tx14Dev) {
+      meta['zarTx14WageDiscountDevEnabled'] = true;
+    }
     await _json(
       baseUrl,
       'PATCH',

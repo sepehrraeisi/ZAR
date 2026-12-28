@@ -81,6 +81,26 @@ class ZarAccountingLedgerStore {
   /// Historical obligation reductions (memory + hydrate) for as-of reconstruction.
   final List<ZarObligationFulfilment> obligationFulfilments = [];
 
+  /// Durable TX-14 booking lineage keyed by event id. Not a journal memo.
+  final Map<String, Map<String, Object?>> eventTx14Bookings = {};
+
+  /// Structured original-event linkage keyed by correction event id.
+  final Map<String, String> eventOriginalEventIds = {};
+
+  void rememberEventPayloadAuthority(
+    String eventId,
+    Map<String, Object?> payload,
+  ) {
+    final original = '${payload['originalEventId'] ?? ''}'.trim();
+    if (original.isNotEmpty) {
+      eventOriginalEventIds[eventId] = original;
+    }
+    final booking = payload['tx14Booking'];
+    if (booking is Map) {
+      eventTx14Bookings[eventId] = Map<String, Object?>.from(booking);
+    }
+  }
+
   /// MWA / identity cost layers keyed by layerId.
   final Map<String, ZarCostBasisLayer> costLayers = {};
   final List<ZarAuditEvent> audits = [];
@@ -439,6 +459,105 @@ class ZarAccountingLedgerStore {
     return true;
   }
 
+  /// Validates dedicated manufactured wage-income account 4500.
+  /// Missing account fail-closes. Compatible dormant seed may be activated
+  /// only after identity and mapping are proven. Does not create, overwrite,
+  /// steal, or remap an existing account.
+  bool ensureManufacturedWageRevenueAccount() {
+    requireManufacturedWageRevenueAccount();
+    return false;
+  }
+
+  ZarAccount requireManufacturedWageRevenueAccount() {
+    _assertUniqueJewelryAccountBinding(
+      code: '4500',
+      role: ZarAccountSystemRole.revenueWage,
+      expectedAccountId: 'acct-4500',
+    );
+    ZarAccount? byCode;
+    ZarAccount? byRole;
+    var codeCount = 0;
+    var roleCount = 0;
+    for (final a in accounts.values) {
+      if (a.workspaceId != workspaceId) continue;
+      if (a.code == '4500') {
+        codeCount++;
+        byCode = a;
+      }
+      if ((a.systemRole ?? '').trim() == ZarAccountSystemRole.revenueWage) {
+        roleCount++;
+        byRole = a;
+      }
+    }
+    if (codeCount > 1) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ در این فضای کاری تکراری است؛ ثبت مسدود شد.',
+      );
+    }
+    if (roleCount > 1) {
+      throw const FormatException(
+        'نقش درآمد اجرت در این فضای کاری تکراری است؛ ثبت مسدود شد.',
+      );
+    }
+    if (byRole != null && byRole.code != '4500') {
+      throw const FormatException(
+        'نقش درآمد اجرت به حساب دیگری نگاشت شده؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode == null) {
+      throw const FormatException(
+        'حساب درآمد اجرت ۴۵۰۰ موجود نیست؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode.accountId != 'acct-4500') {
+      throw const FormatException(
+        'شناسه حساب ۴۵۰۰ با نگاشت درآمد اجرت هم‌خوان نیست؛ ثبت مسدود شد.',
+      );
+    }
+    if (accounts.containsKey('acct-4500') &&
+        accounts['acct-4500']!.code != '4500') {
+      throw const FormatException(
+        'شناسه حساب ۴۵۰۰ با حساب دیگری متعارض است؛ بازنویسی مجاز نیست.',
+      );
+    }
+    if (byCode.workspaceId != workspaceId) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ متعلق به فضای کاری دیگری است؛ ثبت مسدود شد.',
+      );
+    }
+    if (byCode.accountType != ZarAccountType.revenue ||
+        byCode.normalBalance != ZarNormalBalance.credit ||
+        byCode.name.trim() != 'درآمد اجرت' ||
+        (byCode.parentAccountId ?? '') != 'acct-4000') {
+      throw const FormatException(
+        'حساب ۴۵۰۰ با نگاشت درآمد اجرت ناسازگار است؛ ثبت مسدود شد.',
+      );
+    }
+    _assertJewelryAccountPostable(byCode, '4500');
+    final role = (byCode.systemRole ?? '').trim();
+    if (role == ZarAccountSystemRole.revenueWage) return byCode;
+    if (role.isNotEmpty) {
+      throw const FormatException(
+        'حساب ۴۵۰۰ نقش ناسازگار دارد؛ بازنویسی یا جابه‌جایی مجاز نیست.',
+      );
+    }
+    final activated = ZarAccount(
+      accountId: byCode.accountId,
+      workspaceId: byCode.workspaceId,
+      code: byCode.code,
+      name: byCode.name,
+      accountType: byCode.accountType,
+      normalBalance: byCode.normalBalance,
+      parentAccountId: byCode.parentAccountId,
+      controlAccount: byCode.controlAccount,
+      systemRole: ZarAccountSystemRole.revenueWage,
+      postingAllowed: byCode.postingAllowed,
+      active: byCode.active,
+    );
+    accounts[byCode.accountId] = activated;
+    return activated;
+  }
+
   /// True when a coin movement journal still hits inventory gold (`1400`).
   /// Historical 1400 rows stay immutable; new coin inventory posting is blocked
   /// until carrying can be proven. No silent migration.
@@ -669,6 +788,10 @@ class ZarAccountingLedgerStore {
     'obligationFulfilments': obligationFulfilments
         .map((f) => f.toMap())
         .toList(growable: false),
+    'eventTx14Bookings': eventTx14Bookings.map(
+      (k, v) => MapEntry(k, Map<String, Object?>.from(v)),
+    ),
+    'eventOriginalEventIds': Map<String, String>.from(eventOriginalEventIds),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
@@ -764,6 +887,23 @@ class ZarAccountingLedgerStore {
           (f) => ZarObligationFulfilment.fromMap(
             Map<String, Object?>.from(f as Map),
           ),
+        ),
+      );
+    eventTx14Bookings
+      ..clear()
+      ..addAll(
+        ((snap['eventTx14Bookings'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            Map<String, Object?>.from(v as Map),
+          ),
+        ),
+      );
+    eventOriginalEventIds
+      ..clear()
+      ..addAll(
+        Map<String, String>.from(
+          (snap['eventOriginalEventIds'] as Map?) ?? const {},
         ),
       );
     costLayers
