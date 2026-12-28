@@ -574,6 +574,21 @@ void main() {
       final live = boot.live;
       final db = boot.db;
       final owner = boot.owner;
+      // Seal the tax-preview piece before the durable baseline so catalog
+      // lineage is part of identity. Rejected posts must not mutate it.
+      final taxPiece = sealedPiece(
+        pieceId: 'pTax',
+        n: '4.000',
+        g: '5.000',
+        s: '1.000',
+      );
+      sealCatalogAndSnapshot(
+        db: db,
+        owner: owner,
+        piece: taxPiece,
+        snapshotId: 'snap-tax',
+        input: taxInclusiveInput(identity: taxPiece.identity, n: '4.000'),
+      );
       final before = durableCanonical(db);
 
       final missing = sealedPiece(
@@ -652,19 +667,6 @@ void main() {
       );
 
       // Tax-inclusive preview as acquisition
-      final taxPiece = sealedPiece(
-        pieceId: 'pTax',
-        n: '4.000',
-        g: '5.000',
-        s: '1.000',
-      );
-      sealCatalogAndSnapshot(
-        db: db,
-        owner: owner,
-        piece: taxPiece,
-        snapshotId: 'snap-tax',
-        input: taxInclusiveInput(identity: taxPiece.identity, n: '4.000'),
-      );
       final taxSnap = db.loadAuthorizedManufacturedPricingSnapshot(
         boundWorkspaceId: ws,
         snapshotId: 'snap-tax',
