@@ -18,6 +18,7 @@ abstract final class ZarCanonicalAccountingCommand {
     '_debugFailAfterJournal',
     'clientFingerprint',
     'journals',
+    'tx14Booking',
   };
 
   static Object? _canonicalize(Object? value) {
