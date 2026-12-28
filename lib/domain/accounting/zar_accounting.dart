@@ -33,6 +33,7 @@ export 'zar_manufactured_purchase_binding.dart';
 export 'zar_manufactured_sale_binding.dart';
 export 'zar_manufactured_tx14_posting.dart';
 export 'zar_manufactured_tx14_reconstruct.dart';
+export 'zar_stocktake_observation.dart';
 
 export 'zar_canonical_command.dart';
 export 'zar_canonical_live_writer.dart';

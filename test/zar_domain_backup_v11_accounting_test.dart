@@ -39,6 +39,7 @@ void main() {
           // E2-C4 schema-9: isolated lab auth + policy provenance (may be empty).
           'c4LabPermit',
           'c4PolicyProvenance',
+          'stocktakeObservations',
         ])
           key: {'rows': <Map<String, Object?>>[]},
         'ops': {

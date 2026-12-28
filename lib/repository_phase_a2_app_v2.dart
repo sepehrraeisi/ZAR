@@ -55,6 +55,7 @@ import 'features/industry/zar_lab_industry_profile.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
+import 'features/inventory/zar_observational_stocktake_sheet.dart';
 import 'features/inventory/operational_inventory_screen.dart';
 import 'features/inventory/zar_active_cashbox_prefs.dart';
 import 'features/inventory/zar_cashbox_picker_field.dart';
@@ -3202,6 +3203,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             actorId: _actorId,
           ).reportsFa
               : null,
+          stocktakeObservationsFa:
+              ZarAccountingFeatureFlags.stocktakeCaptureEnabled
+              ? [
+                  for (final row in accounting.listStocktakeObservations())
+                    'cutoff ${row.cutoffAt.toIso8601String()} · دفتری ${row.bookQuantity} · شمارش ${row.observedQuantity} · اختلاف ${row.difference} · ${row.cashboxId} · ${row.assetIdentityKey}',
+                ].join('\n')
+              : null,
         ),
       ),
     );
@@ -3818,6 +3826,30 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                       workspaceId: widget.businessId,
                       actorId: _actorId,
                     ),
+                  ),
+                );
+              }
+            : null,
+        onOpenObservationalStocktake:
+            (ZarAccountingFeatureFlags.stocktakeCaptureEnabled &&
+                _accountingRepo != null &&
+                _accountingRepo!.isReady)
+            ? () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ZarObservationalStocktakeSheet(
+                    repo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                    assetIdentityKey: 'gold:750',
+                    unit: 'gram',
+                    ownership: ZarOwnershipKind.owned,
+                    cutoffAt: DateTime.now().toUtc(),
+                    knownCashboxIds: {
+                      for (final box in _store.cashboxes) box.id,
+                    },
                   ),
                 );
               }

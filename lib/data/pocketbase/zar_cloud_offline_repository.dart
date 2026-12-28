@@ -94,6 +94,10 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   String? debugFailAfterAccountingPostIdempotencyKey;
 
+  /// Lab-only: interrupt stocktake acknowledgement after a successful observe POST.
+  @visibleForTesting
+  String? debugFailAfterStocktakeObserveIdempotencyKey;
+
   /// Lab-only: after a successful native-FX sale preflight and before POST.
   @visibleForTesting
   Future<void> Function()? debugAfterFxSalePreflight;
@@ -432,6 +436,7 @@ class ZarCloudOfflineRepository
     final ordered = [...pending]
       ..sort((a, b) {
         int rank(ZarSyncOutboxEntryRow e) {
+          if (e.entityType == 'stocktake_observation') return 6;
           if (e.entityType != ZarAccountingOutbox.entityType) return 1;
           try {
             final envelope = Map<String, Object?>.from(
@@ -477,6 +482,10 @@ class ZarCloudOfflineRepository
     final pendingDeliveryAssets = <String>{};
     for (final entry in ordered) {
       try {
+        if (entry.entityType == 'stocktake_observation') {
+          await _drainStocktakeObservation(entry);
+          continue;
+        }
         if (entry.entityType == ZarAccountingOutbox.entityType) {
           final acctOutbox = ZarAccountingOutbox(_local.database);
           var accountingType = '';
@@ -1182,6 +1191,54 @@ class ZarCloudOfflineRepository
       workspaceId: _remote.workspaceId,
       eventId: eventId,
     );
+  }
+
+  Future<void> _drainStocktakeObservation(ZarSyncOutboxEntryRow entry) async {
+    final accounting = _accounting;
+    if (accounting == null) return;
+    final envelope = Map<String, Object?>.from(
+      jsonDecode(entry.payloadJson) as Map,
+    );
+    final observation = Map<String, Object?>.from(
+      (envelope['observation'] as Map?) ?? const {},
+    );
+    final key = '${observation['idempotencyKey'] ?? entry.id}';
+    try {
+      final response = await _remote.syncStocktakeObserve({
+        'workspaceId': _remote.workspaceId,
+        ...observation,
+      });
+      final interrupt =
+          debugFailAfterStocktakeObserveIdempotencyKey?.trim() ?? '';
+      if (interrupt.isNotEmpty && interrupt == key) {
+        debugFailAfterStocktakeObserveIdempotencyKey = null;
+        throw StateError(
+          'debug forced interrupted acknowledgement after stocktake observe',
+        );
+      }
+      accounting.markStocktakeAcknowledged(
+        workspaceId: _remote.workspaceId,
+        idempotencyKey: key,
+      );
+      await ZarSyncOutbox(_local.database).remove(entry.id);
+      _markOnline();
+      // Response is observational only; financial snapshot remains independent.
+      if (response['observation'] == null && response['replayed'] != true) {
+        throw const FormatException('stocktake observe response incomplete.');
+      }
+    } on ZarPocketBaseException catch (error) {
+      if (_isTransport(error)) {
+        _markOffline();
+        return;
+      }
+      await ZarAccountingOutbox(_local.database).markStatus(
+        entry.id,
+        error.statusCode == 409
+            ? ZarAccountingSyncStatus.conflict
+            : ZarAccountingSyncStatus.rejected,
+        lastError: error.message,
+      );
+    }
   }
 
   /// Lab witness: transport classification uses the shared durable hold.

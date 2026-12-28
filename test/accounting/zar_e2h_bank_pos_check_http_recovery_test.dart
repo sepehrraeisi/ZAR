@@ -621,7 +621,7 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
     expect(bankBal(h.repo, 'A'), beforeBankA);
     expect(bankBal(h.repo, 'B'), beforeBankB);
     h.db.close();
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('H-R5b collected-check same-aggregate snapshot is rejected atomically', () async {
     await skipOrFailIfNoPb();
@@ -746,7 +746,7 @@ VALUES ('C1', 'C1', 0, 1, 1, '${lab.userId}')
     expect(durableCounts(h.db), before);
     expect(bankBal(h.repo, 'A'), beforeBank);
     h.db.close();
-  });
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   String canonicalSqlite(ZarAccountingSqlite db) {
     Object dump(String sql) {

@@ -30,6 +30,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
     this.silverReportsFa,
     this.jewelryReportsFa,
     this.bankPosCheckReportsFa,
+    this.stocktakeObservationsFa,
   });
 
   final ZarAccountingLedgerStore store;
@@ -44,6 +45,7 @@ class FinancialReportsHubScreen extends StatefulWidget {
   final String? silverReportsFa;
   final String? jewelryReportsFa;
   final String? bankPosCheckReportsFa;
+  final String? stocktakeObservationsFa;
 
   @override
   State<FinancialReportsHubScreen> createState() =>
@@ -255,6 +257,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
             ..._silverSummaryCards(context),
             ..._jewelrySummaryCards(context),
             ..._bankPosCheckSummaryCards(context),
+            ..._stocktakeObservationCards(context),
             if (!definitive)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -697,5 +700,22 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _stocktakeObservationCards(BuildContext context) {
+    final overlay = (widget.stocktakeObservationsFa ?? '').trim();
+    if (overlay.isEmpty) return const [];
+    return [
+      const SizedBox(height: 8),
+      Text(
+        'انبارگردانی مشاهده‌ای',
+        key: const ValueKey('tx15-report-section'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      const Text(
+        'این ردیف‌ها مشاهده هستند و موجودی دفتری یا تعدیل مالی نیستند.',
+      ),
+      Text(overlay, key: const ValueKey('tx15-report-overlay')),
+    ];
   }
 }

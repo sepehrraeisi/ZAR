@@ -956,4 +956,81 @@ ON CONFLICT(id) DO UPDATE SET
       throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
     }
   }
+
+  List<ZarStocktakeObservation> listStocktakeObservations() =>
+      db.listStocktakeObservations(workspaceId);
+
+  /// Capture-only observational stocktake. Never posts journals or movements.
+  Future<ZarStocktakeObservation> recordStocktakeCapture({
+    required ZarStocktakeCaptureRequest request,
+    required ZarUserPermissionSnapshot permissions,
+    Set<String> knownCashboxIds = const {},
+  }) async {
+    ZarStocktakeCapture.assertEnabled();
+    if (permissions.workspaceId != null &&
+        permissions.workspaceId != workspaceId) {
+      throw const FormatException('دسترسی بین فضای کاری مجاز نیست.');
+    }
+    if (permissions.userId != request.actorId) {
+      throw const FormatException('عامل ثبت با مجوز نشست هم‌خوان نیست.');
+    }
+    if (!permissions.canPostManualJournal) {
+      throw const FormatException(
+        'ثبت انبارگردانی مشاهده‌ای برای این مجوز مجاز نیست.',
+      );
+    }
+    if (!isReady) {
+      throw const FormatException('مخزن حسابداری آماده نیست.');
+    }
+    final store = memoryStore;
+    store.assertWorkspace(request.workspaceId);
+    final existing = db.loadStocktakeByIdempotency(
+      workspaceId: workspaceId,
+      idempotencyKey: request.idempotencyKey,
+    );
+    final sealed = ZarStocktakeCapture.seal(
+      store: store,
+      request: request,
+      knownCashboxIds: knownCashboxIds,
+    );
+    if (existing != null) {
+      if (existing.payloadFingerprint == sealed.payloadFingerprint) {
+        return existing;
+      }
+      throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+    }
+    db.persistStocktakeObservation(sealed);
+    if (enqueueOutbox && db.local != null) {
+      await ZarSyncOutbox(db.local!).enqueue(
+        entityType: 'stocktake_observation',
+        entityId: sealed.observationId,
+        op: 'observe',
+        payload: {
+          'syncUnit': 'stocktake_observation',
+          'observation': db.dumpStocktakeServerPayload(sealed),
+        },
+        baseRevision: 0,
+        idempotencyKey: sealed.idempotencyKey,
+      );
+    } else {
+      db.markStocktakeAcknowledged(
+        workspaceId: workspaceId,
+        idempotencyKey: sealed.idempotencyKey,
+      );
+    }
+    return db.loadStocktakeByIdempotency(
+          workspaceId: workspaceId,
+          idempotencyKey: sealed.idempotencyKey,
+        ) ??
+        sealed;
+  }
+
+  void rejectStocktakeShortageOrSurplusPosting() =>
+      ZarStocktakeCapture.rejectShortageOrSurplusPosting();
+
+  void rejectDirectInventoryOverwrite() =>
+      ZarStocktakeCapture.rejectDirectBalanceOverwrite();
+
+  void rejectStocktakeProcessLossPosting() =>
+      ZarStocktakeCapture.rejectProcessLossPosting();
 }

@@ -42,6 +42,7 @@ Future<void> main() async {
     ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled = true;
     ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled = true;
     ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = true;
+    ZarAccountingFeatureFlags.stocktakeCaptureEnabled = true;
   }
 
   const serverUrl = String.fromEnvironment('ZAR_SERVER_URL');
