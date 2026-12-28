@@ -58,8 +58,8 @@
 | Final-narrow residual docs tip at classification review | `f0386d5a33d4108beda9940b729c86ad0d666192` |
 | Classification-closure engineering SHA | `7d1d31f15e9c7d80cdfb70e7f7e07012e6d2e446` |
 | Classification-closure engineering tree | `b3bee14f0ae22f32804fda9d607e6c640534b7a6` |
-| Classification-closure evidence documentation SHA | pending pointer recording |
-| Classification-closure documentation pointer | pending honesty tip |
+| Classification-closure evidence documentation SHA | `f6f6c8f106b68e54f38a000a4caf242c57d60748` — recorded by this pointer commit |
+| Classification-closure documentation pointer | recorded by the following honesty tip |
 | Implementation branch | `feature/e2tx14-manufactured-wage-discount-integration` — stacked from accepted pointer `c2655ae…` |
 | Draft implementation PR | [#244](https://github.com/sepehrraeisi/ZAR/pull/244) — stacked on `feature/e2h-bank-pos-check-integration`; **Draft/unmerged** |
 | Final-narrow exact-engineering CI pin | Draft [#248](https://github.com/sepehrraeisi/ZAR/pull/248) @ `2ef49ae…` — preserved |
