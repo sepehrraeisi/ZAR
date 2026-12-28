@@ -143,6 +143,7 @@ class ZarPersistentAccountingRepository {
         ZarSqliteManufacturedPurchaseAuthority(db);
     _store = store;
     _engine = ZarPostAccountingEvent(store);
+    recoverStrandedStocktakeObservations();
   }
 
   void _validateTx14IfBound() {
@@ -810,6 +811,7 @@ ON CONFLICT(id) DO UPDATE SET
       ..clear()
       ..addAll(posters);
     _validateTx14IfBound();
+    recoverStrandedStocktakeObservations();
   }
 
   /// Authoritative C3 eligibility from persisted industry config.
@@ -960,6 +962,28 @@ ON CONFLICT(id) DO UPDATE SET
   List<ZarStocktakeObservation> listStocktakeObservations() =>
       db.listStocktakeObservations(workspaceId);
 
+  Map<String, Object?> _stocktakeOutboxPayload(ZarStocktakeObservation row) => {
+    'syncUnit': 'stocktake_observation',
+    'observation': db.dumpStocktakeServerPayload(row),
+  };
+
+  void recoverStrandedStocktakeObservations() {
+    if (!enqueueOutbox || db.local == null) return;
+    for (final row in db.listStocktakeObservations(workspaceId)) {
+      if (row.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+        continue;
+      }
+      db.ensureStocktakeOutbox(
+        row: row,
+        outboxId: ZarStocktakeCapture.outboxIdFor(
+          workspaceId: row.workspaceId,
+          idempotencyKey: row.idempotencyKey,
+        ),
+        payload: _stocktakeOutboxPayload(row),
+      );
+    }
+  }
+
   /// Capture-only observational stocktake. Never posts journals or movements.
   Future<ZarStocktakeObservation> recordStocktakeCapture({
     required ZarStocktakeCaptureRequest request,
@@ -984,35 +1008,37 @@ ON CONFLICT(id) DO UPDATE SET
     }
     final store = memoryStore;
     store.assertWorkspace(request.workspaceId);
+    recoverStrandedStocktakeObservations();
     final existing = db.loadStocktakeByIdempotency(
       workspaceId: workspaceId,
       idempotencyKey: request.idempotencyKey,
     );
+    if (existing != null) {
+      if (ZarStocktakeCapture.clientReplayMatches(
+        existing: existing,
+        request: request,
+      )) {
+        recoverStrandedStocktakeObservations();
+        return existing;
+      }
+      throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+    }
     final sealed = ZarStocktakeCapture.seal(
       store: store,
       request: request,
       knownCashboxIds: knownCashboxIds,
     );
-    if (existing != null) {
-      if (existing.payloadFingerprint == sealed.payloadFingerprint) {
-        return existing;
-      }
-      throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
-    }
-    db.persistStocktakeObservation(sealed);
     if (enqueueOutbox && db.local != null) {
-      await ZarSyncOutbox(db.local!).enqueue(
-        entityType: 'stocktake_observation',
-        entityId: sealed.observationId,
-        op: 'observe',
-        payload: {
-          'syncUnit': 'stocktake_observation',
-          'observation': db.dumpStocktakeServerPayload(sealed),
-        },
-        baseRevision: 0,
-        idempotencyKey: sealed.idempotencyKey,
+      db.persistStocktakeObservationAndOutbox(
+        row: sealed,
+        outboxId: ZarStocktakeCapture.outboxIdFor(
+          workspaceId: sealed.workspaceId,
+          idempotencyKey: sealed.idempotencyKey,
+        ),
+        payload: _stocktakeOutboxPayload(sealed),
       );
     } else {
+      db.persistStocktakeObservation(sealed);
       db.markStocktakeAcknowledged(
         workspaceId: workspaceId,
         idempotencyKey: sealed.idempotencyKey,

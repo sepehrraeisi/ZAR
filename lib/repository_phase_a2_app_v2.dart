@@ -3204,7 +3204,8 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ).reportsFa
               : null,
           stocktakeObservationsFa:
-              ZarAccountingFeatureFlags.stocktakeCaptureEnabled
+              ZarAccountingFeatureFlags.stocktakeCaptureEnabled &&
+                  permissions.canViewSensitiveFinancial
               ? [
                   for (final row in accounting.listStocktakeObservations())
                     'cutoff ${row.cutoffAt.toIso8601String()} · دفتری ${row.bookQuantity} · شمارش ${row.observedQuantity} · اختلاف ${row.difference} · ${row.cashboxId} · ${row.assetIdentityKey}',
@@ -3843,9 +3844,6 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     permissions: _resolveFinancialPermissions(),
                     actorId: _actorId,
                     cashboxId: _homeActiveCashboxId,
-                    assetIdentityKey: 'gold:750',
-                    unit: 'gram',
-                    ownership: ZarOwnershipKind.owned,
                     cutoffAt: DateTime.now().toUtc(),
                     knownCashboxIds: {
                       for (final box in _store.cashboxes) box.id,

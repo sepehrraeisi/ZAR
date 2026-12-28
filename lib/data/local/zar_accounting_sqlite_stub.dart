@@ -404,6 +404,18 @@ class ZarAccountingSqlite {
   void persistStocktakeObservation(ZarStocktakeObservation row) =>
       _webUnavailable();
 
+  void persistStocktakeObservationAndOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) => _webUnavailable();
+
+  void ensureStocktakeOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) => _webUnavailable();
+
   void markStocktakeAcknowledged({
     required String workspaceId,
     required String idempotencyKey,

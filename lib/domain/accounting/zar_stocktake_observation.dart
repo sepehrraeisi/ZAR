@@ -288,13 +288,28 @@ abstract final class ZarStocktakeCapture {
     return sha256.convert(utf8.encode(jsonEncode(canonical))).toString();
   }
 
+  static String observationIdFor({
+    required String workspaceId,
+    required String idempotencyKey,
+  }) {
+    final digest = sha256
+        .convert(utf8.encode('${workspaceId.trim()}|${idempotencyKey.trim()}'))
+        .toString();
+    return 'stk${digest.substring(0, 28)}';
+  }
+
+  static String outboxIdFor({
+    required String workspaceId,
+    required String idempotencyKey,
+  }) => 'stocktake:${workspaceId.trim()}:${idempotencyKey.trim()}';
+
   static Map<String, Object?> clientFingerprintPayload(
     ZarStocktakeCaptureRequest request,
   ) => {
     'workspaceId': request.workspaceId.trim(),
     'cashboxId': request.cashboxId.trim(),
     'assetIdentityKey': request.assetIdentityKey.trim(),
-    'unit': request.unit.trim(),
+    'unit': nativeUnitFor(requireEligibleIdentity(request.assetIdentityKey)),
     'ownership': request.ownership.name,
     'cutoffAt': request.cutoffAt?.toUtc().toIso8601String(),
     'observedQuantity': ZarExactDecimal.parse(
@@ -305,7 +320,65 @@ abstract final class ZarStocktakeCapture {
     'reason': request.reason.trim(),
     'actorId': request.actorId.trim(),
     'idempotencyKey': request.idempotencyKey.trim(),
+    'effectScope': request.effectScope.name,
   };
+
+  static Map<String, Object?> sealedFingerprintPayload(
+    ZarStocktakeObservation row,
+  ) => {
+    'workspaceId': row.workspaceId,
+    'cashboxId': row.cashboxId,
+    'assetIdentityKey': row.assetIdentityKey,
+    'unit': row.unit,
+    'ownership': row.ownership.name,
+    'cutoffAt': row.cutoffAt.toUtc().toIso8601String(),
+    'bookQuantity': row.bookQuantity,
+    'observedQuantity': row.observedQuantity,
+    'difference': row.difference,
+    'reason': row.reason,
+    'actorId': row.actorId,
+    'permission': row.permission,
+    'idempotencyKey': row.idempotencyKey,
+    'effectScope': row.effectScope,
+    'lineage': row.lineage,
+  };
+
+  static bool clientReplayMatches({
+    required ZarStocktakeObservation existing,
+    required ZarStocktakeCaptureRequest request,
+  }) {
+    final observed = ZarExactDecimal.parse(
+      request.observedQuantity.trim().isEmpty
+          ? '0'
+          : request.observedQuantity.trim(),
+    ).toString();
+    if (existing.workspaceId != request.workspaceId.trim() ||
+        existing.cashboxId != request.cashboxId.trim() ||
+        existing.assetIdentityKey != request.assetIdentityKey.trim() ||
+        existing.unit !=
+            nativeUnitFor(requireEligibleIdentity(request.assetIdentityKey)) ||
+        existing.ownership != request.ownership ||
+        existing.cutoffAt.toUtc().toIso8601String() !=
+            request.cutoffAt?.toUtc().toIso8601String() ||
+        ZarExactDecimal.parse(existing.observedQuantity).toString() !=
+            observed ||
+        existing.reason != request.reason.trim() ||
+        existing.actorId != request.actorId.trim() ||
+        existing.idempotencyKey != request.idempotencyKey.trim() ||
+        existing.effectScope != request.effectScope.name) {
+      return false;
+    }
+    if (request.claimedBookQuantity != null &&
+        request.claimedBookQuantity!.trim().isNotEmpty &&
+        ZarExactDecimal.parse(request.claimedBookQuantity!.trim()).toString() !=
+            ZarExactDecimal.parse(existing.bookQuantity).toString()) {
+      return false;
+    }
+    return true;
+  }
+
+  static String expectedLineage(ZarStocktakeObservation row) =>
+      '$lineagePrefix:${row.workspaceId}:${row.cashboxId}:${row.assetIdentityKey}:${row.cutoffAt.toUtc().toIso8601String()}';
 
   static String bookQuantityAtCutoff({
     required ZarAccountingLedgerStore store,
@@ -315,13 +388,49 @@ abstract final class ZarStocktakeCapture {
     required DateTime cutoffAt,
     required ZarAccountingEffectScope scope,
   }) {
-    return store.cashboxQuantity(
-      cashboxId: cashboxId,
-      identity: identity,
-      ownershipFilter: ownership,
-      asOf: cutoffAt.toUtc(),
-      scope: scope,
-    );
+    var sum = ZarExactDecimal.parse('0');
+    for (final movement in store.movements.values) {
+      if (movement.workspaceId != store.workspaceId) continue;
+      if (movement.cashboxId != cashboxId) continue;
+      if (movement.assetIdentity.key != identity.key) continue;
+      if (movement.ownership != ownership) continue;
+      if (movement.effectiveAt.toUtc().isAfter(cutoffAt.toUtc())) continue;
+      final eventId = movement.eventId.trim();
+      if (eventId.isEmpty || !store.events.containsKey(eventId)) {
+        throw const FormatException(
+          'مبنای حرکت cutoff ناقص است؛ سابقه رویداد تأییدشده موجود نیست.',
+        );
+      }
+      if (!store.includesEvent(eventId, scope)) continue;
+      sum = sum.add(ZarExactDecimal.parseSigned(movement.quantityDelta));
+    }
+    if (sum.unscaled.isNegative) {
+      throw const FormatException('موجودی دفتری cutoff ناسازگار است.');
+    }
+    if (identity.isJewelryPiece || identity.isManufacturedPiece) {
+      return sum.unscaled > BigInt.zero ? '1' : '0';
+    }
+    return sum.toString();
+  }
+
+  static List<ZarAssetIdentity> eligibleIdentitiesAtLocation({
+    required ZarAccountingLedgerStore store,
+    required String cashboxId,
+  }) {
+    final keys = <String>{};
+    for (final movement in store.movements.values) {
+      if (movement.workspaceId != store.workspaceId) continue;
+      if (movement.cashboxId != cashboxId) continue;
+      try {
+        keys.add(requireEligibleIdentity(movement.assetIdentity.key).key);
+      } on FormatException {
+        continue;
+      }
+    }
+    final identities = [
+      for (final key in keys) ZarAssetIdentity.parse(key),
+    ]..sort((a, b) => a.key.compareTo(b.key));
+    return identities;
   }
 
   static ZarStocktakeObservation seal({
@@ -390,10 +499,12 @@ abstract final class ZarStocktakeCapture {
     }
     final recordedAt = (request.recordedAt ?? DateTime.now()).toUtc();
     final id = (observationId ?? '').trim().isEmpty
-        ? 'stk-${request.idempotencyKey.trim()}'
+        ? observationIdFor(
+            workspaceId: request.workspaceId,
+            idempotencyKey: request.idempotencyKey,
+          )
         : observationId!.trim();
-    final fingerprintValue = fingerprint(clientFingerprintPayload(request));
-    return ZarStocktakeObservation(
+    final sealed = ZarStocktakeObservation(
       observationId: id,
       workspaceId: request.workspaceId.trim(),
       cashboxId: request.cashboxId.trim(),
@@ -411,11 +522,32 @@ abstract final class ZarStocktakeCapture {
           : request.permission.trim(),
       recordedAt: recordedAt,
       idempotencyKey: request.idempotencyKey.trim(),
-      payloadFingerprint: fingerprintValue,
+      payloadFingerprint: '',
       lineage:
           '$lineagePrefix:${request.workspaceId.trim()}:${request.cashboxId.trim()}:${identity.key}:${request.cutoffAt!.toUtc().toIso8601String()}',
       syncStatus: 'provisional',
       effectScope: request.effectScope.name,
+    );
+    return ZarStocktakeObservation(
+      observationId: sealed.observationId,
+      workspaceId: sealed.workspaceId,
+      cashboxId: sealed.cashboxId,
+      assetIdentityKey: sealed.assetIdentityKey,
+      unit: sealed.unit,
+      ownership: sealed.ownership,
+      cutoffAt: sealed.cutoffAt,
+      bookQuantity: sealed.bookQuantity,
+      observedQuantity: sealed.observedQuantity,
+      difference: sealed.difference,
+      reason: sealed.reason,
+      actorId: sealed.actorId,
+      permission: sealed.permission,
+      recordedAt: sealed.recordedAt,
+      idempotencyKey: sealed.idempotencyKey,
+      payloadFingerprint: fingerprint(sealedFingerprintPayload(sealed)),
+      lineage: sealed.lineage,
+      syncStatus: sealed.syncStatus,
+      effectScope: sealed.effectScope,
     );
   }
 
@@ -423,9 +555,32 @@ abstract final class ZarStocktakeCapture {
     if (row.lineage.trim().isEmpty ||
         row.idempotencyKey.trim().isEmpty ||
         row.payloadFingerprint.trim().isEmpty ||
-        row.reason.trim().isEmpty) {
+        row.reason.trim().isEmpty ||
+        row.actorId.trim().isEmpty ||
+        row.permission.trim().isEmpty ||
+        row.workspaceId.trim().isEmpty ||
+        row.cashboxId.trim().isEmpty) {
       throw const FormatException('سابقه انبارگردانی مشاهده‌ای ناقص است.');
     }
+    final identity = requireEligibleIdentity(row.assetIdentityKey);
+    if (row.unit != nativeUnitFor(identity)) {
+      throw const FormatException(
+        'واحد انبارگردانی با هویت دارایی سازگار نیست.',
+      );
+    }
+    if (row.ownership != ZarOwnershipKind.owned &&
+        row.ownership != ZarOwnershipKind.consignment) {
+      throw const FormatException('طبقه‌بندی مالکیت/امانت نامعتبر است.');
+    }
+    if (row.effectScope != ZarAccountingEffectScope.confirmed.name &&
+        row.effectScope != ZarAccountingEffectScope.operational.name) {
+      throw const FormatException('محدوده اثر مشاهده نامعتبر است.');
+    }
+    requireObservedQuantity(
+      identity: identity,
+      observedQuantity: row.observedQuantity,
+      unit: row.unit,
+    );
     final expected = signedDifference(
       observedQuantity: row.observedQuantity,
       bookQuantity: row.bookQuantity,
@@ -438,6 +593,41 @@ abstract final class ZarStocktakeCapture {
     }
     if (row.observedQuantity.trim().startsWith('-')) {
       throw const FormatException('مقدار شمارش‌شده نمی‌تواند منفی باشد.');
+    }
+    if (row.lineage != expectedLineage(row)) {
+      throw const FormatException(
+        'نسب انبارگردانی مشاهده‌ای با هویت ثبت‌شده هم‌خوان نیست.',
+      );
+    }
+    if (row.payloadFingerprint != fingerprint(sealedFingerprintPayload(row))) {
+      throw const FormatException(
+        'اثرانگشت انبارگردانی با محتوای مهرشده هم‌خوان نیست.',
+      );
+    }
+  }
+
+  static void assertBookProvenance({
+    required ZarStocktakeObservation row,
+    required ZarAccountingLedgerStore store,
+  }) {
+    assertInternallyConsistent(row);
+    store.assertWorkspace(row.workspaceId);
+    final identity = requireEligibleIdentity(row.assetIdentityKey);
+    final expectedBook = bookQuantityAtCutoff(
+      store: store,
+      cashboxId: row.cashboxId,
+      identity: identity,
+      ownership: row.ownership,
+      cutoffAt: row.cutoffAt,
+      scope: row.effectScope == ZarAccountingEffectScope.confirmed.name
+          ? ZarAccountingEffectScope.confirmed
+          : ZarAccountingEffectScope.operational,
+    );
+    if (ZarExactDecimal.parse(row.bookQuantity).toString() !=
+        ZarExactDecimal.parse(expectedBook).toString()) {
+      throw const FormatException(
+        'مبنای دفتری مشاهده با حرکت‌های cutoff هم‌خوان نیست.',
+      );
     }
   }
 

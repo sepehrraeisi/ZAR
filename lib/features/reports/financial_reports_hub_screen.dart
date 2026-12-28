@@ -703,6 +703,7 @@ class _FinancialReportsHubScreenState extends State<FinancialReportsHubScreen> {
   }
 
   List<Widget> _stocktakeObservationCards(BuildContext context) {
+    if (!_mayViewSensitive) return const [];
     final overlay = (widget.stocktakeObservationsFa ?? '').trim();
     if (overlay.isEmpty) return const [];
     return [

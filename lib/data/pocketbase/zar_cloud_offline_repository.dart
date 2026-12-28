@@ -75,6 +75,14 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   int debugFailAuthoritativePullRemaining = 0;
 
+  /// Lab-only: after stocktake ACK, fail before outbox removal.
+  @visibleForTesting
+  String? debugFailAfterStocktakeAckIdempotencyKey;
+
+  /// Lab-only override for stocktake observe responses.
+  @visibleForTesting
+  Map<String, Object?>? debugStocktakeObserveResponseOverride;
+
   /// Lab-only: after a successful authoritative snapshot apply, fail before
   /// durable delivery remap so post-snapshot recovery can be tested.
   @visibleForTesting
@@ -1204,10 +1212,13 @@ class ZarCloudOfflineRepository
     );
     final key = '${observation['idempotencyKey'] ?? entry.id}';
     try {
-      final response = await _remote.syncStocktakeObserve({
-        'workspaceId': _remote.workspaceId,
-        ...observation,
-      });
+      final response =
+          debugStocktakeObserveResponseOverride ??
+          await _remote.syncStocktakeObserve({
+            'workspaceId': _remote.workspaceId,
+            ...observation,
+          });
+      debugStocktakeObserveResponseOverride = null;
       final interrupt =
           debugFailAfterStocktakeObserveIdempotencyKey?.trim() ?? '';
       if (interrupt.isNotEmpty && interrupt == key) {
@@ -1216,16 +1227,57 @@ class ZarCloudOfflineRepository
           'debug forced interrupted acknowledgement after stocktake observe',
         );
       }
+      final rawObservation = response['observation'];
+      if (rawObservation is! Map) {
+        throw const FormatException('stocktake observe response incomplete.');
+      }
+      final remoteObservation = Map<String, Object?>.from(rawObservation);
+      final local = accounting.loadStocktakeByIdempotency(
+        workspaceId: _remote.workspaceId,
+        idempotencyKey: key,
+      );
+      if (local == null) {
+        throw const FormatException('local stocktake observation missing.');
+      }
+      if ('${remoteObservation['workspaceId'] ?? ''}' != local.workspaceId ||
+          '${remoteObservation['cashboxId'] ?? ''}' != local.cashboxId ||
+          '${remoteObservation['assetIdentityKey'] ?? ''}' !=
+              local.assetIdentityKey ||
+          '${remoteObservation['idempotencyKey'] ?? ''}' !=
+              local.idempotencyKey ||
+          '${remoteObservation['effectScope'] ?? ''}' != local.effectScope ||
+          ZarExactDecimal.parse(
+                '${remoteObservation['observedQuantity'] ?? ''}',
+              ).toString() !=
+              ZarExactDecimal.parse(local.observedQuantity).toString() ||
+          ZarExactDecimal.parse(
+                '${remoteObservation['bookQuantity'] ?? ''}',
+              ).toString() !=
+              ZarExactDecimal.parse(local.bookQuantity).toString() ||
+          ZarExactDecimal.parseSigned(
+                '${remoteObservation['difference'] ?? ''}',
+              ).toString() !=
+              ZarExactDecimal.parseSigned(local.difference).toString()) {
+        throw const FormatException(
+          'stocktake observe response conflicts with local observation.',
+        );
+      }
       accounting.markStocktakeAcknowledged(
         workspaceId: _remote.workspaceId,
         idempotencyKey: key,
       );
+      final ackInterrupt =
+          debugFailAfterStocktakeAckIdempotencyKey?.trim() ?? '';
+      if (ackInterrupt.isNotEmpty && ackInterrupt == key) {
+        debugFailAfterStocktakeAckIdempotencyKey = null;
+        throw StateError(
+          'debug forced interrupted outbox removal after stocktake ack',
+        );
+      }
       await ZarSyncOutbox(_local.database).remove(entry.id);
       _markOnline();
-      // Response is observational only; financial snapshot remains independent.
-      if (response['observation'] == null && response['replayed'] != true) {
-        throw const FormatException('stocktake observe response incomplete.');
-      }
+    } on FormatException {
+      rethrow;
     } on ZarPocketBaseException catch (error) {
       if (_isTransport(error)) {
         _markOffline();

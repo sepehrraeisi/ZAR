@@ -7,7 +7,13 @@ import 'package:flutter_app/data/local/zar_persistent_accounting_repository.dart
 import 'package:flutter_app/domain/accounting/zar_accounting.dart';
 import 'package:flutter_app/domain/industry/zar_security_permissions.dart';
 import 'package:flutter_app/domain/zar_domain_models.dart';
+import 'package:flutter_app/application/accounting/zar_jewelry_quick_add_submission.dart';
+import 'package:flutter_app/application/zar_legacy_presentation_bridge.dart';
+import 'package:flutter_app/application/zar_phase_a2_store.dart';
+import 'package:flutter_app/data/zar_domain_repository.dart';
+import 'package:flutter_app/features/inventory/cashbox_screen.dart';
 import 'package:flutter_app/features/inventory/zar_observational_stocktake_sheet.dart';
+import 'package:flutter_app/features/reports/financial_reports_hub_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Independent TX-15 capture-only oracles. Expected values are not derived
@@ -608,8 +614,6 @@ void main() {
                     actorId: actor,
                     cashboxId: cash,
                     assetIdentityKey: 'gold:750',
-                    unit: 'gram',
-                    ownership: ZarOwnershipKind.owned,
                     cutoffAt: cutoff,
                     knownCashboxIds: {cash},
                   ),
@@ -624,6 +628,7 @@ void main() {
     await tester.tap(find.text('open-stocktake'));
     await tester.pumpAndSettle();
     expect(find.text('انبارگردانی مشاهده‌ای'), findsOneWidget);
+    expect(find.text('gold:750'), findsWidgets);
     expect(find.text('موجودی دفتری: 75'), findsOneWidget);
     expect(find.text('مقدار شمارش‌شده'), findsOneWidget);
     expect(
@@ -648,6 +653,474 @@ void main() {
       ),
       '75',
     );
+    h.db.close();
+  });
+
+  test('R1 complete movement basis includes rows beyond the old 5000 cap', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final seqRow = h.db.rawDatabase.select(
+      'SELECT COALESCE(MAX(posting_seq), 0) AS m FROM zar_acct_events WHERE workspace_id = ?',
+      [ws],
+    );
+    var seq = (seqRow.first['m'] as int);
+    h.db.rawDatabase.execute('BEGIN IMMEDIATE');
+    for (var i = 0; i < 4999; i++) {
+      seq += 1;
+      final eventId = 'tx15-unrel-evt-$i';
+      final at = openingAt
+          .add(Duration(minutes: 2, milliseconds: i))
+          .toIso8601String();
+      h.db.rawDatabase.execute(
+        '''INSERT INTO zar_acct_events(
+          event_id, workspace_id, idempotency_key, payload_fingerprint,
+          economic_type, effective_at, created_at, actor_id, payload_json, sync_status,
+          posting_seq
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)''',
+        [
+          eventId,
+          ws,
+          'tx15-unrel-$i',
+          'fp-tx15-unrel-$i-xxxxxxxx',
+          'openingInventory',
+          at,
+          at,
+          actor,
+          '{}',
+          'acknowledged',
+          seq,
+        ],
+      );
+      h.db.rawDatabase.execute(
+        '''INSERT INTO zar_acct_movements(
+          movement_id, workspace_id, event_id, cashbox_id, asset_identity_key,
+          quantity_delta, ownership, effective_at
+        ) VALUES (?,?,?,?,?,?,?,?)''',
+        [
+          'tx15-unrel-mv-$i',
+          ws,
+          eventId,
+          cash,
+          'gold:740',
+          '1',
+          'owned',
+          at,
+        ],
+      );
+    }
+    h.db.rawDatabase.execute('COMMIT');
+    h.repo.rehydrateFromSqlite();
+    h.writer.postOpeningInventory(
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '25.000',
+      carryingCostToman: BigInt.from(500000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: openingAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx15-rel-25',
+    );
+    final recorded = await h.repo.recordStocktakeCapture(
+      request: request(observed: '100.000', key: 'tx15-complete-100'),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(ZarExactDecimal.parse(recorded.bookQuantity).toString(), '100');
+    expect(ZarExactDecimal.parseSigned(recorded.difference).toString(), '0');
+    h.db.close();
+  });
+
+  test('R1 stale claimed book after before-cutoff delivery is rejected', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    final sell = h.writer.postTradeAgreement(
+      personId: 'cust-tx15',
+      side: 'sell',
+      asset: ZarAssetIdentity.gold(fineness: '750'),
+      quantity: '1.000',
+      amountToman: BigInt.from(25000000),
+      actorId: actor,
+      effectiveAt: cutoff.subtract(const Duration(minutes: 2)),
+      tradeId: 'tx15-before-cut',
+      idempotencyKey: 'tx15-before-cut',
+    );
+    final goldLeg = sell.obligationsCreated.firstWhere(
+      (o) => o.assetIdentity.key == 'gold:750',
+    );
+    h.writer.postDelivery(
+      obligationId: goldLeg.obligationId,
+      quantity: '1.000',
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: cutoff.subtract(const Duration(minutes: 1)),
+      idempotencyKey: 'tx15-before-cut-dlv',
+    );
+    await expectLater(
+      h.repo.recordStocktakeCapture(
+        request: request(book: '75.000', key: 'tx15-stale-75'),
+        permissions: owner(),
+        knownCashboxIds: {cash},
+      ),
+      throwsFormatException,
+    );
+    final fresh = await h.repo.recordStocktakeCapture(
+      request: request(
+        observed: '74.500',
+        book: '74.000',
+        difference: '0.500',
+        key: 'tx15-fresh-74',
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(ZarExactDecimal.parse(fresh.bookQuantity).toString(), '74');
+    expect(ZarExactDecimal.parseSigned(fresh.difference).toString(), '0.5');
+    h.db.close();
+  });
+
+  test('R2 unique manufactured and jewelry pieces use native piece counts', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    ZarAccountingFeatureFlags.enableJewelryForIsolatedTests();
+    ZarAccountingFeatureFlags.enableManufacturedPurchaseForIsolatedTests();
+    ZarAccountingFeatureFlags.stocktakeCaptureEnabled = true;
+    const jewelry = ZarJewelryQuickAddSubmission();
+    final bought = jewelry.submitPostedTrade(
+      cmds: h.cmds,
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'tx15-jwl-buy',
+      operation: 'خرید',
+      personId: 'sup-jwl',
+      pieceId: 'P-A',
+      metalNetGrams: '4.5',
+      stoneCarats: '0',
+      metalFineness: '750',
+      agreedTotalToman: '8000000',
+      previewFallback: BigInt.from(7999999),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: openingAt.add(const Duration(minutes: 6)),
+      deliveredQuantity: '1',
+      settledToman: BigInt.from(8000000),
+    );
+    expect(bought.allowed, isTrue, reason: bought.denialFa);
+    final jewelryCount = await h.repo.recordStocktakeCapture(
+      request: request(
+        asset: 'jewelry:piece:P-A',
+        unit: 'piece',
+        observed: '1',
+        key: 'tx15-jwl-present',
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(jewelryCount.unit, 'piece');
+    expect(ZarExactDecimal.parse(jewelryCount.bookQuantity).toString(), '1');
+    expect(ZarExactDecimal.parseSigned(jewelryCount.difference).toString(), '0');
+
+    final piece = ZarManufacturedPieceRecord(
+      workspaceId: ws,
+      identity: ZarAssetIdentity.manufacturedPiece('P-A'),
+      pieceCount: 1,
+      grossGrams: '5.000',
+      nonMetalGrams: '0.500',
+      netAlloyGrams: '4.500',
+      fineness: '750',
+      pureMetalGrams: ZarManufacturedPieceContract.computePureMetalGrams(
+        netAlloyGrams: '4.500',
+        fineness: '750',
+      ),
+      ownership: ZarOwnershipKind.owned,
+      cashboxId: cash,
+    );
+    h.db.insertAuthorizedManufacturedCatalogRow(
+      record: piece,
+      actorId: actor,
+      trustedPermissions: owner(),
+      boundWorkspaceId: ws,
+    );
+    final snap = zarBuildManufacturedPricingSnapshot(
+      workspaceId: ws,
+      snapshotId: 'tx15-mg-snap',
+      sealedPiece: piece,
+      policyInput: ZarManufacturedPricingInput(
+        identity: piece.identity,
+        netAlloyGrams: piece.netAlloyGrams,
+        fineness: '750',
+        referenceFineness: '750',
+        referenceRateTomanPerGram: BigInt.from(3000000),
+        labourMode: ZarManufacturedLabourMode.weight,
+        labourRateTomanPerGram: BigInt.from(200000),
+        pricingPolicyVersion: 'pp-v1',
+      ),
+      actorId: actor,
+      capturedAt: openingAt,
+    );
+    h.db.insertAuthorizedManufacturedPricingSnapshot(
+      snapshot: snap,
+      actorId: actor,
+      trustedPermissions: owner(),
+      boundWorkspaceId: ws,
+    );
+    final cat = h.db.loadAuthorizedManufacturedCatalogRow(
+      boundWorkspaceId: ws,
+      identityKey: piece.identity.key,
+      actorId: actor,
+      trustedPermissions: owner(),
+    )!;
+    final agr = h.writer.postTradeAgreement(
+      personId: 'sup-mg',
+      side: 'buy',
+      asset: piece.identity,
+      quantity: piece.netAlloyGrams,
+      amountToman: BigInt.from(12800000),
+      actorId: actor,
+      effectiveAt: openingAt.add(const Duration(minutes: 7)),
+      tradeId: 'tx15-mg-buy',
+      idempotencyKey: 'tx15-mg-buy',
+      pricingSnapshotId: 'tx15-mg-snap',
+      catalogPiece: cat.toMap(),
+      pricingSnapshot: snap.toMap(),
+    );
+    final recv = agr.obligationsCreated.firstWhere(
+      (o) => o.assetIdentity.key == piece.identity.key,
+    );
+    h.writer.postDelivery(
+      obligationId: recv.obligationId,
+      quantity: piece.netAlloyGrams,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: openingAt.add(const Duration(minutes: 8)),
+      idempotencyKey: 'tx15-mg-dlv',
+    );
+    expect(
+      ZarExactDecimal.parse(
+        h.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: piece.identity,
+        ),
+      ).toString(),
+      '4.5',
+    );
+    final mgCount = await h.repo.recordStocktakeCapture(
+      request: request(
+        asset: 'mgold:piece:P-A',
+        unit: 'piece',
+        observed: '1',
+        key: 'tx15-mg-present',
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(mgCount.unit, 'piece');
+    expect(ZarExactDecimal.parse(mgCount.bookQuantity).toString(), '1');
+    expect(ZarExactDecimal.parseSigned(mgCount.difference).toString(), '0');
+    h.db.close();
+  });
+
+  test('R2 identity unit and precision negatives fail closed', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    Future<void> reject(ZarStocktakeCaptureRequest req) {
+      return expectLater(
+        h.repo.recordStocktakeCapture(
+          request: req,
+          permissions: owner(),
+          knownCashboxIds: {cash},
+        ),
+        throwsFormatException,
+      );
+    }
+
+    await reject(request(asset: 'gold:750:other', key: 'bad-gold-other'));
+    await reject(
+      request(asset: 'jewelry:piece:', unit: 'piece', observed: '0', key: 'bad-jwl'),
+    );
+    await reject(
+      request(asset: 'mgold:piece:a:b', unit: 'piece', observed: '0', key: 'bad-mg'),
+    );
+    await reject(request(asset: 'gold:bad', key: 'bad-id'));
+    await reject(request(unit: 'piece', key: 'bad-unit'));
+    await reject(
+      request(
+        asset: 'jewelry:piece:ring1',
+        unit: 'piece',
+        observed: '0.5',
+        key: 'frac-piece',
+      ),
+    );
+    await reject(
+      request(
+        asset: 'jewelry:piece:ring1',
+        unit: 'piece',
+        observed: '2',
+        key: 'two-piece',
+      ),
+    );
+    await reject(request(asset: 'currency:USD', unit: 'USD', key: 'fx2'));
+    await reject(request(asset: 'mgold:sku:wac1', key: 'sku2'));
+    final precise = await h.repo.recordStocktakeCapture(
+      request: request(
+        observed: '0.000000000000001',
+        key: 'tx15-precise',
+      ),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    expect(
+      ZarExactDecimal.parseSigned(precise.difference).toString(),
+      '-74.999999999999999',
+    );
+    h.db.close();
+  });
+
+  test('R3 identity-only and cutoff-only corruptions cannot restore', () async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    Future<void> rejectMutation(void Function(Map<String, Object?> row) mutate) async {
+      final backup = h.db.exportBackup(ws);
+      final rows = ((backup['stocktakeObservations'] as Map)['rows'] as List);
+      final row = Map<String, Object?>.from(rows.first as Map);
+      mutate(row);
+      (backup['stocktakeObservations'] as Map)['rows'] = [row];
+      final before = jsonEncode(financialIdentity(h.db));
+      expect(
+        () => h.db.restoreBackup(backup, targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+      expect(jsonEncode(financialIdentity(h.db)), before);
+      expect(h.repo.listStocktakeObservations().single.assetIdentityKey, 'gold:750');
+      expect(
+        ZarExactDecimal.parseSigned(
+          h.repo.listStocktakeObservations().single.difference,
+        ).toString(),
+        '-0.5',
+      );
+    }
+
+    await rejectMutation((row) => row['asset_identity_key'] = 'gold:740');
+    await rejectMutation(
+      (row) => row['cutoff_at'] = cutoff.add(const Duration(hours: 1)).toIso8601String(),
+    );
+    await rejectMutation((row) => row['cashbox_id'] = 'vitrine-2');
+    await rejectMutation((row) {
+      row['book_quantity'] = '70';
+      row['difference'] = '4.5';
+    });
+    await rejectMutation((row) => row['workspace_id'] = 'FOREIGN');
+    h.db.close();
+  });
+
+  testWidgets('R5 cashbox production entry uses eligible non-default identity', (
+    tester,
+  ) async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    h.writer.postOpeningInventory(
+      asset: ZarAssetIdentity.silver(fineness: '925'),
+      quantity: '20.000',
+      carryingCostToman: BigInt.from(40000000),
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: openingAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx15-open-silver-path',
+    );
+    final domainRepo = InMemoryZarDomainRepository();
+    final store = ZarPhaseA2Store(
+      repository: domainRepo,
+      bridge: ZarLegacyPresentationBridge(businessId: ws, userId: actor),
+    );
+    await store.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CashboxScreen(
+          store: store,
+          businessId: ws,
+          onOpenRecord: (_) {},
+          onChanged: () {},
+          onOpenObservationalStocktake: () {
+            showModalBottomSheet<void>(
+              context: tester.element(find.byType(CashboxScreen)),
+              isScrollControlled: true,
+              builder: (_) => ZarObservationalStocktakeSheet(
+                repo: h.repo,
+                permissions: owner(),
+                actorId: actor,
+                cashboxId: cash,
+                cutoffAt: cutoff,
+                knownCashboxIds: {cash},
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tx15-open-observational-stocktake')));
+    await tester.pumpAndSettle();
+    expect(find.text('gold:750'), findsWidgets);
+    await tester.tap(find.byKey(const ValueKey('tx15-identity')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('silver:925').last);
+    await tester.pumpAndSettle();
+    expect(find.text('واحد: gram'), findsOneWidget);
+    expect(find.text('موجودی دفتری: 20'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('tx15-observed-quantity')),
+      '19.500',
+    );
+    await tester.tap(find.byKey(const ValueKey('tx15-record-observation')));
+    await tester.pumpAndSettle();
+    final row = h.repo.listStocktakeObservations().single;
+    expect(row.assetIdentityKey, 'silver:925');
+    expect(ZarExactDecimal.parse(row.bookQuantity).toString(), '20');
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.gold(fineness: '750'),
+      ),
+      '75',
+    );
+    h.db.close();
+  });
+
+  testWidgets('R5 restricted reader does not receive observation overlay', (
+    tester,
+  ) async {
+    final h = await boot();
+    await seedOpening(h.writer);
+    await h.repo.recordStocktakeCapture(
+      request: request(),
+      permissions: owner(),
+      knownCashboxIds: {cash},
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FinancialReportsHubScreen(
+          store: h.repo.memoryStore,
+          uiMode: ZarAccountingUiMode.simple,
+          permissions: ZarUserPermissionSnapshot(
+            userId: actor,
+            workspaceId: ws,
+            role: 'member',
+            canPostManualJournal: false,
+            canManageMembers: false,
+            canViewSensitiveFinancial: false,
+            canViewProfessionalReports: false,
+          ),
+          shopName: 'lab',
+          stocktakeObservationsFa:
+              'cutoff x · دفتری 75 · شمارش 74.5 · اختلاف -0.5',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tx15-report-overlay')), findsNothing);
     h.db.close();
   });
 }

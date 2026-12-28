@@ -39,9 +39,6 @@ function zarTx15Enabled(app) {
 }
 
 function zarTx15Plain(value) {
-  // PocketBase JSON fields may be objects, JSON strings, or types.JSONRaw
-  // (byte arrays). JSON.stringify(JSONRaw) can yield a byte array, so prefer
-  // object round-trip only when the parsed value is a non-array object.
   if (value == null) return {};
   if (typeof value === 'string') {
     try {
@@ -103,7 +100,6 @@ function zarTx15AssertOwner(app, workspaceId, userId) {
   }
   const owners = zarTx15Owners(ws);
   if (owners.length === 0) {
-    // Bootstrap workspaces without an owners list treat the first member as owner.
     const first = memberList[0];
     const firstId = typeof first === 'string' ? first : String(first && first.id);
     if (firstId !== userId) {
@@ -186,15 +182,17 @@ function zarTx15CmpDecimal(a, b) {
     const mag = ai < bi ? -1 : 1;
     return an ? -mag : mag;
   }
-  const af = (ap[1] || '') + '000000000000';
-  const bf = (bp[1] || '') + '000000000000';
-  if (af === bf) return 0;
-  const mag = af < bf ? -1 : 1;
+  const af = ap[1] || '';
+  const bf = bp[1] || '';
+  const scale = Math.max(af.length, bf.length);
+  const apad = af + '0'.repeat(scale - af.length);
+  const bpad = bf + '0'.repeat(scale - bf.length);
+  if (apad === bpad) return 0;
+  const mag = apad < bpad ? -1 : 1;
   return an ? -mag : mag;
 }
 
 function zarTx15AddSigned(a, b) {
-  // Exact decimal add via scaled integers.
   function parts(v) {
     const s = zarTx15ParseSigned(v, 'add');
     const neg = s.charAt(0) === '-';
@@ -206,7 +204,7 @@ function zarTx15AddSigned(a, b) {
   const right = parts(b);
   const scale = Math.max(left.frac.length, right.frac.length);
   function scaled(p) {
-    const frac = (p.frac + '000000000000').substring(0, scale);
+    const frac = p.frac + '0'.repeat(scale - p.frac.length);
     const digits = p.whole + frac;
     const n = BigInt(digits || '0');
     return p.neg ? -n : n;
@@ -247,6 +245,14 @@ function zarTx15Fingerprint(payload) {
   return $security.sha256(zarTx15CanonicalJson(payload));
 }
 
+function zarTx15PieceId(raw, label) {
+  const id = String(raw || '');
+  if (!id || id !== id.trim() || /\s/.test(id) || id.indexOf(':') >= 0) {
+    throw new BadRequestError('unsupported or invalid asset identity: ' + label);
+  }
+  return id;
+}
+
 function zarTx15EligibleIdentity(assetKey) {
   const key = String(assetKey || '').trim();
   if (!key) throw new BadRequestError('asset identity required.');
@@ -259,7 +265,11 @@ function zarTx15EligibleIdentity(assetKey) {
     throw new BadRequestError('manufactured SKU-WAC count remains deferred.');
   }
   if (key.indexOf('gold:') === 0 || key.indexOf('silver:') === 0) {
-    const fineness = key.split(':')[1] || '';
+    const parts = key.split(':');
+    if (parts.length !== 2) {
+      throw new BadRequestError('unsupported or invalid asset identity: ' + key);
+    }
+    const fineness = parts[1] || '';
     if (!/^\d{3,4}$/.test(fineness)) {
       throw new BadRequestError('unsupported or invalid asset identity: ' + key);
     }
@@ -269,11 +279,19 @@ function zarTx15EligibleIdentity(assetKey) {
     }
     return key;
   }
-  if (
-    key.indexOf('coin:') === 0 ||
-    key.indexOf('jewelry:piece:') === 0 ||
-    key.indexOf('mgold:piece:') === 0
-  ) {
+  if (key.indexOf('coin:') === 0) {
+    const parts = key.split(':');
+    if (parts.length !== 2 || !parts[1]) {
+      throw new BadRequestError('unsupported or invalid asset identity: ' + key);
+    }
+    return key;
+  }
+  if (key.indexOf('jewelry:piece:') === 0) {
+    zarTx15PieceId(key.substring('jewelry:piece:'.length), key);
+    return key;
+  }
+  if (key.indexOf('mgold:piece:') === 0) {
+    zarTx15PieceId(key.substring('mgold:piece:'.length), key);
     return key;
   }
   throw new BadRequestError('unsupported or invalid asset identity: ' + key);
@@ -284,6 +302,13 @@ function zarTx15NativeUnit(assetKey) {
     return 'gram';
   }
   return 'piece';
+}
+
+function zarTx15IsUniquePiece(assetKey) {
+  return (
+    assetKey.indexOf('jewelry:piece:') === 0 ||
+    assetKey.indexOf('mgold:piece:') === 0
+  );
 }
 
 function zarTx15RequireUnit(assetKey, unit) {
@@ -310,41 +335,63 @@ function zarTx15RequireObserved(assetKey, observed, unit) {
   const qty = zarTx15ParseNonNegative(observed, 'observedQuantity');
   if (
     assetKey.indexOf('coin:') === 0 ||
-    assetKey.indexOf('jewelry:piece:') === 0 ||
-    assetKey.indexOf('mgold:piece:') === 0
+    zarTx15IsUniquePiece(assetKey)
   ) {
     if (qty.indexOf('.') >= 0) {
       throw new BadRequestError('piece count must be a whole number.');
     }
-    if (
-      (assetKey.indexOf('jewelry:piece:') === 0 ||
-        assetKey.indexOf('mgold:piece:') === 0) &&
-      qty !== '0' &&
-      qty !== '1'
-    ) {
+    if (zarTx15IsUniquePiece(assetKey) && qty !== '0' && qty !== '1') {
       throw new BadRequestError('unique piece count must be 0 or 1.');
     }
   }
   return qty;
 }
 
-function zarTx15EventAcknowledged(row) {
-  const data = zarTx15Plain(row.get('data'));
-  const status = String(data.syncStatus || data.status || 'acknowledged');
-  return status !== 'rejected' && status !== 'conflict';
+function zarTx15FindAll(app, collection, filter, params) {
+  const pageSize = 200;
+  let offset = 0;
+  const all = [];
+  while (true) {
+    const rows = app.findRecordsByFilter(
+      collection,
+      filter,
+      'created',
+      pageSize,
+      offset,
+      params,
+    );
+    for (let i = 0; i < rows.length; i++) {
+      all.push(rows[i]);
+    }
+    if (rows.length < pageSize) {
+      return all;
+    }
+    offset += pageSize;
+    if (offset > 200000) {
+      throw new BadRequestError(
+        'authoritative movement history completeness cannot be proved.',
+      );
+    }
+  }
 }
 
-function zarTx15BookQuantity(app, workspaceId, cashboxId, assetKey, ownership, cutoffAt, scope) {
+function zarTx15BookQuantity(
+  app,
+  workspaceId,
+  cashboxId,
+  assetKey,
+  ownership,
+  cutoffAt,
+  scope,
+) {
   const cutoff = new Date(cutoffAt).getTime();
   if (!cutoff) {
     throw new BadRequestError('cutoff time invalid.');
   }
-  const movements = app.findRecordsByFilter(
+  const movements = zarTx15FindAll(
+    app,
     'zar_accounting_movements',
     'workspace = {:ws}',
-    '',
-    5000,
-    0,
     { ws: workspaceId },
   );
   let sum = '0';
@@ -355,19 +402,31 @@ function zarTx15BookQuantity(app, workspaceId, cashboxId, assetKey, ownership, c
     if (ident !== assetKey) continue;
     if (String(data.ownership || 'owned') !== ownership) continue;
     const effective = new Date(String(data.effectiveAt || '')).getTime();
-    if (!effective || effective > cutoff) continue;
+    if (!effective) {
+      throw new BadRequestError('movement effective time is incomplete.');
+    }
+    if (effective > cutoff) continue;
     if (scope === 'confirmed') {
       const eventId = String(data.eventId || '');
-      if (eventId) {
-        try {
-          const ev = app.findRecordById('zar_accounting_events', eventId);
-          const evData = zarTx15Plain(ev.get('data'));
-          const st = String(evData.syncStatus || 'acknowledged');
-          if (st && st !== 'acknowledged') continue;
-        } catch (_) {
-          continue;
-        }
+      if (!eventId) {
+        throw new BadRequestError(
+          'confirmed movement provenance is incomplete.',
+        );
       }
+      let ev = null;
+      try {
+        ev = app.findRecordById('zar_accounting_events', eventId);
+      } catch (_) {
+        ev = null;
+      }
+      if (!ev || ev.get('workspace') !== workspaceId) {
+        throw new BadRequestError(
+          'confirmed movement provenance is incomplete.',
+        );
+      }
+      const evData = zarTx15Plain(ev.get('data'));
+      const st = String(evData.syncStatus || 'acknowledged');
+      if (st && st !== 'acknowledged') continue;
     }
     const delta = String(data.quantityDelta || '0');
     sum = zarTx15AddSigned(sum, delta);
@@ -375,23 +434,69 @@ function zarTx15BookQuantity(app, workspaceId, cashboxId, assetKey, ownership, c
   if (sum.charAt(0) === '-') {
     throw new BadRequestError('authoritative book quantity is inconsistent.');
   }
+  if (zarTx15IsUniquePiece(assetKey)) {
+    return zarTx15CmpDecimal(sum, '0') > 0 ? '1' : '0';
+  }
   return zarTx15ParseNonNegative(sum, 'bookQuantity');
 }
 
 function zarTx15FindByIdempotency(app, workspaceId, key) {
-  try {
-    const rows = app.findRecordsByFilter(
-      'zar_accounting_stocktake_observations',
-      'workspace = {:ws} && idempotencyKey = {:k}',
-      '',
-      1,
+  const rows = app.findRecordsByFilter(
+    'zar_accounting_stocktake_observations',
+    'workspace = {:ws} && idempotencyKey = {:k}',
+    '',
+    1,
+    0,
+    { ws: workspaceId, k: key },
+  );
+  return rows.length ? rows[0] : null;
+}
+
+function zarTx15ObservationId(workspaceId, idempotencyKey) {
+  return (
+    'stk' +
+    $security.sha256(String(workspaceId) + '|' + String(idempotencyKey)).substring(
       0,
-      { ws: workspaceId, k: key },
-    );
-    return rows.length ? rows[0] : null;
-  } catch (_) {
-    return null;
-  }
+      28,
+    )
+  );
+}
+
+function zarTx15SealedFingerprintPayload(data) {
+  return {
+    workspaceId: data.workspaceId,
+    cashboxId: data.cashboxId,
+    assetIdentityKey: data.assetIdentityKey,
+    unit: data.unit,
+    ownership: data.ownership,
+    cutoffAt: data.cutoffAt,
+    bookQuantity: data.bookQuantity,
+    observedQuantity: data.observedQuantity,
+    difference: data.difference,
+    reason: data.reason,
+    actorId: data.actorId,
+    permission: data.permission,
+    idempotencyKey: data.idempotencyKey,
+    effectScope: data.effectScope,
+    lineage: data.lineage,
+  };
+}
+
+function zarTx15ClientReplayMatches(existingData, incoming) {
+  return (
+    String(existingData.workspaceId) === incoming.workspaceId &&
+    String(existingData.cashboxId) === incoming.cashboxId &&
+    String(existingData.assetIdentityKey) === incoming.assetIdentityKey &&
+    String(existingData.unit) === incoming.unit &&
+    String(existingData.ownership) === incoming.ownership &&
+    String(existingData.cutoffAt) === incoming.cutoffAt &&
+    zarTx15CmpDecimal(existingData.observedQuantity, incoming.observedQuantity) ===
+      0 &&
+    String(existingData.reason) === incoming.reason &&
+    String(existingData.actorId) === incoming.actorId &&
+    String(existingData.idempotencyKey) === incoming.idempotencyKey &&
+    String(existingData.effectScope) === incoming.effectScope
+  );
 }
 
 function zarTx15Observe(e) {
@@ -406,110 +511,132 @@ function zarTx15Observe(e) {
   const body = e.requestInfo().body || {};
   const workspaceId = String(body.workspaceId || '').trim();
   if (!workspaceId) throw new BadRequestError('workspaceId required.');
-  zarTx15AssertOwner(app, workspaceId, auth.id);
-
-  const cashboxId = String(body.cashboxId || '').trim();
-  zarTx15RequireCashbox(app, workspaceId, cashboxId);
-  const assetKey = zarTx15EligibleIdentity(body.assetIdentityKey);
-  const unit = zarTx15RequireUnit(assetKey, body.unit);
-  const ownership = String(body.ownership || '').trim();
-  if (ownership !== 'owned' && ownership !== 'consignment') {
-    throw new BadRequestError('ownership/custody classification required.');
-  }
-  const cutoffAt = String(body.cutoffAt || '').trim();
-  if (!cutoffAt) throw new BadRequestError('cutoff required.');
-  const reason = String(body.reason || '').trim();
-  if (!reason) throw new BadRequestError('reason required.');
-  const idempotencyKey = String(body.idempotencyKey || '').trim();
-  if (!idempotencyKey) throw new BadRequestError('idempotencyKey required.');
-  const observed = zarTx15RequireObserved(assetKey, body.observedQuantity, unit);
   const actorId = String(auth.id);
   if (body.actorId && String(body.actorId) !== actorId) {
     throw new ForbiddenError('client actor is not authoritative.');
   }
-  const scope = String(body.effectScope || 'confirmed') === 'operational'
-    ? 'operational'
-    : 'confirmed';
-  const book = zarTx15BookQuantity(
-    app,
-    workspaceId,
-    cashboxId,
-    assetKey,
-    ownership,
-    cutoffAt,
-    scope,
-  );
-  if (body.bookQuantity != null && String(body.bookQuantity).trim() !== '') {
-    if (zarTx15CmpDecimal(body.bookQuantity, book) !== 0) {
-      throw new BadRequestError('forged or stale book quantity rejected.');
-    }
-  }
-  const difference = zarTx15Sub(observed, book);
-  if (body.difference != null && String(body.difference).trim() !== '') {
-    if (zarTx15CmpDecimal(body.difference, difference) !== 0) {
-      throw new BadRequestError('forged computed difference rejected.');
-    }
-  }
-  const fingerprintPayload = {
-    workspaceId: workspaceId,
-    cashboxId: cashboxId,
-    assetIdentityKey: assetKey,
-    unit: String(body.unit || '').trim(),
-    ownership: ownership,
-    cutoffAt: cutoffAt,
-    observedQuantity: observed,
-    reason: reason,
-    actorId: actorId,
-    idempotencyKey: idempotencyKey,
-  };
-  const fingerprint = zarTx15Fingerprint(fingerprintPayload);
-  const existing = zarTx15FindByIdempotency(app, workspaceId, idempotencyKey);
-  if (existing) {
-    if (String(existing.get('payloadFingerprint')) === fingerprint) {
-      return e.json(200, {
-        replayed: true,
-        observation: zarTx15Plain(existing.get('data')),
-      });
-    }
-    throw new BadRequestError('idempotency key reused with different payload.');
-  }
 
-  const recordedAt = new Date().toISOString();
-  const observationId = String(body.observationId || ('stk' + idempotencyKey))
-    .replace(/[^A-Za-z0-9_-]/g, '')
-    .substring(0, 64);
-  const lineage =
-    'tx15-capture-v1:' +
-    workspaceId +
-    ':' +
-    cashboxId +
-    ':' +
-    assetKey +
-    ':' +
-    cutoffAt;
-  const data = {
-    observationId: observationId,
-    workspaceId: workspaceId,
-    cashboxId: cashboxId,
-    assetIdentityKey: assetKey,
-    unit: unit,
-    ownership: ownership,
-    cutoffAt: cutoffAt,
-    bookQuantity: book,
-    observedQuantity: observed,
-    difference: difference,
-    reason: reason,
-    actorId: actorId,
-    permission: 'owner',
-    recordedAt: recordedAt,
-    idempotencyKey: idempotencyKey,
-    payloadFingerprint: fingerprint,
-    lineage: lineage,
-    syncStatus: 'acknowledged',
-    effectScope: scope,
-  };
-
+  let response = null;
   app.runInTransaction((txApp) => {
+    zarTx15AssertOwner(txApp, workspaceId, actorId);
+    const cashboxId = String(body.cashboxId || '').trim();
+    zarTx15RequireCashbox(txApp, workspaceId, cashboxId);
+    const assetKey = zarTx15EligibleIdentity(body.assetIdentityKey);
+    const unit = zarTx15RequireUnit(assetKey, body.unit);
+    const ownership = String(body.ownership || '').trim();
+    if (ownership !== 'owned' && ownership !== 'consignment') {
+      throw new BadRequestError('ownership/custody classification required.');
+    }
+    const cutoffAt = String(body.cutoffAt || '').trim();
+    if (!cutoffAt) throw new BadRequestError('cutoff required.');
+    const reason = String(body.reason || '').trim();
+    if (!reason) throw new BadRequestError('reason required.');
+    const idempotencyKey = String(body.idempotencyKey || '').trim();
+    if (!idempotencyKey) throw new BadRequestError('idempotencyKey required.');
+    const observed = zarTx15RequireObserved(
+      assetKey,
+      body.observedQuantity,
+      unit,
+    );
+    const scope =
+      String(body.effectScope || 'confirmed') === 'operational'
+        ? 'operational'
+        : 'confirmed';
+    const incoming = {
+      workspaceId: workspaceId,
+      cashboxId: cashboxId,
+      assetIdentityKey: assetKey,
+      unit: unit,
+      ownership: ownership,
+      cutoffAt: cutoffAt,
+      observedQuantity: observed,
+      reason: reason,
+      actorId: actorId,
+      idempotencyKey: idempotencyKey,
+      effectScope: scope,
+    };
+    const existing = zarTx15FindByIdempotency(txApp, workspaceId, idempotencyKey);
+    if (existing) {
+      const existingData = zarTx15Plain(existing.get('data'));
+      if (
+        String(existing.get('workspace')) !== workspaceId ||
+        String(existingData.workspaceId || '') !== workspaceId
+      ) {
+        throw new BadRequestError('observation workspace identity mismatch.');
+      }
+      if (zarTx15ClientReplayMatches(existingData, incoming)) {
+        if (
+          body.bookQuantity != null &&
+          String(body.bookQuantity).trim() !== '' &&
+          zarTx15CmpDecimal(body.bookQuantity, existingData.bookQuantity) !== 0
+        ) {
+          throw new BadRequestError(
+            'idempotency key reused with different payload.',
+          );
+        }
+        response = {
+          replayed: true,
+          observation: existingData,
+        };
+        return;
+      }
+      throw new BadRequestError('idempotency key reused with different payload.');
+    }
+
+    const book = zarTx15BookQuantity(
+      txApp,
+      workspaceId,
+      cashboxId,
+      assetKey,
+      ownership,
+      cutoffAt,
+      scope,
+    );
+    if (body.bookQuantity != null && String(body.bookQuantity).trim() !== '') {
+      if (zarTx15CmpDecimal(body.bookQuantity, book) !== 0) {
+        throw new BadRequestError('forged or stale book quantity rejected.');
+      }
+    }
+    const difference = zarTx15Sub(observed, book);
+    if (body.difference != null && String(body.difference).trim() !== '') {
+      if (zarTx15CmpDecimal(body.difference, difference) !== 0) {
+        throw new BadRequestError('forged computed difference rejected.');
+      }
+    }
+    const recordedAt = new Date().toISOString();
+    const observationId = zarTx15ObservationId(workspaceId, idempotencyKey);
+    const lineage =
+      'tx15-capture-v1:' +
+      workspaceId +
+      ':' +
+      cashboxId +
+      ':' +
+      assetKey +
+      ':' +
+      cutoffAt;
+    const data = {
+      observationId: observationId,
+      workspaceId: workspaceId,
+      cashboxId: cashboxId,
+      assetIdentityKey: assetKey,
+      unit: unit,
+      ownership: ownership,
+      cutoffAt: cutoffAt,
+      bookQuantity: book,
+      observedQuantity: observed,
+      difference: difference,
+      reason: reason,
+      actorId: actorId,
+      permission: 'owner',
+      recordedAt: recordedAt,
+      idempotencyKey: idempotencyKey,
+      lineage: lineage,
+      syncStatus: 'acknowledged',
+      effectScope: scope,
+    };
+    data.payloadFingerprint = zarTx15Fingerprint(
+      zarTx15SealedFingerprintPayload(data),
+    );
     const col = txApp.findCollectionByNameOrId(
       'zar_accounting_stocktake_observations',
     );
@@ -517,40 +644,56 @@ function zarTx15Observe(e) {
     rec.id = observationId;
     rec.set('workspace', workspaceId);
     rec.set('idempotencyKey', idempotencyKey);
-    rec.set('payloadFingerprint', fingerprint);
+    rec.set('payloadFingerprint', data.payloadFingerprint);
     rec.set('data', data);
     txApp.save(rec);
+    response = { replayed: false, observation: data };
   });
-
-  return e.json(200, { replayed: false, observation: data });
+  return e.json(200, response);
 }
 
 function zarTx15List(app, workspaceId) {
-  try {
-    const rows = app.findRecordsByFilter(
-      'zar_accounting_stocktake_observations',
-      'workspace = {:ws}',
-      'created',
-      2000,
-      0,
-      { ws: workspaceId },
-    );
-    return {
-      truncated: rows.length >= 2000,
-      total: rows.length,
-      rows: rows.map(function (row) {
-        return {
-          id: row.id,
-          workspace: row.get('workspace'),
-          idempotencyKey: row.get('idempotencyKey'),
-          payloadFingerprint: row.get('payloadFingerprint'),
-          data: zarTx15Plain(row.get('data')),
-        };
-      }),
-    };
-  } catch (_) {
-    return { truncated: false, total: 0, rows: [] };
-  }
+  const rows = zarTx15FindAll(
+    app,
+    'zar_accounting_stocktake_observations',
+    'workspace = {:ws}',
+    { ws: workspaceId },
+  );
+  return {
+    truncated: false,
+    total: rows.length,
+    rows: rows.map(function (row) {
+      const data = zarTx15Plain(row.get('data'));
+      if (String(row.get('workspace')) !== workspaceId) {
+        throw new BadRequestError('stocktake snapshot workspace mismatch.');
+      }
+      if (String(data.workspaceId || '') !== workspaceId) {
+        throw new BadRequestError('stocktake snapshot inner workspace mismatch.');
+      }
+      if (String(row.id) !== String(data.observationId || row.id)) {
+        throw new BadRequestError('stocktake snapshot identity mismatch.');
+      }
+      if (
+        String(row.get('idempotencyKey') || '') !==
+        String(data.idempotencyKey || '')
+      ) {
+        throw new BadRequestError('stocktake snapshot key mismatch.');
+      }
+      if (
+        String(row.get('payloadFingerprint') || '') !==
+        String(data.payloadFingerprint || '')
+      ) {
+        throw new BadRequestError('stocktake snapshot fingerprint mismatch.');
+      }
+      return {
+        id: row.id,
+        workspace: row.get('workspace'),
+        idempotencyKey: row.get('idempotencyKey'),
+        payloadFingerprint: row.get('payloadFingerprint'),
+        data: data,
+      };
+    }),
+  };
 }
 
 function zarTx15RejectAdjustment(e) {
