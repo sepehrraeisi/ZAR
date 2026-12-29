@@ -90,6 +90,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Sealed-replay engineering tree | `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf` |
 | Sealed-replay exact-engineering CI pin | Draft [#255](https://github.com/sepehrraeisi/ZAR/pull/255) @ `963185a…` do-not-merge |
 | Sealed-replay evidence documentation SHA | `a6c5fe0ec6135311b6b6cf6f55953209182fe9ca` |
+| Sealed-replay documentation pointer | `34016bc45b3e6a11dcc5754ca4f0a6ead300d97e` |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 
