@@ -2190,5 +2190,28 @@ void main() {
     );
     expect(restrictedSnap.textFa.contains('300000'), isFalse);
     expect(restrictedSnap.textFa.contains('بهای تاریخی'), isFalse);
+
+    h.repo.bootstrapLab(cashboxIds: const [cash, 'till-b'], actorId: actor);
+    final boxA = ZarTx16ProductionConsumers.cashbox(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      cashboxId: cash,
+    );
+    final boxB = ZarTx16ProductionConsumers.cashbox(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      cashboxId: 'till-b',
+    );
+    expect(boxA.textFa.contains('currency:USD 400'), isTrue);
+    expect(boxA.textFa.contains('بهای تاریخی 40000000'), isTrue);
+    expect(boxA.textFa.contains('بهای فضای کاری'), isTrue);
+    expect(boxB.textFa.contains('currency:USD 0'), isTrue);
+    expect(boxB.textFa.contains('currency:USD 400'), isFalse);
+    expect(boxB.textFa.contains('بهای فضای کاری'), isTrue);
+    expect(boxB.textFa.contains('بهای تاریخی 40000000'), isTrue);
   });
 }
