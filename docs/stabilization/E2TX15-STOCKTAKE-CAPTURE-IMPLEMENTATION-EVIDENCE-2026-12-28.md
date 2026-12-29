@@ -1,13 +1,14 @@
 # E2-TX-15 — Bounded Capture-Only Stocktake Implementation Evidence (DEV)
 
-**Package status:** **E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**Date:** 2026-12-28  
-**This document:** bounded DEV implementation evidence for capture-only observational stocktake after the narrow sealed-replay consistency correction. It is **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
+**Date:** 2026-12-28 / independent bounded DEV acceptance 2026-12-29  
+**This document:** bounded DEV implementation evidence for capture-only observational stocktake after the narrow sealed-replay consistency correction. Independent review `6542358749` accepted this bounded DEV package. It is **not** product acceptance and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Independent implementation review of original snapshot:** [`6533506445`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6533506445) — **NOT ACCEPTED** for engineering `383057cd70b49f9581003b76a2f54632d2827653`. That verdict is preserved for the original snapshot and is not rewritten.  
 **Independent implementation review of R1–R5 correction:** [`6534948795`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6534948795) — **NOT ACCEPTED — PENDING NARROW RESIDUAL CORRECTIONS** for engineering `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2`. That verdict is preserved for the R1–R5 snapshot and is not rewritten.  
 **Independent implementation review of R1a/R3a/R4a residual:** [`6536338308`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6536338308) — **NOT ACCEPTED — PENDING TWO NARROW REMAINING AUTHORITY/BASIS CORRECTIONS** for engineering `550320b9f560f91b929da51f5016aeabbd9d9753`. That verdict is preserved for the residual snapshot and is not rewritten.  
 **Independent implementation review of R3a-final/R4a-final:** [`6537204502`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6537204502) — **NOT ACCEPTED — PENDING NARROW SEALED-REPLAY CONSISTENCY CORRECTION** for engineering `d92dcdefc4efaf1ffb1beb3bce98d9cec4d3c772`. That verdict is preserved for the final-narrow snapshot and is not rewritten.  
+**Independent closure acceptance of engineering `963185a…`:** [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749) — **ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY** on accepted engineering `963185aae8c25cf6ebdce624d88d1d7ce515adcd` / tree `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf`, reviewed evidence `a6c5fe0ec6135311b6b6cf6f55953209182fe9ca`, reviewed pointer `34016bc45b3e6a11dcc5754ca4f0a6ead300d97e`, reviewed docs tip `8c51df8e0c2625165209dc3bba96c0aa3b786177`. Sealed-replay residual CLOSED.  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner decision package:** `docs/stabilization/E2TX15-OWNER-DECISION-PACKAGE-2026-12-28.md`.  
 **E2-TX-14 bounded DEV closure:** independent acceptance [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273). TX-14/GLD-03 remain product **PLANNED**.  
@@ -41,7 +42,7 @@ Preserved distinction:
 
 - E2-TX-15 DESIGN/SCOPE — **ACCEPTED**
 - E2-TX-15 IMPLEMENTATION — **OWNER AUTHORIZED**
-- E2-TX-15 IMPLEMENTATION — **NOT ACCEPTED** — pending independent closure review
+- E2-TX-15 IMPLEMENTATION — **ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY** by independent review `6542358749`
 
 This authorization does **not** include shortage posting, surplus posting, process-loss accounting, commercial C4 activation, TX-16 or E3. C4-D6 / C4-D7 / C4-D8 remain unresolved and are not TX15-D6 / TX15-D7.
 
@@ -86,11 +87,15 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Final-narrow documentation pointer | `38e61fdec3475274826def94b08b587122128d70` |
 | Final-narrow docs tip | `3e0298a9d609a45e76b4c27091da86f7f7eed4ba` |
 | Independent NOT ACCEPTED review of final-narrow | [`6537204502`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6537204502) |
-| Sealed-replay engineering SHA | `963185aae8c25cf6ebdce624d88d1d7ce515adcd` |
-| Sealed-replay engineering tree | `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf` |
-| Sealed-replay exact-engineering CI pin | Draft [#255](https://github.com/sepehrraeisi/ZAR/pull/255) @ `963185a…` do-not-merge |
-| Sealed-replay evidence documentation SHA | `a6c5fe0ec6135311b6b6cf6f55953209182fe9ca` |
-| Sealed-replay documentation pointer | `34016bc45b3e6a11dcc5754ca4f0a6ead300d97e` |
+| Accepted engineering SHA | `963185aae8c25cf6ebdce624d88d1d7ce515adcd` — independently accepted by `6542358749` |
+| Accepted engineering tree | `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf` |
+| Accepted exact-engineering CI pin | Draft [#255](https://github.com/sepehrraeisi/ZAR/pull/255) @ `963185a…` do-not-merge — preserved |
+| Reviewed evidence documentation SHA at acceptance | `a6c5fe0ec6135311b6b6cf6f55953209182fe9ca` |
+| Reviewed documentation pointer at acceptance | `34016bc45b3e6a11dcc5754ca4f0a6ead300d97e` |
+| Reviewed docs tip at acceptance | `8c51df8e0c2625165209dc3bba96c0aa3b786177` |
+| Independent implementation acceptance | [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749) |
+| Formal closure documentation SHA | recorded by the following documentation pointer commit |
+| Formal closure documentation pointer | recorded by the following honesty tip |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
 
@@ -369,7 +374,7 @@ Historical R1–R5 correction CI on `cc9fd1fbdec62e194d1a9545384a3d8998bbc9d2` r
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-15 | PLANNED | Capture-only observational stocktake sealed-replay-corrected in isolated DEV; shortage/surplus/loss posting unimplemented; original implementation `383057c…` remains NOT ACCEPTED by `6533506445`; R1–R5 correction `cc9fd1f…` remains NOT ACCEPTED by `6534948795`; residual `550320b…` remains NOT ACCEPTED by `6536338308`; final-narrow `d92dcde…` remains NOT ACCEPTED by `6537204502` |
+| TX-15 | PLANNED | Capture-only observational stocktake independently accepted by `6542358749` as bounded capture-only DEV only; shortage/surplus/loss posting unimplemented; original implementation `383057c…` remains NOT ACCEPTED by `6533506445`; R1–R5 correction `cc9fd1f…` remains NOT ACCEPTED by `6534948795`; residual `550320b…` remains NOT ACCEPTED by `6536338308`; final-narrow `d92dcde…` remains NOT ACCEPTED by `6537204502` |
 | MLT-03 | PLANNED | C4 lab no-loss preserved; capture-only count does not complete melt-loss accounting |
 | ACC-12 | BASELINE preserved | Exact decimal difference; no floating-point approximation |
 | ACC-13 | BASELINE preserved | Native gram vs piece; silver distinct from gold; FX count rejected |
@@ -399,7 +404,8 @@ No invented requirement IDs. InitialStatus values unchanged.
 - Device QA was not executed.
 - Production was not executed.
 - Live v11 backup drain SKIP is not PASS.
-- Independent implementation review of the sealed-replay consistency correction is pending. This package does not self-accept.
+- Independent implementation review `6542358749` accepted the bounded DEV package on engineering `963185a…`. This is not product acceptance. Cursor cannot self-accept.
+- Documentation-only formal closure mission: engineering tests **NOT EXECUTED** for this docs-only change. Prior reported 1469 PASS / 1 SKIP is retained as prior evidence. SKIP is not PASS. Device QA and Production remain **NOT EXECUTED**.
 - Original snapshot `383057c…` remains NOT ACCEPTED by review `6533506445`.
 - R1–R5 correction snapshot `cc9fd1f…` remains NOT ACCEPTED by review `6534948795`.
 - Residual snapshot `550320b…` remains NOT ACCEPTED by review `6536338308`.
@@ -413,10 +419,11 @@ No invented requirement IDs. InitialStatus values unchanged.
 **STOP: E2-TX-CORE DESIGN/SCOPE — ACCEPTED.**  
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 DESIGN/SCOPE — ACCEPTED.**  
-**STOP: E2-TX-15 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**STOP: E2-TX-16 / E3 — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
+**STOP: E2-TX-16 OWNER DECISION PACKAGE PREPARED ONLY — PENDING EXPLICIT OWNER AUTHORIZATION.**  
+**STOP: E2-TX-16 ENGINEERING / E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: independent implementation review of exact sealed-replay engineering snapshot `963185aae8c25cf6ebdce624d88d1d7ce515adcd`. Do not start TX-16 or E3. Do not merge. Do not claim production readiness.
+Next authorized action: owner review of the prepared E2-TX-16 decision package. Do not start TX-16 engineering or E3 without explicit owner authorization. Do not merge. Do not claim production readiness.
