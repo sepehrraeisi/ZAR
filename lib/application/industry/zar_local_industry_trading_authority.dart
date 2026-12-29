@@ -140,4 +140,61 @@ class ZarLocalIndustryTradingAuthority {
     }
     return ZarFinancialCommandResult.ok(null);
   }
+
+  /// New C3 quote/lot paths require configured melted activity. Unlike E1
+  /// unconfigured harness, missing capabilities fail closed.
+  ZarFinancialCommandResult<void> denyIfMeltedC3NotConfigured({
+    required String workspaceId,
+    required ZarAssetIdentity asset,
+    required bool requireEnabledAsset,
+    ZarAccountingLedgerStore? ledger,
+  }) {
+    final ws = workspaceId.trim();
+    if (ws.isEmpty) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'شناسه فضای کاری برای پیکربندی صنفی نامعتبر است.',
+      );
+    }
+    late final ZarWorkspaceCapabilities? caps;
+    try {
+      caps = _loadCapabilities(ws);
+    } on FormatException catch (e) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: e.message,
+      );
+    } catch (_) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'پیکربندی صنفی فضای کاری در دسترس نیست.',
+      );
+    }
+    if (caps == null) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_config_unavailable',
+        denialFa: 'پیکربندی صنفی برای مسیر C3 آب‌شده موجود نیست.',
+      );
+    }
+    if (!caps.configuredActivities.contains(ZarBusinessActivity.meltedGold)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'فعالیت طلای آب‌شده در این پروفایل صنفی پیکربندی نشده است.',
+      );
+    }
+    if (requireEnabledAsset && !caps.tradingAssets.isEnabled(asset)) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: 'industry_asset_unavailable',
+        denialFa: 'دارایی برای معامله جدید در این پروفایل صنفی مجاز نیست.',
+      );
+    }
+    if (requireEnabledAsset) {
+      return denyNewTradingIfRestricted(
+        workspaceId: workspaceId,
+        asset: asset,
+        ledger: ledger,
+      );
+    }
+    return ZarFinancialCommandResult.ok(null);
+  }
 }

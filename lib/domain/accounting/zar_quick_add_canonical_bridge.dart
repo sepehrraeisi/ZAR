@@ -43,11 +43,36 @@ class ZarQuickAddCanonicalBridge {
     required DateTime effectiveAt,
     String deliveredQuantity = '',
     BigInt? settledToman,
+
     /// Authoritative B2 snapshot for manufactured unique-piece Quick Add.
     String? pricingSnapshotId,
+
+    /// Authoritative C3 lot for melted gold delivery.
+    String? meltedLotId,
+
+    /// Accepted melted quotation bind; required on the C5 submission path.
+    Map<String, Object?>? meltedQuotationBind,
+
     /// Runs inside the same SQLite transaction as accounting+outbox.
     void Function()? opsWriter,
+
+    /// Runs after BEGIN and before accounting posts (lot create).
+    void Function()? beforePost,
     String? debugFailAt,
+    String? jewelryMetalNetGrams,
+    String? jewelryStoneCarats,
+    String? jewelryMetalFineness,
+    String? jewelrySerial,
+    String? jewelryCertificate,
+    String? jewelrySku,
+    bool jewelryCustody = false,
+    String? tx16ObligationId,
+    String? tx16AgreedRateToman,
+    String? tx16AgreedRateAt,
+    String? tx16EquivalentToman,
+    String? tx16TomanCashAmount,
+    String? tx16AgreementEventId,
+    bool? tx16ConfirmReceipt,
   }) {
     final settled = settledToman ?? BigInt.zero;
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
@@ -165,10 +190,133 @@ class ZarQuickAddCanonicalBridge {
 
     // Non-TOMAN receive/deliver → fulfill open asset obligation (gold/USD).
     if (isReceive || isDeliver) {
-      if (assetLabel == 'سکه' || assetLabel == 'جواهر') {
+      if (assetLabel == 'جواهر' &&
+        !ZarAccountingFeatureFlags.jewelryFinancialPostingEnabled) {
         throw FormatException(
           'مسیر $assetLabel در Accounting Core فعلاً غیرفعال است.',
         );
+      }
+      if (isReceive &&
+          ZarAccountingFeatureFlags.fxArConversionSettlementEnabled &&
+          (assetLabel == 'ارز' ||
+              ((currencyCode ?? '').trim().isNotEmpty &&
+                  currencyCode!.trim().toUpperCase() != 'TOMAN'))) {
+        final openAr = writer.repo.memoryStore.obligations.values
+            .where(
+              (o) =>
+                  o.personId == personId &&
+                  o.isOpen &&
+                  o.economicKind ==
+                      ZarObligationEconomicKind.recognizedReceivable &&
+                  o.assetIdentity.key == 'currency:TOMAN',
+            )
+            .toList();
+        final code = (currencyCode ?? '').trim().toUpperCase();
+        final nativeOpen = code.isNotEmpty &&
+            writer.repo.memoryStore.obligations.values.any(
+              (o) =>
+                  o.personId == personId &&
+                  o.isOpen &&
+                  o.direction == ZarObligationDirection.receive &&
+                  o.assetIdentity.key == 'currency:$code' &&
+                  (o.economicKind ==
+                          ZarObligationEconomicKind.executoryTrade ||
+                      o.economicKind == ZarObligationEconomicKind.custody ||
+                      o.economicKind ==
+                          ZarObligationEconomicKind.recognizedReceivable),
+            );
+        final conversionIntent =
+            tx16ConfirmReceipt == true ||
+            (tx16ObligationId ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateToman ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateAt ?? '').trim().isNotEmpty ||
+            (tx16AgreementEventId ?? '').trim().isNotEmpty ||
+            (tx16TomanCashAmount ?? '').trim().isNotEmpty ||
+            (tx16EquivalentToman ?? '').trim().isNotEmpty;
+        if (conversionIntent && nativeOpen && tx16ConfirmReceipt != true) {
+          throw const FormatException(
+            'نیت تبدیل و تسویه ارزی بومی همزمان مبهم است.',
+          );
+        }
+        if (conversionIntent) {
+          if (openAr.isEmpty) {
+            throw const FormatException(
+              'طلب تومانی شناسایی‌شده برای تبدیل موجود نیست.',
+            );
+          }
+          if ((tx16ObligationId ?? '').trim().isEmpty) {
+            throw const FormatException(
+              'طلب تومانی هدف باید صریحاً انتخاب شود.',
+            );
+          }
+          if (tx16ConfirmReceipt != true) {
+            throw const FormatException(
+              'توافق به‌تنهایی دریافت مالی نیست؛ تأیید دریافت الزامی است.',
+            );
+          }
+          if (code.isEmpty || code == 'TOMAN') {
+            throw const FormatException('هویت ارز برای دریافت تبدیل الزامی است.');
+          }
+          if ((tx16AgreedRateToman ?? '').trim().isEmpty ||
+              (tx16AgreedRateAt ?? '').trim().isEmpty) {
+            throw const FormatException(
+              'نرخ توافقی و زمان توافق برای دریافت تبدیل الزامی است.',
+            );
+          }
+          ZarTx16Conversion.requireCanonicalFxQuantity(
+            assetIdentityKey: 'currency:$code',
+            quantity: ZarAmountParser.normalizeExactDecimal(
+              deliveredQuantity.trim().isNotEmpty
+                  ? deliveredQuantity.trim()
+                  : amount,
+            ),
+          );
+          if ((tx16TomanCashAmount ?? '').trim().isNotEmpty) {
+            ZarTx16Conversion.optionalTomanCash(tx16TomanCashAmount);
+          }
+          final obligationId = tx16ObligationId!.trim();
+          final qty = ZarAmountParser.normalizeExactDecimal(
+            deliveredQuantity.trim().isNotEmpty
+                ? deliveredQuantity.trim()
+                : amount,
+          );
+          final receipts = writer.runAtomic(
+            (postOne) {
+              postOne(
+                ZarPostAccountingCommand(
+                  workspaceId: writer.repo.workspaceId,
+                  idempotencyKey: '$root:fxArConversionReceipt',
+                  actorId: actorId,
+                  economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+                  effectiveAt: effectiveAt,
+                  payload: {
+                    'personId': personId,
+                    'cashboxId': cashbox,
+                    'obligationId': obligationId,
+                    'assetIdentityKey': 'currency:$code',
+                    'quantity': qty,
+                    'agreedRateToman': tx16AgreedRateToman,
+                    'agreedRateAt': tx16AgreedRateAt,
+                    if (tx16EquivalentToman != null)
+                      'equivalentToman': tx16EquivalentToman,
+                    if (tx16TomanCashAmount != null)
+                      'tomanCashAmount': tx16TomanCashAmount,
+                    if (tx16AgreementEventId != null)
+                      'agreementEventId': tx16AgreementEventId,
+                    'confirmed': true,
+                  },
+                ),
+              );
+            },
+            opsWriter: opsWriter,
+            debugFailAt: debugFailAt,
+          );
+          return ZarQuickAddPostingSummary(
+            persianLines: _summaryFromReceipts(receipts, isBuy: false),
+            receipts: receipts,
+            idempotencyRoot: root,
+          );
+        }
       }
       final asset = _assetFromDraft(
         assetLabel: assetLabel,
@@ -178,17 +326,43 @@ class ZarQuickAddCanonicalBridge {
       final wantDir = isReceive
           ? ZarObligationDirection.receive
           : ZarObligationDirection.deliver;
-      final candidates = writer.repo.memoryStore.obligations.values
-          .where(
-            (o) =>
-                o.personId == personId &&
-                o.isOpen &&
-                o.direction == wantDir &&
-                o.assetIdentity.key == asset.key &&
-                (o.economicKind == ZarObligationEconomicKind.executoryTrade ||
-                    o.economicKind == ZarObligationEconomicKind.custody),
-          )
-          .toList(growable: false);
+      final deliveryKey = '$root:delivery';
+      final replayEventId =
+          writer.repo.memoryStore.idempotencyToEventId[deliveryKey];
+      ZarTradeObligation? replayObligation;
+      if (replayEventId != null) {
+        for (final fulfilment
+            in writer.repo.memoryStore.obligationFulfilments) {
+          if (fulfilment.eventId != replayEventId) continue;
+          replayObligation =
+              writer.repo.memoryStore.obligations[fulfilment.obligationId];
+          break;
+        }
+        if (replayObligation == null) {
+          throw const FormatException('تعهد تسویه‌شده برای بازپخش یافت نشد.');
+        }
+        if (replayObligation.personId != personId ||
+            replayObligation.direction != wantDir ||
+            replayObligation.assetIdentity.key != asset.key) {
+          throw const FormatException(
+            'هویت سکه با تعهد تسویه‌شده هم‌خوان نیست.',
+          );
+        }
+      }
+      final candidates = replayObligation != null
+          ? <ZarTradeObligation>[replayObligation]
+          : writer.repo.memoryStore.obligations.values
+                .where(
+                  (o) =>
+                      o.personId == personId &&
+                      o.isOpen &&
+                      o.direction == wantDir &&
+                      o.assetIdentity.key == asset.key &&
+                      (o.economicKind ==
+                              ZarObligationEconomicKind.executoryTrade ||
+                          o.economicKind == ZarObligationEconomicKind.custody),
+                )
+                .toList(growable: false);
       if (candidates.isEmpty) {
         final openAp = writer.repo.memoryStore.obligations.values.any(
           (o) =>
@@ -201,7 +375,8 @@ class ZarQuickAddCanonicalBridge {
           (o) =>
               o.personId == personId &&
               o.isOpen &&
-              o.economicKind == ZarObligationEconomicKind.recognizedReceivable &&
+              o.economicKind ==
+                  ZarObligationEconomicKind.recognizedReceivable &&
               o.assetIdentity.key == 'currency:TOMAN',
         );
         if (isDeliver && openAp) {
@@ -226,9 +401,7 @@ class ZarQuickAddCanonicalBridge {
         );
       }
       final qty = ZarAmountParser.normalizeExactDecimal(
-        deliveredQuantity.trim().isNotEmpty
-            ? deliveredQuantity.trim()
-            : amount,
+        deliveredQuantity.trim().isNotEmpty ? deliveredQuantity.trim() : amount,
       );
       final receipts = writer.runAtomic(
         (postOne) {
@@ -243,10 +416,22 @@ class ZarQuickAddCanonicalBridge {
                 'obligationId': candidates.single.obligationId,
                 'quantity': qty,
                 'cashboxId': cashbox,
-                'transferControl': true,
+                'transferControl': jewelryCustody ? false : true,
                 if (settled > BigInt.zero)
                   'settleAmountToman': settled.toString(),
                 'settleCashboxId': cashbox,
+                if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+                  'metalNetGrams': jewelryMetalNetGrams!.trim(),
+                if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+                  'stoneCarats': jewelryStoneCarats!.trim(),
+                if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+                  'metalFineness': jewelryMetalFineness!.trim(),
+                if ((jewelrySerial ?? '').trim().isNotEmpty)
+                  'serial': jewelrySerial!.trim(),
+                if ((jewelryCertificate ?? '').trim().isNotEmpty)
+                  'certificate': jewelryCertificate!.trim(),
+                if ((jewelrySku ?? '').trim().isNotEmpty)
+                  'sku': jewelrySku!.trim(),
               },
             ),
           );
@@ -262,7 +447,9 @@ class ZarQuickAddCanonicalBridge {
     }
 
     if (!isBuy && !isSell) {
-      throw FormatException('عملیات Quick Add پشتیبانی‌نشده برای Core: $operation');
+      throw FormatException(
+        'عملیات Quick Add پشتیبانی‌نشده برای Core: $operation',
+      );
     }
     if (totalToman == null || totalToman <= BigInt.zero) {
       throw const FormatException('مبلغ معامله برای ثبت مالی الزامی است.');
@@ -285,6 +472,21 @@ class ZarQuickAddCanonicalBridge {
       deliveredQuantity: deliveredQuantity,
       settledToman: settled,
       pricingSnapshotId: pricingSnapshotId,
+      meltedLotId: meltedLotId,
+      meltedQuotationBind: meltedQuotationBind,
+      jewelryAttributes: {
+        if ((jewelryMetalNetGrams ?? '').trim().isNotEmpty)
+          'metalNetGrams': jewelryMetalNetGrams!.trim(),
+        if ((jewelryStoneCarats ?? '').trim().isNotEmpty)
+          'stoneCarats': jewelryStoneCarats!.trim(),
+        if ((jewelryMetalFineness ?? '').trim().isNotEmpty)
+          'metalFineness': jewelryMetalFineness!.trim(),
+        if ((jewelrySerial ?? '').trim().isNotEmpty)
+          'serial': jewelrySerial!.trim(),
+        if ((jewelryCertificate ?? '').trim().isNotEmpty)
+          'certificate': jewelryCertificate!.trim(),
+        if ((jewelrySku ?? '').trim().isNotEmpty) 'sku': jewelrySku!.trim(),
+      },
     );
 
     final receipts = writer.runAtomic(
@@ -302,7 +504,9 @@ class ZarQuickAddCanonicalBridge {
             (o) => o.assetIdentity.key == plan.asset.key,
           );
           postOne(
-            plan.deliveryStep(obligationId: assetObl.obligationId).toCommand(
+            plan
+                .deliveryStep(obligationId: assetObl.obligationId)
+                .toCommand(
                   workspaceId: writer.repo.workspaceId,
                   actorId: actorId,
                   effectiveAt: effectiveAt,
@@ -319,6 +523,7 @@ class ZarQuickAddCanonicalBridge {
         }
       },
       opsWriter: opsWriter,
+      beforePost: beforePost,
       debugFailAt: debugFailAt,
     );
 
@@ -387,6 +592,12 @@ class ZarQuickAddCanonicalBridge {
           lines.add('وصول طلب ثبت شد.');
         case ZarSettlementEconomicType.payablePayment:
           lines.add('پرداخت بدهی ثبت شد.');
+        case ZarSettlementEconomicType.fxArConversionReceipt:
+          lines.add('دریافت ارز بابت طلب تومانی ثبت شد.');
+        case ZarSettlementEconomicType.fxArConversionAgreement:
+          lines.add('توافق تبدیل ثبت شد؛ دریافت مالی نیست.');
+        case ZarSettlementEconomicType.fxArConversionReceiptReversal:
+          lines.add('برگشت دریافت تبدیل ثبت شد.');
         default:
           lines.add('رویداد مالی ${r.event.economicType.name} ثبت شد.');
       }
@@ -402,12 +613,11 @@ class ZarQuickAddCanonicalBridge {
     required String assetLabel,
     required String? currencyCode,
     required String? goldFineness,
-  }) =>
-      assetFromDraft(
-        assetLabel: assetLabel,
-        currencyCode: currencyCode,
-        goldFineness: goldFineness,
-      );
+  }) => assetFromDraft(
+    assetLabel: assetLabel,
+    currencyCode: currencyCode,
+    goldFineness: goldFineness,
+  );
 
   /// Canonical Quick Add draft → [ZarAssetIdentity] (single shared parser).
   static ZarAssetIdentity assetFromDraft({
@@ -425,7 +635,18 @@ class ZarQuickAddCanonicalBridge {
       return ZarAssetIdentity.currency(code);
     }
     if (assetLabel == 'نقره') {
+      ZarSilverIdentityGate.requireExplicitFinenessInput(goldFineness);
       return ZarAssetIdentity.silver(fineness: goldFineness);
+    }
+    if (assetLabel == 'جواهر' || assetLabel.startsWith('jewelry:piece:')) {
+      if (assetLabel.startsWith('jewelry:')) {
+        return ZarAssetIdentity.parse(assetLabel);
+      }
+      final pieceId = goldFineness?.trim();
+      if (pieceId == null || pieceId.isEmpty) {
+        throw const FormatException('شناسه قطعه جواهر الزامی است.');
+      }
+      return ZarAssetIdentity.jewelryPiece(pieceId);
     }
     // Manufactured intent must never fall through to melted `gold:<fineness>`.
     if (assetLabel == 'طلای ساخته‌شده' ||
@@ -436,9 +657,7 @@ class ZarQuickAddCanonicalBridge {
       }
       final pieceId = goldFineness?.trim();
       if (pieceId == null || pieceId.isEmpty) {
-        throw const FormatException(
-          'شناسه قطعه طلای ساخته‌شده الزامی است.',
-        );
+        throw const FormatException('شناسه قطعه طلای ساخته‌شده الزامی است.');
       }
       if (pieceId.startsWith('gold:')) {
         throw const FormatException(
@@ -446,6 +665,23 @@ class ZarQuickAddCanonicalBridge {
         );
       }
       return ZarAssetIdentity.manufacturedPiece(pieceId);
+    }
+    if (assetLabel == 'سکه') {
+      final catalogId = (goldFineness ?? '').trim();
+      if (catalogId.isEmpty) {
+        throw const FormatException(
+          'شناسه کاتالوگ سکه الزامی است؛ هویت ساختگی ایجاد نمی‌شود.',
+        );
+      }
+      if (catalogId.startsWith('gold:') ||
+          catalogId.startsWith('silver:') ||
+          catalogId.startsWith('currency:') ||
+          catalogId.contains('|')) {
+        throw const FormatException(
+          'نیت سکه نمی‌تواند به طلا، نقره یا ارز نگاشت شود.',
+        );
+      }
+      return ZarAssetIdentity.coin(catalogId);
     }
     if (assetLabel == 'طلا' || assetLabel == 'طلای آب‌شده') {
       final fineness = goldFineness?.trim();

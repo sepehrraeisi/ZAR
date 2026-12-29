@@ -9,6 +9,10 @@ enum ZarAssetType {
   /// Manufactured gold identity family (`mgold:piece:` / `mgold:sku:`).
   /// Distinct from melted [gold] (`gold:<fineness>`). Shared GL inventory_gold.
   manufacturedGold,
+
+  /// Unique jewelry piece family (`jewelry:piece:`). Distinct from melted gold,
+  /// silver, coin, currency, and manufactured gold.
+  jewelry,
 }
 
 /// Default silver market fineness for UI (sterling).
@@ -1177,6 +1181,12 @@ sealed class ZarAssetAmount {
         throw const FormatException(
           'مقدار طلای ساخته‌شده در شکل دامنهٔ قدیمی پشتیبانی نشده؛ از هویت mgold استفاده کنید.',
         );
+      case ZarAssetType.jewelry:
+        return ZarJewelryAssetAmount(
+          ZarJewelryQuantity.fromMap(
+            Map<String, Object?>.from(map['jewelry']! as Map),
+          ),
+        );
       case ZarAssetType.silver:
         return ZarSilverAssetAmount(
           ZarSilverQuantity.fromMap(
@@ -1288,6 +1298,81 @@ class ZarSilverAssetAmount extends ZarAssetAmount {
   Map<String, Object?> toMap() => {
     'assetType': assetType.name,
     'silver': value.toMap(),
+  };
+}
+
+class ZarJewelryQuantity {
+  const ZarJewelryQuantity._(
+    this.pieceId,
+    this.pieceCount,
+    this.metalNetGrams,
+    this.stoneCarats,
+    this.metalFineness,
+  );
+
+  factory ZarJewelryQuantity({
+    required String pieceId,
+    String pieceCount = '1',
+    required String metalNetGrams,
+    required String stoneCarats,
+    required String metalFineness,
+  }) {
+    final id = pieceId.trim();
+    if (id.isEmpty || id.contains(':')) {
+      throw const FormatException('شناسه قطعه جواهر نامعتبر است.');
+    }
+    final count = normalizeDecimal(pieceCount);
+    if (count != '1') {
+      throw const FormatException('قطعه یکتای جواهر باید تعداد دقیقاً ۱ باشد.');
+    }
+    final metal = normalizeDecimal(metalNetGrams);
+    if (metal == '0') {
+      throw const FormatException('وزن خالص فلز جواهر باید بیشتر از صفر باشد.');
+    }
+    final stone = normalizeDecimal(stoneCarats);
+    if (stone.startsWith('-')) {
+      throw const FormatException('قیراط سنگ جواهر نمی‌تواند منفی باشد.');
+    }
+    final fineness = normalizeGoldQuantityPurity(metalFineness);
+    return ZarJewelryQuantity._(id, count, metal, stone, fineness);
+  }
+
+  final String pieceId;
+  final String pieceCount;
+  final String metalNetGrams;
+  final String stoneCarats;
+  final String metalFineness;
+
+  Map<String, Object?> toMap() => {
+    'pieceId': pieceId,
+    'pieceCount': pieceCount,
+    'metalNetGrams': metalNetGrams,
+    'stoneCarats': stoneCarats,
+    'metalFineness': metalFineness,
+  };
+
+  factory ZarJewelryQuantity.fromMap(Map<String, Object?> map) =>
+      ZarJewelryQuantity(
+        pieceId: map['pieceId']! as String,
+        pieceCount: map['pieceCount'] as String? ?? '1',
+        metalNetGrams: map['metalNetGrams']! as String,
+        stoneCarats: map['stoneCarats']! as String,
+        metalFineness: map['metalFineness']! as String,
+      );
+}
+
+class ZarJewelryAssetAmount extends ZarAssetAmount {
+  const ZarJewelryAssetAmount(this.value);
+
+  final ZarJewelryQuantity value;
+
+  @override
+  ZarAssetType get assetType => ZarAssetType.jewelry;
+
+  @override
+  Map<String, Object?> toMap() => {
+    'assetType': assetType.name,
+    'jewelry': value.toMap(),
   };
 }
 

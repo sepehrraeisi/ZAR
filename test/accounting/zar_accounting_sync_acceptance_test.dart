@@ -419,6 +419,17 @@ class _StaticHttpClient extends http.BaseClient {
 }
 
 Map<String, Object?> _serverShapedSnapshot({required String workspaceId}) {
+  const payload = <String, Object?>{
+    'quantity': '100',
+    'fineness': '750',
+    'carryingCostToman': '500000000',
+  };
+  final fingerprint = ZarCanonicalAccountingCommand.fingerprint(
+    workspaceId: workspaceId,
+    economicType: ZarSettlementEconomicType.openingInventory,
+    effectiveAt: DateTime.parse('2026-06-15T12:00:00.000Z').toUtc(),
+    payload: Map<String, Object?>.from(payload),
+  );
   return {
     'workspaceId': workspaceId,
     'complete': true,
@@ -427,17 +438,13 @@ Map<String, Object?> _serverShapedSnapshot({required String workspaceId}) {
       {
         'id': 'evt-buy-1',
         'idempotencyKey': 'idem-buy-1',
-        'payloadFingerprint': 'fp-buy-1',
+        'payloadFingerprint': fingerprint,
         'data': {
           'economicType': 'openingInventory',
           'effectiveAt': '2026-06-15T12:00:00.000Z',
           'createdAt': '2026-06-15T12:00:00.000Z',
           'actorId': 'actor-1',
-          'payload': {
-            'quantity': '100',
-            'fineness': '750',
-            'carryingCostToman': '500000000',
-          },
+          'payload': payload,
         },
       },
     ],
@@ -523,7 +530,7 @@ Map<String, Object?> _serverShapedSnapshot({required String workspaceId}) {
         'data': {
           'eventId': 'evt-buy-1',
           'idempotencyKey': 'idem-buy-1',
-          'payloadFingerprint': 'fp-buy-1',
+          'payloadFingerprint': fingerprint,
           'replayed': false,
         },
       },
