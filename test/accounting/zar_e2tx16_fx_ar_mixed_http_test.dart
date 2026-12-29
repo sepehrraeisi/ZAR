@@ -781,4 +781,235 @@ void main() {
       expect(serverIdentity(s), before);
     }
   });
+
+  test('HTTP TX16-R1 eligibility confirmation and valid receipt identity', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'r1');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    final before = serverIdentity(s);
+    for (final entry in {
+      'r1-zzz': receiptPayload(
+        obligationId: ar,
+        asset: 'currency:ZZZ',
+        qty: '200',
+        rate: '300000',
+        equivalent: '60000000',
+      ),
+      'r1-scale': receiptPayload(
+        obligationId: ar,
+        qty: '0.001',
+        rate: '300000',
+        equivalent: '300',
+      ),
+      'r1-missing': {
+        ...receiptPayload(obligationId: ar),
+      }..remove('confirmed'),
+      'r1-false': {
+        ...receiptPayload(obligationId: ar),
+        'confirmed': false,
+      },
+      'r1-pending': {
+        ...receiptPayload(obligationId: ar),
+        'receiptState': 'pending',
+      },
+      'r1-invalid': {
+        ...receiptPayload(obligationId: ar),
+        'confirmed': 'true',
+      },
+      'r1-gold': receiptPayload(obligationId: ar, asset: 'gold:750'),
+      'r1-n8': receiptPayload(
+        obligationId: ar,
+        qty: '0.01',
+        rate: '300050',
+        equivalent: null,
+      ),
+    }.entries) {
+      await expectLater(
+        post(
+          remote,
+          key: entry.key,
+          type: 'fxArConversionReceipt',
+          payload: entry.value,
+          at: tRecv,
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      s = await snap(remote);
+      expect(serverIdentity(s), before, reason: entry.key);
+    }
+    await post(
+      remote,
+      key: 'r1-valid',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '600');
+    expect(remainingToman(s, 'C1'), '40000000');
+    expect(carryingUsd(s), '100000000');
+  });
+
+  test('HTTP TX16-R2 chronology consumption and reverse order', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'r2');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    final agree = await post(
+      remote,
+      key: 'r2-agree',
+      type: 'fxArConversionAgreement',
+      payload: {
+        ...receiptPayload(
+          obligationId: ar,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+      }..remove('confirmed'),
+      at: tRecv,
+    );
+    var before = serverIdentity(await snap(remote));
+    await expectLater(
+      post(
+        remote,
+        key: 'r2-early',
+        type: 'fxArConversionReceipt',
+        payload: {
+          ...receiptPayload(
+            obligationId: ar,
+            qty: '50',
+            equivalent: '15000000',
+          ),
+          'agreementEventId': agree['eventId'],
+        },
+        at: tAgree,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    expect(serverIdentity(await snap(remote)), before);
+    await expectLater(
+      post(
+        remote,
+        key: 'r2-future-rate',
+        type: 'fxArConversionReceipt',
+        payload: {
+          ...receiptPayload(obligationId: ar),
+          'agreedRateAt': tCollect.toIso8601String(),
+        },
+        at: tRecv,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    expect(serverIdentity(await snap(remote)), before);
+    final first = await post(
+      remote,
+      key: 'r2-first',
+      type: 'fxArConversionReceipt',
+      payload: {
+        ...receiptPayload(
+          obligationId: ar,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree['eventId'],
+      },
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '85000000');
+    before = serverIdentity(s);
+    await expectLater(
+      post(
+        remote,
+        key: 'r2-reuse',
+        type: 'fxArConversionReceipt',
+        payload: {
+          ...receiptPayload(
+            obligationId: ar,
+            qty: '50',
+            equivalent: '15000000',
+          ),
+          'agreementEventId': agree['eventId'],
+        },
+        at: tCollect,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    s = await snap(remote);
+    expect(serverIdentity(s), before);
+    expect(remainingToman(s, 'C1'), '85000000');
+    final replay = await post(
+      remote,
+      key: 'r2-first',
+      type: 'fxArConversionReceipt',
+      payload: {
+        ...receiptPayload(
+          obligationId: ar,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree['eventId'],
+      },
+      at: tRecv,
+    );
+    expect(replay['replayed'], isTrue);
+    expect(serverIdentity(await snap(remote)), before);
+    await expectLater(
+      post(
+        remote,
+        key: 'r2-early-rev',
+        type: 'fxArConversionReceiptReversal',
+        payload: {'originalEventId': first['eventId']},
+        at: tAgree,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    await post(
+      remote,
+      key: 'r2-rev',
+      type: 'fxArConversionReceiptReversal',
+      payload: {'originalEventId': first['eventId']},
+      at: tCollect,
+    );
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '400');
+    expect(carryingUsd(s), '40000000');
+    expect(remainingToman(s, 'C1'), '100000000');
+  });
+
+  test('HTTP TX16-C market difference stays display-only on books', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'c');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'c-recv',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    final before = serverIdentity(s);
+    expect(qtyNet(s, 'main', 'currency:USD'), '600');
+    expect(carryingUsd(s), '100000000');
+    expect(remainingToman(s, 'C1'), '40000000');
+    expect(carryingUsd(s), isNot('186000000'));
+    s = await snap(remote);
+    expect(serverIdentity(s), before);
+    expect(carryingUsd(s), '100000000');
+  });
 }

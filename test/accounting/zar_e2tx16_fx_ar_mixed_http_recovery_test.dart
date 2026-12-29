@@ -693,6 +693,373 @@ void main() {
   );
 
   test(
+    'production pull rejects obligation, fulfilment, cash, fingerprint, and gate-off corruption',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r3');
+      await drain(h);
+      h.writer.postOpeningReceivable(
+        personId: person,
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: openAt.add(const Duration(minutes: 3)),
+        idempotencyKey: 'tx16-r3-ar2',
+      );
+      await drain(h);
+      final ars = h.repo.memoryStore.obligations.values
+          .where(
+            (o) =>
+                o.personId == person &&
+                o.isRecognizedReceivable &&
+                o.assetIdentity.key == 'currency:TOMAN',
+          )
+          .toList();
+      expect(ars.length, 2);
+      final recv = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: {
+          ...receiptPayload(ars.first.obligationId),
+          'tomanCashAmount': '10000000',
+        },
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3-recv',
+      );
+      expect(recv.allowed, isTrue, reason: recv.denialFa);
+      await drain(h);
+      final before = financialIdentity(h.db, pb!.workspaceId);
+      final snap = await h.remote.fetchAccountingSnapshot();
+      String serverEventId = '';
+      String fulfilmentId = '';
+      String cashMoveId = '';
+      for (final raw in (snap['events'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+          serverEventId = '${map['id'] ?? data['eventId'] ?? ''}';
+        }
+      }
+      for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['eventId'] ?? ''}' == serverEventId ||
+            '${map['id'] ?? ''}'.isNotEmpty &&
+                '${data['obligationId'] ?? ''}' == ars.first.obligationId) {
+          fulfilmentId = '${map['id'] ?? ''}';
+        }
+      }
+      for (final raw in (snap['movements'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['eventId'] ?? ''}' == serverEventId &&
+            '${data['assetIdentityKey'] ?? ''}' == 'currency:TOMAN') {
+          cashMoveId = '${map['id'] ?? ''}';
+        }
+      }
+      expect(serverEventId, isNotEmpty);
+      expect(fulfilmentId, isNotEmpty);
+      expect(cashMoveId, isNotEmpty);
+
+      Future<void> expectPullReject(Map<String, Object?> body) async {
+        await h.client.requestJson(
+          'POST',
+          '/api/zar/accounting/test/inject-corruption',
+          body: {'workspaceId': pb!.workspaceId, ...body},
+        );
+        await expectLater(
+          h.remote.fetchAccountingSnapshot(),
+          throwsA(isA<ZarPocketBaseException>()),
+        );
+        final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+        await cloud.loadCompleteSnapshot();
+        expect(cloud.accountingSyncError.value, isNotNull);
+        h.repo.rehydrateFromSqlite();
+        expect(financialIdentity(h.db, pb!.workspaceId), before);
+      }
+
+      await expectPullReject({
+        'kind': 'eventPayload',
+        'eventId': serverEventId,
+        'obligationId': ars.last.obligationId,
+        'recomputeFingerprint': true,
+      });
+    },
+    timeout: const Timeout(Duration(minutes: 6)),
+  );
+
+  test(
+    'production pull rejects remaining TX16-R3 lineage corruptions',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+      Future<void> witness(
+        String label,
+        Future<Map<String, Object?>> Function(
+          dynamic h,
+          Map<String, Object?> snap,
+          String eventId,
+        ) inject, {
+        bool mixed = true,
+        bool reverse = false,
+        bool gateOff = false,
+      }) async {
+        final h = await boot(label);
+        await drain(h);
+        h.writer.postOpeningReceivable(
+          personId: person,
+          amountToman: BigInt.from(100000000),
+          actorId: pb!.userId,
+          effectiveAt: openAt.add(const Duration(minutes: 3)),
+          idempotencyKey: 'tx16-r3x-ar2-$label',
+        );
+        await drain(h);
+        final ars = h.repo.memoryStore.obligations.values
+            .where(
+              (o) =>
+                  o.personId == person &&
+                  o.isRecognizedReceivable &&
+                  o.assetIdentity.key == 'currency:TOMAN',
+            )
+            .toList();
+        final recv = h.cmds.postTx16(
+          permissions: h.owner,
+          workspaceId: pb!.workspaceId,
+          actorId: pb!.userId,
+          economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+          payload: receiptPayload(
+            ars.first.obligationId,
+            cashPart: mixed ? '10000000' : '0',
+          ),
+          effectiveAt: tRecv,
+          idempotencyKey: 'tx16-r3x-recv-$label',
+        );
+        expect(recv.allowed, isTrue, reason: recv.denialFa);
+        await drain(h);
+        if (reverse) {
+          final originalId = h.repo.memoryStore.events.values
+              .singleWhere(
+                (e) => e.idempotencyKey == 'tx16-r3x-recv-$label',
+              )
+              .eventId;
+          final rev = h.cmds.postTx16(
+            permissions: h.owner,
+            workspaceId: pb!.workspaceId,
+            actorId: pb!.userId,
+            economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+            payload: {'originalEventId': originalId},
+            effectiveAt: tLater,
+            idempotencyKey: 'tx16-r3x-rev-$label',
+          );
+          expect(rev.allowed, isTrue, reason: rev.denialFa);
+          await drain(h);
+        }
+        final before = financialIdentity(h.db, pb!.workspaceId);
+        final snap = await h.remote.fetchAccountingSnapshot();
+        String eventId = '';
+        for (final raw in (snap['events'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          final type = '${data['economicType'] ?? ''}';
+          if (reverse && type == 'fxArConversionReceiptReversal') {
+            eventId = '${map['id'] ?? data['eventId'] ?? ''}';
+          } else if (!reverse && type == 'fxArConversionReceipt') {
+            eventId = '${map['id'] ?? data['eventId'] ?? ''}';
+          }
+        }
+        expect(eventId, isNotEmpty, reason: label);
+        if (gateOff) {
+          File(
+            '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx16_fx_ar_conversion_dev.disabled',
+          ).writeAsStringSync('1');
+        }
+        final body = await inject(h, snap, eventId);
+        await h.client.requestJson(
+          'POST',
+          '/api/zar/accounting/test/inject-corruption',
+          body: {'workspaceId': pb!.workspaceId, ...body},
+        );
+        await expectLater(
+          h.remote.fetchAccountingSnapshot(),
+          throwsA(isA<ZarPocketBaseException>()),
+        );
+        final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+        await cloud.loadCompleteSnapshot();
+        expect(cloud.accountingSyncError.value, isNotNull, reason: label);
+        h.repo.rehydrateFromSqlite();
+        expect(financialIdentity(h.db, pb!.workspaceId), before, reason: label);
+      }
+
+      await witness('r3b', (h, snap, eventId) async {
+        return {
+          'kind': 'eventPayload',
+          'eventId': eventId,
+          'agreementEventId': 'forged-agreement',
+          'recomputeFingerprint': true,
+        };
+      });
+      await witness('r3c-del', (h, snap, eventId) async {
+        String fulfilmentId = '';
+        for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            fulfilmentId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(fulfilmentId, isNotEmpty);
+        return {'kind': 'fulfilmentDelete', 'fulfilmentId': fulfilmentId};
+      });
+      await witness('r3c-dup', (h, snap, eventId) async {
+        String fulfilmentId = '';
+        for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            fulfilmentId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(fulfilmentId, isNotEmpty);
+        return {'kind': 'fulfilmentDuplicate', 'fulfilmentId': fulfilmentId};
+      });
+      await witness('r3d', (h, snap, eventId) async {
+        return {
+          'kind': 'eventPayload',
+          'eventId': eventId,
+          'personId': 'OTHER',
+          'recomputeFingerprint': true,
+        };
+      });
+      await witness('r3e', (h, snap, eventId) async {
+        String moveId = '';
+        for (final raw in (snap['movements'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId &&
+              '${data['assetIdentityKey'] ?? ''}' == 'currency:TOMAN') {
+            moveId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(moveId, isNotEmpty);
+        return {
+          'kind': 'movement',
+          'movementId': moveId,
+          'quantityDelta': '999',
+        };
+      });
+      await witness(
+        'r3f',
+        (h, snap, eventId) async {
+          return {
+            'kind': 'eventPayload',
+            'eventId': eventId,
+            'originalEventId': 'missing-original',
+            'recomputeFingerprint': true,
+          };
+        },
+        mixed: false,
+        reverse: true,
+      );
+      await witness('r3g', (h, snap, eventId) async {
+        String journalId = '';
+        List<Object?> lines = const [];
+        for (final raw in (snap['journals'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            journalId = '${map['id'] ?? ''}';
+            lines = List<Object?>.from(data['lines'] as List? ?? const []);
+          }
+        }
+        expect(journalId, isNotEmpty);
+        final swapped = [
+          for (final raw in lines)
+            () {
+              final line = Map<String, Object?>.from(raw as Map);
+              if ('${line['accountRole'] ?? ''}' == 'inventory_fx') {
+                line['accountRole'] = 'ar_control';
+              } else if ('${line['accountRole'] ?? ''}' == 'ar_control') {
+                line['accountRole'] = 'inventory_fx';
+              }
+              return line;
+            }(),
+        ];
+        return {'kind': 'journalLines', 'journalId': journalId, 'lines': swapped};
+      });
+      await witness('r3h', (h, snap, eventId) async {
+        return {
+          'kind': 'eventPayload',
+          'eventId': eventId,
+          'equivalentToman': '1',
+        };
+      });
+      await witness(
+        'r3i',
+        (h, snap, eventId) async {
+          return {
+            'kind': 'eventPayload',
+            'eventId': eventId,
+            'quantity': '1',
+          };
+        },
+        gateOff: true,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 20)),
+  );
+
+  test(
+    'agreement and receipt remap remain verifiable after production pull',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('remap');
+      await drain(h);
+      final agree = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionAgreement,
+        payload: {
+          ...receiptPayload(arId(h.repo)),
+        }..remove('confirmed'),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-remap-agree',
+      );
+      expect(agree.allowed, isTrue, reason: agree.denialFa);
+      await drain(h);
+      final remappedAgreeId = h.repo.memoryStore.events.values
+          .singleWhere((e) => e.idempotencyKey == 'tx16-remap-agree')
+          .eventId;
+      final recv = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: {
+          ...receiptPayload(arId(h.repo)),
+          'agreementEventId': remappedAgreeId,
+        },
+        effectiveAt: tLater,
+        idempotencyKey: 'tx16-remap-recv',
+      );
+      expect(recv.allowed, isTrue, reason: recv.denialFa);
+      await drain(h);
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await cloud.loadCompleteSnapshot();
+      expect(cloud.accountingSyncError.value, isNull);
+      h.repo.rehydrateFromSqlite();
+      final payload = payloadForIdempotency(h.repo, 'tx16-remap-recv');
+      expect('${payload['agreementEventId'] ?? ''}', isNotEmpty);
+      expect(h.repo.memoryStore.personReceivableToman(person), BigInt.from(40000000));
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
     'stale conversion reverse after intervening sale rejects atomically',
     () async {
       await skipOrFailIfNoPb();

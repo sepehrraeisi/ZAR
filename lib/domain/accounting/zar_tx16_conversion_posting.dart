@@ -70,13 +70,10 @@ class ZarTx16ConversionPosting {
     ZarPostAccountingCommand command,
   ) {
     final payload = command.payload;
-    if (payload['confirmed'] == false ||
-        '${payload['receiptState'] ?? ''}'.trim() == 'pending') {
-      throw const FormatException(
-        'دریافت تأییدنشده اثر مالی ندارد؛ توافق جداگانه ثبت شود.',
-      );
-    }
+    ZarTx16Conversion.requireAffirmativeReceiptConfirmation(payload);
     final shape = _validatedReceiptShape(event, payload, requireOpenCover: true);
+    final rateAt = ZarTx16Conversion.requireRateTime(payload['agreedRateAt']);
+    ZarTx16Conversion.requireRateNotAfter(rateAt, event.effectiveAt);
     final agreementId = '${payload['agreementEventId'] ?? ''}'.trim();
     if (agreementId.isNotEmpty) {
       final agreement = store.events[agreementId];
@@ -85,6 +82,9 @@ class ZarTx16ConversionPosting {
           agreement.economicType !=
               ZarSettlementEconomicType.fxArConversionAgreement) {
         throw const FormatException('توافق اصلی تبدیل یافت نشد.');
+      }
+      if (event.effectiveAt.toUtc().isBefore(agreement.effectiveAt.toUtc())) {
+        throw const FormatException('دریافت پیوندی قبل از توافق مجاز نیست.');
       }
       final sealed = store.eventCommandPayloads[agreementId];
       if (sealed == null) {
@@ -97,6 +97,20 @@ class ZarTx16ConversionPosting {
           'equivalentToman': shape.equivalent.toString(),
         },
       );
+      for (final existing in store.events.values) {
+        if (existing.eventId == event.eventId) continue;
+        if (existing.economicType !=
+            ZarSettlementEconomicType.fxArConversionReceipt) {
+          continue;
+        }
+        final prior = store.eventCommandPayloads[existing.eventId];
+        if (prior != null &&
+            '${prior['agreementEventId'] ?? ''}'.trim() == agreementId) {
+          throw const FormatException(
+            'توافق مهرشده قبلاً با دریافت دیگری مصرف شده است.',
+          );
+        }
+      }
     }
 
     final fx = store.requireRole(ZarAccountSystemRole.inventoryFx);
@@ -184,6 +198,9 @@ class ZarTx16ConversionPosting {
         ZarSettlementEconomicType.fxArConversionReceipt) {
       throw const FormatException('فقط دریافت تأییدشده تبدیل قابل برگشت است.');
     }
+    if (event.effectiveAt.toUtc().isBefore(original.effectiveAt.toUtc())) {
+      throw const FormatException('برگشت قبل از دریافت اصلی مجاز نیست.');
+    }
     for (final existing in store.events.values) {
       if (existing.economicType !=
           ZarSettlementEconomicType.fxArConversionReceiptReversal) {
@@ -218,6 +235,19 @@ class ZarTx16ConversionPosting {
     final cashboxId = '${originalPayload['cashboxId'] ?? ''}'.trim();
     final personId = '${originalPayload['personId'] ?? ''}'.trim();
     final obligationId = '${originalPayload['obligationId'] ?? ''}'.trim();
+    final originalMove = ZarTx16Conversion.fxMovementForEvent(
+      store,
+      originalId,
+      asset.key,
+    );
+    if (originalMove == null ||
+        originalMove.cashboxId != cashboxId ||
+        originalMove.ownership != ZarOwnershipKind.owned ||
+        originalMove.quantityDelta != qty) {
+      throw const FormatException(
+        'صندوق، مالکیت یا مقدار اصلی دریافت برای برگشت قابل اثبات نیست.',
+      );
+    }
     final target = store.obligations[obligationId];
     if (target == null ||
         target.workspaceId != event.workspaceId ||
@@ -318,7 +348,8 @@ class ZarTx16ConversionPosting {
       throw const FormatException('بانک ارزی در این دامنه معوق است.');
     }
     ZarTx16Conversion.rejectAutoRate(payload);
-    ZarTx16Conversion.requireRateTime(payload['agreedRateAt']);
+    final rateAt = ZarTx16Conversion.requireRateTime(payload['agreedRateAt']);
+    ZarTx16Conversion.requireRateNotAfter(rateAt, event.effectiveAt);
     final personId = '${payload['personId'] ?? ''}'.trim();
     final cashboxId = '${payload['cashboxId'] ?? ''}'.trim();
     final obligationId = '${payload['obligationId'] ?? ''}'.trim();
@@ -328,10 +359,14 @@ class ZarTx16ConversionPosting {
       );
     }
     store.requireRole(ZarAccountSystemRole.cashbox(cashboxId));
+    final quantity = ZarTx16Conversion.requireCanonicalFxQuantity(
+      assetIdentityKey: '${payload['assetIdentityKey'] ?? ''}',
+      quantity: '${payload['quantity'] ?? ''}',
+      unit: payload['unit'] ?? payload['quantityUnit'],
+    );
     final asset = ZarTx16Conversion.requireEligibleFx(
       '${payload['assetIdentityKey'] ?? ''}',
     );
-    final quantity = '${payload['quantity'] ?? ''}'.trim();
     final equivalent = ZarTx16Conversion.requireMatchingEquivalent(
       quantity: quantity,
       agreedRateToman: '${payload['agreedRateToman'] ?? ''}',

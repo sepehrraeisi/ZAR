@@ -2134,6 +2134,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         cashboxes: _store.cashboxes,
         preferredCashboxId: preferredCashboxId,
         balanceFor: _personBalanceFor,
+        tx16ObligationRemainingFor: (personId, obligationId) {
+          final repo = _accountingRepo;
+          if (repo == null || !repo.isReady) return null;
+          final obligation = repo.memoryStore.obligations[obligationId];
+          if (obligation == null || obligation.personId != personId) return null;
+          return obligation.remainingQuantity;
+        },
         deals: _store.deals,
         initialOperation: initialOperation,
         initialAsset: resolvedAsset,

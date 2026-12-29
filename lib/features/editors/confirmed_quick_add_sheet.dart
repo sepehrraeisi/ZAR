@@ -37,6 +37,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.initialPersonId,
     this.initialDate,
     this.balanceFor,
+    this.tx16ObligationRemainingFor,
     this.deals = const [],
     this.cashboxes = const [],
     this.preferredCashboxId,
@@ -60,6 +61,8 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final String? initialPersonId;
   final Jalali? initialDate;
   final ZarCustomerOperationalBalance? Function(String personId)? balanceFor;
+  final String? Function(String personId, String obligationId)?
+  tx16ObligationRemainingFor;
   final List<ZarDeal> deals;
   final List<ZarCashbox> cashboxes;
 
@@ -678,6 +681,16 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
+    if (_showTx16ConversionFields && _tx16Cash.text.trim().isNotEmpty) {
+      final cash = normalizeDecimal(_tx16Cash.text.trim());
+      if (cash.contains('.') &&
+          RegExp(r'[1-9]').hasMatch(cash.split('.').last)) {
+        setState(() {
+          _error = 'جزء نقد تومانی کسری رد شد.';
+        });
+        return;
+      }
+    }
     if ((_isSilver || _isJewelry || _isManufactured) &&
         (_operation == 'خرید' || _operation == 'فروش') &&
         _agreedConsideration.text.trim().isNotEmpty) {
@@ -779,7 +792,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           : _tx16RateAt.text.trim(),
       tx16TomanCashAmount: _tx16Cash.text.trim().isEmpty
           ? null
-          : normalizeDecimal(_tx16Cash.text.trim()).split('.').first,
+          : normalizeDecimal(_tx16Cash.text.trim()),
       tx16ConfirmReceipt: _tx16ConfirmReceipt,
       jewelryPieceId: _isJewelry ? _fineness.text.trim() : null,
       jewelryMetalNetGrams: _isJewelry ? _jewelryMetal.text.trim() : null,
@@ -981,30 +994,36 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       } on FormatException {
         equivalent = '';
       }
-      final balance = _person == null
+      final selectedRemaining = _person == null
           ? null
-          : widget.balanceFor?.call(_person!.id);
-      if (balance != null && equivalent.isNotEmpty) {
+          : widget.tx16ObligationRemainingFor?.call(
+              _person!.id,
+              _tx16ObligationId.text.trim(),
+            );
+      if (selectedRemaining != null &&
+          selectedRemaining.trim().isNotEmpty &&
+          equivalent.isNotEmpty) {
         var cashPart = BigInt.zero;
         if (_tx16Cash.text.trim().isNotEmpty) {
-          cashPart = BigInt.parse(
-            normalizeDecimal(_tx16Cash.text.trim()).split('.').first,
+          cashPart = ZarTx16Conversion.optionalTomanCash(
+            normalizeDecimal(_tx16Cash.text.trim()),
           );
         }
         final after =
-            balance.receivableToman - BigInt.parse(equivalent) - cashPart;
+            BigInt.parse(selectedRemaining) - BigInt.parse(equivalent) - cashPart;
         remaining = after < BigInt.zero
             ? 'ناموجود'
             : toPersianNumberText(after.toString());
       }
       return '${_person!.name}\nطلب تومانی: ${_tx16ObligationId.text.trim()}\n'
-          'ارز: ${zarCurrencyCodeLabel(_currencyCode)}\n'
+          'مانده طلب انتخاب‌شده: ${selectedRemaining == null || selectedRemaining.trim().isEmpty ? 'ناموجود' : toPersianNumberText(selectedRemaining)}'
+          '\nارز: ${zarCurrencyCodeLabel(_currencyCode)}\n'
           'مقدار: ${toPersianDigits(qty)}\n'
           'نرخ توافقی: ${toPersianDigits(rate)}\n'
           'زمان توافق: ${_tx16RateAt.text.trim()}\n'
           'معادل توافقی: ${equivalent.isEmpty ? 'ناموجود' : toPersianNumberText(equivalent)} تومان'
-          '${_tx16Cash.text.trim().isEmpty ? '' : '\nنقد تومانی: ${toPersianNumberText(normalizeDecimal(_tx16Cash.text.trim()).split('.').first)}'}'
-          '${remaining.isEmpty ? '' : '\nمانده طلب: $remaining'}'
+          '${_tx16Cash.text.trim().isEmpty ? '' : '\nنقد تومانی: ${toPersianNumberText(normalizeDecimal(_tx16Cash.text.trim()))}'}'
+          '${remaining.isEmpty ? '' : '\nمانده طلب پس از دریافت: $remaining'}'
           '\nتأیید دریافت واقعی ارز';
     }
     final unit = _isWeightMetal

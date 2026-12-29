@@ -344,6 +344,9 @@ void main() {
     );
     expect(personT1.textFa.contains('مانده 100000000'), isTrue);
     expect(personT2.textFa.contains('مانده 40000000'), isTrue);
+    expect(personT1.textFa.contains('currency:USD 400'), isTrue);
+    expect(personT1.textFa.contains('بهای تاریخی 40000000'), isTrue);
+    expect(personT1.textFa.contains('currency:USD 400 · قطعی 400 · بهای تاریخی 100000000'), isFalse);
   });
 
   test('TX16-B atomic mixed Toman cash plus FX receipt', () async {
@@ -1297,5 +1300,895 @@ void main() {
     expect(find.byKey(const ValueKey('tx16-toman-cash')), findsOneWidget);
     expect(find.byKey(const ValueKey('tx16-confirm-receipt')), findsOneWidget);
     expect(find.text('توافق به‌تنهایی دریافت مالی نیست.'), findsOneWidget);
+  });
+
+  testWidgets('Quick Add sheet submits selected Toman AR through production bridge', (
+    tester,
+  ) async {
+    final h = await boot();
+    await seedOpening(h);
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(70000000),
+      actorId: actor,
+      effectiveAt: openAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx16-sheet-ar2',
+    );
+    final ars = h.repo.memoryStore.obligations.values
+        .where(
+          (o) =>
+              o.personId == person &&
+              o.isRecognizedReceivable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        )
+        .toList();
+    expect(ars, hasLength(2));
+    final selected = ars.first;
+    final other = ars.last;
+    h.db.rawDatabase.execute(
+      '''INSERT OR IGNORE INTO zar_people
+         (id, display_name, archived, created_at_micros, updated_at_micros, created_by)
+         VALUES (?, ?, 0, 1, 1, ?)''',
+      [person, person, actor],
+    );
+    QuickAddDraft? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              key: const ValueKey('open-tx16-quick-add-submit'),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      body: ConfirmedQuickAddSheet(
+                        people: [AppPerson(id: person, name: 'مشتری')],
+                        preferenceStore: InMemoryQuickEntryPreferenceStore(),
+                        initialOperation: 'دریافت',
+                        initialAsset: 'ارز',
+                        initialCurrencyCode: 'USD',
+                        initialPersonId: person,
+                        enabledTradingAssetLabels: const ['ارز'],
+                        tx16ObligationRemainingFor: (personId, obligationId) {
+                          final obligation =
+                              h.repo.memoryStore.obligations[obligationId];
+                          if (obligation == null ||
+                              obligation.personId != personId) {
+                            return null;
+                          }
+                          return obligation.remainingQuantity;
+                        },
+                        onSave: (draft) async {
+                          saved = draft;
+                          final posted = h.cmds.postQuickAdd(
+                            permissions: owner(),
+                            workspaceId: ws,
+                            opsDocumentId: 'qa-sheet',
+                            operation: draft.operation,
+                            assetLabel: draft.asset,
+                            personId: draft.personId,
+                            amount: draft.amount,
+                            currencyCode: draft.currencyCode,
+                            goldFineness: draft.goldFineness,
+                            totalToman: null,
+                            cashboxId: cash,
+                            actorId: actor,
+                            effectiveAt: tRecv,
+                            tx16ObligationId: draft.tx16ObligationId,
+                            tx16AgreedRateToman: draft.tx16AgreedRateToman,
+                            tx16AgreedRateAt: draft.tx16AgreedRateAt,
+                            tx16EquivalentToman: draft.tx16EquivalentToman,
+                            tx16TomanCashAmount: draft.tx16TomanCashAmount,
+                            tx16ConfirmReceipt: draft.tx16ConfirmReceipt,
+                          );
+                          if (!posted.allowed) {
+                            throw FormatException(posted.denialFa ?? 'denied');
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    tester.view.physicalSize = const Size(1200, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.tap(find.byKey(const ValueKey('open-tx16-quick-add-submit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'مقدار'), '200');
+    await tester.enterText(
+      find.byKey(const ValueKey('tx16-obligation-id')),
+      selected.obligationId,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('tx16-agreed-rate')),
+      '300000',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('tx16-agreed-rate-at')),
+      rateAt,
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('tx16-confirm-receipt')));
+    await tester.tap(find.byKey(const ValueKey('tx16-confirm-receipt')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ثبت دریافت ارز'));
+    await tester.tap(find.text('ثبت دریافت ارز'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مانده طلب انتخاب‌شده'), findsOneWidget);
+    await tester.tap(find.text('تأیید و ثبت'));
+    await tester.pumpAndSettle();
+    expect(saved, isNotNull);
+    expect(saved!.tx16ObligationId, selected.obligationId);
+    expect(saved!.tx16ConfirmReceipt, isTrue);
+    expect(saved!.tx16TomanCashAmount, isNull);
+    h.repo.rehydrateFromSqlite();
+    expect(
+      BigInt.parse(
+        h.repo.memoryStore.obligations[selected.obligationId]!.remainingQuantity,
+      ),
+      BigInt.parse(selected.remainingQuantity) - BigInt.from(60000000),
+    );
+    expect(
+      h.repo.memoryStore.obligations[other.obligationId]!.remainingQuantity,
+      other.remainingQuantity,
+    );
+  });
+
+  test('TX16-R1 eligibility, scale, and confirmation fail closed', () async {
+    final h = await boot();
+    await seedOpening(h);
+    final before = financialIdentity(h.db);
+    final ar = arId(h.repo);
+    Future<void> reject(Map<String, Object?> payload, String key) async {
+      final posted = h.cmds.postTx16(
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: payload,
+        effectiveAt: tRecv,
+        idempotencyKey: key,
+      );
+      expect(posted.allowed, isFalse, reason: key);
+      expect(financialIdentity(h.db), before);
+    }
+
+    await reject({
+      ...agreementPayload(
+        obligationId: ar,
+        asset: 'currency:ZZZ',
+        qty: '200',
+        rate: '300000',
+        equivalent: '60000000',
+      ),
+      'confirmed': true,
+    }, 'r1-zzz');
+    await reject({
+      ...agreementPayload(
+        obligationId: ar,
+        qty: '0.001',
+        rate: '300000',
+        equivalent: '300',
+      ),
+      'confirmed': true,
+    }, 'r1-scale');
+    await reject(agreementPayload(obligationId: ar), 'r1-missing-confirm');
+    await reject({
+      ...agreementPayload(obligationId: ar),
+      'confirmed': false,
+    }, 'r1-false');
+    await reject({
+      ...agreementPayload(obligationId: ar),
+      'confirmed': 'true',
+    }, 'r1-invalid');
+    await reject({
+      ...agreementPayload(obligationId: ar),
+      'confirmed': true,
+      'receiptState': 'pending',
+    }, 'r1-pending');
+    await reject({
+      ...agreementPayload(obligationId: ar, asset: 'gold:750'),
+      'confirmed': true,
+    }, 'r1-gold');
+    await reject({
+      ...agreementPayload(obligationId: ar),
+      'unit': 'mithqal',
+      'confirmed': true,
+    }, 'r1-unit');
+    await reject({
+      ...agreementPayload(
+        obligationId: ar,
+        qty: '0.01',
+        rate: '300050',
+        equivalent: null,
+      ),
+      'confirmed': true,
+    }, 'r1-n8');
+
+    final ok = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: ar),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r1-valid',
+    );
+    expect(ok.allowed, isTrue, reason: ok.denialFa);
+    expect(usdQty(h.repo), '600');
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar]!.remainingQuantity),
+      BigInt.from(40000000),
+    );
+  });
+
+  test('TX16-R2 chronology, sealed consumption, replay, reverse provenance', () async {
+    final h = await boot();
+    await seedOpening(h);
+    final firstAr = arId(h.repo);
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(50000000),
+      actorId: actor,
+      effectiveAt: openAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx16-r2-ar2',
+    );
+    final agree = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionAgreement,
+      payload: agreementPayload(
+        obligationId: firstAr,
+        qty: '50',
+        equivalent: '15000000',
+      ),
+      effectiveAt: tRecv,
+      idempotencyKey: 'r2-agree',
+    );
+    expect(agree.allowed, isTrue, reason: agree.denialFa);
+    final beforeEarly = financialIdentity(h.db);
+    final early = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: firstAr,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree.value!.event.eventId,
+        'confirmed': true,
+      },
+      effectiveAt: tAgree,
+      idempotencyKey: 'r2-early',
+    );
+    expect(early.allowed, isFalse);
+    expect(financialIdentity(h.db), beforeEarly);
+
+    final futureRate = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: firstAr),
+        'agreedRateAt': tCollect.toIso8601String(),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r2-future-rate',
+    );
+    expect(futureRate.allowed, isFalse);
+
+    final first = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: firstAr,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree.value!.event.eventId,
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r2-first',
+    );
+    expect(first.allowed, isTrue, reason: first.denialFa);
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[firstAr]!.remainingQuantity),
+      BigInt.from(85000000),
+    );
+    final afterFirst = financialIdentity(h.db);
+    final reuse = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: firstAr,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree.value!.event.eventId,
+        'confirmed': true,
+      },
+      effectiveAt: tCollect,
+      idempotencyKey: 'r2-reuse',
+    );
+    expect(reuse.allowed, isFalse);
+    expect(financialIdentity(h.db), afterFirst);
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[firstAr]!.remainingQuantity),
+      BigInt.from(85000000),
+    );
+
+    final replay = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: firstAr,
+          qty: '50',
+          equivalent: '15000000',
+        ),
+        'agreementEventId': agree.value!.event.eventId,
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r2-first',
+    );
+    expect(replay.allowed, isTrue);
+    expect(replay.value!.replayed, isTrue);
+    expect(financialIdentity(h.db), afterFirst);
+
+    final earlyRev = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': first.value!.event.eventId},
+      effectiveAt: tAgree,
+      idempotencyKey: 'r2-early-rev',
+    );
+    expect(earlyRev.allowed, isFalse);
+    expect(financialIdentity(h.db), afterFirst);
+
+    final legalRev = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': first.value!.event.eventId},
+      effectiveAt: tCollect,
+      idempotencyKey: 'r2-legal-rev',
+    );
+    expect(legalRev.allowed, isTrue, reason: legalRev.denialFa);
+    expect(usdQty(h.repo), '400');
+    expect(carrying(h.repo), BigInt.from(40000000));
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[firstAr]!.remainingQuantity),
+      BigInt.from(100000000),
+    );
+  });
+
+  test('TX16-R3 persisted lineage corruption fail closed', () async {
+    final h = await boot();
+    await seedOpening(h);
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: openAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx16-r3-ar2',
+    );
+    final ars = h.repo.memoryStore.obligations.values
+        .where(
+          (o) =>
+              o.personId == person &&
+              o.isRecognizedReceivable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        )
+        .toList();
+    expect(ars, hasLength(2));
+    final recv = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: ars.first.obligationId),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3-recv',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    final before = financialIdentity(h.db);
+    final otherAr = ars.last.obligationId;
+    final mutated = {
+      ...agreementPayload(obligationId: otherAr),
+      'confirmed': true,
+    };
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ?, payload_fingerprint = ? WHERE event_id = ?',
+      [
+        jsonEncode(mutated),
+        ZarCanonicalAccountingCommand.fingerprint(
+          workspaceId: ws,
+          economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+          effectiveAt: tRecv,
+          payload: mutated,
+        ),
+        recv.value!.event.eventId,
+      ],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(
+      () => ZarTx16Conversion.requirePersistedIntegrity(
+        h.repo.memoryStore,
+        h.repo.memoryStore.events[recv.value!.event.eventId]!,
+      ),
+      throwsFormatException,
+    );
+    final replay = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: ars.first.obligationId),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3-recv',
+    );
+    expect(replay.allowed, isFalse);
+    expect(replay.value?.replayed, isNot(true));
+    expect(usdQty(h.repo), '600');
+
+    final backup = h.db.exportBackup(ws);
+    expect(
+      () => h.db.restoreBackup(backup, targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    expect(usdQty(h.repo), '600');
+    expect(before, isNotEmpty);
+  });
+
+  test('TX16-R3 remaining lineage corruptions fail closed including gate off', () async {
+    Future<({dynamic h, String eventId})> postMixed() async {
+      final h = await boot();
+      await seedOpening(h);
+      final recv = h.cmds.postTx16(
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: {
+          ...agreementPayload(obligationId: arId(h.repo)),
+          'confirmed': true,
+          'tomanCashAmount': '10000000',
+        },
+        effectiveAt: tRecv,
+        idempotencyKey: 'r3-extra',
+      );
+      expect(recv.allowed, isTrue, reason: recv.denialFa);
+      return (h: h, eventId: recv.value!.event.eventId);
+    }
+
+    Future<void> expectCorrupt(dynamic h, String eventId) async {
+      h.repo.rehydrateFromSqlite();
+      expect(
+        () => ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore),
+        throwsFormatException,
+      );
+      expect(
+        () => h.db.restoreBackup(h.db.exportBackup(ws), targetWorkspaceId: ws),
+        throwsFormatException,
+      );
+    }
+
+    final agreeCase = await postMixed();
+    final agreePayload = {
+      ...agreementPayload(obligationId: arId(agreeCase.h.repo)),
+      'confirmed': true,
+      'tomanCashAmount': '10000000',
+      'agreementEventId': 'forged-agreement',
+    };
+    agreeCase.h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ?, payload_fingerprint = ? WHERE event_id = ?',
+      [
+        jsonEncode(agreePayload),
+        ZarCanonicalAccountingCommand.fingerprint(
+          workspaceId: ws,
+          economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+          effectiveAt: tRecv,
+          payload: agreePayload,
+        ),
+        agreeCase.eventId,
+      ],
+    );
+    await expectCorrupt(agreeCase.h, agreeCase.eventId);
+
+    final missingFul = await postMixed();
+    missingFul.h.db.rawDatabase.execute(
+      'DELETE FROM zar_acct_obligation_fulfilments WHERE event_id = ?',
+      [missingFul.eventId],
+    );
+    await expectCorrupt(missingFul.h, missingFul.eventId);
+
+    final dupFul = await postMixed();
+    dupFul.h.db.rawDatabase.execute(
+      '''INSERT INTO zar_acct_obligation_fulfilments(
+           fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
+         )
+         SELECT fulfilment_id || '-dup', obligation_id, workspace_id, event_id, quantity, at, payload_json
+         FROM zar_acct_obligation_fulfilments WHERE event_id = ?''',
+      [dupFul.eventId],
+    );
+    await expectCorrupt(dupFul.h, dupFul.eventId);
+
+    final personCase = await postMixed();
+    final personPayload = {
+      ...agreementPayload(obligationId: arId(personCase.h.repo)),
+      'confirmed': true,
+      'tomanCashAmount': '10000000',
+      'personId': 'OTHER',
+    };
+    personCase.h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ?, payload_fingerprint = ? WHERE event_id = ?',
+      [
+        jsonEncode(personPayload),
+        ZarCanonicalAccountingCommand.fingerprint(
+          workspaceId: ws,
+          economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+          effectiveAt: tRecv,
+          payload: personPayload,
+        ),
+        personCase.eventId,
+      ],
+    );
+    await expectCorrupt(personCase.h, personCase.eventId);
+
+    final cashMove = await postMixed();
+    cashMove.h.db.rawDatabase.execute(
+      '''UPDATE zar_acct_movements SET quantity_delta = ?
+         WHERE event_id = ? AND asset_identity_key = ?''',
+      ['999', cashMove.eventId, 'currency:TOMAN'],
+    );
+    await expectCorrupt(cashMove.h, cashMove.eventId);
+
+    final journalCase = await postMixed();
+    final journalId = journalCase.h.repo.memoryStore.journals.values
+        .singleWhere((j) => j.eventId == journalCase.eventId)
+        .journalId;
+    journalCase.h.db.rawDatabase.execute(
+      '''UPDATE zar_acct_journal_lines SET account_id = ?
+         WHERE journal_id = ? AND debit_toman > 0 AND account_id LIKE ?''',
+      ['acct-1500', journalId, '%1300'],
+    );
+    await expectCorrupt(journalCase.h, journalCase.eventId);
+
+    final fpCase = await postMixed();
+    final fpPayload = {
+      ...agreementPayload(obligationId: arId(fpCase.h.repo)),
+      'confirmed': true,
+      'tomanCashAmount': '10000000',
+      'equivalentToman': '1',
+    };
+    fpCase.h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+      [jsonEncode(fpPayload), fpCase.eventId],
+    );
+    await expectCorrupt(fpCase.h, fpCase.eventId);
+
+    final gateOff = await postMixed();
+    ZarAccountingFeatureFlags.fxArConversionSettlementEnabled = false;
+    final gatePayload = {
+      ...agreementPayload(obligationId: arId(gateOff.h.repo)),
+      'confirmed': true,
+      'tomanCashAmount': '10000000',
+      'quantity': '1',
+    };
+    gateOff.h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+      [jsonEncode(gatePayload), gateOff.eventId],
+    );
+    await expectCorrupt(gateOff.h, gateOff.eventId);
+    ZarAccountingFeatureFlags.enableFxArConversionForIsolatedTests();
+
+    final revCase = await boot();
+    await seedOpening(revCase);
+    final recv = revCase.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: arId(revCase.repo)),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3-rev-src',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    final rev = revCase.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': recv.value!.event.eventId},
+      effectiveAt: tCollect,
+      idempotencyKey: 'r3-rev',
+    );
+    expect(rev.allowed, isTrue, reason: rev.denialFa);
+    revCase.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET payload_json = ? WHERE event_id = ?',
+      [
+        jsonEncode({'originalEventId': 'missing-original'}),
+        rev.value!.event.eventId,
+      ],
+    );
+    await expectCorrupt(revCase, rev.value!.event.eventId);
+  });
+
+  test('TX16-R4 Quick Add selects one Toman AR and rejects fractional cash', () async {
+    final h = await boot();
+    await seedOpening(h);
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(70000000),
+      actorId: actor,
+      effectiveAt: openAt.add(const Duration(minutes: 3)),
+      idempotencyKey: 'tx16-r4-ar2',
+    );
+    final buy = h.cmds.postPurchaseAgreement(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      asset: ZarAssetIdentity.currency('USD'),
+      quantity: '25',
+      amountToman: BigInt.from(7500000),
+      actorId: actor,
+      effectiveAt: tAgree,
+      tradeId: 'usd-r4',
+      idempotencyKey: 'tx16-r4-usd-buy',
+    );
+    expect(buy.allowed, isTrue, reason: buy.denialFa);
+    final ars = h.repo.memoryStore.obligations.values
+        .where(
+          (o) =>
+              o.personId == person &&
+              o.isRecognizedReceivable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        )
+        .toList();
+    expect(ars.length, 2);
+    final selected = ars.first;
+    final other = ars.last;
+    final usdObl = h.repo.memoryStore.obligations.values.singleWhere(
+      (o) =>
+          o.personId == person &&
+          o.assetIdentity.key == 'currency:USD' &&
+          o.direction == ZarObligationDirection.receive,
+    );
+    final usdBefore = usdObl.remainingQuantity;
+    final otherBefore = other.remainingQuantity;
+    final selectedBefore = selected.remainingQuantity;
+    final ambiguous = h.cmds.postQuickAdd(
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'qa-r4-amb',
+      operation: 'دریافت',
+      assetLabel: 'ارز',
+      personId: person,
+      amount: '200',
+      currencyCode: 'USD',
+      goldFineness: null,
+      totalToman: null,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: tRecv,
+      tx16AgreedRateToman: '300000',
+      tx16ConfirmReceipt: false,
+    );
+    expect(ambiguous.allowed, isFalse);
+    final fractional = h.cmds.postQuickAdd(
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'qa-r4-frac',
+      operation: 'دریافت',
+      assetLabel: 'ارز',
+      personId: person,
+      amount: '10',
+      currencyCode: 'USD',
+      goldFineness: null,
+      totalToman: null,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: tRecv,
+      tx16ObligationId: selected.obligationId,
+      tx16AgreedRateToman: '300000',
+      tx16AgreedRateAt: rateAt,
+      tx16TomanCashAmount: '10000000.5',
+      tx16ConfirmReceipt: true,
+    );
+    expect(fractional.allowed, isFalse);
+    expect(selected.remainingQuantity, selectedBefore);
+
+    final posted = h.cmds.postQuickAdd(
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'qa-r4',
+      operation: 'دریافت',
+      assetLabel: 'ارز',
+      personId: person,
+      amount: '200',
+      currencyCode: 'USD',
+      goldFineness: null,
+      totalToman: null,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: tRecv,
+      tx16ObligationId: selected.obligationId,
+      tx16AgreedRateToman: '300000',
+      tx16AgreedRateAt: rateAt,
+      tx16EquivalentToman: '60000000',
+      tx16ConfirmReceipt: true,
+    );
+    expect(posted.allowed, isTrue, reason: posted.denialFa);
+    h.repo.rehydrateFromSqlite();
+    expect(
+      BigInt.parse(
+        h.repo.memoryStore.obligations[selected.obligationId]!.remainingQuantity,
+      ),
+      BigInt.parse(selectedBefore) - BigInt.from(60000000),
+    );
+    expect(
+      h.repo.memoryStore.obligations[other.obligationId]!.remainingQuantity,
+      otherBefore,
+    );
+    expect(
+      h.repo.memoryStore.obligations[usdObl.obligationId]!.remainingQuantity,
+      usdBefore,
+    );
+
+    final native = h.cmds.postQuickAdd(
+      permissions: owner(),
+      workspaceId: ws,
+      opsDocumentId: 'qa-r4-native',
+      operation: 'دریافت',
+      assetLabel: 'ارز',
+      personId: person,
+      amount: '5',
+      currencyCode: 'USD',
+      goldFineness: null,
+      totalToman: null,
+      cashboxId: cash,
+      actorId: actor,
+      effectiveAt: tCollect,
+    );
+    expect(native.allowed, isTrue, reason: native.denialFa);
+    expect(
+      h.repo.memoryStore.obligations[usdObl.obligationId]!.remainingQuantity,
+      '20',
+    );
+  });
+
+  test('TX16-R5 historical cutoff, reversal labels, fulfilled agreement', () async {
+    final h = await boot();
+    await seedOpening(h);
+    final agree = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionAgreement,
+      payload: agreementPayload(obligationId: arId(h.repo)),
+      effectiveAt: tAgree,
+      idempotencyKey: 'r5-agree',
+    );
+    expect(agree.allowed, isTrue, reason: agree.denialFa);
+    final pending = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      asOf: tAgree,
+    );
+    expect(pending.textFa.contains('توافق در انتظار'), isTrue);
+    final recv = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: arId(h.repo)),
+        'agreementEventId': agree.value!.event.eventId,
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r5-recv',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    final before = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      asOf: tAgree,
+    );
+    expect(before.textFa.contains('currency:USD 400'), isTrue);
+    expect(before.textFa.contains('بهای تاریخی 40000000'), isTrue);
+    expect(
+      before.textFa.contains('currency:USD 400') &&
+          before.textFa.contains('بهای تاریخی 100000000'),
+      isFalse,
+    );
+    final after = ZarTx16ProductionConsumers.home(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+    );
+    expect(after.textFa.contains('توافق دریافت‌شده'), isTrue);
+    expect(after.textFa.contains('توافق در انتظار'), isFalse);
+    final rev = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': recv.value!.event.eventId},
+      effectiveAt: tCollect,
+      idempotencyKey: 'r5-rev',
+    );
+    expect(rev.allowed, isTrue, reason: rev.denialFa);
+    final earlier = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      asOf: tRecv,
+    );
+    expect(earlier.textFa.contains('برگشت‌شده'), isFalse);
+    expect(earlier.textFa.contains('برگشت دریافت'), isFalse);
+    expect(earlier.textFa.contains('دریافت تأییدشده'), isTrue);
+    final now = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+    );
+    expect(now.textFa.contains('برگشت دریافت'), isTrue);
+    expect(now.textFa.contains('دریافت تأییدشده برگشت‌شده'), isTrue);
+    expect(now.textFa.contains('دریافت تأییدشده · قطعی'), isFalse);
+    final restrictedSnap = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: restricted(),
+      workspaceId: ws,
+      actorId: actor,
+    );
+    expect(restrictedSnap.textFa.contains('300000'), isFalse);
+    expect(restrictedSnap.textFa.contains('بهای تاریخی'), isFalse);
   });
 }

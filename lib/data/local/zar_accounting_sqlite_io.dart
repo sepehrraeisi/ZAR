@@ -996,6 +996,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       backup,
       workspaceId: targetWorkspaceId,
     );
+    _assertTx16SnapshotIntegrity(backup, workspaceId: targetWorkspaceId);
     _validateCoinInventoryAgainstCostLayers(
       backup,
       workspaceId: targetWorkspaceId,
@@ -1040,6 +1041,7 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       _validateDurableJewelryInventoryCostAndGl(targetWorkspaceId);
       _validateDurableE2hInstruments(targetWorkspaceId);
       _assertDurableTx14Lineage(targetWorkspaceId);
+      _assertDurableTx16Lineage(targetWorkspaceId);
       // Pending outbox policy: acknowledged receipts stay acknowledged;
       // pending events remain pending and must not auto-repost.
       _db.execute('COMMIT');
@@ -3878,10 +3880,13 @@ WHERE account_id IN (
             'خروج ارز معلق بدون لایه بهای معتبر رد شد ($key).',
           );
         }
-        if (type == 'purchaseReturn') {
+        if (type == 'purchaseReturn' ||
+            type == 'fxArConversionReceiptReversal') {
           if (!sawInv || invNet >= BigInt.zero) {
             throw FormatException(
-              'برگشت خرید ارز بدون بهای اصلی قابل اثبات نیست ($key).',
+              type == 'fxArConversionReceiptReversal'
+                  ? 'برگشت دریافت تبدیل بدون بهای توافقی اصلی قابل اثبات نیست ($key).'
+                  : 'برگشت خرید ارز بدون بهای اصلی قابل اثبات نیست ($key).',
             );
           }
           final nextQty = ZarExactDecimal.parse(
@@ -3890,7 +3895,9 @@ WHERE account_id IN (
           final nextCarry = layer.carryingCostToman + invNet;
           if (nextQty.unscaled < BigInt.zero || nextCarry < BigInt.zero) {
             throw FormatException(
-              'برگشت خرید ارز لایه را نامعتبر می‌کند ($key).',
+              type == 'fxArConversionReceiptReversal'
+                  ? 'برگشت دریافت تبدیل لایه را نامعتبر می‌کند ($key).'
+                  : 'برگشت خرید ارز لایه را نامعتبر می‌کند ($key).',
             );
           }
           layer.remainingQuantity = nextQty.toString();
@@ -8667,6 +8674,7 @@ WHERE obligation_id = ? AND workspace_id = ?
         eventMap: c3EventMap,
       );
       _assertDurableTx14Lineage(workspaceId);
+      _assertDurableTx16Lineage(workspaceId);
       final serverStocktakeByKey = <String, ZarStocktakeObservation>{};
       for (final raw
           in (server['stocktakeObservations'] as List?) ?? const []) {
@@ -12796,167 +12804,233 @@ WHERE workspace_id = ? AND idempotency_key = ?
     ZarTx16Conversion.requirePersistedIntegrity(store, event);
   }
 
+  void _assertDurableTx16Lineage(String workspaceId) {
+    if (!_workspaceHasTx16Lineage(workspaceId)) return;
+    final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
+    hydrateInto(store);
+    ZarTx16Conversion.assertSnapshotIntegrity(store);
+  }
+
+  bool _workspaceHasTx16Lineage(String workspaceId) {
+    final events = _db.select(
+      'SELECT economic_type FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in events) {
+      if (ZarTx16Conversion.isTypeName('${row['economic_type'] ?? ''}')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   void _assertTx16SnapshotIntegrity(
     Map<String, Object?> backup, {
     required String workspaceId,
   }) {
-    final eventRows =
-        ((backup['events'] as Map?)?['rows'] as List?) ?? const [];
-    final journalRows =
-        ((backup['journals'] as Map?)?['rows'] as List?) ?? const [];
-    final movementRows =
-        ((backup['movements'] as Map?)?['rows'] as List?) ?? const [];
-    final lineRows = ((backup['lines'] as Map?)?['rows'] as List?) ??
-        ((backup['journalLines'] as Map?)?['rows'] as List?) ??
-        const [];
-    for (final raw in eventRows) {
-      final row = Map<String, Object?>.from(raw as Map);
-      final type = '${row['economic_type'] ?? row['economicType'] ?? ''}';
-      if (!ZarTx16Conversion.isTypeName(type)) continue;
-      final payload = Map<String, Object?>.from(
-        jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+    final hasTx16 = _backupRows(backup, 'events').any((r) {
+      final type = '${r['economic_type'] ?? r['economicType'] ?? ''}';
+      return ZarTx16Conversion.isTypeName(type);
+    });
+    if (!hasTx16) return;
+    final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
+    _hydrateBackupMapsIntoStore(store, backup);
+    ZarTx16Conversion.assertSnapshotIntegrity(store);
+  }
+
+  List<Map<String, Object?>> _backupRows(Map<String, Object?> backup, String key) {
+    final block = backup[key];
+    if (block is Map && block['rows'] is List) {
+      return [
+        for (final raw in block['rows'] as List)
+          if (raw is Map) Map<String, Object?>.from(raw),
+      ];
+    }
+    if (block is List) {
+      return [
+        for (final raw in block)
+          if (raw is Map) Map<String, Object?>.from(raw),
+      ];
+    }
+    return const [];
+  }
+
+  int _asIntFlag(Object? raw) {
+    if (raw == true || raw == 1 || raw == '1') return 1;
+    return 0;
+  }
+
+  void _hydrateBackupMapsIntoStore(
+    ZarAccountingLedgerStore store,
+    Map<String, Object?> backup,
+  ) {
+    final ws = store.workspaceId;
+    for (final r in _backupRows(backup, 'accounts')) {
+      final accountId = '${r['account_id'] ?? r['accountId'] ?? ''}';
+      if (accountId.isEmpty) continue;
+      store.accounts[accountId] = ZarAccount(
+        accountId: accountId,
+        workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
+        code: '${r['code'] ?? accountId}',
+        name: '${r['name'] ?? accountId}',
+        accountType: ZarAccountType.values.byName(
+          '${r['account_type'] ?? r['accountType'] ?? 'asset'}',
+        ),
+        normalBalance: ZarNormalBalance.values.byName(
+          '${r['normal_balance'] ?? r['normalBalance'] ?? 'debit'}',
+        ),
+        parentAccountId: r['parent_account_id'] as String? ??
+            r['parentAccountId'] as String?,
+        controlAccount: _asIntFlag(r['control_account'] ?? r['controlAccount']) ==
+            1,
+        systemRole: r['system_role'] as String? ?? r['systemRole'] as String?,
+        postingAllowed:
+            _asIntFlag(r['posting_allowed'] ?? r['postingAllowed'] ?? 1) == 1 ||
+            r['posting_allowed'] == null && r['postingAllowed'] == null,
+        active: _asIntFlag(r['active'] ?? 1) == 1 || r['active'] == null,
       );
-      final eventId = '${row['event_id'] ?? row['eventId'] ?? ''}';
-      if (type == ZarSettlementEconomicType.fxArConversionAgreement.name) {
-        ZarTx16Conversion.rejectAutoRate(payload);
-        ZarTx16Conversion.requireRateTime(payload['agreedRateAt']);
-        ZarTx16Conversion.requireMatchingEquivalent(
-          quantity: '${payload['quantity'] ?? ''}',
-          agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
-          claimedEquivalent: payload['equivalentToman'],
-        );
-        final hasJournal = journalRows.any((j) {
-          final map = Map<String, Object?>.from(j as Map);
-          return '${map['event_id'] ?? map['eventId'] ?? ''}' == eventId;
-        });
-        final hasMove = movementRows.any((m) {
-          final map = Map<String, Object?>.from(m as Map);
-          return '${map['event_id'] ?? map['eventId'] ?? ''}' == eventId;
-        });
-        if (hasJournal || hasMove) {
-          throw const FormatException(
-            'توافق تبدیل نباید سند یا گردش مالی داشته باشد.',
-          );
-        }
-        continue;
-      }
-      if (type == ZarSettlementEconomicType.fxArConversionReceipt.name) {
-        final equivalent = ZarTx16Conversion.requireMatchingEquivalent(
-          quantity: '${payload['quantity'] ?? ''}',
-          agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
-          claimedEquivalent: payload['equivalentToman'],
-        );
-        final cash = ZarTx16Conversion.optionalTomanCash(
-          payload['tomanCashAmount'],
-        );
-        final journals = [
-          for (final j in journalRows)
-            if ('${Map<String, Object?>.from(j as Map)['event_id'] ?? Map<String, Object?>.from(j)['eventId'] ?? ''}' ==
-                eventId)
-              Map<String, Object?>.from(j),
-        ];
-        if (journals.length != 1) {
-          throw const FormatException('سند دریافت تبدیل در اسنپ‌شات موجود نیست.');
-        }
-        final journalId =
-            '${journals.single['journal_id'] ?? journals.single['journalId'] ?? ''}';
-        var fxDebit = BigInt.zero;
-        var arCredit = BigInt.zero;
-        for (final rawLine in lineRows) {
-          final line = Map<String, Object?>.from(rawLine as Map);
-          if ('${line['journal_id'] ?? line['journalId'] ?? ''}' != journalId) {
-            continue;
-          }
-          final accountId = '${line['account_id'] ?? line['accountId'] ?? ''}';
-          final debit = BigInt.parse(
-            '${line['debit_toman'] ?? line['debitToman'] ?? 0}',
-          );
-          final credit = BigInt.parse(
-            '${line['credit_toman'] ?? line['creditToman'] ?? 0}',
-          );
-          if (accountId.endsWith('1300') || accountId == 'acct-1300') {
-            fxDebit += debit;
-          }
-          if (accountId.endsWith('1500') || accountId == 'acct-1500') {
-            arCredit += credit;
-          }
-        }
-        if (fxDebit != equivalent) {
-          throw const FormatException(
-            'بهای توافقی دریافت ارز با سند ذخیره‌شده هم‌خوان نیست.',
-          );
-        }
-        if (arCredit != equivalent + cash) {
-          throw const FormatException(
-            'کاهش طلب با مبلغ توافقی دریافت هم‌خوان نیست.',
-          );
-        }
-      }
-      if (type ==
-          ZarSettlementEconomicType.fxArConversionReceiptReversal.name) {
-        final originalId = '${payload['originalEventId'] ?? ''}'.trim();
-        if (originalId.isEmpty) {
-          throw const FormatException('برگشت تبدیل به رویداد اصلی نیاز دارد.');
-        }
-        Map<String, Object?>? originalPayload;
-        for (final rawOriginal in eventRows) {
-          final originalRow = Map<String, Object?>.from(rawOriginal as Map);
-          final oid =
-              '${originalRow['event_id'] ?? originalRow['eventId'] ?? ''}';
-          if (oid != originalId) continue;
-          originalPayload = Map<String, Object?>.from(
-            jsonDecode('${originalRow['payload_json'] ?? '{}'}') as Map,
-          );
-          break;
-        }
-        if (originalPayload == null) {
-          throw const FormatException(
-            'رویداد اصلی دریافت تبدیل برای برگشت یافت نشد.',
-          );
-        }
-        final equivalent = ZarTx16Conversion.requireMatchingEquivalent(
-          quantity: '${originalPayload['quantity'] ?? ''}',
-          agreedRateToman: '${originalPayload['agreedRateToman'] ?? ''}',
-          claimedEquivalent: originalPayload['equivalentToman'],
-        );
-        final journals = [
-          for (final j in journalRows)
-            if ('${Map<String, Object?>.from(j as Map)['event_id'] ?? Map<String, Object?>.from(j)['eventId'] ?? ''}' ==
-                eventId)
-              Map<String, Object?>.from(j),
-        ];
-        if (journals.length != 1) {
-          throw const FormatException('سند برگشت تبدیل در اسنپ‌شات موجود نیست.');
-        }
-        final journalId =
-            '${journals.single['journal_id'] ?? journals.single['journalId'] ?? ''}';
-        var arDebit = BigInt.zero;
-        var fxCredit = BigInt.zero;
-        for (final rawLine in lineRows) {
-          final line = Map<String, Object?>.from(rawLine as Map);
-          if ('${line['journal_id'] ?? line['journalId'] ?? ''}' != journalId) {
-            continue;
-          }
-          final accountId = '${line['account_id'] ?? line['accountId'] ?? ''}';
-          final debit = BigInt.parse(
-            '${line['debit_toman'] ?? line['debitToman'] ?? 0}',
-          );
-          final credit = BigInt.parse(
-            '${line['credit_toman'] ?? line['creditToman'] ?? 0}',
-          );
-          if (accountId.endsWith('1500') || accountId == 'acct-1500') {
-            arDebit += debit;
-          }
-          if (accountId.endsWith('1300') || accountId == 'acct-1300') {
-            fxCredit += credit;
-          }
-        }
-        if (arDebit != equivalent || fxCredit != equivalent) {
-          throw const FormatException(
-            'برگشت باید بهای توافقی اصلی را حفظ کند.',
-          );
-        }
-      }
+    }
+    for (final r in _backupRows(backup, 'events')) {
+      final eventId = '${r['event_id'] ?? r['eventId'] ?? ''}';
+      if (eventId.isEmpty) continue;
+      final event = ZarAccountingEvent(
+        eventId: eventId,
+        workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
+        idempotencyKey: '${r['idempotency_key'] ?? r['idempotencyKey'] ?? eventId}',
+        payloadFingerprint:
+            '${r['payload_fingerprint'] ?? r['payloadFingerprint'] ?? ''}',
+        economicType: ZarSettlementEconomicType.values.byName(
+          '${r['economic_type'] ?? r['economicType'] ?? ''}',
+        ),
+        effectiveAt: DateTime.parse(
+          '${r['effective_at'] ?? r['effectiveAt']}',
+        ).toUtc(),
+        createdAt: DateTime.parse(
+          '${r['created_at'] ?? r['createdAt'] ?? r['effective_at'] ?? r['effectiveAt']}',
+        ).toUtc(),
+        actorId: '${r['actor_id'] ?? r['actorId'] ?? 'unknown'}',
+      );
+      store.events[event.eventId] = event;
+      final payloadRaw = r['payload_json'] ?? r['payloadJson'] ?? r['payload'];
+      final payload = payloadRaw is Map
+          ? Map<String, Object?>.from(payloadRaw)
+          : Map<String, Object?>.from(
+              jsonDecode('${payloadRaw ?? '{}'}') as Map,
+            );
+      store.rememberEventPayloadAuthority(event.eventId, payload);
+      store.eventSyncStatus[event.eventId] =
+          '${r['sync_status'] ?? r['syncStatus'] ?? ZarAccountingLedgerStore.syncAcknowledged}';
+    }
+    final linesByJournal = <String, List<ZarJournalLine>>{};
+    for (final r in _backupRows(backup, 'lines')) {
+      final jid = '${r['journal_id'] ?? r['journalId'] ?? ''}';
+      if (jid.isEmpty) continue;
+      linesByJournal.putIfAbsent(jid, () => []).add(
+        ZarJournalLine(
+          lineId: '${r['line_id'] ?? r['lineId'] ?? jid}',
+          accountId: '${r['account_id'] ?? r['accountId'] ?? ''}',
+          debitToman: BigInt.parse('${r['debit_toman'] ?? r['debitToman'] ?? 0}'),
+          creditToman: BigInt.parse(
+            '${r['credit_toman'] ?? r['creditToman'] ?? 0}',
+          ),
+          personId: r['person_id'] as String? ?? r['personId'] as String?,
+          cashboxId: r['cashbox_id'] as String? ?? r['cashboxId'] as String?,
+        ),
+      );
+    }
+    for (final r in _backupRows(backup, 'journals')) {
+      final jid = '${r['journal_id'] ?? r['journalId'] ?? ''}';
+      final lines = linesByJournal[jid] ?? const <ZarJournalLine>[];
+      if (jid.isEmpty || lines.isEmpty) continue;
+      store.journals[jid] = ZarJournalEntry(
+        journalId: jid,
+        workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
+        eventId: '${r['event_id'] ?? r['eventId'] ?? ''}',
+        documentNumber: '${r['document_number'] ?? r['documentNumber'] ?? jid}',
+        effectiveAt: DateTime.parse(
+          '${r['effective_at'] ?? r['effectiveAt']}',
+        ).toUtc(),
+        createdAt: DateTime.parse(
+          '${r['created_at'] ?? r['createdAt'] ?? r['effective_at'] ?? r['effectiveAt']}',
+        ).toUtc(),
+        periodId: '${r['period_id'] ?? r['periodId'] ?? 'period-open'}',
+        status: ZarJournalStatus.values.byName(
+          '${r['status'] ?? 'posted'}',
+        ),
+        policyVersion: '${r['policy_version'] ?? r['policyVersion'] ?? '1'}',
+        actorId: '${r['actor_id'] ?? r['actorId'] ?? 'unknown'}',
+        lines: List<ZarJournalLine>.unmodifiable(lines),
+      );
+    }
+    for (final r in _backupRows(backup, 'obligations')) {
+      final payloadRaw = r['payload_json'] ?? r['payloadJson'] ?? r['data'];
+      final payload = payloadRaw == null
+          ? <String, Object?>{}
+          : (payloadRaw is Map
+                ? Map<String, Object?>.from(payloadRaw)
+                : Map<String, Object?>.from(
+                    jsonDecode('$payloadRaw') as Map,
+                  ));
+      final map = <String, Object?>{
+        ...r,
+        ...payload,
+        'obligationId':
+            payload['obligationId'] ?? r['obligation_id'] ?? r['obligationId'],
+        'workspaceId':
+            payload['workspaceId'] ?? r['workspace_id'] ?? r['workspaceId'] ?? ws,
+        'eventId': payload['eventId'] ?? r['event_id'] ?? r['eventId'],
+        'personId': payload['personId'] ?? r['person_id'] ?? r['personId'],
+        'direction': payload['direction'] ?? r['direction'],
+        'assetIdentity': payload['assetIdentity'] ??
+            payload['assetIdentityKey'] ??
+            r['asset_identity_key'] ??
+            r['assetIdentityKey'] ??
+            r['assetIdentity'],
+        'originalQuantity': payload['originalQuantity'] ??
+            r['original_quantity'] ??
+            r['opened_quantity'] ??
+            r['originalQuantity'],
+        'remainingQuantity': payload['remainingQuantity'] ??
+            r['remaining_quantity'] ??
+            r['remainingQuantity'],
+        'openedAt': payload['openedAt'] ?? r['opened_at'] ?? r['openedAt'],
+        'unitLabel': payload['unitLabel'] ?? r['unit_label'] ?? r['unitLabel'] ?? 'unit',
+      };
+      if ('${map['obligationId'] ?? ''}'.trim().isEmpty) continue;
+      final obligation = ZarTradeObligation.fromMap(map);
+      store.obligations[obligation.obligationId] = obligation;
+    }
+    for (final r in _backupRows(backup, 'fulfilments')) {
+      store.obligationFulfilments.add(
+        ZarObligationFulfilment(
+          fulfilmentId: '${r['fulfilment_id'] ?? r['fulfilmentId'] ?? ''}',
+          obligationId: '${r['obligation_id'] ?? r['obligationId'] ?? ''}',
+          workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
+          eventId: '${r['event_id'] ?? r['eventId'] ?? ''}',
+          quantity: '${r['quantity'] ?? ''}',
+          at: DateTime.parse('${r['at'] ?? r['effectiveAt']}').toUtc(),
+        ),
+      );
+    }
+    for (final r in _backupRows(backup, 'movements')) {
+      final movementId = '${r['movement_id'] ?? r['movementId'] ?? ''}';
+      if (movementId.isEmpty) continue;
+      store.movements[movementId] = ZarPhysicalAssetMovement(
+        movementId: movementId,
+        workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
+        eventId: '${r['event_id'] ?? r['eventId'] ?? ''}',
+        cashboxId: '${r['cashbox_id'] ?? r['cashboxId'] ?? ''}',
+        assetIdentity: ZarAssetIdentity.parse(
+          '${r['asset_identity_key'] ?? r['assetIdentityKey'] ?? r['assetIdentity']}',
+        ),
+        quantityDelta: '${r['quantity_delta'] ?? r['quantityDelta'] ?? '0'}',
+        ownership: ZarOwnershipKind.values.byName(
+          '${r['ownership'] ?? 'owned'}',
+        ),
+        effectiveAt: DateTime.parse(
+          '${r['effective_at'] ?? r['effectiveAt']}',
+        ).toUtc(),
+      );
     }
   }
 }

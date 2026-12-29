@@ -2268,6 +2268,8 @@ function zarAccountingTx16Helpers() {
     requireCashbox: zarAccountingRequireCashbox,
     acquireCostLayer: zarAccountingAcquireCostLayerEffect,
     findCostLayer: zarAccountingFindCostLayer,
+    canonicalQuantity: zarAccountingCanonicalQuantity,
+    fingerprint: zarAccountingFingerprint,
   };
 }
 
@@ -5462,10 +5464,119 @@ function injectCorruption(e) {
     if (body.originalEventId !== undefined && body.originalEventId !== null) {
       payload.originalEventId = String(body.originalEventId);
     }
+    if (body.obligationId !== undefined && body.obligationId !== null) {
+      payload.obligationId = String(body.obligationId);
+    }
+    if (body.agreementEventId !== undefined && body.agreementEventId !== null) {
+      payload.agreementEventId = String(body.agreementEventId);
+    }
+    if (body.personId !== undefined && body.personId !== null) {
+      payload.personId = String(body.personId);
+    }
+    if (body.cashboxId !== undefined && body.cashboxId !== null) {
+      payload.cashboxId = String(body.cashboxId);
+    }
+    if (body.tomanCashAmount !== undefined && body.tomanCashAmount !== null) {
+      payload.tomanCashAmount = String(body.tomanCashAmount);
+    }
+    if (body.confirmed !== undefined) {
+      payload.confirmed = body.confirmed;
+    }
     data.payload = payload;
+    if (body.recomputeFingerprint === true) {
+      const envelope = {
+        schemaVersion: 'acct-cmd-v1',
+        workspaceId: String(workspaceId).trim(),
+        economicType: String(data.economicType || ''),
+        effectiveAt: String(data.effectiveAt || ''),
+        payload: payload,
+      };
+      const fp = zarAccountingFingerprint(envelope);
+      data.payloadFingerprint = fp;
+      row.set('payloadFingerprint', fp);
+    }
     row.set('data', data);
     const rev = Number(row.get('revision') || 1);
     row.set('revision', rev + 1);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'fulfilmentDelete') {
+    const fulfilmentId = String(body.fulfilmentId || '').trim();
+    if (!fulfilmentId) throw new BadRequestError('fulfilmentId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_fulfilments', fulfilmentId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('fulfilment not found in workspace.');
+    }
+    e.app.delete(row);
+    return e.json(200, { injected: true, kind: kind, id: fulfilmentId });
+  }
+  if (kind === 'fulfilmentDuplicate') {
+    const fulfilmentId = String(body.fulfilmentId || '').trim();
+    if (!fulfilmentId) throw new BadRequestError('fulfilmentId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_fulfilments', fulfilmentId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('fulfilment not found in workspace.');
+    }
+    const col = e.app.findCollectionByNameOrId('zar_accounting_fulfilments');
+    const dup = new Record(col);
+    dup.set('id', $security.randomString(15));
+    dup.set('workspace', workspaceId);
+    dup.set('data', zarAccountingPlainData(row.get('data')));
+    e.app.save(dup);
+    return e.json(200, { injected: true, kind: kind, id: dup.id });
+  }
+  if (kind === 'movement') {
+    const movementId = String(body.movementId || '').trim();
+    if (!movementId) throw new BadRequestError('movementId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_movements', movementId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('movement not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    if (body.quantityDelta !== undefined && body.quantityDelta !== null) {
+      data.quantityDelta = String(body.quantityDelta);
+    }
+    if (body.cashboxId !== undefined && body.cashboxId !== null) {
+      data.cashboxId = String(body.cashboxId);
+    }
+    row.set('data', data);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'journalLines') {
+    const journalId = String(body.journalId || '').trim();
+    if (!journalId) throw new BadRequestError('journalId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_journals', journalId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('journal not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    if (!Array.isArray(body.lines)) {
+      throw new BadRequestError('lines required.');
+    }
+    data.lines = body.lines;
+    row.set('data', data);
     e.app.save(row);
     return e.json(200, { injected: true, kind: kind, id: row.id });
   }

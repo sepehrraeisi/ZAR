@@ -225,11 +225,28 @@ class ZarQuickAddCanonicalBridge {
                       o.economicKind ==
                           ZarObligationEconomicKind.recognizedReceivable),
             );
-        if (openAr.isNotEmpty && !nativeOpen) {
-          if (openAr.length > 1 &&
-              (tx16ObligationId == null || tx16ObligationId.trim().isEmpty)) {
+        final conversionIntent =
+            tx16ConfirmReceipt == true ||
+            (tx16ObligationId ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateToman ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateAt ?? '').trim().isNotEmpty ||
+            (tx16AgreementEventId ?? '').trim().isNotEmpty ||
+            (tx16TomanCashAmount ?? '').trim().isNotEmpty ||
+            (tx16EquivalentToman ?? '').trim().isNotEmpty;
+        if (conversionIntent && nativeOpen && tx16ConfirmReceipt != true) {
+          throw const FormatException(
+            'نیت تبدیل و تسویه ارزی بومی همزمان مبهم است.',
+          );
+        }
+        if (conversionIntent) {
+          if (openAr.isEmpty) {
             throw const FormatException(
-              'چند طلب تومانی باز وجود دارد؛ طلب هدف را مشخص کنید.',
+              'طلب تومانی شناسایی‌شده برای تبدیل موجود نیست.',
+            );
+          }
+          if ((tx16ObligationId ?? '').trim().isEmpty) {
+            throw const FormatException(
+              'طلب تومانی هدف باید صریحاً انتخاب شود.',
             );
           }
           if (tx16ConfirmReceipt != true) {
@@ -246,9 +263,18 @@ class ZarQuickAddCanonicalBridge {
               'نرخ توافقی و زمان توافق برای دریافت تبدیل الزامی است.',
             );
           }
-          final obligationId = (tx16ObligationId ?? '').trim().isNotEmpty
-              ? tx16ObligationId!.trim()
-              : openAr.single.obligationId;
+          ZarTx16Conversion.requireCanonicalFxQuantity(
+            assetIdentityKey: 'currency:$code',
+            quantity: ZarAmountParser.normalizeExactDecimal(
+              deliveredQuantity.trim().isNotEmpty
+                  ? deliveredQuantity.trim()
+                  : amount,
+            ),
+          );
+          if ((tx16TomanCashAmount ?? '').trim().isNotEmpty) {
+            ZarTx16Conversion.optionalTomanCash(tx16TomanCashAmount);
+          }
+          final obligationId = tx16ObligationId!.trim();
           final qty = ZarAmountParser.normalizeExactDecimal(
             deliveredQuantity.trim().isNotEmpty
                 ? deliveredQuantity.trim()

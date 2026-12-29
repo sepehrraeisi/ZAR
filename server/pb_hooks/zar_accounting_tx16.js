@@ -1,5 +1,6 @@
 /// E2-TX-16 bounded DEV: receive FX against recognized Toman AR.
 /// Default fail-closed. Never posts sale revenue, COGS, or FX gain/loss.
+/// Historical persisted integrity remains checkable when the posting gate is off.
 
 function zarTx16Enabled(app) {
   try {
@@ -70,13 +71,57 @@ function zarTx16RequireEnabled(app) {
   }
 }
 
+function zarTx16TrustedScale() {
+  return {
+    USD: 2,
+    EUR: 2,
+    AED: 2,
+    TRY: 2,
+    GBP: 2,
+    CAD: 2,
+  };
+}
+
 function zarTx16IsNativeFx(assetKey) {
   const key = String(assetKey || '');
-  return (
-    key.indexOf('currency:') === 0 &&
-    key !== 'currency:TOMAN' &&
-    key !== 'currency:IRR'
-  );
+  if (key.indexOf('currency:') !== 0) return false;
+  const code = key.substring('currency:'.length).trim().toUpperCase();
+  if (!code || code === 'TOMAN' || code === 'IRR') return false;
+  return Object.prototype.hasOwnProperty.call(zarTx16TrustedScale(), code);
+}
+
+function zarTx16RequireCanonicalFxQuantity(app, helpers, payload) {
+  const assetKey = String(payload.assetIdentityKey || '').trim();
+  if (!zarTx16IsNativeFx(assetKey)) {
+    throw new BadRequestError('conversion receipt requires an eligible FX identity.');
+  }
+  const unit = String(payload.unit || payload.quantityUnit || '').trim().toLowerCase();
+  const code = assetKey.substring('currency:'.length).trim().toLowerCase();
+  if (unit && unit !== 'unit' && unit !== 'currency' && unit !== code) {
+    throw new BadRequestError('quantity unit is incompatible with FX identity.');
+  }
+  if (typeof helpers.canonicalQuantity === 'function') {
+    helpers.canonicalQuantity(
+      app,
+      assetKey,
+      payload.quantity,
+      payload.unit || payload.quantityUnit || '',
+      {},
+    );
+    return helpers.math.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+  }
+  const qty = helpers.math.zarAcctRequirePositiveDecimal(payload.quantity, 'quantity');
+  const scale = zarTx16TrustedScale()[assetKey.substring('currency:'.length).toUpperCase()];
+  const fraction = String(qty).indexOf('.') === -1 ? '' : String(qty).split('.')[1];
+  if (fraction.length > scale && /[1-9]/.test(fraction.substring(scale))) {
+    throw new BadRequestError(
+      assetKey.substring('currency:'.length).toUpperCase() +
+        ' exceeds trusted minor-unit scale ' +
+        scale +
+        '.',
+    );
+  }
+  return qty;
 }
 
 function zarTx16RejectAutoRate(payload, math) {
@@ -112,6 +157,14 @@ function zarTx16RequireRateTime(payload) {
   return raw;
 }
 
+function zarTx16RequireRateNotAfter(rateAt, eventAt) {
+  const rateMs = new Date(rateAt).getTime();
+  const eventMs = new Date(eventAt).getTime();
+  if (!isNaN(rateMs) && !isNaN(eventMs) && rateMs > eventMs) {
+    throw new BadRequestError('agreed rate time cannot be after the event.');
+  }
+}
+
 function zarTx16ExactEquivalent(math, quantity, rate) {
   const qty = math.zarAcctRequirePositiveDecimal(quantity, 'quantity');
   const agreed = math.zarAcctRequirePositiveDecimal(rate, 'agreedRateToman');
@@ -140,7 +193,33 @@ function zarTx16MatchingEquivalent(math, payload) {
 function zarTx16OptionalCash(math, raw) {
   const text = String(raw == null ? '' : raw).trim();
   if (!text || text === '0') return '0';
+  if (text.indexOf('.') !== -1) {
+    throw new BadRequestError('fractional Toman cash rejected.');
+  }
   return math.zarAcctRequirePositiveIntString(text, 'tomanCashAmount');
+}
+
+function zarTx16RequireAffirmativeConfirmation(payload) {
+  if (payload.confirmed !== true) {
+    throw new BadRequestError(
+      'unconfirmed receipt posts nothing; record agreement separately.',
+    );
+  }
+  const state = String(payload.receiptState || '')
+    .trim()
+    .toLowerCase();
+  if (!state) return;
+  if (
+    state === 'pending' ||
+    state === 'unconfirmed' ||
+    state === 'false' ||
+    state === 'draft'
+  ) {
+    throw new BadRequestError('contradictory or pending receipt state posts nothing.');
+  }
+  if (state !== 'confirmed' && state !== 'received') {
+    throw new BadRequestError('invalid receipt confirmation.');
+  }
 }
 
 function zarTx16FindEvent(app, workspaceId, eventId, plain) {
@@ -154,8 +233,18 @@ function zarTx16FindEvent(app, workspaceId, eventId, plain) {
   return { row: rec, data: plain(rec.get('data')) };
 }
 
+function zarTx16RequireCompleteList(listed, label) {
+  if (!listed || listed.truncated) {
+    throw new BadRequestError(label + ' history is incomplete; fail closed.');
+  }
+  return listed.rows || [];
+}
+
 function zarTx16ListMovements(app, workspaceId, list, plain) {
-  return list(app, 'zar_accounting_movements', workspaceId).rows.map((row) => {
+  return zarTx16RequireCompleteList(
+    list(app, 'zar_accounting_movements', workspaceId),
+    'movement',
+  ).map((row) => {
     const data = plain(row.data || row);
     data.eventId = data.eventId || row.id;
     return data;
@@ -181,8 +270,8 @@ function zarTx16HasLaterDisposition(
     const at = new Date(m.effectiveAt || 0).getTime();
     if (!isNaN(originalMs) && !isNaN(at) && at < originalMs) continue;
     const ev = zarTx16FindEvent(app, workspaceId, String(m.eventId || ''), plain);
+    if (!ev) return true;
     if (
-      ev &&
       ev.data.economicType === 'fxArConversionReceiptReversal' &&
       String((ev.data.payload || {}).originalEventId || '') === originalEventId
     ) {
@@ -193,7 +282,7 @@ function zarTx16HasLaterDisposition(
   return false;
 }
 
-function zarTx16AssertTomanAr(app, workspaceId, personId, obligationId, effectiveAt, helpers) {
+function zarTx16AssertTomanAr(app, workspaceId, personId, obligationId, effectiveAt, helpers, requireOpen) {
   let rec = null;
   try {
     rec = app.findRecordById('zar_accounting_obligations', obligationId);
@@ -220,7 +309,7 @@ function zarTx16AssertTomanAr(app, workspaceId, personId, obligationId, effectiv
     data.remainingQuantity || 0,
     'remaining',
   );
-  if (rem === '0') {
+  if (requireOpen !== false && rem === '0') {
     throw new BadRequestError('obligation is closed.');
   }
   if (data.openedAt) {
@@ -241,7 +330,8 @@ function zarTx16ValidateShape(app, workspaceId, payload, effectiveAt, helpers) {
     throw new BadRequestError('FX bank is deferred.');
   }
   zarTx16RejectAutoRate(payload, helpers.math);
-  zarTx16RequireRateTime(payload);
+  const rateAt = zarTx16RequireRateTime(payload);
+  zarTx16RequireRateNotAfter(rateAt, effectiveAt);
   const personId = String(payload.personId || '').trim();
   const cashboxId = String(payload.cashboxId || '').trim();
   const obligationId = String(payload.obligationId || '').trim();
@@ -253,13 +343,7 @@ function zarTx16ValidateShape(app, workspaceId, payload, effectiveAt, helpers) {
   helpers.requirePerson(app, workspaceId, personId);
   helpers.requireCashbox(app, workspaceId, cashboxId);
   const assetKey = String(payload.assetIdentityKey || '').trim();
-  if (!zarTx16IsNativeFx(assetKey)) {
-    throw new BadRequestError('conversion receipt requires an eligible FX identity.');
-  }
-  const quantity = helpers.math.zarAcctRequirePositiveDecimal(
-    payload.quantity,
-    'quantity',
-  );
+  const quantity = zarTx16RequireCanonicalFxQuantity(app, helpers, payload);
   const equivalent = zarTx16MatchingEquivalent(helpers.math, payload);
   const cash = zarTx16OptionalCash(helpers.math, payload.tomanCashAmount);
   const target = zarTx16AssertTomanAr(
@@ -269,6 +353,7 @@ function zarTx16ValidateShape(app, workspaceId, payload, effectiveAt, helpers) {
     obligationId,
     effectiveAt,
     helpers,
+    true,
   );
   const total = helpers.math.zarAcctAddIntString(equivalent, cash);
   if (helpers.math.zarAcctCmpIntString(total, target.remaining) > 0) {
@@ -315,6 +400,37 @@ function zarTx16AssertSealedMatch(agreementPayload, receiptPayload) {
   }
 }
 
+function zarTx16EventId(eventRow, data) {
+  return eventRow.row ? eventRow.row.id : eventRow.id || data.eventId;
+}
+
+function zarTx16AssertLinkedAgreement(app, workspaceId, payload, effectiveAt, helpers, eventId) {
+  const agreementId = String(payload.agreementEventId || '').trim();
+  if (!agreementId) return;
+  const agreement = zarTx16FindEvent(app, workspaceId, agreementId, helpers.plain);
+  if (!agreement || agreement.data.economicType !== 'fxArConversionAgreement') {
+    throw new BadRequestError('original conversion agreement not found.');
+  }
+  const agreementAt = new Date(agreement.data.effectiveAt).getTime();
+  const receiptAt = new Date(effectiveAt).getTime();
+  if (!isNaN(agreementAt) && !isNaN(receiptAt) && receiptAt < agreementAt) {
+    throw new BadRequestError('linked receipt cannot precede its agreement.');
+  }
+  zarTx16AssertSealedMatch(agreement.data.payload || {}, payload);
+  const events = zarTx16RequireCompleteList(
+    helpers.list(app, 'zar_accounting_events', workspaceId),
+    'event',
+  );
+  for (const row of events) {
+    const data = helpers.plain(row.data || row);
+    if (String(row.id || '') === String(eventId || '')) continue;
+    if (data.economicType !== 'fxArConversionReceipt') continue;
+    if (String((data.payload || {}).agreementEventId || '').trim() === agreementId) {
+      throw new BadRequestError('sealed conversion agreement already consumed.');
+    }
+  }
+}
+
 function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveAt, helpers) {
   zarTx16RequireEnabled(app);
   if (economicType === 'fxArConversionAgreement') {
@@ -322,11 +438,7 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
     return { journals: [], movements: [], obligations: [], costLayers: [] };
   }
   if (economicType === 'fxArConversionReceipt') {
-    if (payload.confirmed === false || String(payload.receiptState || '') === 'pending') {
-      throw new BadRequestError(
-        'unconfirmed receipt posts nothing; record agreement separately.',
-      );
-    }
+    zarTx16RequireAffirmativeConfirmation(payload);
     const shape = zarTx16ValidateShape(
       app,
       workspaceId,
@@ -334,22 +446,17 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
       effectiveAt,
       helpers,
     );
-    const agreementId = String(payload.agreementEventId || '').trim();
-    if (agreementId) {
-      const agreement = zarTx16FindEvent(
-        app,
-        workspaceId,
-        agreementId,
-        helpers.plain,
-      );
-      if (!agreement || agreement.data.economicType !== 'fxArConversionAgreement') {
-        throw new BadRequestError('original conversion agreement not found.');
-      }
-      zarTx16AssertSealedMatch(agreement.data.payload || {}, {
+    zarTx16AssertLinkedAgreement(
+      app,
+      workspaceId,
+      {
         ...payload,
         equivalentToman: shape.equivalent,
-      });
-    }
+      },
+      effectiveAt,
+      helpers,
+      null,
+    );
     const costEffect = helpers.acquireCostLayer(
       app,
       workspaceId,
@@ -420,8 +527,16 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
     if (!original || original.data.economicType !== 'fxArConversionReceipt') {
       throw new BadRequestError('original conversion receipt not found.');
     }
+    const originalAt = new Date(original.data.effectiveAt).getTime();
+    const reverseAt = new Date(effectiveAt).getTime();
+    if (!isNaN(originalAt) && !isNaN(reverseAt) && reverseAt < originalAt) {
+      throw new BadRequestError('conversion reverse cannot precede original receipt.');
+    }
     zarTx16RequirePersistedConversionIntegrity(app, workspaceId, original, helpers);
-    const events = helpers.list(app, 'zar_accounting_events', workspaceId).rows;
+    const events = zarTx16RequireCompleteList(
+      helpers.list(app, 'zar_accounting_events', workspaceId),
+      'event',
+    );
     for (const row of events) {
       const data = helpers.plain(row.data || row);
       if (data.economicType !== 'fxArConversionReceiptReversal') continue;
@@ -444,6 +559,22 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
     const assetKey = String(originalPayload.assetIdentityKey || '');
     if (!zarTx16IsNativeFx(assetKey)) {
       throw new BadRequestError('original conversion FX identity invalid.');
+    }
+    const cashboxId = String(originalPayload.cashboxId || '');
+    const originalMoves = zarTx16ListMovements(app, workspaceId, helpers.list, helpers.plain).filter(
+      (m) =>
+        String(m.eventId || '') === originalId &&
+        String(m.assetIdentityKey || '') === assetKey,
+    );
+    if (
+      originalMoves.length !== 1 ||
+      String(originalMoves[0].cashboxId || '') !== cashboxId ||
+      String(originalMoves[0].ownership || '') !== 'owned' ||
+      String(originalMoves[0].quantityDelta || '') !== String(qty)
+    ) {
+      throw new BadRequestError(
+        'original conversion cashbox, ownership, or quantity cannot be proven.',
+      );
     }
     if (
       zarTx16HasLaterDisposition(
@@ -490,7 +621,6 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
     }
     const obligationId = String(originalPayload.obligationId || '');
     const personId = String(originalPayload.personId || '');
-    const cashboxId = String(originalPayload.cashboxId || '');
     return {
       journals: [
         {
@@ -546,6 +676,33 @@ function zarTx16BuildEffects(app, workspaceId, economicType, payload, effectiveA
   throw new BadRequestError('economicType not supported: ' + economicType);
 }
 
+function zarTx16StoredFingerprint(eventRow, data, workspaceId, helpers) {
+  if (typeof helpers.fingerprint !== 'function') {
+    throw new BadRequestError('fingerprint helper unavailable.');
+  }
+  const envelope = {
+    schemaVersion: 'acct-cmd-v1',
+    workspaceId: String(workspaceId).trim(),
+    economicType: String(data.economicType || ''),
+    effectiveAt: String(data.effectiveAt || ''),
+    payload: data.payload || {},
+  };
+  const computed = helpers.fingerprint(envelope);
+  const stored = eventRow.row
+    ? eventRow.row.get('payloadFingerprint') || data.payloadFingerprint
+    : eventRow.payloadFingerprint || data.payloadFingerprint;
+  if (!stored || computed !== stored) {
+    throw new BadRequestError('stored conversion fingerprint does not match payload.');
+  }
+}
+
+function zarTx16RowsForEvent(app, workspaceId, helpers, collection, eventId) {
+  return zarTx16RequireCompleteList(
+    helpers.list(app, collection, workspaceId),
+    collection,
+  ).filter((row) => String((row.data || row).eventId || '') === String(eventId));
+}
+
 function zarTx16RequirePersistedConversionIntegrity(
   app,
   workspaceId,
@@ -558,30 +715,77 @@ function zarTx16RequirePersistedConversionIntegrity(
   const type = String(data.economicType || '');
   if (!zarTx16IsType(type)) return;
   const payload = data.payload || {};
-  const eventId = eventRow.row
-    ? eventRow.row.id
-    : eventRow.id || data.eventId;
+  const eventId = zarTx16EventId(eventRow, data);
+  zarTx16StoredFingerprint(eventRow, data, workspaceId, helpers);
+  const journals = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_journals',
+    eventId,
+  );
+  const movements = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_movements',
+    eventId,
+  );
+  const fulfilments = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_fulfilments',
+    eventId,
+  );
   if (type === 'fxArConversionAgreement') {
     zarTx16RejectAutoRate(payload, helpers.math);
     zarTx16RequireRateTime(payload);
+    zarTx16RequireCanonicalFxQuantity(app, helpers, payload);
     zarTx16MatchingEquivalent(helpers.math, payload);
-    const journals = helpers
-      .list(app, 'zar_accounting_journals', workspaceId)
-      .rows.filter((row) => String((row.data || row).eventId || '') === eventId);
-    const movements = helpers
-      .list(app, 'zar_accounting_movements', workspaceId)
-      .rows.filter((row) => String((row.data || row).eventId || '') === eventId);
-    if (journals.length || movements.length) {
+    zarTx16OptionalCash(helpers.math, payload.tomanCashAmount);
+    zarTx16AssertTomanAr(
+      app,
+      workspaceId,
+      String(payload.personId || ''),
+      String(payload.obligationId || ''),
+      data.effectiveAt,
+      helpers,
+      false,
+    );
+    if (journals.length || movements.length || fulfilments.length) {
       throw new BadRequestError('conversion agreement must not post journals.');
     }
     return;
   }
   if (type === 'fxArConversionReceipt') {
+    zarTx16RequireAffirmativeConfirmation(payload);
+    zarTx16RejectAutoRate(payload, helpers.math);
+    const rateAt = zarTx16RequireRateTime(payload);
+    zarTx16RequireRateNotAfter(rateAt, data.effectiveAt);
+    zarTx16RequireCanonicalFxQuantity(app, helpers, payload);
     const equivalent = zarTx16MatchingEquivalent(helpers.math, payload);
     const cash = zarTx16OptionalCash(helpers.math, payload.tomanCashAmount);
-    const journals = helpers
-      .list(app, 'zar_accounting_journals', workspaceId)
-      .rows.filter((row) => String((row.data || row).eventId || '') === eventId);
+    const personId = String(payload.personId || '').trim();
+    const cashboxId = String(payload.cashboxId || '').trim();
+    const obligationId = String(payload.obligationId || '').trim();
+    zarTx16AssertTomanAr(
+      app,
+      workspaceId,
+      personId,
+      obligationId,
+      data.effectiveAt,
+      helpers,
+      false,
+    );
+    zarTx16AssertLinkedAgreement(
+      app,
+      workspaceId,
+      { ...payload, equivalentToman: equivalent },
+      data.effectiveAt,
+      helpers,
+      eventId,
+    );
     if (journals.length !== 1) {
       throw new BadRequestError('conversion receipt journal missing.');
     }
@@ -597,18 +801,22 @@ function zarTx16RequirePersistedConversionIntegrity(
           fxDebit,
           helpers.math.zarAcctNormalizeIntString(line.debitToman || 0, 'debit'),
         );
-      }
-      if (role === 'ar_control') {
+      } else if (role === 'ar_control') {
         arCredit = helpers.math.zarAcctAddIntString(
           arCredit,
           helpers.math.zarAcctNormalizeIntString(line.creditToman || 0, 'credit'),
         );
-      }
-      if (String(role).indexOf('cashbox:') === 0) {
+      } else if (role === 'cashbox:' + cashboxId) {
         cashDebit = helpers.math.zarAcctAddIntString(
           cashDebit,
           helpers.math.zarAcctNormalizeIntString(line.debitToman || 0, 'debit'),
         );
+      } else {
+        throw new BadRequestError('conversion receipt journal role mismatch.');
+      }
+      const linePerson = String(line.personId || '').trim();
+      if (linePerson && linePerson !== personId) {
+        throw new BadRequestError('conversion receipt journal person mismatch.');
       }
     }
     if (fxDebit !== equivalent) {
@@ -624,9 +832,9 @@ function zarTx16RequirePersistedConversionIntegrity(
     if (cash !== '0' && cashDebit !== cash) {
       throw new BadRequestError('stored mixed cash component mismatch.');
     }
-    const movements = helpers
-      .list(app, 'zar_accounting_movements', workspaceId)
-      .rows.filter((row) => String((row.data || row).eventId || '') === eventId);
+    if (cash === '0' && cashDebit !== '0') {
+      throw new BadRequestError('stored cash debit without mixed cash component.');
+    }
     const fxMoves = movements.filter(
       (row) =>
         String((row.data || row).assetIdentityKey || '') ===
@@ -635,23 +843,151 @@ function zarTx16RequirePersistedConversionIntegrity(
     if (
       fxMoves.length !== 1 ||
       String((fxMoves[0].data || fxMoves[0]).quantityDelta || '') !==
-        String(payload.quantity || '')
+        String(payload.quantity || '') ||
+      String((fxMoves[0].data || fxMoves[0]).cashboxId || '') !== cashboxId ||
+      String((fxMoves[0].data || fxMoves[0]).ownership || '') !== 'owned'
     ) {
       throw new BadRequestError('stored conversion FX movement mismatch.');
+    }
+    const tomanMoves = movements.filter(
+      (row) => String((row.data || row).assetIdentityKey || '') === 'currency:TOMAN',
+    );
+    if (cash !== '0') {
+      if (
+        tomanMoves.length !== 1 ||
+        String((tomanMoves[0].data || tomanMoves[0]).quantityDelta || '') !== cash ||
+        String((tomanMoves[0].data || tomanMoves[0]).cashboxId || '') !== cashboxId
+      ) {
+        throw new BadRequestError('stored mixed cash movement mismatch.');
+      }
+    } else if (tomanMoves.length) {
+      throw new BadRequestError('unexpected conversion cash movement.');
+    }
+    if (fulfilments.length !== 1) {
+      throw new BadRequestError('conversion receipt fulfilment must be unique.');
+    }
+    const fulfilment = helpers.plain(fulfilments[0].data || fulfilments[0]);
+    if (String(fulfilment.obligationId || '') !== obligationId) {
+      throw new BadRequestError('conversion receipt fulfilment obligation mismatch.');
+    }
+    if (String(fulfilment.eventId || eventId) !== String(eventId)) {
+      throw new BadRequestError('conversion receipt fulfilment event mismatch.');
+    }
+    const fulfilmentAt = new Date(fulfilment.at || data.effectiveAt).getTime();
+    const receiptAt = new Date(data.effectiveAt).getTime();
+    if (!isNaN(fulfilmentAt) && !isNaN(receiptAt) && fulfilmentAt !== receiptAt) {
+      throw new BadRequestError('conversion receipt fulfilment time mismatch.');
+    }
+    if (
+      helpers.math.zarAcctNormalizeIntString(fulfilment.quantity || 0, 'fulfilment') !==
+      helpers.math.zarAcctAddIntString(equivalent, cash)
+    ) {
+      throw new BadRequestError('conversion receipt fulfilment quantity mismatch.');
+    }
+    return;
+  }
+  if (type === 'fxArConversionReceiptReversal') {
+    const originalId = String(payload.originalEventId || '').trim();
+    if (!originalId) {
+      throw new BadRequestError('originalEventId required for conversion reverse.');
+    }
+    const original = zarTx16FindEvent(app, workspaceId, originalId, helpers.plain);
+    if (!original || original.data.economicType !== 'fxArConversionReceipt') {
+      throw new BadRequestError('original conversion receipt not found.');
+    }
+    const originalAt = new Date(original.data.effectiveAt).getTime();
+    const reverseAt = new Date(data.effectiveAt).getTime();
+    if (!isNaN(originalAt) && !isNaN(reverseAt) && reverseAt < originalAt) {
+      throw new BadRequestError('conversion reverse cannot precede original receipt.');
+    }
+    zarTx16RequirePersistedConversionIntegrity(app, workspaceId, original, helpers);
+    const originalPayload = original.data.payload || {};
+    if (zarTx16OptionalCash(helpers.math, originalPayload.tomanCashAmount) !== '0') {
+      throw new BadRequestError(
+        'mixed conversion reverse is fail-closed without a scoped contract.',
+      );
+    }
+    const qty = String(originalPayload.quantity || '');
+    const equivalent = zarTx16MatchingEquivalent(helpers.math, originalPayload);
+    const cashboxId = String(originalPayload.cashboxId || '');
+    const personId = String(originalPayload.personId || '');
+    const assetKey = String(originalPayload.assetIdentityKey || '');
+    if (journals.length !== 1) {
+      throw new BadRequestError('conversion reverse journal missing.');
+    }
+    const journal = helpers.plain(journals[0].data || journals[0]);
+    let arDebit = '0';
+    let fxCredit = '0';
+    for (const line of journal.lines || []) {
+      const role = String(line.accountRole || '');
+      if (role === 'ar_control') {
+        arDebit = helpers.math.zarAcctAddIntString(
+          arDebit,
+          helpers.math.zarAcctNormalizeIntString(line.debitToman || 0, 'debit'),
+        );
+      } else if (role === 'inventory_fx') {
+        fxCredit = helpers.math.zarAcctAddIntString(
+          fxCredit,
+          helpers.math.zarAcctNormalizeIntString(line.creditToman || 0, 'credit'),
+        );
+      } else {
+        throw new BadRequestError('conversion reverse journal role mismatch.');
+      }
+      const linePerson = String(line.personId || '').trim();
+      if (linePerson && linePerson !== personId) {
+        throw new BadRequestError('conversion reverse journal person mismatch.');
+      }
+    }
+    if (arDebit !== equivalent || fxCredit !== equivalent) {
+      throw new BadRequestError('conversion reverse must preserve original agreed carrying.');
+    }
+    if (
+      movements.length !== 1 ||
+      String((movements[0].data || movements[0]).assetIdentityKey || '') !== assetKey ||
+      String((movements[0].data || movements[0]).quantityDelta || '') !== '-' + qty ||
+      String((movements[0].data || movements[0]).cashboxId || '') !== cashboxId ||
+      String((movements[0].data || movements[0]).ownership || '') !== 'owned'
+    ) {
+      throw new BadRequestError('conversion reverse movement mismatch.');
+    }
+    // Local Dart reverse may omit a fulfilment row. PocketBase persists the
+    // restore as one fulfilment/history row. Duplicates or mismatches fail.
+    if (fulfilments.length > 1) {
+      throw new BadRequestError('conversion reverse must not create duplicate fulfilments.');
+    }
+    if (fulfilments.length === 1) {
+      const restore = helpers.plain(fulfilments[0].data || fulfilments[0]);
+      const originalObligationId = String(originalPayload.obligationId || '');
+      if (String(restore.obligationId || '') !== originalObligationId) {
+        throw new BadRequestError('conversion reverse fulfilment obligation mismatch.');
+      }
+      if (
+        helpers.math.zarAcctNormalizeIntString(restore.quantity || 0, 'fulfilment') !==
+        equivalent
+      ) {
+        throw new BadRequestError('conversion reverse fulfilment quantity mismatch.');
+      }
     }
   }
 }
 
 function zarTx16AssertSnapshotIntegrity(app, workspaceId, helpers) {
-  if (!zarTx16Enabled(app)) return;
-  const events = helpers.list(app, 'zar_accounting_events', workspaceId).rows;
+  const events = zarTx16RequireCompleteList(
+    helpers.list(app, 'zar_accounting_events', workspaceId),
+    'event',
+  );
   for (const row of events) {
     const data = helpers.plain(row.data || row);
     if (!zarTx16IsType(String(data.economicType || ''))) continue;
     zarTx16RequirePersistedConversionIntegrity(
       app,
       workspaceId,
-      { id: row.id, data: data },
+      {
+        row: null,
+        id: row.id,
+        data: data,
+        payloadFingerprint: row.payloadFingerprint,
+      },
       helpers,
     );
   }

@@ -1,15 +1,18 @@
+import '../zar_amount_parser.dart';
 import '../zar_domain_models.dart';
 import 'zar_accounting_event.dart';
 import 'zar_accounting_feature_flags.dart';
 import 'zar_accounting_ledger_store.dart';
 import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
+import 'zar_canonical_command.dart';
 import 'zar_journal.dart';
 import 'zar_physical_movement.dart';
 import 'zar_trade_obligation.dart';
 
 /// E2-TX-16 bounded DEV conversion settlement helpers.
 /// One ledger, one writer. Feature gate defaults fail-closed.
+/// Historical persisted integrity remains checkable when the posting gate is off.
 abstract final class ZarTx16Conversion {
   static const types = {
     ZarSettlementEconomicType.fxArConversionAgreement,
@@ -31,10 +34,12 @@ abstract final class ZarTx16Conversion {
     );
   }
 
-  static bool isNativeFxKey(String key) =>
-      key.startsWith('currency:') &&
-      key != 'currency:TOMAN' &&
-      key != 'currency:IRR';
+  static bool isNativeFxKey(String key) {
+    if (!key.startsWith('currency:')) return false;
+    final code = key.substring('currency:'.length).trim().toUpperCase();
+    if (code.isEmpty || code == 'TOMAN' || code == 'IRR') return false;
+    return ZarAmountParser.defaultCurrencyScales.containsKey(code);
+  }
 
   static ZarAssetIdentity requireEligibleFx(String rawKey) {
     final key = rawKey.trim();
@@ -44,6 +49,29 @@ abstract final class ZarTx16Conversion {
       );
     }
     return ZarAssetIdentity.parse(key);
+  }
+
+  /// Trusted E2-D minor-unit scale. Unsupported codes and over-scale quantity fail closed.
+  static String requireCanonicalFxQuantity({
+    required String assetIdentityKey,
+    required String quantity,
+    Object? unit,
+  }) {
+    final asset = requireEligibleFx(assetIdentityKey);
+    final unitText = '${unit ?? ''}'.trim().toLowerCase();
+    if (unitText.isNotEmpty &&
+        unitText != 'unit' &&
+        unitText != 'currency' &&
+        unitText != asset.key.substring('currency:'.length).toLowerCase()) {
+      throw const FormatException('واحد مقدار ارز با هویت دارایی سازگار نیست.');
+    }
+    final code = asset.key.substring('currency:'.length);
+    ZarAmountParser.currency(quantity, code: code);
+    final qty = ZarExactDecimal.parse(quantity);
+    if (qty.unscaled <= BigInt.zero) {
+      throw const FormatException('مقدار دریافت ارز باید مثبت باشد.');
+    }
+    return quantity.trim();
   }
 
   /// Exact integer Toman = quantity × agreed rate. Fractional Toman fail-closed.
@@ -122,11 +150,43 @@ abstract final class ZarTx16Conversion {
   static BigInt optionalTomanCash(Object? raw) {
     final text = '${raw ?? ''}'.trim();
     if (text.isEmpty || text == '0') return BigInt.zero;
+    if (text.contains('.') || text.contains('٫')) {
+      throw const FormatException('جزء نقد تومانی کسری رد شد.');
+    }
     final amount = BigInt.parse(text);
     if (amount < BigInt.zero) {
       throw const FormatException('جزء نقد تومانی نمی‌تواند منفی باشد.');
     }
     return amount;
+  }
+
+  static void requireAffirmativeReceiptConfirmation(Map<String, Object?> payload) {
+    if (payload['confirmed'] != true) {
+      throw const FormatException(
+        'دریافت تأییدنشده اثر مالی ندارد؛ توافق جداگانه ثبت شود.',
+      );
+    }
+    final state = '${payload['receiptState'] ?? ''}'.trim().toLowerCase();
+    if (state.isEmpty) return;
+    if (state == 'pending' ||
+        state == 'unconfirmed' ||
+        state == 'false' ||
+        state == 'draft') {
+      throw const FormatException(
+        'وضعیت دریافت متناقض یا تأییدنشده اثر مالی ندارد.',
+      );
+    }
+    if (state != 'confirmed' && state != 'received') {
+      throw const FormatException('تأیید دریافت نامعتبر است.');
+    }
+  }
+
+  static void requireRateNotAfter(DateTime rateAt, DateTime eventAt) {
+    if (rateAt.toUtc().isAfter(eventAt.toUtc())) {
+      throw const FormatException(
+        'نرخ توافقی آینده نسبت به زمان رویداد مجاز نیست.',
+      );
+    }
   }
 
   static ZarTradeObligation requireTomanAr({
@@ -217,44 +277,130 @@ abstract final class ZarTx16Conversion {
     );
   }
 
+  static void assertSnapshotIntegrity(ZarAccountingLedgerStore store) {
+    for (final event in store.events.values) {
+      if (!isType(event.economicType)) continue;
+      requirePersistedIntegrity(store, event);
+    }
+  }
+
   static void assertPersistedEvent({
     required ZarAccountingLedgerStore store,
     required ZarAccountingEvent event,
     required Map<String, Object?> payload,
   }) {
+    if (event.workspaceId != store.workspaceId) {
+      throw const FormatException('رویداد تبدیل متعلق به فضای کاری دیگری است.');
+    }
+    _assertStoredFingerprint(event: event, payload: payload);
     if (event.economicType ==
         ZarSettlementEconomicType.fxArConversionAgreement) {
-      final journals = store.journals.values.where(
-        (j) => j.eventId == event.eventId,
-      );
-      final movements = store.movements.values.where(
-        (m) => m.eventId == event.eventId,
-      );
-      if (journals.isNotEmpty || movements.isNotEmpty) {
-        throw const FormatException(
-          'توافق تبدیل نباید سند یا گردش مالی داشته باشد.',
-        );
-      }
-      rejectAutoRate(payload);
-      requireRateTime(payload['agreedRateAt']);
-      requireEligibleFx('${payload['assetIdentityKey'] ?? ''}');
-      requireMatchingEquivalent(
-        quantity: '${payload['quantity'] ?? ''}',
-        agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
-        claimedEquivalent: payload['equivalentToman'],
-      );
+      _assertAgreementLineage(store: store, event: event, payload: payload);
       return;
     }
-
     if (event.economicType == ZarSettlementEconomicType.fxArConversionReceipt) {
       _assertReceiptLineage(store: store, event: event, payload: payload);
       return;
     }
-
     if (event.economicType ==
         ZarSettlementEconomicType.fxArConversionReceiptReversal) {
       _assertReversalLineage(store: store, event: event, payload: payload);
     }
+  }
+
+  static void _assertStoredFingerprint({
+    required ZarAccountingEvent event,
+    required Map<String, Object?> payload,
+  }) {
+    final recomputed = ZarCanonicalAccountingCommand.fingerprint(
+      workspaceId: event.workspaceId,
+      economicType: event.economicType,
+      effectiveAt: event.effectiveAt,
+      payload: payload,
+    );
+    if (recomputed != event.payloadFingerprint) {
+      throw const FormatException(
+        'اثرانگشت ذخیره‌شده با محتوای واقعی رویداد هم‌خوان نیست.',
+      );
+    }
+  }
+
+  static void _assertAgreementLineage({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+    required Map<String, Object?> payload,
+  }) {
+    final journals = store.journals.values.where(
+      (j) => j.eventId == event.eventId,
+    );
+    final movements = store.movements.values.where(
+      (m) => m.eventId == event.eventId,
+    );
+    final fulfilments = store.obligationFulfilments.where(
+      (f) => f.eventId == event.eventId,
+    );
+    if (journals.isNotEmpty || movements.isNotEmpty || fulfilments.isNotEmpty) {
+      throw const FormatException(
+        'توافق تبدیل نباید سند، گردش یا تحقق طلب داشته باشد.',
+      );
+    }
+    rejectAutoRate(payload);
+    final rateAt = requireRateTime(payload['agreedRateAt']);
+    requireRateNotAfter(rateAt, event.effectiveAt);
+    requireCanonicalFxQuantity(
+      assetIdentityKey: '${payload['assetIdentityKey'] ?? ''}',
+      quantity: '${payload['quantity'] ?? ''}',
+      unit: payload['unit'] ?? payload['quantityUnit'],
+    );
+    requireMatchingEquivalent(
+      quantity: '${payload['quantity'] ?? ''}',
+      agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
+      claimedEquivalent: payload['equivalentToman'],
+    );
+    optionalTomanCash(payload['tomanCashAmount']);
+    _requirePersistedTomanAr(
+      store: store,
+      workspaceId: event.workspaceId,
+      personId: '${payload['personId'] ?? ''}'.trim(),
+      obligationId: '${payload['obligationId'] ?? ''}'.trim(),
+      effectiveAt: event.effectiveAt,
+    );
+  }
+
+  static ZarTradeObligation _requirePersistedTomanAr({
+    required ZarAccountingLedgerStore store,
+    required String workspaceId,
+    required String personId,
+    required String obligationId,
+    required DateTime effectiveAt,
+  }) {
+    final found = store.obligations[obligationId];
+    if (found == null) {
+      throw const FormatException('تعهد هدف یافت نشد.');
+    }
+    if (found.workspaceId != workspaceId) {
+      throw const FormatException('تعهد متعلق به فضای کاری دیگری است.');
+    }
+    if (found.personId != personId) {
+      throw const FormatException('تعهد متعلق به شخص دیگری است.');
+    }
+    if (found.direction != ZarObligationDirection.receive) {
+      throw const FormatException('فقط تعهد دریافتنی قابل وصول است.');
+    }
+    if (found.assetIdentity.key != 'currency:TOMAN') {
+      throw const FormatException(
+        'هویت دارایی تعهد با وصول تومان سازگار نیست.',
+      );
+    }
+    if (!found.isRecognizedReceivable) {
+      throw const FormatException(
+        'وصول فقط روی حساب دریافتنی شناسایی‌شده مجاز است.',
+      );
+    }
+    if (effectiveAt.toUtc().isBefore(found.openedAt.toUtc())) {
+      throw const FormatException('تاریخ وصول قبل از ایجاد تعهد است.');
+    }
+    return found;
   }
 
   static void _assertReceiptLineage({
@@ -263,15 +409,61 @@ abstract final class ZarTx16Conversion {
     required Map<String, Object?> payload,
   }) {
     rejectAutoRate(payload);
-    requireRateTime(payload['agreedRateAt']);
+    requireAffirmativeReceiptConfirmation(payload);
+    final rateAt = requireRateTime(payload['agreedRateAt']);
+    requireRateNotAfter(rateAt, event.effectiveAt);
+    final qty = requireCanonicalFxQuantity(
+      assetIdentityKey: '${payload['assetIdentityKey'] ?? ''}',
+      quantity: '${payload['quantity'] ?? ''}',
+      unit: payload['unit'] ?? payload['quantityUnit'],
+    );
     final asset = requireEligibleFx('${payload['assetIdentityKey'] ?? ''}');
-    final qty = '${payload['quantity'] ?? ''}'.trim();
     final equivalent = requireMatchingEquivalent(
       quantity: qty,
       agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
       claimedEquivalent: payload['equivalentToman'],
     );
     final cash = optionalTomanCash(payload['tomanCashAmount']);
+    final personId = '${payload['personId'] ?? ''}'.trim();
+    final cashboxId = '${payload['cashboxId'] ?? ''}'.trim();
+    final obligationId = '${payload['obligationId'] ?? ''}'.trim();
+    if (personId.isEmpty || cashboxId.isEmpty || obligationId.isEmpty) {
+      throw const FormatException(
+        'شخص، صندوق و طلب تومانی برای تبدیل الزامی است.',
+      );
+    }
+    _requirePersistedTomanAr(
+      store: store,
+      workspaceId: event.workspaceId,
+      personId: personId,
+      obligationId: obligationId,
+      effectiveAt: event.effectiveAt,
+    );
+    final agreementId = '${payload['agreementEventId'] ?? ''}'.trim();
+    if (agreementId.isNotEmpty) {
+      final agreement = store.events[agreementId];
+      if (agreement == null ||
+          agreement.workspaceId != event.workspaceId ||
+          agreement.economicType !=
+              ZarSettlementEconomicType.fxArConversionAgreement) {
+        throw const FormatException('توافق اصلی تبدیل یافت نشد.');
+      }
+      if (event.effectiveAt.toUtc().isBefore(agreement.effectiveAt.toUtc())) {
+        throw const FormatException('دریافت پیوندی قبل از توافق مجاز نیست.');
+      }
+      final sealed = store.eventCommandPayloads[agreementId];
+      if (sealed == null) {
+        throw const FormatException('محتوای توافق مهرشده موجود نیست.');
+      }
+      assertSealedAgreementMatch(
+        agreementPayload: sealed,
+        receiptPayload: {
+          ...payload,
+          'equivalentToman': equivalent.toString(),
+        },
+      );
+    }
+
     final journals = store.journals.values
         .where((j) => j.eventId == event.eventId)
         .toList();
@@ -279,57 +471,120 @@ abstract final class ZarTx16Conversion {
       throw const FormatException('سند دریافت تبدیل موجود نیست.');
     }
     final journal = journals.single;
+    if (journal.workspaceId != event.workspaceId) {
+      throw const FormatException('سند دریافت تبدیل متعلق به فضای کاری دیگری است.');
+    }
     if (journal.totalDebit != journal.totalCredit) {
       throw const FormatException('سند دریافت تبدیل نامتوازن است.');
     }
-    final fxDebit = _sumRoleDebit(
-      store,
-      journal,
-      ZarAccountSystemRole.inventoryFx,
+    final fxAccount = store.requireRole(ZarAccountSystemRole.inventoryFx);
+    final arAccount = store.requireRole(ZarAccountSystemRole.arControl);
+    final cashAccount = store.requireRole(
+      ZarAccountSystemRole.cashbox(cashboxId),
     );
-    final arCredit = _sumRoleCredit(
-      store,
-      journal,
-      ZarAccountSystemRole.arControl,
+    _assertExactReceiptJournal(
+      journal: journal,
+      fxAccountId: fxAccount.accountId,
+      arAccountId: arAccount.accountId,
+      cashAccountId: cashAccount.accountId,
+      cashboxId: cashboxId,
+      personId: personId,
+      equivalent: equivalent,
+      cash: cash,
     );
-    if (fxDebit != equivalent) {
-      throw const FormatException(
-        'بهای توافقی دریافت ارز با سند ذخیره‌شده هم‌خوان نیست.',
-      );
-    }
-    if (arCredit != equivalent + cash) {
-      throw const FormatException(
-        'کاهش طلب با مبلغ توافقی دریافت هم‌خوان نیست.',
-      );
-    }
-    if (cash > BigInt.zero) {
-      final cashDebit = journal.lines
-          .where((l) => l.cashboxId == payload['cashboxId'] && l.debitToman > BigInt.zero)
-          .fold<BigInt>(BigInt.zero, (s, l) => s + l.debitToman);
-      if (cashDebit != cash) {
-        throw const FormatException('جزء نقد ترکیبی با سند هم‌خوان نیست.');
-      }
-    }
-    final fxMoves = store.movements.values.where(
-      (m) =>
-          m.eventId == event.eventId && m.assetIdentity.key == asset.key,
-    );
-    if (fxMoves.length != 1 || fxMoves.single.quantityDelta != qty) {
+
+    final eventMoves = store.movements.values
+        .where((m) => m.eventId == event.eventId)
+        .toList();
+    final fxMoves = eventMoves.where((m) => m.assetIdentity.key == asset.key);
+    if (fxMoves.length != 1) {
       throw const FormatException('گردش ارز دریافت تبدیل موجود نیست.');
     }
-    final fulfilments = store.obligationFulfilments.where(
-      (f) => f.eventId == event.eventId,
-    );
-    if (fulfilments.isEmpty) {
-      throw const FormatException('تحقق طلب دریافت تبدیل موجود نیست.');
+    final fxMove = fxMoves.single;
+    if (fxMove.quantityDelta != qty ||
+        fxMove.cashboxId != cashboxId ||
+        fxMove.ownership != ZarOwnershipKind.owned ||
+        fxMove.workspaceId != event.workspaceId) {
+      throw const FormatException('گردش ارز دریافت تبدیل با اصل هم‌خوان نیست.');
     }
-    final settled = fulfilments.fold<BigInt>(
-      BigInt.zero,
-      (s, f) => s + BigInt.parse(f.quantity.split('.').first),
+    final tomanMoves = eventMoves.where(
+      (m) => m.assetIdentity.key == 'currency:TOMAN',
     );
-    if (settled != equivalent + cash) {
+    if (cash > BigInt.zero) {
+      if (tomanMoves.length != 1 ||
+          tomanMoves.single.quantityDelta != cash.toString() ||
+          tomanMoves.single.cashboxId != cashboxId ||
+          tomanMoves.single.ownership != ZarOwnershipKind.owned) {
+        throw const FormatException('گردش نقد ترکیبی با اصل هم‌خوان نیست.');
+      }
+    } else if (tomanMoves.isNotEmpty) {
+      throw const FormatException('گردش نقد بدون جزء نقد ترکیبی مجاز نیست.');
+    }
+    if (eventMoves.length != (cash > BigInt.zero ? 2 : 1)) {
+      throw const FormatException('گردش‌های اضافه دریافت تبدیل مجاز نیست.');
+    }
+
+    final fulfilments = store.obligationFulfilments
+        .where((f) => f.eventId == event.eventId)
+        .toList();
+    if (fulfilments.length != 1) {
+      throw const FormatException('تحقق طلب دریافت تبدیل باید یکتا باشد.');
+    }
+    final fulfilment = fulfilments.single;
+    if (fulfilment.obligationId != obligationId ||
+        fulfilment.workspaceId != event.workspaceId) {
+      throw const FormatException('تحقق طلب دریافت تبدیل با طلب هدف هم‌خوان نیست.');
+    }
+    if (fulfilment.at.toUtc() != event.effectiveAt.toUtc()) {
+      throw const FormatException('زمان تحقق طلب با زمان دریافت هم‌خوان نیست.');
+    }
+    if (fulfilment.quantity.contains('.')) {
+      throw const FormatException('تحقق طلب تومانی باید صحیح باشد.');
+    }
+    if (BigInt.parse(fulfilment.quantity) != equivalent + cash) {
       throw const FormatException(
         'تحقق طلب با معادل توافقی دریافت هم‌خوان نیست.',
+      );
+    }
+  }
+
+  static void _assertExactReceiptJournal({
+    required ZarJournalEntry journal,
+    required String fxAccountId,
+    required String arAccountId,
+    required String cashAccountId,
+    required String cashboxId,
+    required String personId,
+    required BigInt equivalent,
+    required BigInt cash,
+  }) {
+    var fxDebit = BigInt.zero;
+    var arCredit = BigInt.zero;
+    var cashDebit = BigInt.zero;
+    var other = false;
+    for (final line in journal.lines) {
+      if (line.accountId == fxAccountId) {
+        if (line.creditToman != BigInt.zero) other = true;
+        fxDebit += line.debitToman;
+      } else if (line.accountId == arAccountId) {
+        if (line.debitToman != BigInt.zero) other = true;
+        arCredit += line.creditToman;
+      } else if (cash > BigInt.zero && line.accountId == cashAccountId) {
+        if (line.creditToman != BigInt.zero) other = true;
+        if ((line.cashboxId ?? '') != cashboxId) other = true;
+        cashDebit += line.debitToman;
+      } else {
+        other = true;
+      }
+      final linePerson = (line.personId ?? '').trim();
+      if (linePerson.isNotEmpty && linePerson != personId) other = true;
+    }
+    if (other ||
+        fxDebit != equivalent ||
+        arCredit != equivalent + cash ||
+        cashDebit != cash) {
+      throw const FormatException(
+        'سطرهای سند دریافت تبدیل با نقش‌ها و مبالغ مجاز هم‌خوان نیست.',
       );
     }
   }
@@ -342,14 +597,19 @@ abstract final class ZarTx16Conversion {
     final originalId = '${payload['originalEventId'] ?? ''}'.trim();
     final original = store.events[originalId];
     if (original == null ||
+        original.workspaceId != event.workspaceId ||
         original.economicType !=
             ZarSettlementEconomicType.fxArConversionReceipt) {
       throw const FormatException('رویداد اصلی دریافت تبدیل برای برگشت یافت نشد.');
+    }
+    if (event.effectiveAt.toUtc().isBefore(original.effectiveAt.toUtc())) {
+      throw const FormatException('برگشت قبل از دریافت اصلی مجاز نیست.');
     }
     final originalPayload = store.eventCommandPayloads[originalId];
     if (originalPayload == null) {
       throw const FormatException('محتوای رویداد اصلی تبدیل موجود نیست.');
     }
+    requirePersistedIntegrity(store, original);
     if (optionalTomanCash(originalPayload['tomanCashAmount']) > BigInt.zero) {
       throw const FormatException(
         'برگشت دریافت ترکیبی بدون قرارداد دامنه مسدود است.',
@@ -361,60 +621,82 @@ abstract final class ZarTx16Conversion {
       agreedRateToman: '${originalPayload['agreedRateToman'] ?? ''}',
       claimedEquivalent: originalPayload['equivalentToman'],
     );
+    final cashboxId = '${originalPayload['cashboxId'] ?? ''}'.trim();
+    final personId = '${originalPayload['personId'] ?? ''}'.trim();
+    final obligationId = '${originalPayload['obligationId'] ?? ''}'.trim();
     final journals = store.journals.values
         .where((j) => j.eventId == event.eventId)
         .toList();
     if (journals.length != 1) {
       throw const FormatException('سند برگشت تبدیل موجود نیست.');
     }
-    final arDebit = _sumRoleDebit(
-      store,
-      journals.single,
-      ZarAccountSystemRole.arControl,
-    );
-    final fxCredit = _sumRoleCredit(
-      store,
-      journals.single,
-      ZarAccountSystemRole.inventoryFx,
-    );
-    if (arDebit != equivalent || fxCredit != equivalent) {
+    final journal = journals.single;
+    if (journal.totalDebit != journal.totalCredit) {
+      throw const FormatException('سند برگشت تبدیل نامتوازن است.');
+    }
+    final fxAccount = store.requireRole(ZarAccountSystemRole.inventoryFx);
+    final arAccount = store.requireRole(ZarAccountSystemRole.arControl);
+    var arDebit = BigInt.zero;
+    var fxCredit = BigInt.zero;
+    var other = false;
+    for (final line in journal.lines) {
+      if (line.accountId == arAccount.accountId) {
+        if (line.creditToman != BigInt.zero) other = true;
+        arDebit += line.debitToman;
+      } else if (line.accountId == fxAccount.accountId) {
+        if (line.debitToman != BigInt.zero) other = true;
+        fxCredit += line.creditToman;
+      } else {
+        other = true;
+      }
+      final linePerson = (line.personId ?? '').trim();
+      if (linePerson.isNotEmpty && linePerson != personId) other = true;
+    }
+    if (other || arDebit != equivalent || fxCredit != equivalent) {
       throw const FormatException(
         'برگشت باید بهای توافقی اصلی را حفظ کند.',
       );
     }
     final assetKey = '${originalPayload['assetIdentityKey'] ?? ''}';
-    final moves = store.movements.values.where(
-      (m) => m.eventId == event.eventId && m.assetIdentity.key == assetKey,
-    );
-    if (moves.length != 1 || moves.single.quantityDelta != '-$qty') {
+    final moves = store.movements.values
+        .where((m) => m.eventId == event.eventId)
+        .toList();
+    if (moves.length != 1 ||
+        moves.single.assetIdentity.key != assetKey ||
+        moves.single.quantityDelta != '-$qty' ||
+        moves.single.cashboxId != cashboxId ||
+        moves.single.ownership != ZarOwnershipKind.owned) {
       throw const FormatException('گردش برگشت تبدیل با مقدار اصلی هم‌خوان نیست.');
     }
-  }
-
-  static BigInt _sumRoleDebit(
-    ZarAccountingLedgerStore store,
-    ZarJournalEntry journal,
-    String role,
-  ) {
-    var sum = BigInt.zero;
-    for (final line in journal.lines) {
-      final account = store.accounts[line.accountId];
-      if (account?.systemRole == role) sum += line.debitToman;
+    final originalFulfilments = store.obligationFulfilments
+        .where((f) => f.eventId == originalId)
+        .toList();
+    if (originalFulfilments.length != 1 ||
+        originalFulfilments.single.obligationId != obligationId) {
+      throw const FormatException(
+        'تحقق طلب اصلی برای برگشت قابل اثبات نیست.',
+      );
     }
-    return sum;
-  }
-
-  static BigInt _sumRoleCredit(
-    ZarAccountingLedgerStore store,
-    ZarJournalEntry journal,
-    String role,
-  ) {
-    var sum = BigInt.zero;
-    for (final line in journal.lines) {
-      final account = store.accounts[line.accountId];
-      if (account?.systemRole == role) sum += line.creditToman;
+    final reversalFulfilments = store.obligationFulfilments
+        .where((f) => f.eventId == event.eventId)
+        .toList();
+    // Local Dart reverse reopens AR without a fulfilment row. PocketBase
+    // persists the restore as one immutable fulfilment/history row. Either
+    // proven shape is authorized; duplicates or unrelated fulfilments fail.
+    if (reversalFulfilments.length > 1) {
+      throw const FormatException('برگشت نباید تحقق طلب تکراری بسازد.');
     }
-    return sum;
+    if (reversalFulfilments.length == 1) {
+      final restore = reversalFulfilments.single;
+      if (restore.obligationId != obligationId ||
+          restore.workspaceId != event.workspaceId ||
+          restore.at.toUtc() != event.effectiveAt.toUtc() ||
+          BigInt.parse(restore.quantity) != equivalent) {
+        throw const FormatException(
+          'تحقق بازگشایی طلب برگشت با اصل هم‌خوان نیست.',
+        );
+      }
+    }
   }
 
   static bool hasLaterFxDisposition({
