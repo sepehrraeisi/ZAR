@@ -94,7 +94,7 @@ This authorization does **not** include shortage posting, surplus posting, proce
 | Reviewed documentation pointer at acceptance | `34016bc45b3e6a11dcc5754ca4f0a6ead300d97e` |
 | Reviewed docs tip at acceptance | `8c51df8e0c2625165209dc3bba96c0aa3b786177` |
 | Independent implementation acceptance | [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749) |
-| Formal closure documentation SHA | recorded by the following documentation pointer commit |
+| Formal closure documentation SHA | `1ee6cab05cda6c437f5105737699ce6f073bc57e` |
 | Formal closure documentation pointer | recorded by the following honesty tip |
 | Historical Draft #244 | Draft/unmerged; preserved at `3b6912d…` |
 | Historical pins #245–#249 | preserved on their exact existing SHAs; accepted TX-14 pin #249 remains `7d1d31f…` |
