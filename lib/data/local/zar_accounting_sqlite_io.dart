@@ -434,6 +434,12 @@ class ZarAccountingSqlite {
         if (row['payload_fingerprint'] != receipt.event.payloadFingerprint) {
           throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
         }
+        if (ZarTx16Conversion.isType(receipt.event.economicType)) {
+          _assertPersistedTx16Integrity(
+            workspaceId: receipt.event.workspaceId,
+            eventId: '${row['event_id']}',
+          );
+        }
         if (!alreadyInTransaction) {
           _db.execute('COMMIT');
         }
@@ -4038,6 +4044,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     store.obligationFulfilments.clear();
     store.eventTx14Bookings.clear();
     store.eventOriginalEventIds.clear();
+    store.eventCommandPayloads.clear();
     store.costLayers.clear();
     store.audits.clear();
     store.idempotencyToEventId.clear();
@@ -8496,6 +8503,7 @@ WHERE obligation_id = ? AND workspace_id = ?
     _validateBackupJournals(backup, workspaceId: workspaceId);
     _validateFxInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
     _validateFxCarryingAgainstGl(backup, workspaceId: workspaceId);
+    _assertTx16SnapshotIntegrity(backup, workspaceId: workspaceId);
     _validateCoinInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
     _validateCoinCarryingAgainstGl(backup, workspaceId: workspaceId);
     _validateSilverInventoryAgainstCostLayers(backup, workspaceId: workspaceId);
@@ -10788,7 +10796,7 @@ WHERE obligation_id = ? AND workspace_id = ?
           'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
         );
       }
-      final localOriginal = '${localPayload['originalEventId'] ?? ''}'.trim();
+      final localOriginal = '${localPayload['originalEventId'] ?? localPayload['agreementEventId'] ?? ''}'.trim();
       if (localOriginal.isEmpty) continue;
       Map<String, Object?>? serverRow;
       for (final raw
@@ -10813,7 +10821,9 @@ WHERE obligation_id = ? AND workspace_id = ?
           'همگام‌سازی هویت رویداد ناامن است؛ بار رویداد خراب است.',
         );
       }
-      final serverOriginal = '${serverPayload['originalEventId'] ?? ''}'.trim();
+      final serverOriginal =
+          '${serverPayload['originalEventId'] ?? serverPayload['agreementEventId'] ?? ''}'
+              .trim();
       final mappedOriginal = mapped[localOriginal] ?? localOriginal;
       if (serverOriginal.isEmpty || mappedOriginal != serverOriginal) {
         throw const FormatException(
@@ -11319,6 +11329,33 @@ WHERE obligation_id = ? AND workspace_id = ?
     if (localOriginal.isNotEmpty && localOriginal != serverOriginal) {
       // Lineage is verified after the full event map is known.
       normalizedLocal['originalEventId'] = serverOriginal;
+    }
+    final localAgreement = '${localPayload['agreementEventId'] ?? ''}'.trim();
+    final serverAgreement = '${serverPayload['agreementEventId'] ?? ''}'.trim();
+    if (localAgreement.isEmpty != serverAgreement.isEmpty) {
+      throw const FormatException(
+        'همگام‌سازی هویت رویداد ناامن است؛ مرجع توافق تبدیل ناقص است.',
+      );
+    }
+    if (localAgreement.isNotEmpty) {
+      if (!_localEventExists(
+        workspaceId: workspaceId,
+        eventId: localAgreement,
+      )) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ توافق تبدیل محلی یافت نشد.',
+        );
+      }
+      final snapshotIds = _snapshotEventIds(backup);
+      if (serverAgreement != localAgreement &&
+          !snapshotIds.contains(serverAgreement)) {
+        throw const FormatException(
+          'همگام‌سازی هویت رویداد ناامن است؛ توافق تبدیل سرور یافت نشد.',
+        );
+      }
+    }
+    if (localAgreement.isNotEmpty && localAgreement != serverAgreement) {
+      normalizedLocal['agreementEventId'] = serverAgreement;
     }
     if (!_canonicalPayloadsEqual(normalizedLocal, normalizedServer)) {
       throw const FormatException(
@@ -12743,6 +12780,185 @@ WHERE workspace_id = ? AND idempotency_key = ?
     'syncStatus': row.syncStatus,
     if (row.authoritySeal.trim().isNotEmpty) 'authoritySeal': row.authoritySeal,
   };
+
+  void _assertPersistedTx16Integrity({
+    required String workspaceId,
+    required String eventId,
+  }) {
+    final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
+    hydrateInto(store);
+    final event = store.events[eventId];
+    if (event == null) {
+      throw const FormatException(
+        'رویداد تبدیل ذخیره‌شده برای بازپخش موجود نیست.',
+      );
+    }
+    ZarTx16Conversion.requirePersistedIntegrity(store, event);
+  }
+
+  void _assertTx16SnapshotIntegrity(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+  }) {
+    final eventRows =
+        ((backup['events'] as Map?)?['rows'] as List?) ?? const [];
+    final journalRows =
+        ((backup['journals'] as Map?)?['rows'] as List?) ?? const [];
+    final movementRows =
+        ((backup['movements'] as Map?)?['rows'] as List?) ?? const [];
+    final lineRows = ((backup['lines'] as Map?)?['rows'] as List?) ??
+        ((backup['journalLines'] as Map?)?['rows'] as List?) ??
+        const [];
+    for (final raw in eventRows) {
+      final row = Map<String, Object?>.from(raw as Map);
+      final type = '${row['economic_type'] ?? row['economicType'] ?? ''}';
+      if (!ZarTx16Conversion.isTypeName(type)) continue;
+      final payload = Map<String, Object?>.from(
+        jsonDecode('${row['payload_json'] ?? '{}'}') as Map,
+      );
+      final eventId = '${row['event_id'] ?? row['eventId'] ?? ''}';
+      if (type == ZarSettlementEconomicType.fxArConversionAgreement.name) {
+        ZarTx16Conversion.rejectAutoRate(payload);
+        ZarTx16Conversion.requireRateTime(payload['agreedRateAt']);
+        ZarTx16Conversion.requireMatchingEquivalent(
+          quantity: '${payload['quantity'] ?? ''}',
+          agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
+          claimedEquivalent: payload['equivalentToman'],
+        );
+        final hasJournal = journalRows.any((j) {
+          final map = Map<String, Object?>.from(j as Map);
+          return '${map['event_id'] ?? map['eventId'] ?? ''}' == eventId;
+        });
+        final hasMove = movementRows.any((m) {
+          final map = Map<String, Object?>.from(m as Map);
+          return '${map['event_id'] ?? map['eventId'] ?? ''}' == eventId;
+        });
+        if (hasJournal || hasMove) {
+          throw const FormatException(
+            'توافق تبدیل نباید سند یا گردش مالی داشته باشد.',
+          );
+        }
+        continue;
+      }
+      if (type == ZarSettlementEconomicType.fxArConversionReceipt.name) {
+        final equivalent = ZarTx16Conversion.requireMatchingEquivalent(
+          quantity: '${payload['quantity'] ?? ''}',
+          agreedRateToman: '${payload['agreedRateToman'] ?? ''}',
+          claimedEquivalent: payload['equivalentToman'],
+        );
+        final cash = ZarTx16Conversion.optionalTomanCash(
+          payload['tomanCashAmount'],
+        );
+        final journals = [
+          for (final j in journalRows)
+            if ('${Map<String, Object?>.from(j as Map)['event_id'] ?? Map<String, Object?>.from(j)['eventId'] ?? ''}' ==
+                eventId)
+              Map<String, Object?>.from(j),
+        ];
+        if (journals.length != 1) {
+          throw const FormatException('سند دریافت تبدیل در اسنپ‌شات موجود نیست.');
+        }
+        final journalId =
+            '${journals.single['journal_id'] ?? journals.single['journalId'] ?? ''}';
+        var fxDebit = BigInt.zero;
+        var arCredit = BigInt.zero;
+        for (final rawLine in lineRows) {
+          final line = Map<String, Object?>.from(rawLine as Map);
+          if ('${line['journal_id'] ?? line['journalId'] ?? ''}' != journalId) {
+            continue;
+          }
+          final accountId = '${line['account_id'] ?? line['accountId'] ?? ''}';
+          final debit = BigInt.parse(
+            '${line['debit_toman'] ?? line['debitToman'] ?? 0}',
+          );
+          final credit = BigInt.parse(
+            '${line['credit_toman'] ?? line['creditToman'] ?? 0}',
+          );
+          if (accountId.endsWith('1300') || accountId == 'acct-1300') {
+            fxDebit += debit;
+          }
+          if (accountId.endsWith('1500') || accountId == 'acct-1500') {
+            arCredit += credit;
+          }
+        }
+        if (fxDebit != equivalent) {
+          throw const FormatException(
+            'بهای توافقی دریافت ارز با سند ذخیره‌شده هم‌خوان نیست.',
+          );
+        }
+        if (arCredit != equivalent + cash) {
+          throw const FormatException(
+            'کاهش طلب با مبلغ توافقی دریافت هم‌خوان نیست.',
+          );
+        }
+      }
+      if (type ==
+          ZarSettlementEconomicType.fxArConversionReceiptReversal.name) {
+        final originalId = '${payload['originalEventId'] ?? ''}'.trim();
+        if (originalId.isEmpty) {
+          throw const FormatException('برگشت تبدیل به رویداد اصلی نیاز دارد.');
+        }
+        Map<String, Object?>? originalPayload;
+        for (final rawOriginal in eventRows) {
+          final originalRow = Map<String, Object?>.from(rawOriginal as Map);
+          final oid =
+              '${originalRow['event_id'] ?? originalRow['eventId'] ?? ''}';
+          if (oid != originalId) continue;
+          originalPayload = Map<String, Object?>.from(
+            jsonDecode('${originalRow['payload_json'] ?? '{}'}') as Map,
+          );
+          break;
+        }
+        if (originalPayload == null) {
+          throw const FormatException(
+            'رویداد اصلی دریافت تبدیل برای برگشت یافت نشد.',
+          );
+        }
+        final equivalent = ZarTx16Conversion.requireMatchingEquivalent(
+          quantity: '${originalPayload['quantity'] ?? ''}',
+          agreedRateToman: '${originalPayload['agreedRateToman'] ?? ''}',
+          claimedEquivalent: originalPayload['equivalentToman'],
+        );
+        final journals = [
+          for (final j in journalRows)
+            if ('${Map<String, Object?>.from(j as Map)['event_id'] ?? Map<String, Object?>.from(j)['eventId'] ?? ''}' ==
+                eventId)
+              Map<String, Object?>.from(j),
+        ];
+        if (journals.length != 1) {
+          throw const FormatException('سند برگشت تبدیل در اسنپ‌شات موجود نیست.');
+        }
+        final journalId =
+            '${journals.single['journal_id'] ?? journals.single['journalId'] ?? ''}';
+        var arDebit = BigInt.zero;
+        var fxCredit = BigInt.zero;
+        for (final rawLine in lineRows) {
+          final line = Map<String, Object?>.from(rawLine as Map);
+          if ('${line['journal_id'] ?? line['journalId'] ?? ''}' != journalId) {
+            continue;
+          }
+          final accountId = '${line['account_id'] ?? line['accountId'] ?? ''}';
+          final debit = BigInt.parse(
+            '${line['debit_toman'] ?? line['debitToman'] ?? 0}',
+          );
+          final credit = BigInt.parse(
+            '${line['credit_toman'] ?? line['creditToman'] ?? 0}',
+          );
+          if (accountId.endsWith('1500') || accountId == 'acct-1500') {
+            arDebit += debit;
+          }
+          if (accountId.endsWith('1300') || accountId == 'acct-1300') {
+            fxCredit += credit;
+          }
+        }
+        if (arDebit != equivalent || fxCredit != equivalent) {
+          throw const FormatException(
+            'برگشت باید بهای توافقی اصلی را حفظ کند.',
+          );
+        }
+      }
+    }
+  }
 }
 
 /// Internal restore/pull integrity loader. Not a user-facing catalog read

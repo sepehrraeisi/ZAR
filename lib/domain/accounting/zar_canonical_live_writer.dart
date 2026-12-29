@@ -647,6 +647,27 @@ class ZarCanonicalLiveWriter {
     );
   }
 
+  ZarPostingReceipt postTx16({
+    required ZarSettlementEconomicType economicType,
+    required Map<String, Object?> payload,
+    required String actorId,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
+    ZarTx16Conversion.assertEnabled(actionFa: economicType.name);
+    return repo.post(
+      ZarPostAccountingCommand(
+        workspaceId: repo.workspaceId,
+        idempotencyKey: idempotencyKey ?? zarNewId('tx16'),
+        actorId: actorId,
+        economicType: economicType,
+        effectiveAt: effectiveAt,
+        payload: payload,
+      ),
+    );
+  }
+
   ZarPostingReceipt postE2h({
     required ZarSettlementEconomicType economicType,
     required Map<String, Object?> payload,

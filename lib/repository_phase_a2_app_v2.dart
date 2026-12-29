@@ -1674,6 +1674,13 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 meltedLotId: meltedLotId,
                 acceptedQuotation: acceptedQuotation,
                 silverFinenessConfirmed: draft.silverFinenessConfirmed,
+                tx16ObligationId: draft.tx16ObligationId,
+                tx16AgreedRateToman: draft.tx16AgreedRateToman,
+                tx16AgreedRateAt: draft.tx16AgreedRateAt,
+                tx16EquivalentToman: draft.tx16EquivalentToman,
+                tx16TomanCashAmount: draft.tx16TomanCashAmount,
+                tx16AgreementEventId: draft.tx16AgreementEventId,
+                tx16ConfirmReceipt: draft.tx16ConfirmReceipt,
                 beforePost: (meltedPlan != null && meltedPlan.isMelted)
                     ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
                     : null,
@@ -2696,13 +2703,23 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         },
         onArchivePerson: (_) => _archivePerson(currentPerson),
         fxPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
-            ? ZarFxProductionConsumers.person(
-                accountingRepo: _accountingRepo!,
-                permissions: _resolveFinancialPermissions(),
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                personId: currentPerson.id,
-              ).personFa
+            ? [
+                ZarFxProductionConsumers.person(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  personId: currentPerson.id,
+                ).personFa,
+                if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+                  ZarTx16ProductionConsumers.person(
+                    accountingRepo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    personId: currentPerson.id,
+                  ).textFa,
+              ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ')
             : null,
         coinPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
             ? ZarCoinProductionConsumers.person(
@@ -3167,13 +3184,23 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                 scope: ZarAccountingEffectScope.confirmed,
               )
               .reportsFa,
-          fxReportsFa: ZarFxProductionConsumers.reports(
-            accountingRepo: accounting,
-            permissions: permissions,
-            workspaceId: widget.businessId,
-            actorId: _actorId,
-            quotes: quotes,
-          ).reportsFa,
+          fxReportsFa: [
+            ZarFxProductionConsumers.reports(
+              accountingRepo: accounting,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              quotes: quotes,
+            ).reportsFa,
+            if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+              ZarTx16ProductionConsumers.reports(
+                accountingRepo: accounting,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                quotes: quotes,
+              ).textFa,
+          ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · '),
           coinReportsFa: ZarCoinProductionConsumers.reports(
             accountingRepo: accounting,
             permissions: permissions,
@@ -3369,18 +3396,31 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         final usdOnly = _usdOnlyFxWorkspace(activities);
         final mixed = activities.length > 1 &&
             activities.contains(ZarBusinessActivity.currencyFx);
-        fxFa = ZarFxProductionConsumers.home(
-          accountingRepo: _accountingRepo!,
-          permissions: permissions,
-          workspaceId: widget.businessId,
-          actorId: _actorId,
-          cashboxId: _homeActiveCashboxId,
-          quotes: _accountingRepo!.db.listMarketRateQuotes(
-            widget.businessId,
-          ),
-          usdOnlyWorkspace: usdOnly,
-          mixedIndustryWorkspace: mixed,
-        ).dashboardFa;
+        fxFa = [
+          ZarFxProductionConsumers.home(
+            accountingRepo: _accountingRepo!,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            cashboxId: _homeActiveCashboxId,
+            quotes: _accountingRepo!.db.listMarketRateQuotes(
+              widget.businessId,
+            ),
+            usdOnlyWorkspace: usdOnly,
+            mixedIndustryWorkspace: mixed,
+          ).dashboardFa,
+          if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+            ZarTx16ProductionConsumers.home(
+              accountingRepo: _accountingRepo!,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              cashboxId: _homeActiveCashboxId,
+              quotes: _accountingRepo!.db.listMarketRateQuotes(
+                widget.businessId,
+              ),
+            ).textFa,
+        ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ');
       } else {
         fxFa = q
                 .projectCanonicalFxInventorySummary(
@@ -3758,13 +3798,23 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             : null,
         fxInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
             ? (String cashboxId) {
-                return ZarFxProductionConsumers.cashbox(
-                  accountingRepo: _accountingRepo!,
-                  permissions: _resolveFinancialPermissions(),
-                  workspaceId: widget.businessId,
-                  actorId: _actorId,
-                  cashboxId: cashboxId,
-                ).inventoryFa;
+                return [
+                  ZarFxProductionConsumers.cashbox(
+                    accountingRepo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: cashboxId,
+                  ).inventoryFa,
+                  if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+                    ZarTx16ProductionConsumers.cashbox(
+                      accountingRepo: _accountingRepo!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                      cashboxId: cashboxId,
+                    ).textFa,
+                ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ');
               }
             : null,
         coinCanonicalInventoryFa:

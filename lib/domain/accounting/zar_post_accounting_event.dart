@@ -21,6 +21,8 @@ import 'zar_manufactured_purchase_binding.dart';
 import 'zar_manufactured_sale_binding.dart';
 import 'zar_manufactured_tx14_posting.dart';
 import 'zar_manufactured_tx14_reconstruct.dart';
+import 'zar_tx16_conversion.dart';
+import 'zar_tx16_conversion_posting.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -85,6 +87,9 @@ class ZarPostAccountingEvent {
       // Replay of a committed key returns the original receipt even if the
       // covering period was locked afterwards.
       final event = store.events[existingId]!;
+      if (ZarTx16Conversion.isType(event.economicType)) {
+        ZarTx16Conversion.requirePersistedIntegrity(store, event);
+      }
       return ZarPostingReceipt(
         event: event,
         journals: store.journals.values
@@ -420,6 +425,17 @@ class ZarPostAccountingEvent {
           movements: e2h.movements,
           obligationsCreated: e2h.obligationsCreated,
           obligationsUpdated: e2h.obligationsUpdated,
+        );
+      case ZarSettlementEconomicType.fxArConversionAgreement:
+      case ZarSettlementEconomicType.fxArConversionReceipt:
+      case ZarSettlementEconomicType.fxArConversionReceiptReversal:
+        final tx16 = ZarTx16ConversionPosting(store).build(event, command);
+        return _BuiltEffects(
+          journals: tx16.journals,
+          movements: tx16.movements,
+          obligationsCreated: tx16.obligationsCreated,
+          obligationsUpdated: tx16.obligationsUpdated,
+          costLayersUpserted: tx16.costLayersUpserted,
         );
       default:
         throw FormatException(

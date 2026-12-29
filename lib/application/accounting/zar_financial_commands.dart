@@ -893,6 +893,13 @@ class ZarFinancialCommands {
     String? jewelryCertificate,
     String? jewelrySku,
     bool jewelryCustody = false,
+    String? tx16ObligationId,
+    String? tx16AgreedRateToman,
+    String? tx16AgreedRateAt,
+    String? tx16EquivalentToman,
+    String? tx16TomanCashAmount,
+    String? tx16AgreementEventId,
+    bool? tx16ConfirmReceipt,
     void Function()? opsWriter,
     void Function()? beforePost,
     String? debugFailAt,
@@ -1119,6 +1126,13 @@ class ZarFinancialCommands {
         jewelryCertificate: jewelryCertificate,
         jewelrySku: jewelrySku,
         jewelryCustody: jewelryCustody,
+        tx16ObligationId: tx16ObligationId,
+        tx16AgreedRateToman: tx16AgreedRateToman,
+        tx16AgreedRateAt: tx16AgreedRateAt,
+        tx16EquivalentToman: tx16EquivalentToman,
+        tx16TomanCashAmount: tx16TomanCashAmount,
+        tx16AgreementEventId: tx16AgreementEventId,
+        tx16ConfirmReceipt: tx16ConfirmReceipt,
         opsWriter: suppressOpsWriterForCompleteReplay ? null : opsWriter,
         beforePost: suppressOpsWriterForCompleteReplay ? null : beforePost,
         debugFailAt: debugFailAt,
@@ -1692,6 +1706,47 @@ class ZarFinancialCommands {
     }
     return _captureDomainWrite(
       () => writer.postE2h(
+        economicType: economicType,
+        payload: payload,
+        actorId: actorId,
+        effectiveAt: effectiveAt,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+  }
+
+  ZarFinancialCommandResult<ZarPostingReceipt> postTx16({
+    required ZarUserPermissionSnapshot permissions,
+    required String workspaceId,
+    required String actorId,
+    required ZarSettlementEconomicType economicType,
+    required Map<String, Object?> payload,
+    required DateTime effectiveAt,
+    String? idempotencyKey,
+  }) {
+    final gate = _gateWrite(
+      permissions: permissions,
+      workspaceId: workspaceId,
+      actorId: actorId,
+    );
+    if (!gate.allowed) {
+      return ZarFinancialCommandResult.denied(
+        denialCode: gate.denialCode!,
+        denialFa: gate.denialFa!,
+      );
+    }
+    final personId = '${payload['personId'] ?? ''}'.trim();
+    if (personId.isNotEmpty) {
+      final balGate = _denyIfPersonBalanceIncomplete(personId: personId);
+      if (balGate != null) {
+        return ZarFinancialCommandResult.denied(
+          denialCode: balGate.denialCode!,
+          denialFa: balGate.denialFa!,
+        );
+      }
+    }
+    return _captureDomainWrite(
+      () => writer.postTx16(
         economicType: economicType,
         payload: payload,
         actorId: actorId,

@@ -315,6 +315,13 @@ class QuickAddDraft {
     this.manufacturedIdentityKey,
     this.manufacturedWorkspaceId,
     this.manufacturedAgreedConsiderationToman,
+    this.tx16ObligationId,
+    this.tx16AgreedRateToman,
+    this.tx16AgreedRateAt,
+    this.tx16EquivalentToman,
+    this.tx16TomanCashAmount,
+    this.tx16AgreementEventId,
+    this.tx16ConfirmReceipt = false,
   });
 
   final String operation;
@@ -383,6 +390,13 @@ class QuickAddDraft {
 
   /// Integer Toman consideration confirmed by the user.
   final String? manufacturedAgreedConsiderationToman;
+  final String? tx16ObligationId;
+  final String? tx16AgreedRateToman;
+  final String? tx16AgreedRateAt;
+  final String? tx16EquivalentToman;
+  final String? tx16TomanCashAmount;
+  final String? tx16AgreementEventId;
+  final bool tx16ConfirmReceipt;
 }
 
 String formatJalaliDate(Jalali date) =>

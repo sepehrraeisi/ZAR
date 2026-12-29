@@ -44,6 +44,13 @@ try {
   zarAcctTx15 = require('./zar_accounting_tx15.js');
 }
 
+let zarAcctTx16;
+try {
+  zarAcctTx16 = require(`${__hooks}/zar_accounting_tx16.js`);
+} catch (_) {
+  zarAcctTx16 = require('./zar_accounting_tx16.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -2252,7 +2259,29 @@ function zarAccountingAssertExpectedNativeFxSaleCogs(
   }
 }
 
+function zarAccountingTx16Helpers() {
+  return {
+    plain: zarAccountingPlainData,
+    list: zarAccountingListCollection,
+    math: zarAcctMath,
+    requirePerson: zarAccountingRequirePerson,
+    requireCashbox: zarAccountingRequireCashbox,
+    acquireCostLayer: zarAccountingAcquireCostLayerEffect,
+    findCostLayer: zarAccountingFindCostLayer,
+  };
+}
+
 function zarAccountingBuildEffects(app, workspaceId, economicType, payload, effectiveAt) {
+  if (zarAcctTx16.zarTx16IsType(economicType)) {
+    return zarAcctTx16.zarTx16BuildEffects(
+      app,
+      workspaceId,
+      economicType,
+      payload,
+      effectiveAt,
+      zarAccountingTx16Helpers(),
+    );
+  }
   if (zarAcctE2h.zarE2hIsType(economicType)) {
     return zarAcctE2h.zarE2hBuildEffects(
       app,
@@ -3976,6 +4005,13 @@ function zarAccountingValidateRefs(app, workspaceId, economicType, payload) {
     zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
     zarAccountingRequirePerson(app, workspaceId, payload.personId);
   }
+  if (
+    zarAcctTx16.zarTx16IsType(economicType) &&
+    economicType !== 'fxArConversionReceiptReversal'
+  ) {
+    zarAccountingRequireCashbox(app, workspaceId, payload.cashboxId);
+    zarAccountingRequirePerson(app, workspaceId, payload.personId);
+  }
 }
 
 function zarAccountingApplyCostLayer(txApp, workspaceId, eventId, layerEff, effectiveAt) {
@@ -4341,6 +4377,14 @@ function post(e) {
     if (priorFp !== fingerprint) {
       throw new BadRequestError('idempotency key reused with different payload.');
     }
+    if (zarAcctTx16.zarTx16IsType(String(economicType))) {
+      zarAcctTx16.zarTx16RequirePersistedConversionIntegrity(
+        app,
+        workspaceId,
+        { row: existing, data: zarAccountingPlainData(existing.get('data')) },
+        zarAccountingTx16Helpers(),
+      );
+    }
     return e.json(200, {
       replayed: true,
       eventId: existing.id,
@@ -4509,6 +4553,14 @@ function post(e) {
           prior.get('payloadFingerprint') ||
           zarAccountingPlainData(prior.get('data')).payloadFingerprint;
         if (priorFp === fingerprint) {
+          if (zarAcctTx16.zarTx16IsType(String(economicType))) {
+            zarAcctTx16.zarTx16RequirePersistedConversionIntegrity(
+              app,
+              workspaceId,
+              { row: prior, data: zarAccountingPlainData(prior.get('data')) },
+              zarAccountingTx16Helpers(),
+            );
+          }
           return e.json(200, {
             replayed: true,
             eventId: prior.id,
@@ -4799,6 +4851,11 @@ function snapshot(e) {
   );
   const periods = zarAccountingListPeriods(app, workspaceId);
   const stocktakeObservations = zarAcctTx15.zarTx15List(app, workspaceId);
+  zarAcctTx16.zarTx16AssertSnapshotIntegrity(
+    app,
+    workspaceId,
+    zarAccountingTx16Helpers(),
+  );
 
   const truncated =
     events.truncated ||
@@ -5378,6 +5435,39 @@ function injectCorruption(e) {
       );
     }
     return e.json(200, { injected: true, kind: kind, mutated: mutated });
+  }
+  if (kind === 'eventPayload') {
+    const eventId = String(body.eventId || '').trim();
+    if (!eventId) throw new BadRequestError('eventId required.');
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_events', eventId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('event not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    const payload = zarAccountingPlainData(data.payload);
+    if (body.equivalentToman !== undefined && body.equivalentToman !== null) {
+      payload.equivalentToman = String(body.equivalentToman);
+    }
+    if (body.agreedRateToman !== undefined && body.agreedRateToman !== null) {
+      payload.agreedRateToman = String(body.agreedRateToman);
+    }
+    if (body.quantity !== undefined && body.quantity !== null) {
+      payload.quantity = String(body.quantity);
+    }
+    if (body.originalEventId !== undefined && body.originalEventId !== null) {
+      payload.originalEventId = String(body.originalEventId);
+    }
+    data.payload = payload;
+    row.set('data', data);
+    const rev = Number(row.get('revision') || 1);
+    row.set('revision', rev + 1);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
   }
   throw new BadRequestError('unsupported corruption injection kind.');
 }

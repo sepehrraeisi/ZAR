@@ -845,6 +845,11 @@ class ZarReportingEngine {
       case ZarSettlementEconomicType.checkCancel:
       case ZarSettlementEconomicType.checkReturn:
         return ZarCashFlowSection.operating;
+      case ZarSettlementEconomicType.fxArConversionAgreement:
+        return ZarCashFlowSection.operating;
+      case ZarSettlementEconomicType.fxArConversionReceipt:
+      case ZarSettlementEconomicType.fxArConversionReceiptReversal:
+        return ZarCashFlowSection.operating;
     }
   }
 
