@@ -2,6 +2,7 @@ import '../zar_domain_models.dart';
 import 'zar_asset_identity.dart';
 import 'zar_manufactured_piece.dart';
 import 'zar_manufactured_pricing.dart';
+import 'zar_manufactured_tx14_posting.dart';
 
 /// E2-B3 purchase-line binding: sealed catalog + immutable B2 snapshot +
 /// explicit acquisition consideration (not automatic commercial preview).
@@ -95,6 +96,13 @@ abstract final class ZarManufacturedPurchaseBinding {
         preview.taxInclusivePreviewToman != preview.preTaxCommercialToman) {
       throw const FormatException(
         'ملاحظهٔ تحصیل نمی‌تواند برابر پیش‌نمایش مالیات‌شمول غیرقراردادی باشد.',
+      );
+    }
+    if (ZarManufacturedTx14Posting.enabled) {
+      ZarManufacturedTx14Posting.assertAgreedEqualsSealed(
+        snapshot: pricingSnapshot,
+        postedAmountToman: acquisitionConsiderationToman,
+        sale: false,
       );
     }
   }
