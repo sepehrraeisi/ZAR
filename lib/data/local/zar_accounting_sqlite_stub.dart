@@ -392,6 +392,41 @@ class ZarAccountingSqlite {
     Map<String, Object?> server, {
     required String workspaceId,
   }) => _webUnavailable();
+
+  List<ZarStocktakeObservation> listStocktakeObservations(String workspaceId) =>
+      _webUnavailable();
+
+  ZarStocktakeObservation? loadStocktakeByIdempotency({
+    required String workspaceId,
+    required String idempotencyKey,
+  }) => _webUnavailable();
+
+  void persistStocktakeObservation(ZarStocktakeObservation row) =>
+      _webUnavailable();
+
+  void persistStocktakeObservationAndOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) => _webUnavailable();
+
+  void ensureStocktakeOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) => _webUnavailable();
+
+  void markStocktakeAcknowledged({
+    required String workspaceId,
+    required String idempotencyKey,
+    DateTime? recordedAt,
+    List<String>? captureBasis,
+    String? authoritySeal,
+  }) => _webUnavailable();
+
+  Map<String, Object?> dumpStocktakeServerPayload(
+    ZarStocktakeObservation row,
+  ) => _webUnavailable();
 }
 
 /// Minimal stand-in for sqlite3 [Database] member access on web.

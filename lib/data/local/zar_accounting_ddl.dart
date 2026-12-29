@@ -6,8 +6,9 @@
 /// Schema 7 adds melted-gold lot + assay provenance overlay (E2-C1; non-financial).
 /// Schema 8 adds C3 movement-bound melted lot allocations (remaining derived).
 /// Schema 9 adds C4 isolated lab authorization + no-loss policy provenance.
+/// Schema 10 adds capture-only observational stocktake records (non-financial).
 abstract final class ZarAccountingDdl {
-  static const schemaVersion = 9;
+  static const schemaVersion = 10;
 
   static const statements = <String>[
     '''
@@ -313,7 +314,33 @@ CREATE TABLE IF NOT EXISTS zar_acct_c4_lab_fixture_seal (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 )''',
-    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '9')",
-    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '9')",
+    '''
+CREATE TABLE IF NOT EXISTS zar_acct_stocktake_observations (
+  observation_id TEXT PRIMARY KEY NOT NULL,
+  workspace_id TEXT NOT NULL,
+  cashbox_id TEXT NOT NULL,
+  asset_identity_key TEXT NOT NULL,
+  unit TEXT NOT NULL,
+  ownership TEXT NOT NULL,
+  cutoff_at TEXT NOT NULL,
+  book_quantity TEXT NOT NULL,
+  observed_quantity TEXT NOT NULL,
+  difference TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  actor_id TEXT NOT NULL,
+  permission TEXT NOT NULL,
+  recorded_at TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  payload_fingerprint TEXT NOT NULL,
+  lineage TEXT NOT NULL,
+  sync_status TEXT NOT NULL,
+  effect_scope TEXT NOT NULL,
+  capture_basis_json TEXT,
+  authority_seal TEXT
+)''',
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_acct_stocktake_idem ON zar_acct_stocktake_observations (workspace_id, idempotency_key)',
+    'CREATE INDEX IF NOT EXISTS idx_acct_stocktake_ws ON zar_acct_stocktake_observations (workspace_id)',
+    "INSERT OR IGNORE INTO zar_acct_meta(key, value) VALUES ('schema_version', '10')",
+    "INSERT OR REPLACE INTO zar_acct_meta(key, value) VALUES ('schema_version', '10')",
   ];
 }

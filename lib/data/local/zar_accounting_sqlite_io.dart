@@ -267,6 +267,32 @@ class ZarAccountingSqlite {
     }
     _ensureEventsPostingSeqColumn();
     _ensureMarketRateDirectionColumn();
+    _ensureStocktakeCaptureBasisColumn();
+    _ensureStocktakeAuthoritySealColumn();
+  }
+
+  void _ensureStocktakeCaptureBasisColumn() {
+    final cols = _db.select(
+      'PRAGMA table_info(zar_acct_stocktake_observations)',
+    );
+    final hasBasis = cols.any((c) => '${c['name']}' == 'capture_basis_json');
+    if (!hasBasis) {
+      _db.execute(
+        'ALTER TABLE zar_acct_stocktake_observations ADD COLUMN capture_basis_json TEXT',
+      );
+    }
+  }
+
+  void _ensureStocktakeAuthoritySealColumn() {
+    final cols = _db.select(
+      'PRAGMA table_info(zar_acct_stocktake_observations)',
+    );
+    final hasSeal = cols.any((c) => '${c['name']}' == 'authority_seal');
+    if (!hasSeal) {
+      _db.execute(
+        'ALTER TABLE zar_acct_stocktake_observations ADD COLUMN authority_seal TEXT',
+      );
+    }
   }
 
   void _ensureMarketRateDirectionColumn() {
@@ -890,6 +916,9 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       'mgoldPricingSnapshots': dump(
         'SELECT * FROM zar_acct_mgold_pricing_snapshots WHERE workspace_id = ?',
       ),
+      'stocktakeObservations': dump(
+        'SELECT * FROM zar_acct_stocktake_observations WHERE workspace_id = ?',
+      ),
     };
     if (includeUserPrefs) {
       out['userPrefs'] = dump(
@@ -943,7 +972,8 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
         version == 5 ||
         version == 6 ||
         version == 7 ||
-        version == 8;
+        version == 8 ||
+        version == 9;
     if (!versionOk ||
         fileWs == null ||
         fileWs.isEmpty ||
@@ -985,6 +1015,11 @@ WHERE workspace_id = ? AND person_id = ? AND direction = 'receive'
       schemaVersion: version,
       requireTrustedLabFixture: true,
       trustedLabFixture: disposableC4LabFixture && hasC4LabFixtureSeal,
+    );
+    _validateStocktakeBackupBlocks(
+      backup,
+      workspaceId: targetWorkspaceId,
+      schemaVersion: version,
     );
 
     _db.execute('BEGIN IMMEDIATE');
@@ -1051,6 +1086,7 @@ WHERE account_id IN (
       if (backup.containsKey('mgoldCatalog')) 'zar_acct_mgold_catalog',
       if (backup.containsKey('mgoldPricingSnapshots'))
         'zar_acct_mgold_pricing_snapshots',
+      'zar_acct_stocktake_observations',
       if (restoreUserPrefs) 'zar_acct_user_prefs',
     ]) {
       _db.execute('DELETE FROM $table WHERE workspace_id = ?', [
@@ -1250,6 +1286,29 @@ WHERE account_id IN (
       'created_at',
       'actor_id',
     ], 'meltedLots');
+    insertRows('zar_acct_stocktake_observations', [
+      'observation_id',
+      'workspace_id',
+      'cashbox_id',
+      'asset_identity_key',
+      'unit',
+      'ownership',
+      'cutoff_at',
+      'book_quantity',
+      'observed_quantity',
+      'difference',
+      'reason',
+      'actor_id',
+      'permission',
+      'recorded_at',
+      'idempotency_key',
+      'payload_fingerprint',
+      'lineage',
+      'sync_status',
+      'effect_scope',
+      'capture_basis_json',
+      'authority_seal',
+    ], 'stocktakeObservations');
     insertRows('zar_acct_melted_assays', [
       'workspace_id',
       'assay_id',
@@ -6026,7 +6085,9 @@ WHERE obligation_id = ? AND workspace_id = ?
     bool trustedLabFixture = false,
   }) {
     final isSchema9 =
-        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+        schemaVersion == ZarAccountingDdl.schemaVersion ||
+        schemaVersion == 9 ||
+        schemaVersion == 10;
     final hasAuth = backup.containsKey('c4LabPermit');
     final hasProv = backup.containsKey('c4PolicyProvenance');
     if (isSchema9 && (!hasAuth || !hasProv)) {
@@ -7041,7 +7102,9 @@ WHERE obligation_id = ? AND workspace_id = ?
     final isSchema7 = schemaVersion == 7;
     final isSchema8 = schemaVersion == 8;
     final isSchema9 =
-        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+        schemaVersion == ZarAccountingDdl.schemaVersion ||
+        schemaVersion == 9 ||
+        schemaVersion == 10;
     final isCurrent = isSchema7 || isSchema8 || isSchema9;
     // Legacy v5/v6: melted keys optional; C3-intent stripping is never skipped.
     if (!hasLotsKey && !hasAssaysKey) {
@@ -7128,6 +7191,7 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       if (lot.originalLotId != null && lot.originalLotId!.trim().isNotEmpty) {
         if (schemaVersion != 9 &&
+            schemaVersion != 10 &&
             schemaVersion != ZarAccountingDdl.schemaVersion) {
           throw const FormatException('بک‌آپ شامل ارجاع والد غیرمجاز C1 است.');
         }
@@ -7238,7 +7302,9 @@ WHERE obligation_id = ? AND workspace_id = ?
   }) {
     final isSchema8 = schemaVersion == 8;
     final isSchema9 =
-        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 9;
+        schemaVersion == ZarAccountingDdl.schemaVersion ||
+        schemaVersion == 9 ||
+        schemaVersion == 10;
     final hasKey = backup.containsKey('meltedLotBindings');
     if (!hasKey) {
       if (isSchema8 || isSchema9) {
@@ -8409,6 +8475,14 @@ WHERE obligation_id = ? AND workspace_id = ?
 
     // Preserve local CoA / policy / period / industry when server omits them.
     final localAccounts = exportBackup(workspaceId);
+    final localStocktakeKeep = [
+      for (final row in listStocktakeObservations(workspaceId)) row,
+    ];
+    _assertStocktakeSnapshotPreservesAcknowledged(
+      workspaceId: workspaceId,
+      server: server,
+      localRows: localStocktakeKeep,
+    );
     final keep = _exportLocalEventsNotOnServer(workspaceId, serverKeys);
     final backup = _serverSnapshotToBackup(
       server,
@@ -8529,6 +8603,11 @@ WHERE obligation_id = ? AND workspace_id = ?
                   ?.isNotEmpty ??
               false),
     );
+    _validateStocktakeBackupBlocks(
+      validationBackup,
+      workspaceId: workspaceId,
+      schemaVersion: backup['schemaVersion'] ?? schemaVersion,
+    );
 
     // Single transaction boundary: restore + merge keep, or full rollback.
     _db.execute('BEGIN IMMEDIATE');
@@ -8580,6 +8659,39 @@ WHERE obligation_id = ? AND workspace_id = ?
         eventMap: c3EventMap,
       );
       _assertDurableTx14Lineage(workspaceId);
+      final serverStocktakeByKey = <String, ZarStocktakeObservation>{};
+      for (final raw
+          in (server['stocktakeObservations'] as List?) ?? const []) {
+        final observation = _stocktakeServerRowToObservation(
+          Map<String, Object?>.from(raw as Map),
+          workspaceId: workspaceId,
+        );
+        serverStocktakeByKey[observation.idempotencyKey] = observation;
+      }
+      for (final local in localStocktakeKeep) {
+        final serverRow = serverStocktakeByKey[local.idempotencyKey];
+        if (serverRow == null) {
+          if (local.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+            throw const FormatException(
+              'اسنپ‌شات مشاهده تأییدشده را حذف کرده است؛ رد شد.',
+            );
+          }
+          persistStocktakeObservation(local);
+          continue;
+        }
+        if (!_stocktakeSameSealedContent(local, serverRow) &&
+            local.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+          throw const FormatException(
+            'مشاهده تأییدشده با محتوای متفاوت جایگزین نمی‌شود.',
+          );
+        }
+        if (!_stocktakeSameSealedContent(local, serverRow) &&
+            local.syncStatus != ZarAccountingLedgerStore.syncAcknowledged) {
+          throw const FormatException(
+            'مشاهده در انتظار با محتوای متفاوت سرور جایگزین نمی‌شود.',
+          );
+        }
+      }
       _db.execute('COMMIT');
     } catch (e) {
       try {
@@ -10293,6 +10405,216 @@ WHERE obligation_id = ? AND workspace_id = ?
             {for (final k in r.keys) k: r[k]},
         ],
       },
+      'stocktakeObservations': _stocktakeObservationsFromServerOrLocal(
+        server,
+        workspaceId: workspaceId,
+      ),
+    };
+  }
+
+  Map<String, Object?> _stocktakeObservationsFromServerOrLocal(
+    Map<String, Object?> server, {
+    required String workspaceId,
+  }) {
+    final serverRows = server['stocktakeObservations'];
+    if (!server.containsKey('stocktakeObservations')) {
+      final acknowledged = listStocktakeObservations(workspaceId).where(
+        (row) => row.syncStatus == ZarAccountingLedgerStore.syncAcknowledged,
+      );
+      if (acknowledged.isNotEmpty) {
+        throw const FormatException(
+          'اسنپ‌شات حسابداری بدون بلوک انبارگردانی مشاهده‌ای ناقص است.',
+        );
+      }
+      return {'rows': <Map<String, Object?>>[]};
+    }
+    if (serverRows is! List) {
+      throw const FormatException(
+        'خواندن فهرست انبارگردانی مشاهده‌ای نامعتبر است.',
+      );
+    }
+    return {
+      'rows': [
+        for (final raw in serverRows)
+          () {
+            final local = _stocktakeServerRowToLocal(
+              Map<String, Object?>.from(raw as Map),
+              workspaceId: workspaceId,
+            );
+            ZarStocktakeCapture.assertInternallyConsistent(
+              ZarStocktakeObservation.fromMap(local),
+            );
+            return local;
+          }(),
+      ],
+    };
+  }
+
+  ZarStocktakeObservation _stocktakeServerRowToObservation(
+    Map<String, Object?> row, {
+    required String workspaceId,
+  }) {
+    final observation = ZarStocktakeObservation.fromMap(
+      _stocktakeServerRowToLocal(row, workspaceId: workspaceId),
+    );
+    ZarStocktakeCapture.assertInternallyConsistent(observation);
+    return observation;
+  }
+
+  bool _stocktakeSameSealedContent(
+    ZarStocktakeObservation left,
+    ZarStocktakeObservation right,
+  ) {
+    return left.workspaceId == right.workspaceId &&
+        left.cashboxId == right.cashboxId &&
+        left.assetIdentityKey == right.assetIdentityKey &&
+        left.unit == right.unit &&
+        left.ownership == right.ownership &&
+        left.cutoffAt.toUtc().toIso8601String() ==
+            right.cutoffAt.toUtc().toIso8601String() &&
+        ZarExactDecimal.parse(left.bookQuantity).toString() ==
+            ZarExactDecimal.parse(right.bookQuantity).toString() &&
+        ZarExactDecimal.parse(left.observedQuantity).toString() ==
+            ZarExactDecimal.parse(right.observedQuantity).toString() &&
+        ZarExactDecimal.parseSigned(left.difference).toString() ==
+            ZarExactDecimal.parseSigned(right.difference).toString() &&
+        left.reason == right.reason &&
+        left.actorId == right.actorId &&
+        left.idempotencyKey == right.idempotencyKey &&
+        left.effectScope == right.effectScope &&
+        left.payloadFingerprint == right.payloadFingerprint &&
+        left.observationId == right.observationId &&
+        left.permission == right.permission &&
+        left.lineage == right.lineage &&
+        jsonEncode(left.captureBasis) == jsonEncode(right.captureBasis) &&
+        (left.syncStatus != ZarAccountingLedgerStore.syncAcknowledged ||
+            right.syncStatus != ZarAccountingLedgerStore.syncAcknowledged ||
+            (left.recordedAt.toUtc().millisecondsSinceEpoch ==
+                    right.recordedAt.toUtc().millisecondsSinceEpoch &&
+                left.authoritySeal == right.authoritySeal));
+  }
+
+  void _assertStocktakeSnapshotPreservesAcknowledged({
+    required String workspaceId,
+    required Map<String, Object?> server,
+    required List<ZarStocktakeObservation> localRows,
+  }) {
+    if (!server.containsKey('stocktakeObservations')) {
+      if (localRows.any(
+        (row) => row.syncStatus == ZarAccountingLedgerStore.syncAcknowledged,
+      )) {
+        throw const FormatException(
+          'اسنپ‌شات حسابداری بدون بلوک انبارگردانی مشاهده‌ای ناقص است.',
+        );
+      }
+      return;
+    }
+    if (server['stocktakeObservations'] is! List) {
+      throw const FormatException(
+        'خواندن فهرست انبارگردانی مشاهده‌ای نامعتبر است.',
+      );
+    }
+    final serverByKey = <String, ZarStocktakeObservation>{};
+    for (final raw in server['stocktakeObservations'] as List) {
+      final observation = _stocktakeServerRowToObservation(
+        Map<String, Object?>.from(raw as Map),
+        workspaceId: workspaceId,
+      );
+      serverByKey[observation.idempotencyKey] = observation;
+    }
+    for (final local in localRows) {
+      if (local.syncStatus != ZarAccountingLedgerStore.syncAcknowledged) {
+        continue;
+      }
+      final serverRow = serverByKey[local.idempotencyKey];
+      if (serverRow == null) {
+        throw const FormatException(
+          'اسنپ‌شات مشاهده تأییدشده را حذف کرده است؛ رد شد.',
+        );
+      }
+      if (!_stocktakeSameSealedContent(local, serverRow)) {
+        throw const FormatException(
+          'مشاهده تأییدشده با محتوای متفاوت جایگزین نمی‌شود.',
+        );
+      }
+    }
+  }
+
+  Map<String, Object?> _stocktakeServerRowToLocal(
+    Map<String, Object?> row, {
+    required String workspaceId,
+  }) {
+    final data = Map<String, Object?>.from((row['data'] as Map?) ?? row);
+    final outerWorkspace = '${row['workspace'] ?? data['workspaceId'] ?? ''}';
+    final innerWorkspace = '${data['workspaceId'] ?? ''}';
+    if (outerWorkspace != workspaceId || innerWorkspace != workspaceId) {
+      throw const FormatException(
+        'هویت فضای کاری ردیف انبارگردانی با اسنپ‌شات هم‌خوان نیست.',
+      );
+    }
+    final outerId = '${row['id'] ?? ''}';
+    final innerId = '${data['observationId'] ?? ''}';
+    if (outerId.isEmpty || innerId.isEmpty || outerId != innerId) {
+      throw const FormatException(
+        'هویت ردیف انبارگردانی بیرونی/درونی هم‌خوان نیست.',
+      );
+    }
+    final outerKey = '${row['idempotencyKey'] ?? ''}';
+    final innerKey = '${data['idempotencyKey'] ?? ''}';
+    if (outerKey.isEmpty || innerKey.isEmpty || outerKey != innerKey) {
+      throw const FormatException(
+        'کلید تکرار ردیف انبارگردانی بیرونی/درونی هم‌خوان نیست.',
+      );
+    }
+    final canonicalId = ZarStocktakeCapture.observationIdFor(
+      workspaceId: workspaceId,
+      idempotencyKey: innerKey,
+    );
+    if (outerId != canonicalId || innerId != canonicalId) {
+      throw const FormatException(
+        'شناسه مشاهده با فضای کاری و کلید تکرار هم‌خوان نیست.',
+      );
+    }
+    final recordedAt = DateTime.tryParse('${data['recordedAt'] ?? ''}');
+    if (recordedAt == null) {
+      throw const FormatException('زمان ثبت مشاهده سرور نامعتبر است.');
+    }
+    if ('${data['syncStatus'] ?? ''}' !=
+        ZarAccountingLedgerStore.syncAcknowledged) {
+      throw const FormatException('وضعیت تأیید مشاهده سرور نامعتبر است.');
+    }
+    final outerFp = '${row['payloadFingerprint'] ?? ''}';
+    final innerFp = '${data['payloadFingerprint'] ?? ''}';
+    if (outerFp.isEmpty || innerFp.isEmpty || outerFp != innerFp) {
+      throw const FormatException(
+        'اثرانگشت ردیف انبارگردانی بیرونی/درونی هم‌خوان نیست.',
+      );
+    }
+    return {
+      'observation_id': innerId,
+      'workspace_id': innerWorkspace,
+      'cashbox_id': '${data['cashboxId'] ?? ''}',
+      'asset_identity_key': '${data['assetIdentityKey'] ?? ''}',
+      'unit': '${data['unit'] ?? ''}',
+      'ownership': '${data['ownership'] ?? ''}',
+      'cutoff_at': '${data['cutoffAt'] ?? ''}',
+      'book_quantity': '${data['bookQuantity'] ?? ''}',
+      'observed_quantity': '${data['observedQuantity'] ?? ''}',
+      'difference': '${data['difference'] ?? ''}',
+      'reason': '${data['reason'] ?? ''}',
+      'actor_id': '${data['actorId'] ?? ''}',
+      'permission': '${data['permission'] ?? ''}',
+      'recorded_at': '${data['recordedAt'] ?? ''}',
+      'idempotency_key': innerKey,
+      'payload_fingerprint': innerFp,
+      'lineage': '${data['lineage'] ?? ''}',
+      'sync_status': ZarAccountingLedgerStore.syncAcknowledged,
+      'effect_scope': '${data['effectScope'] ?? ''}',
+      'capture_basis_json': jsonEncode(
+        ZarStocktakeCapture.parseCaptureBasis(data['captureBasis']),
+      ),
+      'authority_seal':
+          '${data['authoritySeal'] ?? data['authority_seal'] ?? ''}',
     };
   }
 
@@ -11782,6 +12104,29 @@ WHERE obligation_id = ? AND workspace_id = ?
       'created_at',
       'actor_id',
     ], 'meltedLots');
+    insertRows('zar_acct_stocktake_observations', [
+      'observation_id',
+      'workspace_id',
+      'cashbox_id',
+      'asset_identity_key',
+      'unit',
+      'ownership',
+      'cutoff_at',
+      'book_quantity',
+      'observed_quantity',
+      'difference',
+      'reason',
+      'actor_id',
+      'permission',
+      'recorded_at',
+      'idempotency_key',
+      'payload_fingerprint',
+      'lineage',
+      'sync_status',
+      'effect_scope',
+      'capture_basis_json',
+      'authority_seal',
+    ], 'stocktakeObservations');
     insertRows('zar_acct_melted_assays', [
       'workspace_id',
       'assay_id',
@@ -11916,6 +12261,488 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
     return false;
   }
+
+  void _validateStocktakeBackupBlocks(
+    Map<String, Object?> backup, {
+    required String workspaceId,
+    required Object? schemaVersion,
+  }) {
+    final isSchema10 =
+        schemaVersion == ZarAccountingDdl.schemaVersion || schemaVersion == 10;
+    if (!backup.containsKey('stocktakeObservations')) {
+      if (isSchema10) {
+        throw const FormatException(
+          'بک‌آپ schema-10 بدون بلوک انبارگردانی مشاهده‌ای ناقص است.',
+        );
+      }
+      return;
+    }
+    final block = backup['stocktakeObservations'];
+    if (block is! Map || block['rows'] is! List) {
+      throw const FormatException(
+        'بلوک انبارگردانی مشاهده‌ای باید map با rows باشد.',
+      );
+    }
+    for (final raw in block['rows'] as List) {
+      if (raw is! Map) {
+        throw const FormatException('ردیف انبارگردانی مشاهده‌ای نامعتبر است.');
+      }
+      final row = Map<String, Object?>.from(raw);
+      if ('${row['workspace_id'] ?? workspaceId}' != workspaceId) {
+        throw const FormatException(
+          'انبارگردانی مشاهده‌ای متعلق به فضای کاری دیگری است.',
+        );
+      }
+      final observation = ZarStocktakeObservation.fromMap(row);
+      ZarStocktakeCapture.assertInternallyConsistent(observation);
+      final prior = loadStocktakeByIdempotency(
+        workspaceId: workspaceId,
+        idempotencyKey: observation.idempotencyKey,
+      );
+      if (prior != null &&
+          prior.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+        if (prior.observationId != observation.observationId) {
+          throw const FormatException(
+            'شناسه مشاهده تأییدشده قابل جایگزینی نیست.',
+          );
+        }
+        if (prior.lineage != observation.lineage) {
+          throw const FormatException(
+            'نسب ثبت مشاهده تأییدشده قابل تغییر نیست.',
+          );
+        }
+        if (prior.recordedAt.toUtc().millisecondsSinceEpoch !=
+            observation.recordedAt.toUtc().millisecondsSinceEpoch) {
+          throw const FormatException(
+            'زمان ثبت مرجع مشاهده تأییدشده قابل تغییر نیست.',
+          );
+        }
+        if (prior.authoritySeal != observation.authoritySeal) {
+          throw const FormatException(
+            'مهر مرجع مشاهده تأییدشده قابل تغییر نیست.',
+          );
+        }
+      }
+      final expectedBook = _stocktakeBookFromBackup(
+        backup,
+        observation: observation,
+        workspaceId: workspaceId,
+      );
+      if (ZarExactDecimal.parse(observation.bookQuantity).toString() !=
+          ZarExactDecimal.parse(expectedBook).toString()) {
+        throw const FormatException(
+          'مبنای دفتری مشاهده با حرکت‌های cutoff هم‌خوان نیست.',
+        );
+      }
+    }
+  }
+
+  String _stocktakeBookFromBackup(
+    Map<String, Object?> backup, {
+    required ZarStocktakeObservation observation,
+    required String workspaceId,
+  }) {
+    final events = <String, Map<String, String>>{};
+    for (final raw
+        in ((backup['events'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final event = Map<String, Object?>.from(raw);
+      final id = '${event['event_id'] ?? event['eventId'] ?? ''}';
+      if (id.isEmpty) continue;
+      events[id] = {
+        'status': '${event['sync_status'] ?? event['syncStatus'] ?? ''}',
+        'key': '${event['idempotency_key'] ?? event['idempotencyKey'] ?? ''}',
+        'workspace': '${event['workspace_id'] ?? event['workspaceId'] ?? ''}',
+      };
+    }
+    final sealed = observation.captureBasisPresent
+        ? ZarStocktakeCapture.parseCaptureBasis(observation.captureBasis)
+        : null;
+    final found = <String>{};
+    var sum = ZarExactDecimal.parse('0');
+    for (final raw
+        in ((backup['movements'] as Map?)?['rows'] as List?) ?? const []) {
+      if (raw is! Map) continue;
+      final movement = Map<String, Object?>.from(raw);
+      final ws = '${movement['workspace_id'] ?? movement['workspaceId'] ?? ''}';
+      if (ws.isEmpty) {
+        throw const FormatException('هویت فضای کاری گردش فیزیکی ناقص است.');
+      }
+      if (ws != workspaceId) continue;
+      final movementId =
+          '${movement['movement_id'] ?? movement['movementId'] ?? ''}';
+      if (movementId.trim().isEmpty) {
+        throw const FormatException('هویت گردش فیزیکی cutoff ناقص است.');
+      }
+      final cashbox =
+          '${movement['cashbox_id'] ?? movement['cashboxId'] ?? ''}';
+      if (cashbox != observation.cashboxId) continue;
+      final identity =
+          '${movement['asset_identity_key'] ?? movement['assetIdentityKey'] ?? ''}';
+      if (identity != observation.assetIdentityKey) continue;
+      final ownership = '${movement['ownership'] ?? 'owned'}';
+      if (ownership != observation.ownership.name) continue;
+      final effectiveRaw =
+          '${movement['effective_at'] ?? movement['effectiveAt'] ?? ''}';
+      final effective = DateTime.tryParse(effectiveRaw)?.toUtc();
+      if (effective == null) {
+        throw const FormatException('زمان اثر حرکت cutoff ناقص است.');
+      }
+      if (effective.isAfter(observation.cutoffAt.toUtc())) continue;
+      final eventId = '${movement['event_id'] ?? movement['eventId'] ?? ''}';
+      if (eventId.isEmpty || !events.containsKey(eventId)) {
+        throw const FormatException(
+          'مبنای حرکت cutoff ناقص است؛ سابقه رویداد تأییدشده موجود نیست.',
+        );
+      }
+      final event = events[eventId]!;
+      if (event['workspace']!.isNotEmpty && event['workspace'] != workspaceId) {
+        throw const FormatException(
+          'رویداد مبنای حرکت متعلق به فضای کاری دیگری است.',
+        );
+      }
+      final status = event['status']!;
+      if (status != ZarAccountingLedgerStore.syncAcknowledged &&
+          status != ZarAccountingLedgerStore.syncProvisional &&
+          status != ZarAccountingLedgerStore.syncRejected &&
+          status != ZarAccountingLedgerStore.syncConflict) {
+        throw const FormatException(
+          'وضعیت رویداد مبنای حرکت cutoff ناقص یا نامعتبر است.',
+        );
+      }
+      final eventKey = event['key']!.trim();
+      if (eventKey.isEmpty) {
+        throw const FormatException('کلید رویداد مبنای حرکت cutoff ناقص است.');
+      }
+      if (sealed != null) {
+        if (!sealed.contains(eventKey)) continue;
+      } else if (observation.effectScope ==
+          ZarAccountingEffectScope.confirmed.name) {
+        if (status != ZarAccountingLedgerStore.syncAcknowledged) continue;
+      } else if (status != ZarAccountingLedgerStore.syncAcknowledged &&
+          status != ZarAccountingLedgerStore.syncProvisional) {
+        continue;
+      }
+      sum = sum.add(
+        ZarExactDecimal.parseSigned(
+          ZarStocktakeCapture.requireExplicitQuantityDelta(
+            '${movement['quantity_delta'] ?? movement['quantityDelta'] ?? ''}',
+          ),
+        ),
+      );
+      found.add(eventKey);
+    }
+    if (sealed != null) {
+      for (final key in sealed) {
+        if (!found.contains(key)) {
+          throw const FormatException(
+            'مبنای ثبت مشاهده با تاریخچه حرکت cutoff هم‌خوان نیست.',
+          );
+        }
+      }
+    }
+    if (sum.unscaled.isNegative) {
+      throw const FormatException('موجودی دفتری cutoff ناسازگار است.');
+    }
+    final identity = ZarStocktakeCapture.requireEligibleIdentity(
+      observation.assetIdentityKey,
+    );
+    if (identity.isJewelryPiece || identity.isManufacturedPiece) {
+      return sum.unscaled > BigInt.zero ? '1' : '0';
+    }
+    return sum.toString();
+  }
+
+  List<ZarStocktakeObservation> listStocktakeObservations(String workspaceId) {
+    final rows = _db.select(
+      'SELECT * FROM zar_acct_stocktake_observations WHERE workspace_id = ? ORDER BY recorded_at, observation_id',
+      [workspaceId],
+    );
+    return [for (final row in rows) ZarStocktakeObservation.fromMap(row)];
+  }
+
+  ZarStocktakeObservation? loadStocktakeByIdempotency({
+    required String workspaceId,
+    required String idempotencyKey,
+  }) {
+    final rows = _db.select(
+      '''
+SELECT * FROM zar_acct_stocktake_observations
+WHERE workspace_id = ? AND idempotency_key = ?
+''',
+      [workspaceId, idempotencyKey],
+    );
+    if (rows.isEmpty) return null;
+    return ZarStocktakeObservation.fromMap(rows.first);
+  }
+
+  void persistStocktakeObservation(ZarStocktakeObservation row) {
+    ZarStocktakeCapture.assertInternallyConsistent(row);
+    final existing = loadStocktakeByIdempotency(
+      workspaceId: row.workspaceId,
+      idempotencyKey: row.idempotencyKey,
+    );
+    if (existing != null) {
+      if (existing.payloadFingerprint == row.payloadFingerprint) {
+        return;
+      }
+      throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+    }
+    _insertStocktakeObservationRow(row);
+  }
+
+  void persistStocktakeObservationAndOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) {
+    ZarStocktakeCapture.assertInternallyConsistent(row);
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      persistStocktakeObservation(row);
+      ensureStocktakeOutbox(row: row, outboxId: outboxId, payload: payload);
+      _db.execute('COMMIT');
+    } catch (e) {
+      try {
+        _db.execute('ROLLBACK');
+      } on Object {
+        // ignore
+      }
+      rethrow;
+    }
+  }
+
+  void ensureStocktakeOutbox({
+    required ZarStocktakeObservation row,
+    required String outboxId,
+    required Map<String, Object?> payload,
+  }) {
+    if (local == null) return;
+    final existing = _db.select(
+      'SELECT id, entity_type, entity_id, payload_json FROM zar_sync_outbox_entries WHERE id = ?',
+      [outboxId],
+    );
+    if (existing.isNotEmpty) {
+      final entityType = '${existing.first['entity_type'] ?? ''}';
+      if (entityType != 'stocktake_observation') {
+        throw const FormatException(
+          'کلید صف انبارگردانی با کار مالی دیگری برخورد کرده است.',
+        );
+      }
+      final entityId = '${existing.first['entity_id'] ?? ''}';
+      if (entityId != row.observationId) {
+        throw const FormatException(
+          'هویت صف انبارگردانی با مشاهده هم‌خوان نیست.',
+        );
+      }
+      Map<String, Object?> existingPayload;
+      try {
+        existingPayload = Map<String, Object?>.from(
+          jsonDecode('${existing.first['payload_json'] ?? '{}'}') as Map,
+        );
+      } on Object {
+        throw const FormatException('محتوای صف انبارگردانی نامعتبر است.');
+      }
+      final existingObservation = Map<String, Object?>.from(
+        (existingPayload['observation'] as Map?) ?? const {},
+      );
+      final expected = Map<String, Object?>.from(
+        (payload['observation'] as Map?) ?? dumpStocktakeServerPayload(row),
+      );
+      for (final field in [
+        'observationId',
+        'workspaceId',
+        'cashboxId',
+        'assetIdentityKey',
+        'unit',
+        'ownership',
+        'cutoffAt',
+        'bookQuantity',
+        'observedQuantity',
+        'difference',
+        'reason',
+        'actorId',
+        'permission',
+        'idempotencyKey',
+        'payloadFingerprint',
+        'lineage',
+        'effectScope',
+      ]) {
+        if ('${existingObservation[field] ?? ''}' !=
+            '${expected[field] ?? ''}') {
+          throw const FormatException(
+            'محتوای صف انبارگردانی با مشاهده هم‌خوان نیست.',
+          );
+        }
+      }
+      if (jsonEncode(
+            ZarStocktakeCapture.parseCaptureBasis(
+              existingObservation['captureBasis'],
+            ),
+          ) !=
+          jsonEncode(
+            ZarStocktakeCapture.parseCaptureBasis(expected['captureBasis']),
+          )) {
+        throw const FormatException(
+          'مبنای ثبت صف انبارگردانی با مشاهده هم‌خوان نیست.',
+        );
+      }
+      return;
+    }
+    final now = DateTime.now().toUtc().microsecondsSinceEpoch;
+    _db.execute(
+      '''
+INSERT INTO zar_sync_outbox_entries (
+  id, entity_type, entity_id, op, payload_json, base_revision,
+  attempts, status, last_error, created_at_micros, updated_at_micros
+) VALUES (?, ?, ?, ?, ?, ?, 0, ?, NULL, ?, ?)
+''',
+      [
+        outboxId,
+        'stocktake_observation',
+        row.observationId,
+        'observe',
+        jsonEncode(payload),
+        0,
+        'pending',
+        now,
+        now,
+      ],
+    );
+  }
+
+  void _insertStocktakeObservationRow(ZarStocktakeObservation row) {
+    _db.execute(
+      '''
+INSERT INTO zar_acct_stocktake_observations (
+  observation_id, workspace_id, cashbox_id, asset_identity_key, unit, ownership,
+  cutoff_at, book_quantity, observed_quantity, difference, reason, actor_id,
+  permission, recorded_at, idempotency_key, payload_fingerprint, lineage,
+  sync_status, effect_scope, capture_basis_json, authority_seal
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+''',
+      [
+        row.observationId,
+        row.workspaceId,
+        row.cashboxId,
+        row.assetIdentityKey,
+        row.unit,
+        row.ownership.name,
+        row.cutoffAt.toUtc().toIso8601String(),
+        row.bookQuantity,
+        row.observedQuantity,
+        row.difference,
+        row.reason,
+        row.actorId,
+        row.permission,
+        row.recordedAt.toUtc().toIso8601String(),
+        row.idempotencyKey,
+        row.payloadFingerprint,
+        row.lineage,
+        row.syncStatus,
+        row.effectScope,
+        jsonEncode(row.captureBasis),
+        row.authoritySeal,
+      ],
+    );
+  }
+
+  void markStocktakeAcknowledged({
+    required String workspaceId,
+    required String idempotencyKey,
+    DateTime? recordedAt,
+    List<String>? captureBasis,
+    String? authoritySeal,
+  }) {
+    final existing = loadStocktakeByIdempotency(
+      workspaceId: workspaceId,
+      idempotencyKey: idempotencyKey,
+    );
+    if (existing == null) {
+      throw const FormatException('مشاهده انبارگردانی برای تأیید موجود نیست.');
+    }
+    final nextRecordedAt = (recordedAt ?? existing.recordedAt).toUtc();
+    final nextBasis = captureBasis ?? existing.captureBasis;
+    if (existing.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+      if (existing.recordedAt.toUtc().millisecondsSinceEpoch !=
+          nextRecordedAt.millisecondsSinceEpoch) {
+        throw const FormatException(
+          'زمان ثبت مرجع مشاهده تأییدشده قابل تغییر نیست.',
+        );
+      }
+      if (jsonEncode(existing.captureBasis) !=
+          jsonEncode(ZarStocktakeCapture.parseCaptureBasis(nextBasis))) {
+        throw const FormatException(
+          'مبنای ثبت مشاهده تأییدشده قابل تغییر نیست.',
+        );
+      }
+    }
+    final seal = ZarStocktakeCapture.authoritySealFor(
+      observationId: existing.observationId,
+      payloadFingerprint: existing.payloadFingerprint,
+      recordedAt: nextRecordedAt,
+    );
+    if (authoritySeal != null &&
+        authoritySeal.trim().isNotEmpty &&
+        authoritySeal != seal) {
+      throw const FormatException(
+        'مهر مرجع زمان ثبت مشاهده با محتوای تأییدشده هم‌خوان نیست.',
+      );
+    }
+    if (existing.syncStatus == ZarAccountingLedgerStore.syncAcknowledged &&
+        existing.authoritySeal == seal) {
+      return;
+    }
+    _db.execute(
+      '''
+UPDATE zar_acct_stocktake_observations
+SET sync_status = ?, recorded_at = ?, capture_basis_json = ?, authority_seal = ?
+WHERE workspace_id = ? AND idempotency_key = ?
+''',
+      [
+        ZarAccountingLedgerStore.syncAcknowledged,
+        nextRecordedAt.toIso8601String(),
+        jsonEncode(ZarStocktakeCapture.parseCaptureBasis(nextBasis)),
+        seal,
+        workspaceId,
+        idempotencyKey,
+      ],
+    );
+    final acknowledged = loadStocktakeByIdempotency(
+      workspaceId: workspaceId,
+      idempotencyKey: idempotencyKey,
+    );
+    if (acknowledged == null) {
+      throw const FormatException('مشاهده انبارگردانی پس از تأیید موجود نیست.');
+    }
+    ZarStocktakeCapture.assertInternallyConsistent(acknowledged);
+  }
+
+  Map<String, Object?> dumpStocktakeServerPayload(
+    ZarStocktakeObservation row,
+  ) => {
+    'observationId': row.observationId,
+    'workspaceId': row.workspaceId,
+    'cashboxId': row.cashboxId,
+    'assetIdentityKey': row.assetIdentityKey,
+    'unit': row.unit,
+    'ownership': row.ownership.name,
+    'cutoffAt': row.cutoffAt.toUtc().toIso8601String(),
+    'bookQuantity': row.bookQuantity,
+    'observedQuantity': row.observedQuantity,
+    'difference': row.difference,
+    'reason': row.reason,
+    'actorId': row.actorId,
+    'permission': row.permission,
+    'recordedAt': row.recordedAt.toUtc().toIso8601String(),
+    'idempotencyKey': row.idempotencyKey,
+    'payloadFingerprint': row.payloadFingerprint,
+    'lineage': row.lineage,
+    'effectScope': row.effectScope,
+    'captureBasis': row.captureBasis,
+    'syncStatus': row.syncStatus,
+    if (row.authoritySeal.trim().isNotEmpty) 'authoritySeal': row.authoritySeal,
+  };
 }
 
 /// Internal restore/pull integrity loader. Not a user-facing catalog read
@@ -11929,7 +12756,8 @@ class _ZarTx14IntegrityAuthority implements ZarManufacturedPurchaseAuthority {
   ({
     ZarManufacturedPieceRecord catalogPiece,
     ZarManufacturedPricingSnapshot pricingSnapshot,
-  }) resolveAuthoritativeBinding({
+  })
+  resolveAuthoritativeBinding({
     required String workspaceId,
     required String identityKey,
     required String pricingSnapshotId,

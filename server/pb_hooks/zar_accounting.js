@@ -37,6 +37,13 @@ try {
   zarAcctTx14 = require('./zar_accounting_tx14.js');
 }
 
+let zarAcctTx15;
+try {
+  zarAcctTx15 = require(`${__hooks}/zar_accounting_tx15.js`);
+} catch (_) {
+  zarAcctTx15 = require('./zar_accounting_tx15.js');
+}
+
 const ZAR_TRUSTED_CURRENCY_SCALE = {
   TOMAN: 0,
   IRR: 0,
@@ -4791,6 +4798,7 @@ function snapshot(e) {
     workspaceId,
   );
   const periods = zarAccountingListPeriods(app, workspaceId);
+  const stocktakeObservations = zarAcctTx15.zarTx15List(app, workspaceId);
 
   const truncated =
     events.truncated ||
@@ -4803,7 +4811,8 @@ function snapshot(e) {
     accounts.truncated ||
     policies.truncated ||
     audits.truncated ||
-    periods.truncated;
+    periods.truncated ||
+    stocktakeObservations.truncated;
 
   if (truncated) {
     throw new BadRequestError(
@@ -4828,6 +4837,7 @@ function snapshot(e) {
       policies: policies.total,
       audits: audits.total,
       periods: periods.total,
+      stocktakeObservations: stocktakeObservations.total,
     },
     events: events.rows,
     journals: journals.rows,
@@ -4840,6 +4850,7 @@ function snapshot(e) {
     policies: policies.rows,
     audits: audits.rows,
     periods: periods.rows,
+    stocktakeObservations: stocktakeObservations.rows,
   });
 }
 

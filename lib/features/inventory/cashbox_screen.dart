@@ -28,7 +28,7 @@ class CashboxScreen extends StatefulWidget {
     this.canonicalCashProjection, this.financialUnavailable = false,
     this.meltedInventoryFa, this.fxInventoryFa, this.coinCanonicalInventoryFa,
     this.silverCanonicalInventoryFa, this.jewelryCanonicalInventoryFa,
-    this.bankPosCheckFa, this.onOpenBankCheck});
+    this.bankPosCheckFa, this.onOpenBankCheck, this.onOpenObservationalStocktake});
   final ZarPhaseA2Store store;
   final String businessId;
   final ValueChanged<String> onOpenRecord;
@@ -59,6 +59,7 @@ class CashboxScreen extends StatefulWidget {
   final String Function(String cashboxId)? jewelryCanonicalInventoryFa;
   final String Function(String cashboxId)? bankPosCheckFa;
   final VoidCallback? onOpenBankCheck;
+  final VoidCallback? onOpenObservationalStocktake;
   @override
   State<CashboxScreen> createState() => _CashboxScreenState();
 }
@@ -208,6 +209,13 @@ class _CashboxScreenState extends State<CashboxScreen>
             ],
           ),
           actions: [
+          if (widget.onOpenObservationalStocktake != null)
+            IconButton(
+              key: const ValueKey('tx15-open-observational-stocktake'),
+              tooltip: 'انبارگردانی مشاهده‌ای',
+              onPressed: widget.onOpenObservationalStocktake,
+              icon: const Icon(Icons.fact_check_outlined),
+            ),
           IconButton(
             key: const ValueKey('cashbox-filter-button'),
             tooltip: 'فیلتر صندوق',

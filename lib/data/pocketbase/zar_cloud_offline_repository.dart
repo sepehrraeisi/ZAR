@@ -15,6 +15,7 @@ import '../local/zar_local_repository.dart';
 import '../local/zar_sync_outbox.dart';
 import '../../domain/accounting/zar_accounting_ledger_store.dart';
 import '../../domain/accounting/zar_accounting_types.dart';
+import '../../domain/accounting/zar_stocktake_observation.dart';
 import '../../domain/accounting/zar_c4_noloss_policy.dart';
 import '../../domain/accounting/zar_canonical_command.dart';
 import '../../domain/accounting/zar_cost_basis.dart';
@@ -75,6 +76,14 @@ class ZarCloudOfflineRepository
   @visibleForTesting
   int debugFailAuthoritativePullRemaining = 0;
 
+  /// Lab-only: after stocktake ACK, fail before outbox removal.
+  @visibleForTesting
+  String? debugFailAfterStocktakeAckIdempotencyKey;
+
+  /// Lab-only override for stocktake observe responses.
+  @visibleForTesting
+  Map<String, Object?>? debugStocktakeObserveResponseOverride;
+
   /// Lab-only: after a successful authoritative snapshot apply, fail before
   /// durable delivery remap so post-snapshot recovery can be tested.
   @visibleForTesting
@@ -93,6 +102,10 @@ class ZarCloudOfflineRepository
   /// Lab-only: interrupt acknowledgement only after this idempotency key posts.
   @visibleForTesting
   String? debugFailAfterAccountingPostIdempotencyKey;
+
+  /// Lab-only: interrupt stocktake acknowledgement after a successful observe POST.
+  @visibleForTesting
+  String? debugFailAfterStocktakeObserveIdempotencyKey;
 
   /// Lab-only: after a successful native-FX sale preflight and before POST.
   @visibleForTesting
@@ -432,6 +445,7 @@ class ZarCloudOfflineRepository
     final ordered = [...pending]
       ..sort((a, b) {
         int rank(ZarSyncOutboxEntryRow e) {
+          if (e.entityType == 'stocktake_observation') return 6;
           if (e.entityType != ZarAccountingOutbox.entityType) return 1;
           try {
             final envelope = Map<String, Object?>.from(
@@ -477,6 +491,10 @@ class ZarCloudOfflineRepository
     final pendingDeliveryAssets = <String>{};
     for (final entry in ordered) {
       try {
+        if (entry.entityType == 'stocktake_observation') {
+          await _drainStocktakeObservation(entry);
+          continue;
+        }
         if (entry.entityType == ZarAccountingOutbox.entityType) {
           final acctOutbox = ZarAccountingOutbox(_local.database);
           var accountingType = '';
@@ -574,8 +592,7 @@ class ZarCloudOfflineRepository
                 await acctOutbox.markStatus(
                   entry.id,
                   ZarAccountingSyncStatus.pending,
-                  lastError:
-                      'debug forced failure after committed E2-H remap',
+                  lastError: 'debug forced failure after committed E2-H remap',
                 );
                 continue;
               }
@@ -698,9 +715,7 @@ class ZarCloudOfflineRepository
               );
               continue;
             }
-            if (_isE2hOriginalEventLinked(
-              '${command['economicType'] ?? ''}',
-            )) {
+            if (_isE2hOriginalEventLinked('${command['economicType'] ?? ''}')) {
               final remappedOriginal =
                   await _remapE2hOriginalEventIdIfAuthoritativeReady(
                     outboxId: entry.id,
@@ -1184,6 +1199,216 @@ class ZarCloudOfflineRepository
     );
   }
 
+  Future<void> _drainStocktakeObservation(ZarSyncOutboxEntryRow entry) async {
+    final accounting = _accounting;
+    if (accounting == null) return;
+    final envelope = Map<String, Object?>.from(
+      jsonDecode(entry.payloadJson) as Map,
+    );
+    final observation = Map<String, Object?>.from(
+      (envelope['observation'] as Map?) ?? const {},
+    );
+    final key = '${observation['idempotencyKey'] ?? entry.id}';
+    try {
+      final local = accounting.loadStocktakeByIdempotency(
+        workspaceId: _remote.workspaceId,
+        idempotencyKey: key,
+      );
+      if (local == null) {
+        throw const FormatException('local stocktake observation missing.');
+      }
+      _assertStocktakeOutboxMatchesLocal(
+        local: local,
+        observation: observation,
+      );
+      final response =
+          debugStocktakeObserveResponseOverride ??
+          await _remote.syncStocktakeObserve({
+            'workspaceId': _remote.workspaceId,
+            ...observation,
+          });
+      debugStocktakeObserveResponseOverride = null;
+      final interrupt =
+          debugFailAfterStocktakeObserveIdempotencyKey?.trim() ?? '';
+      if (interrupt.isNotEmpty && interrupt == key) {
+        debugFailAfterStocktakeObserveIdempotencyKey = null;
+        throw StateError(
+          'debug forced interrupted acknowledgement after stocktake observe',
+        );
+      }
+      final rawObservation = response['observation'];
+      if (rawObservation is! Map) {
+        throw const FormatException('stocktake observe response incomplete.');
+      }
+      final remoteObservation = Map<String, Object?>.from(rawObservation);
+      _assertAuthoritativeStocktakeAck(local: local, remote: remoteObservation);
+      accounting.markStocktakeAcknowledged(
+        workspaceId: _remote.workspaceId,
+        idempotencyKey: key,
+        recordedAt: DateTime.parse(
+          '${remoteObservation['recordedAt']}',
+        ).toUtc(),
+        captureBasis: ZarStocktakeCapture.parseCaptureBasis(
+          remoteObservation['captureBasis'],
+        ),
+        authoritySeal: '${remoteObservation['authoritySeal'] ?? ''}',
+      );
+      final ackInterrupt =
+          debugFailAfterStocktakeAckIdempotencyKey?.trim() ?? '';
+      if (ackInterrupt.isNotEmpty && ackInterrupt == key) {
+        debugFailAfterStocktakeAckIdempotencyKey = null;
+        throw StateError(
+          'debug forced interrupted outbox removal after stocktake ack',
+        );
+      }
+      await ZarSyncOutbox(_local.database).remove(entry.id);
+      _markOnline();
+    } on FormatException {
+      rethrow;
+    } on ZarPocketBaseException catch (error) {
+      if (_isTransport(error)) {
+        _markOffline();
+        return;
+      }
+      await ZarAccountingOutbox(_local.database).markStatus(
+        entry.id,
+        error.statusCode == 409
+            ? ZarAccountingSyncStatus.conflict
+            : ZarAccountingSyncStatus.rejected,
+        lastError: error.message,
+      );
+    }
+  }
+
+  void _assertStocktakeOutboxMatchesLocal({
+    required ZarStocktakeObservation local,
+    required Map<String, Object?> observation,
+  }) {
+    if ('${observation['observationId'] ?? ''}' != local.observationId ||
+        '${observation['idempotencyKey'] ?? ''}' != local.idempotencyKey ||
+        '${observation['payloadFingerprint'] ?? ''}' !=
+            local.payloadFingerprint ||
+        jsonEncode(
+              ZarStocktakeCapture.parseCaptureBasis(
+                observation['captureBasis'],
+              ),
+            ) !=
+            jsonEncode(local.captureBasis)) {
+      throw const FormatException(
+        'stocktake outbox payload conflicts with local observation.',
+      );
+    }
+  }
+
+  void _assertAuthoritativeStocktakeAck({
+    required ZarStocktakeObservation local,
+    required Map<String, Object?> remote,
+  }) {
+    const requiredFields = [
+      'observationId',
+      'workspaceId',
+      'cashboxId',
+      'assetIdentityKey',
+      'unit',
+      'ownership',
+      'cutoffAt',
+      'bookQuantity',
+      'observedQuantity',
+      'difference',
+      'reason',
+      'actorId',
+      'permission',
+      'recordedAt',
+      'idempotencyKey',
+      'payloadFingerprint',
+      'lineage',
+      'syncStatus',
+      'effectScope',
+      'captureBasis',
+      'authoritySeal',
+    ];
+    for (final field in requiredFields) {
+      if (!remote.containsKey(field) || remote[field] == null) {
+        throw const FormatException('stocktake observe response incomplete.');
+      }
+      if (field != 'captureBasis' && '${remote[field]}'.trim().isEmpty) {
+        throw const FormatException('stocktake observe response incomplete.');
+      }
+    }
+    final canonicalId = ZarStocktakeCapture.observationIdFor(
+      workspaceId: local.workspaceId,
+      idempotencyKey: local.idempotencyKey,
+    );
+    final remoteRecordedAt = DateTime.tryParse('${remote['recordedAt']}');
+    final remoteCutoff = DateTime.tryParse('${remote['cutoffAt']}');
+    if (remoteRecordedAt == null || remoteCutoff == null) {
+      throw const FormatException(
+        'stocktake observe response recording/cutoff time invalid.',
+      );
+    }
+    if ('${remote['syncStatus']}' !=
+        ZarAccountingLedgerStore.syncAcknowledged) {
+      throw const FormatException(
+        'stocktake observe response is not authoritatively acknowledged.',
+      );
+    }
+    if ('${remote['observationId']}' != canonicalId ||
+        local.observationId != canonicalId ||
+        '${remote['workspaceId']}' != local.workspaceId ||
+        '${remote['cashboxId']}' != local.cashboxId ||
+        '${remote['assetIdentityKey']}' != local.assetIdentityKey ||
+        '${remote['unit']}' != local.unit ||
+        '${remote['ownership']}' != local.ownership.name ||
+        remoteCutoff.toUtc().toIso8601String() !=
+            local.cutoffAt.toUtc().toIso8601String() ||
+        '${remote['reason']}' != local.reason ||
+        '${remote['actorId']}' != local.actorId ||
+        '${remote['permission']}' != local.permission ||
+        '${remote['idempotencyKey']}' != local.idempotencyKey ||
+        '${remote['effectScope']}' != local.effectScope ||
+        '${remote['payloadFingerprint']}' != local.payloadFingerprint ||
+        '${remote['lineage']}' != local.lineage ||
+        jsonEncode(
+              ZarStocktakeCapture.parseCaptureBasis(remote['captureBasis']),
+            ) !=
+            jsonEncode(local.captureBasis) ||
+        ZarExactDecimal.parse('${remote['observedQuantity']}').toString() !=
+            ZarExactDecimal.parse(local.observedQuantity).toString() ||
+        ZarExactDecimal.parse('${remote['bookQuantity']}').toString() !=
+            ZarExactDecimal.parse(local.bookQuantity).toString() ||
+        ZarExactDecimal.parseSigned('${remote['difference']}').toString() !=
+            ZarExactDecimal.parseSigned(local.difference).toString()) {
+      throw const FormatException(
+        'stocktake observe response conflicts with local observation.',
+      );
+    }
+    final expectedSeal = ZarStocktakeCapture.authoritySealFor(
+      observationId: '${remote['observationId']}',
+      payloadFingerprint: '${remote['payloadFingerprint']}',
+      recordedAt: remoteRecordedAt.toUtc(),
+    );
+    if ('${remote['authoritySeal']}' != expectedSeal) {
+      throw const FormatException(
+        'stocktake observe response authority seal does not match recording time.',
+      );
+    }
+    if (local.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+      if (local.recordedAt.toUtc().millisecondsSinceEpoch !=
+              remoteRecordedAt.toUtc().millisecondsSinceEpoch ||
+          local.authoritySeal != '${remote['authoritySeal']}') {
+        throw const FormatException(
+          'acknowledged stocktake recording time cannot be replaced.',
+        );
+      }
+    }
+    ZarStocktakeCapture.assertInternallyConsistent(
+      ZarStocktakeObservation.fromMap({
+        ...remote,
+        'syncStatus': ZarAccountingLedgerStore.syncAcknowledged,
+      }),
+    );
+  }
+
   /// Lab witness: transport classification uses the shared durable hold.
   @visibleForTesting
   bool debugIsC4HeldAccountingCommand({
@@ -1498,7 +1723,9 @@ class ZarCloudOfflineRepository
         try {
           await _pullAuthoritativeAccountingForRemap();
         } catch (error, stack) {
-          debugPrint('opening obligation remap snapshot failed: $error\n$stack');
+          debugPrint(
+            'opening obligation remap snapshot failed: $error\n$stack',
+          );
           return false;
         }
         final refreshed = await (_local.database.select(
@@ -1568,7 +1795,9 @@ class ZarCloudOfflineRepository
         try {
           await _pullAuthoritativeAccountingForRemap();
         } catch (error, stack) {
-          debugPrint('opening obligation remap snapshot failed: $error\n$stack');
+          debugPrint(
+            'opening obligation remap snapshot failed: $error\n$stack',
+          );
           return false;
         }
         final retryEnvelopeRows = await (_local.database.select(
@@ -3277,16 +3506,16 @@ class ZarCloudOfflineRepository
     required String economicKind,
     Map<String, Object?>? envelope,
   }) {
-    final localPresent = accounting.rawDatabase
-        .select(
-          'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
-          [localObligationId],
-        )
-        .isNotEmpty;
+    final localPresent = accounting.rawDatabase.select(
+      'SELECT 1 AS ok FROM zar_acct_obligations WHERE obligation_id = ? LIMIT 1',
+      [localObligationId],
+    ).isNotEmpty;
     if (localPresent) {
       return localObligationId;
     }
-    final durable = envelope == null ? null : _readOpeningObligationLineage(envelope);
+    final durable = envelope == null
+        ? null
+        : _readOpeningObligationLineage(envelope);
     final openingIdem =
         accounting.obligationOpeningIdempotencyKey(localObligationId) ??
         durable?.openingIdempotencyKey ??
@@ -3326,8 +3555,7 @@ class ZarCloudOfflineRepository
       [_remote.workspaceId, original],
     );
     if (localOrigin.isEmpty) return true;
-    final originIdem =
-        '${localOrigin.first['idempotency_key'] ?? ''}'.trim();
+    final originIdem = '${localOrigin.first['idempotency_key'] ?? ''}'.trim();
     if (originIdem.isEmpty) return false;
     try {
       await _pullAuthoritativeAccountingForRemap();

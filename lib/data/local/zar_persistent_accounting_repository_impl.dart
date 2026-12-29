@@ -143,6 +143,7 @@ class ZarPersistentAccountingRepository {
         ZarSqliteManufacturedPurchaseAuthority(db);
     _store = store;
     _engine = ZarPostAccountingEvent(store);
+    recoverStrandedStocktakeObservations();
   }
 
   void _validateTx14IfBound() {
@@ -810,6 +811,7 @@ ON CONFLICT(id) DO UPDATE SET
       ..clear()
       ..addAll(posters);
     _validateTx14IfBound();
+    recoverStrandedStocktakeObservations();
   }
 
   /// Authoritative C3 eligibility from persisted industry config.
@@ -956,4 +958,105 @@ ON CONFLICT(id) DO UPDATE SET
       throw const FormatException('پیکربندی صنفی فضای کاری در دسترس نیست.');
     }
   }
+
+  List<ZarStocktakeObservation> listStocktakeObservations() =>
+      db.listStocktakeObservations(workspaceId);
+
+  Map<String, Object?> _stocktakeOutboxPayload(ZarStocktakeObservation row) => {
+    'syncUnit': 'stocktake_observation',
+    'observation': db.dumpStocktakeServerPayload(row),
+  };
+
+  void recoverStrandedStocktakeObservations() {
+    if (!enqueueOutbox || db.local == null) return;
+    for (final row in db.listStocktakeObservations(workspaceId)) {
+      if (row.syncStatus == ZarAccountingLedgerStore.syncAcknowledged) {
+        continue;
+      }
+      db.ensureStocktakeOutbox(
+        row: row,
+        outboxId: ZarStocktakeCapture.outboxIdFor(
+          workspaceId: row.workspaceId,
+          idempotencyKey: row.idempotencyKey,
+        ),
+        payload: _stocktakeOutboxPayload(row),
+      );
+    }
+  }
+
+  /// Capture-only observational stocktake. Never posts journals or movements.
+  Future<ZarStocktakeObservation> recordStocktakeCapture({
+    required ZarStocktakeCaptureRequest request,
+    required ZarUserPermissionSnapshot permissions,
+    Set<String> knownCashboxIds = const {},
+  }) async {
+    ZarStocktakeCapture.assertEnabled();
+    if (permissions.workspaceId != null &&
+        permissions.workspaceId != workspaceId) {
+      throw const FormatException('دسترسی بین فضای کاری مجاز نیست.');
+    }
+    if (permissions.userId != request.actorId) {
+      throw const FormatException('عامل ثبت با مجوز نشست هم‌خوان نیست.');
+    }
+    if (!permissions.canPostManualJournal) {
+      throw const FormatException(
+        'ثبت انبارگردانی مشاهده‌ای برای این مجوز مجاز نیست.',
+      );
+    }
+    if (!isReady) {
+      throw const FormatException('مخزن حسابداری آماده نیست.');
+    }
+    final store = memoryStore;
+    store.assertWorkspace(request.workspaceId);
+    recoverStrandedStocktakeObservations();
+    final existing = db.loadStocktakeByIdempotency(
+      workspaceId: workspaceId,
+      idempotencyKey: request.idempotencyKey,
+    );
+    if (existing != null) {
+      if (ZarStocktakeCapture.clientReplayMatches(
+        existing: existing,
+        request: request,
+      )) {
+        recoverStrandedStocktakeObservations();
+        return existing;
+      }
+      throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
+    }
+    final sealed = ZarStocktakeCapture.seal(
+      store: store,
+      request: request,
+      knownCashboxIds: knownCashboxIds,
+    );
+    if (enqueueOutbox && db.local != null) {
+      db.persistStocktakeObservationAndOutbox(
+        row: sealed,
+        outboxId: ZarStocktakeCapture.outboxIdFor(
+          workspaceId: sealed.workspaceId,
+          idempotencyKey: sealed.idempotencyKey,
+        ),
+        payload: _stocktakeOutboxPayload(sealed),
+      );
+    } else {
+      db.persistStocktakeObservation(sealed);
+      db.markStocktakeAcknowledged(
+        workspaceId: workspaceId,
+        idempotencyKey: sealed.idempotencyKey,
+      );
+    }
+    return db.loadStocktakeByIdempotency(
+          workspaceId: workspaceId,
+          idempotencyKey: sealed.idempotencyKey,
+        ) ??
+        sealed;
+  }
+
+  void rejectStocktakeShortageOrSurplusPosting() =>
+      ZarStocktakeCapture.rejectShortageOrSurplusPosting();
+
+  void rejectDirectInventoryOverwrite() =>
+      ZarStocktakeCapture.rejectDirectBalanceOverwrite();
+
+  void rejectStocktakeProcessLossPosting() =>
+      ZarStocktakeCapture.rejectProcessLossPosting();
 }

@@ -47,6 +47,11 @@ abstract final class ZarAccountingFeatureFlags {
   /// Accepted B3/B4 one-amount posting remains when this flag is off.
   static bool manufacturedWageDiscountPostingEnabled = false;
 
+  /// E2-TX-15 bounded DEV capture-only observational stocktake.
+  /// Default fail-closed. Does **not** complete TX-15 / MLT-03 product coverage.
+  /// Recording a count never posts shortage, surplus, or book rewrite.
+  static bool stocktakeCaptureEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -133,6 +138,12 @@ abstract final class ZarAccountingFeatureFlags {
     manufacturedWageDiscountPostingEnabled = true;
   }
 
+  /// E2-TX-15 isolated tests: foundation plus capture-only stocktake.
+  static void enableStocktakeCaptureForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    stocktakeCaptureEnabled = true;
+  }
+
   static void enableJewelryForIsolatedTests() {
     enableFoundationForIsolatedTests();
     jewelryFinancialPostingEnabled = true;
@@ -173,5 +184,6 @@ abstract final class ZarAccountingFeatureFlags {
     jewelryFinancialPostingEnabled = false;
     bankPosCheckFinancialPostingEnabled = false;
     manufacturedWageDiscountPostingEnabled = false;
+    stocktakeCaptureEnabled = false;
   }
 }

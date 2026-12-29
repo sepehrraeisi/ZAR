@@ -60,6 +60,7 @@ class ZarE2c5DisposablePocketBase {
   static Future<ZarE2c5DisposablePocketBase> start({
     bool manufacturedDev = false,
     bool tx14Dev = false,
+    bool tx15Dev = false,
   }) async {
     final binary = findBinary();
     if (binary == null) {
@@ -113,6 +114,11 @@ class ZarE2c5DisposablePocketBase {
         '${dataDir.path}${Platform.pathSeparator}zar_tx14_wage_discount_dev.enabled',
       ).writeAsStringSync('1');
     }
+    if (tx15Dev) {
+      File(
+        '${dataDir.path}${Platform.pathSeparator}zar_tx15_stocktake_capture_dev.enabled',
+      ).writeAsStringSync('1');
+    }
 
     final superSecret = _disposableLabSecret('Su', _hex(12));
     final upsert = await Process.run(
@@ -152,6 +158,7 @@ class ZarE2c5DisposablePocketBase {
         'ZAR_ACCOUNTING_TEST_INJECT': '1',
         if (manufacturedDev) 'ZAR_MANUFACTURED_FINANCIAL_DEV': '1',
         if (tx14Dev) 'ZAR_TX14_WAGE_DISCOUNT_DEV': '1',
+        if (tx15Dev) 'ZAR_TX15_STOCKTAKE_CAPTURE_DEV': '1',
       },
     );
     process.stdout.listen(logSink.add);
@@ -182,6 +189,9 @@ class ZarE2c5DisposablePocketBase {
     }
     if (tx14Dev) {
       meta['zarTx14WageDiscountDevEnabled'] = true;
+    }
+    if (tx15Dev) {
+      meta['zarTx15StocktakeCaptureDevEnabled'] = true;
     }
     await _json(
       baseUrl,
@@ -382,6 +392,59 @@ class ZarE2c5DisposablePocketBase {
       userId: otherUserId,
       workspaceId: otherWorkspaceId,
     );
+  }
+
+  /// Adds a non-owner member to the primary disposable workspace.
+  /// The member can read workspace data and cannot write stocktake.
+  Future<({String token, String userId, String email})>
+  createNonOwnerMember() async {
+    final suffix = _hex(6);
+    final email = 'c5f9-member-$suffix@example.test';
+    final memberSecret = _disposableLabSecret('C5F9M', suffix);
+    final user = await _json(
+      baseUrl,
+      'POST',
+      '/api/collections/users/records',
+      body: {
+        'email': email,
+        'password': memberSecret,
+        'passwordConfirm': memberSecret,
+      },
+    );
+    final memberId = '${user['id'] ?? ''}';
+    final auth = await _json(
+      baseUrl,
+      'POST',
+      '/api/collections/users/auth-with-password',
+      body: {'identity': email, 'password': memberSecret},
+    );
+    final memberToken = '${auth['token'] ?? ''}';
+    if (memberId.isEmpty || memberToken.isEmpty) {
+      throw StateError('non-owner member signup failed: $user $auth');
+    }
+    final listed = await _json(
+      baseUrl,
+      'GET',
+      '/api/zar/workspace/members/list?workspaceId=$workspaceId',
+      token: token,
+    );
+    final epoch = listed['epoch'];
+    if (epoch is! int || epoch < 0) {
+      throw StateError('workspace epoch unavailable: $listed');
+    }
+    await _json(
+      baseUrl,
+      'POST',
+      '/api/zar/workspace/members/add',
+      token: token,
+      body: {
+        'workspaceId': workspaceId,
+        'email': email,
+        'expectedEpoch': epoch,
+        'idempotencyKey': 'tx15-member-add-$suffix',
+      },
+    );
+    return (token: memberToken, userId: memberId, email: email);
   }
 
   Future<void> close() async {
