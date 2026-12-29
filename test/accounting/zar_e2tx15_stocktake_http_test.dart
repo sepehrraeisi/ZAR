@@ -169,6 +169,46 @@ void main() {
     return map;
   }
 
+  String labDbPath() =>
+      '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}data.db';
+
+  String sqliteTableDump(String dbPath, String table) {
+    final db = sqlite3.open(dbPath);
+    try {
+      final rows = db.select('SELECT id, data FROM $table ORDER BY id');
+      return jsonEncode([
+        for (final row in rows) {'id': '${row['id']}', 'data': row['data']},
+      ]);
+    } finally {
+      db.close();
+    }
+  }
+
+  String sqliteFinancialIdentity(String dbPath) {
+    return jsonEncode({
+      'events': sqliteTableDump(dbPath, 'zar_accounting_events'),
+      'journals': sqliteTableDump(dbPath, 'zar_accounting_journals'),
+      'movements': sqliteTableDump(dbPath, 'zar_accounting_movements'),
+      'obligations': sqliteTableDump(dbPath, 'zar_accounting_obligations'),
+      'fulfilments': sqliteTableDump(dbPath, 'zar_accounting_fulfilments'),
+    });
+  }
+
+  Map<String, Object?> sqliteObservationData(String dbPath, String id) {
+    final db = sqlite3.open(dbPath);
+    try {
+      final stored = db.select(
+        'SELECT data FROM zar_accounting_stocktake_observations WHERE id = ?',
+        [id],
+      );
+      return Map<String, Object?>.from(
+        jsonDecode('${stored.first['data']}') as Map,
+      );
+    } finally {
+      db.close();
+    }
+  }
+
   test('TX15-A HTTP capture-only observation and replay', () async {
     await skipOrFailIfNoPb();
     if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
@@ -1109,6 +1149,159 @@ void main() {
         '${replayRow['authoritySeal']}',
         '${originalRow['authoritySeal']}',
       );
+      expect(
+        '${replayRow['observationId']}',
+        '${originalRow['observationId']}',
+      );
+      expect(
+        '${replayRow['payloadFingerprint']}',
+        '${originalRow['payloadFingerprint']}',
+      );
+      final snap = await remote.fetchAccountingSnapshot();
+      expect((snap['stocktakeObservations'] as List).length, 1);
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'sealed-replay captureBasis-only stored corruption rejects snapshot and direct replay',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(
+          book: '75',
+          difference: '-0.5',
+          key: 'tx15-http-sealed-replay',
+        ),
+      );
+      final originalRow = Map<String, Object?>.from(
+        original['observation'] as Map,
+      );
+      final originalBasis = jsonEncode(originalRow['captureBasis']);
+      expect(originalBasis, isNot(jsonEncode(['key-corrupted'])));
+      final dbPath = labDbPath();
+      final beforeFinancial = sqliteFinancialIdentity(dbPath);
+      final snap = await remote.fetchAccountingSnapshot();
+      final rows = [
+        for (final raw in snap['stocktakeObservations'] as List)
+          Map<String, Object?>.from(raw as Map),
+      ];
+      final data = Map<String, Object?>.from(rows.first['data'] as Map);
+      final originalSeal = '${data['authoritySeal'] ?? ''}';
+      final originalFingerprint = '${data['payloadFingerprint'] ?? ''}';
+      data['captureBasis'] = ['key-corrupted'];
+      final labDb = sqlite3.open(dbPath);
+      try {
+        labDb.execute(
+          'UPDATE zar_accounting_stocktake_observations SET data = ? WHERE id = ?',
+          [jsonEncode(data), '${rows.first['id']}'],
+        );
+      } finally {
+        labDb.close();
+      }
+      final mutated = sqliteObservationData(dbPath, '${rows.first['id']}');
+      expect(
+        jsonEncode(mutated['captureBasis']),
+        jsonEncode(['key-corrupted']),
+      );
+      expect('${mutated['authoritySeal']}', originalSeal);
+      expect('${mutated['payloadFingerprint']}', originalFingerprint);
+
+      await expectLater(
+        remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final afterSnapshot = sqliteObservationData(
+        dbPath,
+        '${rows.first['id']}',
+      );
+      expect(
+        jsonEncode(afterSnapshot['captureBasis']),
+        jsonEncode(['key-corrupted']),
+      );
+      expect('${afterSnapshot['authoritySeal']}', originalSeal);
+      expect('${afterSnapshot['payloadFingerprint']}', originalFingerprint);
+      expect(sqliteFinancialIdentity(dbPath), beforeFinancial);
+
+      await expectLater(
+        remote.syncStocktakeObserve(
+          observeBody(
+            book: '75',
+            difference: '-0.5',
+            key: 'tx15-http-sealed-replay',
+          ),
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final afterReplay = sqliteObservationData(dbPath, '${rows.first['id']}');
+      expect(
+        jsonEncode(afterReplay['captureBasis']),
+        jsonEncode(['key-corrupted']),
+      );
+      expect('${afterReplay['authoritySeal']}', originalSeal);
+      expect('${afterReplay['payloadFingerprint']}', originalFingerprint);
+      expect(
+        '${afterReplay['observationId']}',
+        '${originalRow['observationId']}',
+      );
+      expect('${afterReplay['recordedAt']}', '${originalRow['recordedAt']}');
+      expect(sqliteFinancialIdentity(dbPath), beforeFinancial);
+
+      final countDb = sqlite3.open(dbPath);
+      try {
+        final count = countDb.select(
+          'SELECT COUNT(*) AS n FROM zar_accounting_stocktake_observations',
+        );
+        expect(count.first['n'], 1);
+      } finally {
+        countDb.close();
+      }
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'sealed-replay healthy exact replay preserves original authority',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      await startLab();
+      await seedTillAndOpening(clientFor());
+      final remote = remoteFor();
+      final original = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-sealed-ok'),
+      );
+      final originalRow = Map<String, Object?>.from(
+        original['observation'] as Map,
+      );
+      final replay = await remote.syncStocktakeObserve(
+        observeBody(book: '75', difference: '-0.5', key: 'tx15-http-sealed-ok'),
+      );
+      expect(replay['replayed'], isTrue);
+      final replayRow = Map<String, Object?>.from(replay['observation'] as Map);
+      expect(
+        '${replayRow['observationId']}',
+        '${originalRow['observationId']}',
+      );
+      expect('${replayRow['recordedAt']}', '${originalRow['recordedAt']}');
+      expect(
+        jsonEncode(replayRow['captureBasis']),
+        jsonEncode(originalRow['captureBasis']),
+      );
+      expect(
+        '${replayRow['payloadFingerprint']}',
+        '${originalRow['payloadFingerprint']}',
+      );
+      expect(
+        '${replayRow['authoritySeal']}',
+        '${originalRow['authoritySeal']}',
+      );
+      final snap = await remote.fetchAccountingSnapshot();
+      expect((snap['stocktakeObservations'] as List).length, 1);
     },
     timeout: const Timeout(Duration(minutes: 4)),
   );

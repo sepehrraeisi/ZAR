@@ -285,6 +285,69 @@ function zarTx15RequireAuthoritySeal(data) {
   }
 }
 
+function zarTx15RequirePersistedObservationIntegrity(row, workspaceId, label) {
+  const data = zarTx15Plain(row.get('data'));
+  const prefix = String(label || 'stocktake snapshot');
+  if (String(row.get('workspace')) !== workspaceId) {
+    throw new BadRequestError(prefix + ' workspace mismatch.');
+  }
+  if (String(data.workspaceId || '') !== workspaceId) {
+    throw new BadRequestError(prefix + ' inner workspace mismatch.');
+  }
+  if (String(row.id) !== String(data.observationId || '')) {
+    throw new BadRequestError(prefix + ' identity mismatch.');
+  }
+  const canonicalId = zarTx15ObservationId(
+    workspaceId,
+    String(data.idempotencyKey || row.get('idempotencyKey') || ''),
+  );
+  if (
+    String(row.id) !== canonicalId ||
+    String(data.observationId || '') !== canonicalId
+  ) {
+    throw new BadRequestError(prefix + ' observation identity is not canonical.');
+  }
+  if (!data.recordedAt || isNaN(new Date(String(data.recordedAt)).getTime())) {
+    throw new BadRequestError(prefix + ' recording time invalid.');
+  }
+  const expectedLineage =
+    'tx15-capture-v1:' +
+    workspaceId +
+    ':' +
+    String(data.cashboxId || '') +
+    ':' +
+    String(data.assetIdentityKey || '') +
+    ':' +
+    String(data.cutoffAt || '');
+  if (String(data.lineage || '') !== expectedLineage) {
+    throw new BadRequestError(prefix + ' lineage mismatch.');
+  }
+  if (String(data.syncStatus || '') !== 'acknowledged') {
+    throw new BadRequestError(prefix + ' acknowledgement status invalid.');
+  }
+  zarTx15ParseCaptureBasis(data.captureBasis);
+  const expectedFp = zarTx15Fingerprint(zarTx15SealedFingerprintPayload(data));
+  if (String(data.payloadFingerprint || '') !== expectedFp) {
+    throw new BadRequestError(
+      prefix + ' fingerprint does not match sealed content.',
+    );
+  }
+  zarTx15RequireAuthoritySeal(data);
+  if (
+    String(row.get('idempotencyKey') || '') !==
+    String(data.idempotencyKey || '')
+  ) {
+    throw new BadRequestError(prefix + ' key mismatch.');
+  }
+  if (
+    String(row.get('payloadFingerprint') || '') !==
+    String(data.payloadFingerprint || '')
+  ) {
+    throw new BadRequestError(prefix + ' fingerprint mismatch.');
+  }
+  return data;
+}
+
 function zarTx15PieceId(raw, label) {
   const id = String(raw || '');
   if (!id || id !== id.trim() || /\s/.test(id) || id.indexOf(':') >= 0) {
@@ -761,22 +824,11 @@ function zarTx15Observe(e) {
     };
     const existing = zarTx15FindByIdempotency(txApp, workspaceId, idempotencyKey);
     if (existing) {
-      const existingData = zarTx15Plain(existing.get('data'));
-      if (
-        String(existing.get('workspace')) !== workspaceId ||
-        String(existingData.workspaceId || '') !== workspaceId
-      ) {
-        throw new BadRequestError('observation workspace identity mismatch.');
-      }
-      if (
-        String(existing.id) !==
-          zarTx15ObservationId(workspaceId, idempotencyKey) ||
-        String(existingData.observationId || '') !==
-          zarTx15ObservationId(workspaceId, idempotencyKey)
-      ) {
-        throw new BadRequestError('observation identity mismatch.');
-      }
-      zarTx15RequireAuthoritySeal(existingData);
+      const existingData = zarTx15RequirePersistedObservationIntegrity(
+        existing,
+        workspaceId,
+        'stocktake replay',
+      );
       if (
         zarTx15ClientReplayMatches(existingData, incoming) &&
         zarTx15ReplayClaimedFieldsMatch(existingData, body)
@@ -892,67 +944,11 @@ function zarTx15List(app, workspaceId) {
     truncated: false,
     total: rows.length,
     rows: rows.map(function (row) {
-      const data = zarTx15Plain(row.get('data'));
-      if (String(row.get('workspace')) !== workspaceId) {
-        throw new BadRequestError('stocktake snapshot workspace mismatch.');
-      }
-      if (String(data.workspaceId || '') !== workspaceId) {
-        throw new BadRequestError('stocktake snapshot inner workspace mismatch.');
-      }
-      if (String(row.id) !== String(data.observationId || row.id)) {
-        throw new BadRequestError('stocktake snapshot identity mismatch.');
-      }
-      const canonicalId = zarTx15ObservationId(
+      const data = zarTx15RequirePersistedObservationIntegrity(
+        row,
         workspaceId,
-        String(data.idempotencyKey || row.get('idempotencyKey') || ''),
+        'stocktake snapshot',
       );
-      if (String(row.id) !== canonicalId || String(data.observationId) !== canonicalId) {
-        throw new BadRequestError(
-          'stocktake snapshot observation identity is not canonical.',
-        );
-      }
-      if (!data.recordedAt || isNaN(new Date(String(data.recordedAt)).getTime())) {
-        throw new BadRequestError('stocktake snapshot recording time invalid.');
-      }
-      const expectedLineage =
-        'tx15-capture-v1:' +
-        workspaceId +
-        ':' +
-        String(data.cashboxId || '') +
-        ':' +
-        String(data.assetIdentityKey || '') +
-        ':' +
-        String(data.cutoffAt || '');
-      if (String(data.lineage || '') !== expectedLineage) {
-        throw new BadRequestError('stocktake snapshot lineage mismatch.');
-      }
-      if (String(data.syncStatus || '') !== 'acknowledged') {
-        throw new BadRequestError(
-          'stocktake snapshot acknowledgement status invalid.',
-        );
-      }
-      zarTx15ParseCaptureBasis(data.captureBasis);
-      const expectedFp = zarTx15Fingerprint(
-        zarTx15SealedFingerprintPayload(data),
-      );
-      if (String(data.payloadFingerprint || '') !== expectedFp) {
-        throw new BadRequestError(
-          'stocktake snapshot fingerprint does not match sealed content.',
-        );
-      }
-      zarTx15RequireAuthoritySeal(data);
-      if (
-        String(row.get('idempotencyKey') || '') !==
-        String(data.idempotencyKey || '')
-      ) {
-        throw new BadRequestError('stocktake snapshot key mismatch.');
-      }
-      if (
-        String(row.get('payloadFingerprint') || '') !==
-        String(data.payloadFingerprint || '')
-      ) {
-        throw new BadRequestError('stocktake snapshot fingerprint mismatch.');
-      }
       return {
         id: row.id,
         workspace: row.get('workspace'),
