@@ -113,6 +113,57 @@ routerAdd(
   $apis.bodyLimit(64 * 1024),
 );
 
+routerAdd(
+  'POST',
+  '/api/zar/accounting/stocktake/observe',
+  (e) => {
+    const tx15 = require(`${__hooks}/zar_accounting_tx15.js`);
+    try {
+      return tx15.zarTx15Observe(e);
+    } catch (err) {
+      const msg = err && err.message ? String(err.message) : String(err);
+      const name = err && err.name ? String(err.name) : typeof err;
+      console.log('zar_accounting stocktake observe error:', name, msg);
+      if (
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError ||
+        err instanceof UnauthorizedError ||
+        err instanceof NotFoundError ||
+        err instanceof ApiError
+      ) {
+        throw err;
+      }
+      throw new BadRequestError('stocktake observe failed.');
+    }
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
+routerAdd(
+  'POST',
+  '/api/zar/accounting/stocktake/adjust',
+  (e) => {
+    const tx15 = require(`${__hooks}/zar_accounting_tx15.js`);
+    try {
+      return tx15.zarTx15RejectAdjustment(e);
+    } catch (err) {
+      if (
+        err instanceof BadRequestError ||
+        err instanceof ForbiddenError ||
+        err instanceof UnauthorizedError ||
+        err instanceof NotFoundError ||
+        err instanceof ApiError
+      ) {
+        throw err;
+      }
+      throw new ForbiddenError('stocktake adjustment rejected.');
+    }
+  },
+  $apis.requireAuth('users'),
+  $apis.bodyLimit(64 * 1024),
+);
+
 function zarAccountingDenyRecordApi(e) {
   throw new ForbiddenError(
     'Accounting collections are hook-only; use /api/zar/accounting/post.',
@@ -132,6 +183,7 @@ const zarAcctDenied = [
   'zar_accounting_cost_basis',
   'zar_manufactured_catalog',
   'zar_manufactured_pricing_snapshots',
+  'zar_accounting_stocktake_observations',
 ];
 
 for (const name of zarAcctDenied) {

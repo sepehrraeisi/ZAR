@@ -24,6 +24,7 @@ class ZarTradeObligation {
     this.allocatedConsiderationToman,
     this.pricingSnapshotId,
     this.intendedCashboxId,
+    this.tx14Version,
   }) {
     if (obligationId.trim().isEmpty ||
         workspaceId.trim().isEmpty ||
@@ -62,6 +63,9 @@ class ZarTradeObligation {
   /// Intended receiving location from sealed catalog (manufactured buy).
   final String? intendedCashboxId;
 
+  /// Durable TX-14 sale-agreement lineage. Independent of journal memo/booking.
+  final String? tx14Version;
+
   bool get isOpen => closedAt == null;
 
   bool get isRecognizedReceivable =>
@@ -97,6 +101,7 @@ class ZarTradeObligation {
             allocatedConsiderationToman ?? this.allocatedConsiderationToman,
         pricingSnapshotId: pricingSnapshotId,
         intendedCashboxId: intendedCashboxId,
+        tx14Version: tx14Version,
       );
 
   Map<String, Object?> toMap() => {
@@ -120,6 +125,7 @@ class ZarTradeObligation {
         'allocatedConsiderationToman': allocatedConsiderationToman,
         'pricingSnapshotId': pricingSnapshotId,
         'intendedCashboxId': intendedCashboxId,
+        'tx14Version': tx14Version,
       };
 
   factory ZarTradeObligation.fromMap(Map<String, Object?> map) =>
@@ -153,6 +159,7 @@ class ZarTradeObligation {
             map['allocatedConsiderationToman'] as String?,
         pricingSnapshotId: map['pricingSnapshotId'] as String?,
         intendedCashboxId: map['intendedCashboxId'] as String?,
+        tx14Version: map['tx14Version'] as String?,
       );
 }
 

@@ -55,6 +55,7 @@ import 'features/industry/zar_lab_industry_profile.dart';
 import 'features/notifications/native_notification_runtime.dart';
 import 'features/inventory/cashbox_catalog_screen.dart';
 import 'features/inventory/cashbox_screen.dart';
+import 'features/inventory/zar_observational_stocktake_sheet.dart';
 import 'features/inventory/operational_inventory_screen.dart';
 import 'features/inventory/zar_active_cashbox_prefs.dart';
 import 'features/inventory/zar_cashbox_picker_field.dart';
@@ -69,6 +70,7 @@ import 'features/reminders/reminder_plan_editor.dart';
 import 'features/reports/financial_reports_hub_screen.dart';
 import 'features/reports/operational_daily_report_screen.dart';
 import 'features/accounting/zar_accounting_mode_prefs.dart';
+import 'features/accounting/zar_e2h_bank_check_screen.dart';
 import 'features/experience/zar_experience_mode_toggle.dart';
 import 'features/home/zar_home_layout_prefs.dart';
 import 'features/home/zar_home_widget_dashboard.dart';
@@ -461,6 +463,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         writer: _liveWriter!,
         quickAdd: _quickAddBridge!,
         industryAuthority: _localIndustryTradingAuthority(),
+        coinCatalog: _coinCatalogAuthority(),
       );
       _bindAccountingSnapshotHydrate();
       return;
@@ -489,9 +492,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       writer: _liveWriter!,
       quickAdd: _quickAddBridge!,
       industryAuthority: _localIndustryTradingAuthority(),
+      coinCatalog: _coinCatalogAuthority(),
     );
     _bindAccountingSnapshotHydrate();
   }
+
+  ZarCoinCatalogAuthority _coinCatalogAuthority() =>
+      ZarLiveCoinCatalogAuthority(
+        workspaceId: widget.businessId,
+        loadTypes: () => _store.coinTypes,
+      );
 
   ZarLocalIndustryTradingAuthority? _localIndustryTradingAuthority() {
     final db = _accountingDb;
@@ -1089,12 +1099,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     final isSettlement =
         draft.operation == 'دریافت' || draft.operation == 'تحویل';
     if (draft.asset == 'سکه') {
-      if (ZarAccountingFeatureFlags.foundationEnabled) {
-        throw const FormatException(
-          'ثبت سکه از مسیر حسابداری یکپارچه هنوز پشتیبانی نمی‌شود.',
+      if (!ZarAccountingFeatureFlags.foundationEnabled) {
+        final coinId = await _saveCoinQuickAdd(
+          draft,
+          isSettlement: isSettlement,
         );
+        onSaved?.call(coinId);
+        return;
       }
-      final coinId = await _saveCoinQuickAdd(
+      final coinId = await _saveCanonicalCoinQuickAdd(
         draft,
         isSettlement: isSettlement,
       );
@@ -1103,6 +1116,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     }
     final isCurrency = draft.asset == 'ارز' || draft.asset == 'وجه نقد';
     final isSilver = draft.asset == 'نقره';
+    final isJewelry = draft.asset == 'جواهر';
     final isManufactured = draft.asset == 'طلای ساخته‌شده' ||
         draft.asset.startsWith('mgold:piece:') ||
         draft.asset.startsWith('mgold:sku:');
@@ -1113,13 +1127,26 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     if (isCurrency && currencyCode == null) {
       throw const FormatException('نوع ارز را انتخاب کنید.');
     }
+    final fxCurrencyCode = currencyCode ?? '';
 
     int? totalToman;
     String? tomanRate;
     if (!isSettlement) {
-      if (draft.tomanRate == null) {
+      if (isJewelry) {
+        final agreed = (draft.totalToman ?? draft.tomanRate ?? '').trim();
+        if (agreed.isEmpty) {
+          throw const FormatException('مبلغ توافق‌شده جواهر الزامی است.');
+        }
+        tomanRate = normalizeDecimal(agreed);
+        if (tomanRate.contains('.') &&
+            RegExp(r'[1-9]').hasMatch(tomanRate.split('.').last)) {
+          throw const FormatException(
+            'مبلغ توافق‌شده جواهر باید تومان صحیح باشد.',
+          );
+        }
+      } else if (draft.tomanRate == null) {
         throw const FormatException('نرخ یا مبلغ معامله را وارد کنید.');
-      }
+      } else {
       tomanRate = normalizeDecimal(draft.tomanRate!);
       if (!isCurrency && tomanRate.contains('.')) {
         throw FormatException(
@@ -1128,13 +1155,15 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               : 'قیمت طلا باید تومان صحیح باشد.',
         );
       }
+      }
       if (isCurrency) {
-        totalToman = ZarCurrencyDealPricing.calculate(
+        totalToman = ZarFxQuickAddConsideration.resolveAgreedToman(
           amount: draft.amount,
-          tomanPerUnit: tomanRate,
-        ).totalToman.wholeTomans;
+          tomanRate: tomanRate,
+          totalToman: draft.totalToman,
+        ).toInt();
       } else if (isSilver) {
-        totalToman = ZarSilverDealPricing.calculate(
+        final preview = ZarSilverDealPricing.calculate(
           fineness: draft.goldFineness!,
           priceReferenceFineness:
               draft.goldPriceReferenceFineness ?? draft.goldFineness!,
@@ -1147,6 +1176,18 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           ),
           pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
         ).totalToman.wholeTomans;
+        totalToman = ZarSilverQuickAddSubmission.postedTradeToman(
+          agreedTotalToman: draft.totalToman,
+          previewFallback: BigInt.from(preview),
+        ).toInt();
+      } else if (isJewelry) {
+        final preview = draft.tomanRate == null
+            ? BigInt.zero
+            : BigInt.parse(normalizeDecimal(draft.tomanRate!).split('.').first);
+        totalToman = ZarJewelryQuickAddSubmission.postedTradeToman(
+          agreedTotalToman: draft.totalToman ?? draft.tomanRate,
+          previewFallback: preview,
+        ).toInt();
       } else if (isManufactured) {
         // Manufactured unique-piece Quick Add uses sealed consideration
         // (tomanRate / totalToman) — not melted gold rate×weight pricing.
@@ -1158,19 +1199,27 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           totalToman = int.parse(normalizeDecimal(tomanRate).split('.').first);
         }
       } else {
-        totalToman = ZarGoldDealPricing.calculate(
-          fineness: draft.goldFineness!,
-          priceReferenceFineness:
-              draft.goldPriceReferenceFineness ?? draft.goldFineness!,
-          inputWeight: draft.amount,
-          inputWeightUnit: ZarGoldUnit.values.byName(
-            draft.goldInputUnit ?? ZarGoldUnit.gram.name,
-          ),
-          priceUnit: ZarGoldUnit.values.byName(
-            draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
-          ),
-          pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
-        ).totalToman.wholeTomans;
+        // Melted gold: preview is informational. An explicit agreed total
+        // (draft.totalToman) is the posted consideration (Q7).
+        if (draft.totalToman != null && draft.totalToman!.trim().isNotEmpty) {
+          totalToman = int.parse(
+            normalizeDecimal(draft.totalToman!).split('.').first,
+          );
+        } else {
+          totalToman = ZarGoldDealPricing.calculate(
+            fineness: draft.goldFineness!,
+            priceReferenceFineness:
+                draft.goldPriceReferenceFineness ?? draft.goldFineness!,
+            inputWeight: draft.amount,
+            inputWeightUnit: ZarGoldUnit.values.byName(
+              draft.goldInputUnit ?? ZarGoldUnit.gram.name,
+            ),
+            priceUnit: ZarGoldUnit.values.byName(
+              draft.goldPriceUnit ?? ZarGoldUnit.gram.name,
+            ),
+            pricePerUnitToman: ZarTomanAmount(int.parse(tomanRate)),
+          ).totalToman.wholeTomans;
+        }
       }
     }
 
@@ -1179,7 +1228,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             ZarAmountParser.currency(
               draft.amount,
               code: currencyCode!,
-              minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+              minorUnitScale: ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                fxCurrencyCode,
+              ),
             ),
           )
         : toPersianDigits(ZarAmountParser.gold(draft.amount).decimal);
@@ -1248,9 +1299,22 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   : BigInt.parse(draft.totalToman!));
         BigInt settled = BigInt.zero;
         if (draft.settledToman != null && draft.settledToman!.trim().isNotEmpty) {
-          settled = BigInt.parse(
-            normalizeDecimal(draft.settledToman!).split('.').first,
-          );
+          final settledRaw = normalizeDecimal(draft.settledToman!);
+          if (isSilver &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'مبلغ تسویه نقره باید تومان صحیح باشد.',
+            );
+          }
+          if (isJewelry &&
+              settledRaw.contains('.') &&
+              RegExp(r'[1-9]').hasMatch(settledRaw.split('.').last)) {
+            throw const FormatException(
+              'ارزش اختیاری جواهر باید تومان صحیح باشد.',
+            );
+          }
+          settled = BigInt.parse(settledRaw.split('.').first);
         }
         final inputUnit = ZarGoldUnit.values.byName(
           draft.goldInputUnit ?? ZarGoldUnit.gram.name,
@@ -1277,6 +1341,9 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           );
         }
         String? pricingSnapshotId;
+        String? meltedLotId;
+        ZarMeltedQuotationEnvelope? acceptedQuotation;
+        ZarMeltedQuickAddPlan? meltedPlan;
         var assetLabelForPost = draft.asset;
         String? goldFinenessForPost = draft.goldFineness;
         if (isManufactured) {
@@ -1285,7 +1352,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             mfgAsset = ZarQuickAddCanonicalBridge.assetFromDraft(
               assetLabel: draft.asset,
               currencyCode: currencyCode,
-              goldFineness: draft.goldFineness,
+              goldFineness: draft.goldFineness ?? draft.manufacturedPieceId,
             );
           } on FormatException catch (e) {
             throw FormatException(e.message);
@@ -1293,37 +1360,49 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           assetLabelForPost = mfgAsset.key;
           goldFinenessForPost = mfgAsset.manufacturedId;
           final perms = _resolveFinancialPermissions();
-          pricingSnapshotId = _accountingRepo!.db
-              .latestAuthorizedManufacturedPricingSnapshotId(
-            boundWorkspaceId: widget.businessId,
+          pricingSnapshotId =
+              ZarManufacturedQuickAddSubmission.requireConfirmedSnapshotId(
+            db: _accountingRepo!.db,
+            workspaceId: widget.businessId,
             identityKey: mfgAsset.key,
             actorId: _actorId,
-            trustedPermissions: perms,
+            permissions: perms,
+            postedAmountToman: total ?? BigInt.zero,
+            confirmedSnapshotId: draft.manufacturedPricingSnapshotId,
+            confirmedWorkspaceId: draft.manufacturedWorkspaceId,
+            confirmedIdentityKey: draft.manufacturedIdentityKey,
+            confirmedFingerprint: draft.manufacturedSnapshotFingerprint,
+            confirmedAgreedToman: draft.manufacturedAgreedConsiderationToman,
           );
-          if (pricingSnapshotId == null || pricingSnapshotId.trim().isEmpty) {
-            throw const FormatException(
-              'قیمت‌گذاری مجاز مصنوعات برای این قطعه موجود نیست.',
-            );
+        }
+        if (draft.operation == 'خرید' || draft.operation == 'فروش') {
+          meltedPlan = const ZarMeltedQuickAddSubmission().plan(
+            accountingRepo: _accountingRepo!,
+            permissions: _resolveFinancialPermissions(),
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            opsDocumentId: record.id,
+            operation: draft.operation,
+            assetLabel: draft.asset,
+            currencyCode: currencyCode,
+            goldFineness: goldFinenessForPost,
+            quantityGrams: qtyCanonical,
+            deliveredQuantityGrams: deliveredCanonical,
+            totalToman: total,
+            cashboxId: draft.cashboxId,
+            effectiveAt: effectiveAt,
+            tomanRate: tomanRate,
+            goldPriceReferenceFineness: draft.goldPriceReferenceFineness,
+            goldPriceUnit: draft.goldPriceUnit,
+            explicitSaleLotId: draft.meltedLotId,
+            negotiationNote: draft.note,
+          );
+          if (meltedPlan.isMelted) {
+            meltedLotId = meltedPlan.meltedLotId;
+            acceptedQuotation = meltedPlan.acceptedQuotation;
           }
         }
-        final posted = cmds.postQuickAdd(
-          permissions: _resolveFinancialPermissions(),
-          workspaceId: widget.businessId,
-          opsDocumentId: record.id,
-          operation: draft.operation,
-          assetLabel: assetLabelForPost,
-          personId: draft.personId,
-          amount: qtyCanonical,
-          currencyCode: currencyCode,
-          goldFineness: goldFinenessForPost,
-          totalToman: total,
-          cashboxId: draft.cashboxId,
-          actorId: _actorId,
-          effectiveAt: effectiveAt,
-          deliveredQuantity: deliveredCanonical,
-          settledToman: settled,
-          pricingSnapshotId: pricingSnapshotId,
-          opsWriter: () {
+        void writeQuickAddOps() {
             // Same SQLite txn as accounting+outbox (unified local DB).
             if (isSettlement) {
               final scheduled = DateTime(
@@ -1354,11 +1433,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                     ? ZarAmountParser.currency(
                         draft.amount,
                         code: currencyCode!,
-                        minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                        minorUnitScale:
+                            ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                          fxCurrencyCode,
+                        ),
                       ).minorUnits
                     : null,
                 currencyMinorUnitScale: isCurrency
-                    ? (currencyCode == 'TOMAN' ? 0 : 2)
+                    ? ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                        fxCurrencyCode,
+                      )
                     : null,
                 scheduledAtMicros: scheduled.microsecondsSinceEpoch,
                 hasTime: true,
@@ -1391,11 +1475,16 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
                   ? ZarAmountParser.currency(
                       draft.amount,
                       code: currencyCode!,
-                      minorUnitScale: currencyCode == 'TOMAN' ? 0 : 2,
+                      minorUnitScale:
+                          ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                        fxCurrencyCode,
+                      ),
                     ).minorUnits
                   : null,
               currencyMinorUnitScale: isCurrency
-                  ? (currencyCode == 'TOMAN' ? 0 : 2)
+                  ? ZarFxQuickAddConsideration.trustedMinorUnitScale(
+                      fxCurrencyCode,
+                    )
                   : null,
               pricingKind: isCurrency
                   ? 'currency'
@@ -1420,8 +1509,183 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               updatedAtMicros: nowMicros,
               cashboxId: draft.cashboxId,
             );
-          },
-        );
+        }
+        final silverConfirmed =
+            draft.silverFinenessConfirmed &&
+            normalizeDecimal(draft.silverConfirmedFineness ?? '') ==
+                normalizeDecimal(draft.goldFineness ?? '');
+        final posted = (draft.asset == 'ارز' &&
+                (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarFxQuickAddSubmission().submit(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: assetLabelForPost,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                currencyCode: fxCurrencyCode,
+                tomanRate: tomanRate ?? '',
+                agreedTotalToman: draft.totalToman,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isJewelry &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarJewelryQuickAddSubmission().submitPostedTrade(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? draft.goldFineness ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                agreedTotalToman: draft.totalToman,
+                previewFallback: total ?? BigInt.zero,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                serial: draft.jewelrySerial,
+                certificate: draft.jewelryCertificate,
+                sku: draft.jewelrySku,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                custody: draft.jewelryCustody,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isJewelry &&
+                  (draft.operation == 'دریافت' || draft.operation == 'تحویل'))
+            ? const ZarJewelryQuickAddSubmission().submitNativeSettlement(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                pieceId: draft.jewelryPieceId ?? draft.goldFineness ?? '',
+                metalNetGrams: draft.jewelryMetalNetGrams ?? '',
+                stoneCarats: draft.jewelryStoneCarats ?? '',
+                metalFineness: draft.jewelryMetalFineness ?? '',
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                settledToman:
+                    (draft.settledToman == null ||
+                        draft.settledToman!.trim().isEmpty)
+                    ? null
+                    : settled,
+                custody: draft.jewelryCustody,
+                serial: draft.jewelrySerial,
+                certificate: draft.jewelryCertificate,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarSilverQuickAddSubmission().submitPostedTrade(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                agreedTotalToman: draft.totalToman,
+                previewFallback: total ?? BigInt.zero,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isManufactured &&
+                  (draft.operation == 'خرید' || draft.operation == 'فروش'))
+            ? const ZarManufacturedQuickAddSubmission().submit(
+                cmds: cmds,
+                db: _accountingRepo!.db,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: draft.asset,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                goldFineness: goldFinenessForPost,
+                totalToman: draft.totalToman ?? total?.toString(),
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                confirmedSnapshotId: draft.manufacturedPricingSnapshotId,
+                confirmedWorkspaceId: draft.manufacturedWorkspaceId,
+                confirmedIdentityKey: draft.manufacturedIdentityKey,
+                confirmedFingerprint: draft.manufacturedSnapshotFingerprint,
+                confirmedAgreedToman: draft.manufacturedAgreedConsiderationToman,
+                opsWriter: writeQuickAddOps,
+              )
+            : (isSilver &&
+                  (draft.operation == 'دریافت' || draft.operation == 'تحویل'))
+            ? const ZarSilverQuickAddSubmission().submitNativeSettlement(
+                cmds: cmds,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                personId: draft.personId,
+                quantityGrams: qtyCanonical,
+                fineness: draft.goldFineness ?? '',
+                silverFinenessConfirmed: silverConfirmed,
+                silverConfirmedFineness: draft.silverConfirmedFineness,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                settledToman: settled,
+                opsWriter: writeQuickAddOps,
+              )
+            : cmds.postQuickAdd(
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                opsDocumentId: record.id,
+                operation: draft.operation,
+                assetLabel: assetLabelForPost,
+                personId: draft.personId,
+                amount: qtyCanonical,
+                currencyCode: currencyCode,
+                goldFineness: goldFinenessForPost,
+                totalToman: total,
+                cashboxId: draft.cashboxId,
+                actorId: _actorId,
+                effectiveAt: effectiveAt,
+                deliveredQuantity: deliveredCanonical,
+                settledToman: settled,
+                pricingSnapshotId: pricingSnapshotId,
+                meltedLotId: meltedLotId,
+                acceptedQuotation: acceptedQuotation,
+                silverFinenessConfirmed: draft.silverFinenessConfirmed,
+                tx16ObligationId: draft.tx16ObligationId,
+                tx16AgreedRateToman: draft.tx16AgreedRateToman,
+                tx16AgreedRateAt: draft.tx16AgreedRateAt,
+                tx16EquivalentToman: draft.tx16EquivalentToman,
+                tx16TomanCashAmount: draft.tx16TomanCashAmount,
+                tx16AgreementEventId: draft.tx16AgreementEventId,
+                tx16ConfirmReceipt: draft.tx16ConfirmReceipt,
+                beforePost: (meltedPlan != null && meltedPlan.isMelted)
+                    ? () => meltedPlan!.createLotIfNeeded(_accountingRepo!)
+                    : null,
+                opsWriter: writeQuickAddOps,
+              );
         if (!posted.allowed || posted.value == null) {
           throw FormatException(
             posted.denialFa ?? 'ثبت Quick Add مجاز نیست.',
@@ -1531,6 +1795,148 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           fineness: line.fineness,
         ),
     ];
+  }
+
+  Future<String> _saveCanonicalCoinQuickAdd(
+    QuickAddDraft draft, {
+    required bool isSettlement,
+  }) async {
+    if (draft.coinLines.isEmpty) {
+      throw const FormatException('سطر سکه را کامل کنید.');
+    }
+    _ensureAccountingCoreReady();
+    final cmds = _financialCommands;
+    if (cmds == null) {
+      throw const FormatException('Accounting Core برای Quick Add آماده نیست.');
+    }
+    final boundLines = await _coinLinesBoundToWorkspace(draft.coinLines);
+    final typeIds = {for (final line in boundLines) line.coinTypeId};
+    if (typeIds.length != 1) {
+      throw const FormatException(
+        'هر ثبت مالی سکه باید یک هویت کاتالوگ داشته باشد.',
+      );
+    }
+    final total = isSettlement
+        ? BigInt.from(draft.coinSettlementValuation?.totalToman.wholeTomans ?? 0)
+        : BigInt.from(draft.coinDealPricing?.totalToman.wholeTomans ?? 0);
+    if (!isSettlement && total <= BigInt.zero) {
+      throw const FormatException('قیمت سکه را وارد کنید.');
+    }
+    final nowLocal = DateTime.now();
+    final transactionTime = draft.time ?? TimeOfDay.fromDateTime(nowLocal);
+    final gregorian = draft.date.toGregorian();
+    final eventAt = DateTime(
+      gregorian.year,
+      gregorian.month,
+      gregorian.day,
+      transactionTime.hour,
+      transactionTime.minute,
+    ).toUtc();
+    final id =
+        (draft.operationIdentity != null &&
+            draft.operationIdentity!.trim().isNotEmpty)
+        ? draft.operationIdentity!.trim()
+        : zarNewId('n');
+    final nowMicros = DateTime.now().toUtc().microsecondsSinceEpoch;
+    setState(() => _writing = true);
+    try {
+      void writeCoinOps() {
+        if (isSettlement) {
+          ZarCoinProductionOpsPersistence.writeSettlement(
+            repo: _accountingRepo!,
+            id: id,
+            businessId: widget.businessId,
+            personId: draft.personId,
+            direction: draft.operation == 'دریافت' ? 'receive' : 'deliver',
+            eventAt: eventAt,
+            actorId: _actorId,
+            nowMicros: nowMicros,
+            lines: boundLines,
+            cashboxId: draft.cashboxId,
+            note: draft.note.isEmpty ? null : draft.note,
+          );
+          return;
+        }
+        ZarCoinProductionOpsPersistence.writeDeal(
+          repo: _accountingRepo!,
+          id: id,
+          businessId: widget.businessId,
+          type: draft.operation == 'فروش' ? 'sell' : 'buy',
+          personId: draft.personId,
+          eventAt: eventAt,
+          actorId: _actorId,
+          nowMicros: nowMicros,
+          totalToman: total.toInt(),
+          lines: boundLines,
+          cashboxId: draft.cashboxId,
+          note: draft.note.isEmpty ? null : draft.note,
+          priced: [
+            for (var i = 0; i < boundLines.length; i++)
+              (
+                method:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].method.name
+                    : ZarCoinPricingMethod.perPiece.name,
+                unitPriceToman:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].unitPriceToman.wholeTomans
+                    : 0,
+                rowTotalToman:
+                    (draft.coinDealPricing != null &&
+                        draft.coinDealPricing!.lines.length > i)
+                    ? draft.coinDealPricing!.lines[i].rowTotalToman.wholeTomans
+                    : 0,
+              ),
+          ],
+        );
+      }
+
+      final posted = isSettlement
+          ? const ZarCoinQuickAddSubmission().submitNativeSettlement(
+              cmds: cmds,
+              permissions: _resolveFinancialPermissions(),
+              workspaceId: widget.businessId,
+              opsDocumentId: id,
+              operation: draft.operation,
+              personId: draft.personId,
+              coinLines: boundLines,
+              cashboxId: draft.cashboxId,
+              actorId: _actorId,
+              effectiveAt: eventAt,
+              opsWriter: writeCoinOps,
+            )
+          : const ZarCoinQuickAddSubmission().submit(
+              cmds: cmds,
+              permissions: _resolveFinancialPermissions(),
+              workspaceId: widget.businessId,
+              opsDocumentId: id,
+              operation: draft.operation,
+              personId: draft.personId,
+              coinLines: boundLines,
+              totalToman: total,
+              cashboxId: draft.cashboxId,
+              actorId: _actorId,
+              effectiveAt: eventAt,
+              deliveredQuantity: (draft.deliveredQuantity ?? '').trim(),
+              settledToman:
+                  (draft.settledToman == null ||
+                      draft.settledToman!.trim().isEmpty)
+                  ? null
+                  : BigInt.parse(
+                      normalizeDecimal(draft.settledToman!).split('.').first,
+                    ),
+              opsWriter: writeCoinOps,
+            );
+      if (!posted.allowed || posted.value == null) {
+        throw FormatException(posted.denialFa ?? 'ثبت سکه مجاز نیست.');
+      }
+      if (mounted) setState(() {});
+      return id;
+    } finally {
+      if (mounted) setState(() => _writing = false);
+    }
   }
 
   Future<String> _saveCoinQuickAdd(
@@ -1737,6 +2143,43 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         initialPersonId: initialPersonId,
         initialDate: initialDate,
         enabledTradingAssetLabels: enabledAssetLabels,
+        manufacturedCommercialPreview: (pieceId) {
+          if (!ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled) {
+            return const <String>[];
+          }
+          final repo = _accountingRepo;
+          if (repo == null || !repo.isReady) return const <String>[];
+          try {
+            return ZarManufacturedQuickAddSubmission.resolveLatestConfirmation(
+                  db: repo.db,
+                  workspaceId: widget.businessId,
+                  pieceId: pieceId,
+                  actorId: _actorId,
+                  permissions: _resolveFinancialPermissions(),
+                )?.persianConfirmationLines() ??
+                const <String>[];
+          } on Object {
+            return const <String>[];
+          }
+        },
+        manufacturedCommercialConfirmation: (pieceId) {
+          if (!ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled) {
+            return null;
+          }
+          final repo = _accountingRepo;
+          if (repo == null || !repo.isReady) return null;
+          try {
+            return ZarManufacturedQuickAddSubmission.resolveLatestConfirmation(
+              db: repo.db,
+              workspaceId: widget.businessId,
+              pieceId: pieceId,
+              actorId: _actorId,
+              permissions: _resolveFinancialPermissions(),
+            );
+          } on Object {
+            return null;
+          }
+        },
         onSave: (draft) => _saveQuickAddDraftOrThrow(
           draft,
           onSaved: (id) => savedRecordId = id,
@@ -2259,6 +2702,61 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           );
         },
         onArchivePerson: (_) => _archivePerson(currentPerson),
+        fxPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? [
+                ZarFxProductionConsumers.person(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  personId: currentPerson.id,
+                ).personFa,
+                if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+                  ZarTx16ProductionConsumers.person(
+                    accountingRepo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    personId: currentPerson.id,
+                  ).textFa,
+              ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ')
+            : null,
+        coinPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarCoinProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
+        silverPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarSilverProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
+        jewelryPersonFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? ZarJewelryProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
+        bankPosCheckFa: _e2hSurfaceAvailable()
+            ? ZarE2hProductionConsumers.person(
+                accountingRepo: _accountingRepo!,
+                permissions: _resolveFinancialPermissions(),
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                personId: currentPerson.id,
+              ).personFa
+            : null,
       );
     },
   );
@@ -2636,6 +3134,7 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
     );
   }
 
+
   Future<void> _openFinancialReports() async {
     final accounting = _accountingRepo;
     if (accounting == null || !accounting.isReady) {
@@ -2675,6 +3174,70 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           permissions: permissions,
           shopName: _store.workspaceDisplayName,
           marketQuotes: quotes,
+          meltedReportsFa: const ZarMeltedFivePathQueries()
+              .project(
+                accountingRepo: accounting,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                quotes: quotes,
+                scope: ZarAccountingEffectScope.confirmed,
+              )
+              .reportsFa,
+          fxReportsFa: [
+            ZarFxProductionConsumers.reports(
+              accountingRepo: accounting,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              quotes: quotes,
+            ).reportsFa,
+            if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+              ZarTx16ProductionConsumers.reports(
+                accountingRepo: accounting,
+                permissions: permissions,
+                workspaceId: widget.businessId,
+                actorId: _actorId,
+                quotes: quotes,
+              ).textFa,
+          ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · '),
+          coinReportsFa: ZarCoinProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
+          silverReportsFa: ZarSilverProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
+          jewelryReportsFa: ZarJewelryProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            quotes: quotes,
+          ).reportsFa,
+          bankPosCheckReportsFa: _e2hSurfaceAvailable()
+              ? ZarE2hProductionConsumers.reports(
+            accountingRepo: accounting,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+          ).reportsFa
+              : null,
+          stocktakeObservationsFa:
+              ZarAccountingFeatureFlags.stocktakeCaptureEnabled &&
+                  permissions.canViewSensitiveFinancial
+              ? [
+                  for (final row in accounting.listStocktakeObservations())
+                    'cutoff ${row.cutoffAt.toIso8601String()} · دفتری ${row.bookQuantity} · شمارش ${row.observedQuantity} · اختلاف ${row.difference} · ${row.cashboxId} · ${row.assetIdentityKey}',
+                ].join('\n')
+              : null,
         ),
       ),
     );
@@ -2696,6 +3259,25 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       return acts;
     } on Object {
       return {ZarBusinessActivity.mixed};
+    }
+  }
+
+  bool _usdOnlyFxWorkspace(Set<ZarBusinessActivity> activities) {
+    if (activities.length != 1 ||
+        !activities.contains(ZarBusinessActivity.currencyFx)) {
+      return false;
+    }
+    try {
+      final raw = _accountingRepo?.db.loadIndustryConfig(widget.businessId);
+      if (raw == null) return true;
+      final caps = ZarWorkspaceCapabilities.fromMap(raw);
+      final fx = [
+        for (final a in caps.tradingAssets.identities)
+          if (a.key.startsWith('currency:') && a.key != 'currency:TOMAN') a.key,
+      ];
+      return fx.length <= 1 && (fx.isEmpty || fx.single == 'currency:USD');
+    } on Object {
+      return true;
     }
   }
 
@@ -2770,17 +3352,35 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
       silverFa = 'ناموجود';
     } else if (summaryRead.authority == ZarFinancialAuthorityKind.canonical) {
       final q = const ZarFinancialQueries();
-      meltedGoldFa = q
-              .projectCanonicalGoldInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
+      if (_accountingRepo != null && _accountingRepo!.isReady) {
+        final meltedOnly = activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.meltedGold);
+        meltedGoldFa = const ZarMeltedFivePathQueries()
+            .project(
+              accountingRepo: _accountingRepo!,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              cashboxId: _homeActiveCashboxId,
+              quotes: _accountingRepo!.db.listMarketRateQuotes(
+                widget.businessId,
+              ),
+              meltedOnlyWorkspace: meltedOnly,
+            )
+            .dashboardFa;
+      } else {
+        meltedGoldFa = q
+                .projectCanonicalGoldInventorySummary(
+                  foundationEnabled: true,
+                  accountingRepo: _accountingRepo,
+                  permissions: permissions,
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: _homeActiveCashboxId,
+                )
+                .value ??
+            '—';
+      }
       manufacturedGoldFa = q
               .projectCanonicalManufacturedInventorySummary(
                 foundationEnabled: true,
@@ -2792,30 +3392,80 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
               )
               .value ??
           'ناموجود';
-      fxFa = q
-              .projectCanonicalFxInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
-      silverFa = q
-              .projectCanonicalSilverInventorySummary(
-                foundationEnabled: true,
-                accountingRepo: _accountingRepo,
-                permissions: permissions,
-                workspaceId: widget.businessId,
-                actorId: _actorId,
-                cashboxId: _homeActiveCashboxId,
-              )
-              .value ??
-          '—';
-      // Coin identity not supported by canonical cash projector — not operational.
-      coinFa = 'ناموجود';
+      if (_accountingRepo != null && _accountingRepo!.isReady) {
+        final usdOnly = _usdOnlyFxWorkspace(activities);
+        final mixed = activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.currencyFx);
+        fxFa = [
+          ZarFxProductionConsumers.home(
+            accountingRepo: _accountingRepo!,
+            permissions: permissions,
+            workspaceId: widget.businessId,
+            actorId: _actorId,
+            cashboxId: _homeActiveCashboxId,
+            quotes: _accountingRepo!.db.listMarketRateQuotes(
+              widget.businessId,
+            ),
+            usdOnlyWorkspace: usdOnly,
+            mixedIndustryWorkspace: mixed,
+          ).dashboardFa,
+          if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+            ZarTx16ProductionConsumers.home(
+              accountingRepo: _accountingRepo!,
+              permissions: permissions,
+              workspaceId: widget.businessId,
+              actorId: _actorId,
+              cashboxId: _homeActiveCashboxId,
+              quotes: _accountingRepo!.db.listMarketRateQuotes(
+                widget.businessId,
+              ),
+            ).textFa,
+        ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ');
+      } else {
+        fxFa = q
+                .projectCanonicalFxInventorySummary(
+                  foundationEnabled: true,
+                  accountingRepo: _accountingRepo,
+                  permissions: permissions,
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: _homeActiveCashboxId,
+                )
+                .value ??
+            '—';
+      }
+      silverFa = ZarSilverProductionConsumers.home(
+        accountingRepo: _accountingRepo!,
+        permissions: permissions,
+        workspaceId: widget.businessId,
+        actorId: _actorId,
+        cashboxId: _homeActiveCashboxId,
+        quotes: _accountingRepo!.db.listMarketRateQuotes(
+          widget.businessId,
+        ),
+        silverOnlyWorkspace:
+            activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+        mixedIndustryWorkspace:
+            activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.silver),
+      ).dashboardFa;
+      coinFa = ZarCoinProductionConsumers.home(
+        accountingRepo: _accountingRepo!,
+        permissions: permissions,
+        workspaceId: widget.businessId,
+        actorId: _actorId,
+        cashboxId: _homeActiveCashboxId,
+        quotes: _accountingRepo!.db.listMarketRateQuotes(
+          widget.businessId,
+        ),
+        coinOnlyWorkspace:
+            activities.length == 1 &&
+            activities.contains(ZarBusinessActivity.coinsBars),
+        mixedIndustryWorkspace:
+            activities.length > 1 &&
+            activities.contains(ZarBusinessActivity.coinsBars),
+      ).dashboardFa;
     } else {
       final inventory = const ZarOperationalInventoryProjector().project(
         deals: _store.deals,
@@ -2907,7 +3557,27 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
             fxInventoryFa: fxFa,
             coinInventoryFa: coinFa,
             silverInventoryFa: silverFa,
-            jewelryCatalogFa: '—',
+            jewelryCatalogFa: (_accountingRepo != null && _accountingRepo!.isReady)
+                ? ZarJewelryProductionConsumers.home(
+                    accountingRepo: _accountingRepo!,
+                    permissions: permissions,
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                    quotes: _accountingRepo!.db.listMarketRateQuotes(
+                      widget.businessId,
+                    ),
+                  ).dashboardFa
+                : '—',
+            bankPosCheckFa: _e2hSurfaceAvailable()
+                ? ZarE2hProductionConsumers.home(
+                    accountingRepo: _accountingRepo!,
+                    permissions: permissions,
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                  ).homeFa
+                : '—',
             financialUnavailable: financialUnavailable,
           ),
           permissions: permissions,
@@ -2930,6 +3600,14 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
         ),
       ],
     );
+  }
+
+  bool _e2hSurfaceAvailable() {
+    if (!ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled) {
+      return false;
+    }
+    if (_accountingRepo == null || !_accountingRepo!.isReady) return false;
+    return ZarE2hCoa.isBankReady(_accountingRepo!.memoryStore);
   }
 
   @override
@@ -3105,6 +3783,125 @@ class _RepositoryPhaseA2ShellV2State extends State<_RepositoryPhaseA2ShellV2>
           }
         }(),
         financialUnavailable: _financialPresentationBlocked,
+        meltedInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return const ZarMeltedFivePathQueries()
+                    .project(
+                      accountingRepo: _accountingRepo!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                      cashboxId: cashboxId,
+                    )
+                    .inventoryFa;
+              }
+            : null,
+        fxInventoryFa: (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return [
+                  ZarFxProductionConsumers.cashbox(
+                    accountingRepo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    workspaceId: widget.businessId,
+                    actorId: _actorId,
+                    cashboxId: cashboxId,
+                  ).inventoryFa,
+                  if (ZarAccountingFeatureFlags.fxArConversionSettlementEnabled)
+                    ZarTx16ProductionConsumers.cashbox(
+                      accountingRepo: _accountingRepo!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                      cashboxId: cashboxId,
+                    ).textFa,
+                ].where((s) => s.trim().isNotEmpty && s.trim() != 'ناموجود').join(' · ');
+              }
+            : null,
+        coinCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarCoinProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        silverCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarSilverProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        jewelryCanonicalInventoryFa:
+            (_accountingRepo != null && _accountingRepo!.isReady)
+            ? (String cashboxId) {
+                return ZarJewelryProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).inventoryFa;
+              }
+            : null,
+        bankPosCheckFa:
+            _e2hSurfaceAvailable()
+            ? (String cashboxId) {
+                return ZarE2hProductionConsumers.cashbox(
+                  accountingRepo: _accountingRepo!,
+                  permissions: _resolveFinancialPermissions(),
+                  workspaceId: widget.businessId,
+                  actorId: _actorId,
+                  cashboxId: cashboxId,
+                ).cashboxFa;
+              }
+            : null,
+        onOpenBankCheck:
+            (_e2hSurfaceAvailable() && _financialCommands != null)
+            ? () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ZarE2hBankCheckScreen(
+                      accountingRepo: _accountingRepo!,
+                      commands: _financialCommands!,
+                      permissions: _resolveFinancialPermissions(),
+                      workspaceId: widget.businessId,
+                      actorId: _actorId,
+                    ),
+                  ),
+                );
+              }
+            : null,
+        onOpenObservationalStocktake:
+            (ZarAccountingFeatureFlags.stocktakeCaptureEnabled &&
+                _accountingRepo != null &&
+                _accountingRepo!.isReady)
+            ? () {
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ZarObservationalStocktakeSheet(
+                    repo: _accountingRepo!,
+                    permissions: _resolveFinancialPermissions(),
+                    actorId: _actorId,
+                    cashboxId: _homeActiveCashboxId,
+                    cutoffAt: DateTime.now().toUtc(),
+                    knownCashboxIds: {
+                      for (final box in _store.cashboxes) box.id,
+                    },
+                  ),
+                );
+              }
+            : null,
         onChanged: () {
           if (mounted) setState(() {});
           unawaited(_persistedReminders.reconcileAll(records));
