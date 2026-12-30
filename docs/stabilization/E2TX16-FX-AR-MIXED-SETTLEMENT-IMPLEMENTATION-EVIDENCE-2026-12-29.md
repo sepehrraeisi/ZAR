@@ -1,13 +1,14 @@
 # E2-TX-16 — FX Receipt Against Toman AR / Atomic Mixed Receipt Implementation Evidence (DEV)
 
 **Package status:** **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**Date:** 2026-12-29 / consolidated R1–R5 correction 2026-12-30 / residual R1a–R3a–R5a correction 2026-12-30 / R3a-final–R5a-final correction 2026-12-30 / R3a-final-c1–c2–R5a-final-c correction 2026-12-30  
-**This document:** bounded DEV implementation evidence for receive-only FX settlement against recognized Toman AR, including atomic mixed Toman cash + FX receipt, after the R3a-final-c1 / R3a-final-c2 / R5a-final-c correction. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Date:** 2026-12-29 / consolidated R1–R5 correction 2026-12-30 / residual R1a–R3a–R5a correction 2026-12-30 / R3a-final–R5a-final correction 2026-12-30 / R3a-final-c1–c2–R5a-final-c correction 2026-12-30 / complete AR lineage and accepted E2-H interop correction 2026-12-30  
+**This document:** bounded DEV implementation evidence for receive-only FX settlement against recognized Toman AR, including atomic mixed Toman cash + FX receipt, after the complete AR lineage / accepted E2-H interop correction. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Independent implementation review of original snapshot:** [`6550810224`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6550810224) — **NOT ACCEPTED — PENDING CONSOLIDATED TX16 CORRECTIONS (R1–R5)** for engineering `4a171808fb8020771ba1f76b577dfecc04aa9e2c` / tree `8115baf1b11967b71eada37fbf9189fef11785bc`, evidence `af48994d4ef08c6755e2b9becd989ac3987cb94f`, pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f`, docs tip `fa71a38629277dbc274f08958339dcf1b2861cb8`. That verdict is preserved for the original snapshot and is not rewritten.  
 **Independent implementation review of R1–R5 correction snapshot:** [`6558510101`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6558510101) — **NOT ACCEPTED — PENDING NARROW TX16 R1a / R3a / R5a CORRECTIONS** for engineering `1582f109544187847662034a9df846a9c5c806d1` / tree `e12cadab337206863afc5b40fa8b89bad70f4c6f`, evidence `d57ab5c81c46edd2695f0f689fa476043ea6716a`, pointer `188ceacaf346689895134f9e8be71d5484e7ca07`, docs tip `6799a8657fa7cb1e9d1a22b85b5b84b6012f5b03`. That verdict is preserved for the R1–R5 snapshot and is not rewritten.  
 **Independent implementation review of residual snapshot:** [`6559850263`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6559850263) — **NOT ACCEPTED — PENDING NARROW TX16 R3a-final / R5a-final CORRECTIONS** for engineering `b106ae83a3112d00f536eacc4965842f043928f9` / tree `190563ece7c5f6c36b9f1ee62503dbe0f4668852`, evidence `3b1f6ed5329791d58392167535584c443fca3632`, pointer `d4630d5eb6f0c8e81827463d395e7536a613f0c7`, docs tip `56fb6d526e1feb5315cdec4509c604d4c3e99da1`. That verdict is preserved for the residual snapshot and is not rewritten.  
 **Independent implementation review of R3a-final / R5a-final snapshot:** [`6561535923`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6561535923) — **NOT ACCEPTED — PENDING NARROW CAUSAL / FINANCIAL LINEAGE AND SCOPE CORRECTIONS** for engineering `1798a5c13051e0d9de248d52066d9ede20421e66` / tree `c929377fa0e2f7f9beee3f2a20695bd252e8ab43`, evidence `83b835088288db9ae17c097a821cf368afcb5f77`, pointer `d30be6c0a1375394f83d852714a47729a3824b3d`, docs tip `b52c6cb9d73e6f404800b84d96bb9682faf2bc2d`. That verdict is preserved for the R3a-final / R5a-final snapshot and is not rewritten.  
+**Independent implementation review of R3a-final-c1 / R3a-final-c2 / R5a-final-c snapshot:** [`6564141689`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6564141689) — **NOT ACCEPTED — PENDING NARROW COMPLETE AR LINEAGE / ACCEPTED E2-H INTEROP CORRECTION** for engineering `b0a125443b296847d94b4c215da0ee440ceedcc0` / tree `7f1018d7f26342f184e6456f357d2921959ebe72`, evidence `22497e54a7c301c9f2edb14907b229fa9f034e43`, pointer `4836850e4e87e0610d2f3e13675d1b59f619a75d`, docs tip `58167a31ae6b3f5683d8a7945c9f84f7e8c3f694`. That verdict is preserved for the R3a-final-c1 / R3a-final-c2 / R5a-final-c snapshot and is not rewritten.  
 **Accepted E2-TX-15 engineering:** `963185aae8c25cf6ebdce624d88d1d7ce515adcd` / tree `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf`; independent acceptance [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749).  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
 **Owner decision package:** `docs/stabilization/E2TX16-OWNER-DECISION-PACKAGE-2026-12-29.md`. Historical prepared-only blob `fff9a78e74b22dc04e5e4dc812d69ed3a89c32a8` is preserved as the pre-authorization snapshot.  
@@ -50,7 +51,9 @@ Preserved distinction:
 - E2-TX-16 IMPLEMENTATION original snapshot `4a17180…` — **NOT ACCEPTED** by independent review `6550810224`
 - E2-TX-16 IMPLEMENTATION R1–R5 correction — **NOT ACCEPTED** by independent review `6558510101`
 - E2-TX-16 IMPLEMENTATION residual R1a/R3a/R5a correction — **NOT ACCEPTED** by independent review `6559850263`
-- E2-TX-16 IMPLEMENTATION R3a-final / R5a-final correction — **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW**
+- E2-TX-16 IMPLEMENTATION R3a-final / R5a-final correction — **NOT ACCEPTED** by independent review `6561535923`
+- E2-TX-16 IMPLEMENTATION R3a-final-c1 / R3a-final-c2 / R5a-final-c correction — **NOT ACCEPTED** by independent review `6564141689`
+- E2-TX-16 IMPLEMENTATION complete AR lineage / accepted E2-H interop correction — **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW**
 
 This authorization does **not** include AP payment with FX/gold/other assets, direct FX-to-FX, native FX advances, native recognized FX AR/AP, FX bank, gold/coin/silver/jewelry conversion, FX-04, ACC-20/21, official revaluation, tax/translation, Rial migration, C4 shortage/surplus/process-loss, C4-D6/D7/D8, E3 or GATE-06.
 
@@ -79,7 +82,7 @@ This authorization does **not** include AP payment with FX/gold/other assets, di
 | Intermediate correction engineering tree | `07cb4b5a3229b1edab7c4254e4a3c99e9b4b46fb` |
 | R1–R5 correction engineering SHA | `1582f109544187847662034a9df846a9c5c806d1` |
 | R1–R5 correction engineering tree | `e12cadab337206863afc5b40fa8b89bad70f4c6f` |
-| Implementation Draft | [#256](https://github.com/sepehrraeisi/ZAR/pull/256) Draft/unmerged; stacked on `feature/e2tx15-stocktake-capture-integration`; head `b0a1254…` |
+| Implementation Draft | [#256](https://github.com/sepehrraeisi/ZAR/pull/256) Draft/unmerged; stacked on `feature/e2tx15-stocktake-capture-integration`; head `638c149…` |
 | Historical exact-engineering CI pin | Draft [#257](https://github.com/sepehrraeisi/ZAR/pull/257) @ `4a17180…` do-not-merge; preserved |
 | Intermediate correction CI pin | Draft [#258](https://github.com/sepehrraeisi/ZAR/pull/258) @ `017bf43…` do-not-merge; preserved |
 | Exact-engineering CI pin for R1–R5 correction | Draft [#259](https://github.com/sepehrraeisi/ZAR/pull/259) @ `1582f10…` do-not-merge; base `feature/e2c2-exact-weight-quotation`; preserved |
@@ -94,11 +97,15 @@ This authorization does **not** include AP payment with FX/gold/other assets, di
 | Independent NOT ACCEPTED review of R3a-final / R5a-final snapshot | [`6561535923`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6561535923) |
 | R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering SHA | `b0a125443b296847d94b4c215da0ee440ceedcc0` |
 | R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering tree | `7f1018d7f26342f184e6456f357d2921959ebe72` |
-| Exact-engineering CI pin for R3a-final-c1 / R3a-final-c2 / R5a-final-c correction | Draft [#262](https://github.com/sepehrraeisi/ZAR/pull/262) @ `b0a1254…` do-not-merge; base `feature/e2c2-exact-weight-quotation` |
+| Exact-engineering CI pin for R3a-final-c1 / R3a-final-c2 / R5a-final-c correction | Draft [#262](https://github.com/sepehrraeisi/ZAR/pull/262) @ `b0a1254…` do-not-merge; base `feature/e2c2-exact-weight-quotation`; preserved |
+| Independent NOT ACCEPTED review of R3a-final-c1 / R3a-final-c2 / R5a-final-c snapshot | [`6564141689`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6564141689) |
+| Complete AR lineage / accepted E2-H interop correction engineering SHA | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+| Complete AR lineage / accepted E2-H interop correction engineering tree | `32521881fa185242bc7d3cb22ee694782a941867` |
+| Exact-engineering CI pin for complete AR lineage / accepted E2-H interop correction | Draft [#263](https://github.com/sepehrraeisi/ZAR/pull/263) @ `638c149…` do-not-merge; base `feature/e2c2-exact-weight-quotation` |
 | Historical Draft #250 | Draft/unmerged; preserved at `199fe01…` |
 | Historical pins #251–#255 | preserved on their exact existing SHAs |
 
-Historical evidence documentation SHA `af48994d4ef08c6755e2b9becd989ac3987cb94f` and pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f` remain docs-only versus original engineering `4a17180…`. They are not rewritten. Correction evidence documentation SHA `d57ab5c81c46edd2695f0f689fa476043ea6716a` and pointer `188ceacaf346689895134f9e8be71d5484e7ca07` remain docs-only versus correction engineering `1582f10…`. Residual evidence documentation SHA `3b1f6ed5329791d58392167535584c443fca3632` and pointer `d4630d5eb6f0c8e81827463d395e7536a613f0c7` remain docs-only versus residual engineering `b106ae8…`. R3a-final / R5a-final evidence documentation SHA `83b835088288db9ae17c097a821cf368afcb5f77` and pointer `d30be6c0a1375394f83d852714a47729a3824b3d` remain docs-only versus engineering `1798a5c…`. R3a-final-c1 / R3a-final-c2 / R5a-final-c evidence documentation SHA `22497e54a7c301c9f2edb14907b229fa9f034e43` is recorded by the following documentation pointer. Those documentation SHAs are not recursive engineering CI pins.
+Historical evidence documentation SHA `af48994d4ef08c6755e2b9becd989ac3987cb94f` and pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f` remain docs-only versus original engineering `4a17180…`. They are not rewritten. Correction evidence documentation SHA `d57ab5c81c46edd2695f0f689fa476043ea6716a` and pointer `188ceacaf346689895134f9e8be71d5484e7ca07` remain docs-only versus correction engineering `1582f10…`. Residual evidence documentation SHA `3b1f6ed5329791d58392167535584c443fca3632` and pointer `d4630d5eb6f0c8e81827463d395e7536a613f0c7` remain docs-only versus residual engineering `b106ae8…`. R3a-final / R5a-final evidence documentation SHA `83b835088288db9ae17c097a821cf368afcb5f77` and pointer `d30be6c0a1375394f83d852714a47729a3824b3d` remain docs-only versus engineering `1798a5c…`. R3a-final-c1 / R3a-final-c2 / R5a-final-c evidence documentation SHA `22497e54a7c301c9f2edb14907b229fa9f034e43` and pointer `4836850e4e87e0610d2f3e13675d1b59f619a75d` remain docs-only versus engineering `b0a1254…`. Complete AR lineage / accepted E2-H interop evidence documentation SHA is recorded after this evidence commit. Those documentation SHAs are not recursive engineering CI pins.
 
 ---
 
@@ -310,7 +317,7 @@ GitGuardian success was verified independently of the other checks. CI success i
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction engineering `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering `b0a1254…` is **NOT ACCEPTED** pending independent closure review. Does not complete TX-16. |
+| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction engineering `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering `b0a1254…` remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction engineering `638c149…` is **NOT ACCEPTED** pending independent closure review. Does not complete TX-16. |
 | FX-01 / FX-02 / FX-03 | PARTIAL preserved | E2-D same-identity FX unchanged; TX-16 does not complete FX product IDs |
 | FX-04 | DECISION preserved | Market remains display-only; official FX open |
 | ACC-20 / ACC-21 | DECISION preserved | No official revaluation or recognition-policy change |
@@ -717,7 +724,82 @@ All five required checks SUCCESS on exact engineering SHA `b0a125443b296847d94b4
 
 Historical original-implementation CI on `4a17180…`, historical R1–R5 CI on `1582f10…`, historical residual CI on `b106ae8…`, and historical R3a-final / R5a-final CI on `1798a5c…` remain SUCCESS for those snapshots and are not rewritten. CI success is not independent acceptance. Workflows were not modified.
 
-## 25. STOP
+
+## 26. Complete AR lineage / accepted E2-H interop correction
+
+Independent review [`6564141689`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6564141689) found R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering `b0a125443b296847d94b4c215da0ee440ceedcc0` **NOT ACCEPTED**. Attained R3a-final-c1 equal-time reconstruction, ordinary fulfilment amount proof, mixed-receipt cashbox identity, and R5a-final-c operational zero were not reopened. Owner TX16-D1…D14, mixed reverse fail-closed, accepted E2-H rails, and registry blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` remain unchanged.
+
+### R3a-final-c2-residual A complete bidirectional AR allocation lineage and exact ordinary accounts
+
+`zarTx16ApplyObligationHistory` previously iterated existing fulfilments only, so deleting an ordinary collection fulfilment and changing remaining could leave Snapshot accepted while the original event, payload, fingerprint, journal and cash movement remained. Completeness now requires every authorized allocation or restore event targeting a TX-16-touched AR to have exactly one fulfilment, and every fulfilment to prove its originating event. Lineage proves obligation, person and workspace identity; amount, direction, time and before/after; real journal account id and role; corresponding movement; and remaining reconstructed from complete history. Person or amount match alone is insufficient. Ordinary collection on a TX-16-touched AR requires payload `obligationId` and persisted cash/AR `accountId`. Role check without the real account id is insufficient. Snapshot journal normalize fills a missing `accountId` from role; a stored mutated `accountId` is kept and rejected.
+
+Independent oracle A1: AR 100,000,000; FX receipt 60,000,000; FX receipt 30,000,000; ordinary Toman collection 5,000,000; true remaining 5,000,000. After real disposable PocketBase posts, only the 5,000,000 collection fulfilment was deleted and `remainingQuantity` was set to 10,000,000. Original payload, fingerprint, journal and 5,000,000 cash movement stayed original.
+
+| Path | Missing ordinary fulfilment + remaining 10,000,000 |
+| --- | --- |
+| Snapshot | REJECT |
+| Direct replay | REJECT |
+| New FX receipt 30 USD @ 300,000 | atomic REJECT |
+| Production `loadCompleteSnapshot()` | freeze / degraded |
+| Restore / rehydrate | REJECT |
+| Prior valid SQLite identity | unchanged after rejected pull |
+
+Independent oracle A2: on a valid ordinary collection, only the cash journal line `accountId` was mutated to `acct-1500` while `accountRole` remained `cashbox:main` and amounts, direction, cashbox and movement stayed original. Dart and PocketBase both reject.
+
+### R3a-final-c2-residual B accepted E2-H POS / whole-check interop on shared recognized AR
+
+TX16 validation previously accepted only TX-16 receipt/reversal and ordinary collection, so valid `posCapture`, `posCancel`, `checkReceive`, `checkCancel` and `checkReturn` on the same AR were rejected. Remaining reconstruction treated every event other than FX reverse as subtraction. In-transaction postcondition could therefore roll back a healthy POS/check post. The correction uses accepted E2-H canonical allocation and reversal lineage. Restore types now include `posCancel`, `checkCancel` and `checkReturn`. POS/check journals must match accepted E2-H roles, amounts, persons and persisted account ids; POS/check have no cash movements. `checkReturn` after clearance has two journals and lineage allows one or two. SQLite persist of remaining-increase restore fulfilments was generalized to match PocketBase. E2-H itself was not redesigned.
+
+Independent oracle B1, same workspace and same AR: AR 100,000,000; FX 200 USD = 60,000,000 → AR 40,000,000; POS capture 10,000,000 → AR 30,000,000; valid pre-settlement POS cancel → AR 40,000,000; POS clearing net 0; cash unchanged; USD 600; carrying +60,000,000.
+
+Independent oracle B2: AR 100,000,000; POS capture 10,000,000 → AR 90,000,000; FX 60,000,000 → AR 30,000,000.
+
+Independent oracle B3: after FX 60,000,000, remaining AR 40,000,000; whole-check receive 40,000,000 → AR 0; lawful linked check cancel restores AR 40,000,000. Lawful check collect then check return restores AR 40,000,000. Partial check, assignment, chargeback, overdraft and bank FX remain out of scope.
+
+Witnesses on the same obligation: journal/fulfilment, Snapshot, Direct replay, SQLite reopen, production cloud pull, recovery/remap, negative POS/check lineage corruption, and unchanged durable identity after reject. Separate POS tests in a workspace without TX-16 events are not a witness.
+
+### Complete AR lineage / accepted E2-H interop commands and classifications
+
+Environment: Flutter 3.47.2 stable; Dart 3.13.2; Python 3.13.1; PocketBase 0.40.4 at `C:\Users\simin\Desktop\zar gen\ZAR\.tmp-ops2\pocketbase.exe`. Windows.
+
+| Command | Result |
+| --- | --- |
+| `flutter analyze --no-fatal-infos` on exact engineering SHA `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` | PASS; 29 pre-existing infos; no errors/warnings |
+| Focused local TX-16 on exact engineering SHA | PASS (38 tests) |
+| Live TX-16 HTTP on exact engineering SHA | PASS (15 tests) |
+| Live TX-16 recovery on exact engineering SHA | PASS (16 tests) |
+| Combined TX-16 local + HTTP + recovery | PASS (69 tests) |
+| Dedicated C5 Dart / PB C5 / C5 corruption / B5 Dart / B5 PB on exact engineering SHA | C5 Dart PASS; PB C5 34/34 `sync=PASS`; C5 corruption 13/13; B5 Dart PASS; B5 PB 13/13 |
+| Combined TX-14 / TX-15 / E2-D / E2-H / C5 / B5 regressions with flags, `--concurrency=1` on exact engineering SHA | **347 PASS / 0 SKIP** |
+| Flagged full Flutter on exact engineering SHA `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` with `ZAR_C5_REQUIRE_SERVER_SNAPSHOT=1` `ZAR_C5_RUN_DART_SYNC=1` `ZAR_B5_REQUIRE_SYNC=1` and `ZAR_SYNC_ACCEPTANCE_SNAPSHOT_FILE=build/e1-c5/snapshots/E-p5-report.json` | **1538 PASS / 1 SKIP** |
+| Device QA | **NOT EXECUTED** |
+| Production | **NOT EXECUTED** and unauthorized |
+
+The SKIP is `test/zar_backup_v11_live_drain_test.dart` because `ZAR_LAB_EMAIL` / `ZAR_LAB_PASSWORD` were unset (`Set ZAR_LAB_EMAIL and ZAR_LAB_PASSWORD for live lab drain.`). SKIP is not PASS. The live C5 snapshot import executed in this required suite.
+
+### Intermediate complete AR lineage / accepted E2-H interop failures (not erased)
+
+1. First analyze after residual tests: **FAIL**. Recovery remap used un-awaited `openUnifiedMemory`; HTTP residual B duplicated `journalRoleNet`. Compile errors were fixed. Assertions were not weakened.
+2. First residual B local test: **FAIL**. POS cancel returned «تحقق طلب برای رویداد تخصیص معتبر موجود نیست.» Root cause: SQLite persist still wrote remaining-increase fulfilments only for FX reverse. SQLite persist was generalized.
+3. First residual B local B3R mutation: **FAIL** because memory fulfilment_id did not match SQLite until rehydrate. After rehydrate, mutated check fulfilment froze rehydrate with E2-H «ایفای تعهد اصلی چک ناقص یا متناقض است؛ فریز شد.» Test now expects rehydrate `FormatException`.
+4. First residual recovery: **FAIL**. Drain remaps local event IDs to server IDs, so journal/fulfilment lookups after drain failed. Lookups now use snapshot collection event / POS quantity.
+5. Recovery remap initially used target workspace `ws-remap-tx16-b`; `restoreBackup` requires the same workspace id. Fixed to the original workspace.
+6. First flagged full Flutter on the uncommitted working tree: **FAIL / UNCLASSIFIED**. Capture truncated after ~1MB and exit 1; actual FAIL cause was not classifiable from the truncated file.
+7. Later required classifications: analyze PASS with 29 infos; local TX-16 **38 PASS**; HTTP **15 PASS**; recovery **16 PASS**; dedicated C5/B5 PASS; flagged full Flutter on exact SHA **1538 PASS / 1 SKIP**.
+
+All five required checks SUCCESS on exact engineering SHA `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c`:
+
+| Check | Conclusion | Check-run | Suite / workflow | Head SHA |
+| --- | --- | --- | --- | --- |
+| GitGuardian Security Checks | success | `163542044743` | suite `142890104305` | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+| flutter-checks | success | `163542032220` | Phase A2 Flutter CI `52831474300` / suite `142890235621` | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+| pocketbase-authorization | success | `163542032873` | Phase A2 Flutter CI `52831474300` / suite `142890235621` | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+| secrets-scan | success | `163542032828` | Supply Chain Checks `52831474284` / suite `142890235570` | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+| dependency-sbom | success | `163542032056` | Supply Chain Checks `52831474284` / suite `142890235570` | `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` |
+
+Historical original-implementation CI on `4a17180…`, historical R1–R5 CI on `1582f10…`, historical residual CI on `b106ae8…`, historical R3a-final / R5a-final CI on `1798a5c…`, and historical R3a-final-c1 / R3a-final-c2 / R5a-final-c CI on `b0a1254…` remain SUCCESS for those snapshots and are not rewritten. CI success is not independent acceptance. Workflows were not modified.
+
+## 27. STOP
 
 **STOP: E2-A THROUGH E2-H — ACCEPTED IN THEIR EXISTING BOUNDED DEV SCOPES.**  
 **STOP: E2-TX-14 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
@@ -730,4 +812,4 @@ Historical original-implementation CI on `4a17180…`, historical R1–R5 CI on 
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next permitted action: independent closure review of the exact E2-TX-16 R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering SHA `b0a125443b296847d94b4c215da0ee440ceedcc0` and this evidence. Original review `6550810224` remains **NOT ACCEPTED** for snapshot `4a17180…`. R1–R5 review `6558510101` remains **NOT ACCEPTED** for snapshot `1582f10…`. Residual review `6559850263` remains **NOT ACCEPTED** for snapshot `b106ae8…`. R3a-final / R5a-final review `6561535923` remains **NOT ACCEPTED** for snapshot `1798a5c…`. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent closure review of the exact E2-TX-16 complete AR lineage / accepted E2-H interop correction engineering SHA `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` and this evidence. Original review `6550810224` remains **NOT ACCEPTED** for snapshot `4a17180…`. R1–R5 review `6558510101` remains **NOT ACCEPTED** for snapshot `1582f10…`. Residual review `6559850263` remains **NOT ACCEPTED** for snapshot `b106ae8…`. R3a-final / R5a-final review `6561535923` remains **NOT ACCEPTED** for snapshot `1798a5c…`. R3a-final-c1 / R3a-final-c2 / R5a-final-c review `6564141689` remains **NOT ACCEPTED** for snapshot `b0a1254…`. Do not merge. Do not claim production readiness. Do not self-accept.
