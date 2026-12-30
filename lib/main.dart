@@ -38,6 +38,12 @@ Future<void> main() async {
   const labAccounting = bool.fromEnvironment('ZAR_ACCOUNTING_FOUNDATION_LAB');
   if (labAccounting && !kReleaseMode) {
     ZarAccountingFeatureFlags.enableLiveIntegrationLab();
+    ZarAccountingFeatureFlags.bankPosCheckFinancialPostingEnabled = true;
+    ZarAccountingFeatureFlags.manufacturedPurchaseReceiveEnabled = true;
+    ZarAccountingFeatureFlags.manufacturedSaleReturnsEnabled = true;
+    ZarAccountingFeatureFlags.manufacturedWageDiscountPostingEnabled = true;
+    ZarAccountingFeatureFlags.stocktakeCaptureEnabled = true;
+    ZarAccountingFeatureFlags.fxArConversionSettlementEnabled = true;
   }
 
   const serverUrl = String.fromEnvironment('ZAR_SERVER_URL');
