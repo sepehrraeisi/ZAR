@@ -22,6 +22,12 @@ abstract final class ZarTx16Conversion {
 
   static bool isType(ZarSettlementEconomicType type) => types.contains(type);
 
+  static bool isArAllocationType(ZarSettlementEconomicType type) =>
+      _isArAllocationType(type);
+
+  static bool workspaceHasConversionLineage(ZarAccountingLedgerStore store) =>
+      store.events.values.any((event) => isType(event.economicType));
+
   static bool isTypeName(String type) =>
       type == ZarSettlementEconomicType.fxArConversionAgreement.name ||
       type == ZarSettlementEconomicType.fxArConversionReceipt.name ||
@@ -478,9 +484,10 @@ abstract final class ZarTx16Conversion {
         }
         final qty = BigInt.parse(chosen.quantity);
         final after = BigInt.parse(chosen.after!.trim());
-        final expected =
-            event.economicType ==
-                ZarSettlementEconomicType.fxArConversionReceiptReversal
+        final expected = _fulfilmentRestores(
+              event: event,
+              fulfilment: chosen,
+            )
             ? current + qty
             : current - qty;
         if (after != expected) {
@@ -581,6 +588,31 @@ abstract final class ZarTx16Conversion {
       }
       return;
     }
+    if (event.economicType == ZarSettlementEconomicType.posCapture ||
+        event.economicType == ZarSettlementEconomicType.posCancel) {
+      _assertPosFulfilmentLineage(
+        store: store,
+        obligation: obligation,
+        fulfilment: fulfilment,
+        event: event,
+        payload: payload,
+        qty: qty,
+      );
+      return;
+    }
+    if (event.economicType == ZarSettlementEconomicType.checkReceive ||
+        event.economicType == ZarSettlementEconomicType.checkCancel ||
+        event.economicType == ZarSettlementEconomicType.checkReturn) {
+      _assertCheckFulfilmentLineage(
+        store: store,
+        obligation: obligation,
+        fulfilment: fulfilment,
+        event: event,
+        payload: payload,
+        qty: qty,
+      );
+      return;
+    }
     if (event.economicType != ZarSettlementEconomicType.collection) {
       throw const FormatException(
         'نوع تحقق طلب روی مانده تبدیل قابل اثبات نیست.',
@@ -601,7 +633,7 @@ abstract final class ZarTx16Conversion {
       throw const FormatException('وصول عادی متعلق به شخص دیگری است.');
     }
     final payloadObligation = '${payload['obligationId'] ?? ''}'.trim();
-    if (payloadObligation.isNotEmpty &&
+    if (payloadObligation.isEmpty ||
         payloadObligation != obligation.obligationId) {
       throw const FormatException('وصول عادی متعلق به طلب دیگری است.');
     }
@@ -657,6 +689,322 @@ abstract final class ZarTx16Conversion {
         moves.single.ownership != ZarOwnershipKind.owned ||
         moves.single.effectiveAt.toUtc() != event.effectiveAt.toUtc()) {
       throw const FormatException('گردش نقد وصول عادی با مبلغ رویداد هم‌خوان نیست.');
+    }
+  }
+
+  static bool _isRestoreType(ZarSettlementEconomicType type) =>
+      type == ZarSettlementEconomicType.fxArConversionReceiptReversal ||
+      type == ZarSettlementEconomicType.posCancel ||
+      type == ZarSettlementEconomicType.checkCancel ||
+      type == ZarSettlementEconomicType.checkReturn;
+
+  static bool _isArAllocationType(ZarSettlementEconomicType type) =>
+      type == ZarSettlementEconomicType.collection ||
+      type == ZarSettlementEconomicType.fxArConversionReceipt ||
+      type == ZarSettlementEconomicType.posCapture ||
+      type == ZarSettlementEconomicType.checkReceive ||
+      _isRestoreType(type);
+
+  static bool _fulfilmentRestores({
+    required ZarAccountingEvent event,
+    required ZarObligationFulfilment fulfilment,
+  }) {
+    if (!_isArAllocationType(event.economicType)) {
+      throw const FormatException(
+        'نوع تحقق طلب روی مانده تبدیل قابل اثبات نیست.',
+      );
+    }
+    final restores = _isRestoreType(event.economicType);
+    final beforeText = (fulfilment.before ?? '').trim();
+    final afterText = (fulfilment.after ?? '').trim();
+    if (beforeText.isNotEmpty && afterText.isNotEmpty) {
+      final before = BigInt.parse(beforeText);
+      final after = BigInt.parse(afterText);
+      if (after == before) {
+        throw const FormatException(
+          'قبل/بعد تحقق طلب با مقدار وصول هم‌خوان نیست.',
+        );
+      }
+      if ((after > before) != restores) {
+        throw const FormatException(
+          'جهت تحقق طلب با رویداد اصلی هم‌خوان نیست.',
+        );
+      }
+    }
+    return restores;
+  }
+
+  static String _eventTargetObligationId({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+  }) {
+    final payload = store.eventCommandPayloads[event.eventId] ?? const {};
+    if (event.economicType == ZarSettlementEconomicType.collection ||
+        event.economicType == ZarSettlementEconomicType.fxArConversionReceipt ||
+        event.economicType == ZarSettlementEconomicType.posCapture ||
+        event.economicType == ZarSettlementEconomicType.checkReceive) {
+      return '${payload['obligationId'] ?? ''}'.trim();
+    }
+    if (_isRestoreType(event.economicType)) {
+      final originalId =
+          store.eventOriginalEventIds[event.eventId] ??
+          '${payload['originalEventId'] ?? ''}';
+      final originalPayload = store.eventCommandPayloads[originalId];
+      if (originalPayload == null) {
+        throw const FormatException('رویداد اصلی تخصیص طلب یافت نشد.');
+      }
+      return '${originalPayload['obligationId'] ?? ''}'.trim();
+    }
+    return '';
+  }
+
+  static void _assertCompleteAllocationLineage({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+  }) {
+    final byEvent = <String, int>{};
+    for (final fulfilment in store.obligationFulfilments) {
+      if (fulfilment.obligationId != obligation.obligationId) continue;
+      byEvent[fulfilment.eventId] = (byEvent[fulfilment.eventId] ?? 0) + 1;
+    }
+    for (final event in store.events.values) {
+      if (!_isArAllocationType(event.economicType)) continue;
+      final target = _eventTargetObligationId(store: store, event: event);
+      if (target != obligation.obligationId) continue;
+      if (byEvent[event.eventId] != 1) {
+        throw const FormatException(
+          'تحقق طلب برای رویداد تخصیص معتبر موجود نیست.',
+        );
+      }
+    }
+  }
+
+  static void _assertExactRoleJournal({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+    required List<
+      ({String accountId, BigInt debit, BigInt credit, String personId})
+    >
+    expected,
+    required String message,
+  }) {
+    final journals = store.journals.values
+        .where((j) => j.eventId == event.eventId)
+        .toList();
+    if (journals.isEmpty) {
+      throw FormatException(message);
+    }
+    var matched = false;
+    for (final journal in journals) {
+      if (journal.effectiveAt.toUtc() != event.effectiveAt.toUtc()) continue;
+      if (journal.lines.length != expected.length) continue;
+      final unused = [...journal.lines];
+      var ok = true;
+      for (final want in expected) {
+        final index = unused.indexWhere(
+          (line) =>
+              line.accountId == want.accountId &&
+              line.debitToman == want.debit &&
+              line.creditToman == want.credit &&
+              (line.personId ?? '').trim() == want.personId,
+        );
+        if (index < 0) {
+          ok = false;
+          break;
+        }
+        unused.removeAt(index);
+      }
+      if (ok && unused.isEmpty) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      throw FormatException(message);
+    }
+  }
+
+  static void _assertPosFulfilmentLineage({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    required ZarObligationFulfilment fulfilment,
+    required ZarAccountingEvent event,
+    required Map<String, Object?> payload,
+    required BigInt qty,
+  }) {
+    final captureId = '${payload['captureId'] ?? ''}'.trim();
+    if (captureId.isEmpty ||
+        fulfilment.workspaceId != event.workspaceId ||
+        fulfilment.obligationId != obligation.obligationId) {
+      throw const FormatException('هویت دریافت کارتخوان موجود نیست.');
+    }
+    var originEvent = event;
+    var originPayload = payload;
+    if (event.economicType == ZarSettlementEconomicType.posCancel) {
+      final originalId =
+          store.eventOriginalEventIds[event.eventId] ??
+          '${payload['originalEventId'] ?? ''}';
+      originEvent = store.events[originalId] ?? event;
+      originPayload = store.eventCommandPayloads[originalId] ?? const {};
+      if (originEvent.economicType != ZarSettlementEconomicType.posCapture) {
+        throw const FormatException('رویداد اصلی کارتخوان یافت نشد.');
+      }
+      if ('${originPayload['captureId'] ?? ''}'.trim() != captureId) {
+        throw const FormatException('لغو کارتخوان با دریافت اصلی هم‌خوان نیست.');
+      }
+    }
+    final gross = BigInt.parse(
+      '${originPayload['grossToman'] ?? originPayload['amountToman'] ?? 0}',
+    );
+    if (qty != gross) {
+      throw const FormatException(
+        'تحقق طلب کارتخوان با مبلغ رویداد هم‌خوان نیست.',
+      );
+    }
+    if ('${originPayload['obligationId'] ?? ''}'.trim() !=
+            obligation.obligationId ||
+        '${originPayload['personId'] ?? ''}'.trim() != obligation.personId) {
+      throw const FormatException(
+        'تحقق طلب کارتخوان با شخص یا طلب هدف هم‌خوان نیست.',
+      );
+    }
+    final clearing = store.requireRole(ZarAccountSystemRole.posClearing);
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final restore = event.economicType == ZarSettlementEconomicType.posCancel;
+    _assertExactRoleJournal(
+      store: store,
+      event: event,
+      expected: restore
+          ? [
+              (
+                accountId: ar.accountId,
+                debit: gross,
+                credit: BigInt.zero,
+                personId: obligation.personId,
+              ),
+              (
+                accountId: clearing.accountId,
+                debit: BigInt.zero,
+                credit: gross,
+                personId: obligation.personId,
+              ),
+            ]
+          : [
+              (
+                accountId: clearing.accountId,
+                debit: gross,
+                credit: BigInt.zero,
+                personId: obligation.personId,
+              ),
+              (
+                accountId: ar.accountId,
+                debit: BigInt.zero,
+                credit: gross,
+                personId: obligation.personId,
+              ),
+            ],
+      message: 'سند کارتخوان با تخصیص طلب هم‌خوان نیست.',
+    );
+    final journals = store.journals.values
+        .where((j) => j.eventId == event.eventId)
+        .toList();
+    if (journals.length != 1) {
+      throw const FormatException('سند کارتخوان با تخصیص طلب هم‌خوان نیست.');
+    }
+    if (store.movements.values.any((m) => m.eventId == event.eventId)) {
+      throw const FormatException('گردش نقد اضافه برای کارتخوان مجاز نیست.');
+    }
+  }
+
+  static void _assertCheckFulfilmentLineage({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    required ZarObligationFulfilment fulfilment,
+    required ZarAccountingEvent event,
+    required Map<String, Object?> payload,
+    required BigInt qty,
+  }) {
+    if (fulfilment.workspaceId != event.workspaceId ||
+        fulfilment.obligationId != obligation.obligationId) {
+      throw const FormatException('تحقق طلب چک با طلب هدف هم‌خوان نیست.');
+    }
+    var originPayload = payload;
+    if (event.economicType != ZarSettlementEconomicType.checkReceive) {
+      final originalId =
+          store.eventOriginalEventIds[event.eventId] ??
+          '${payload['originalEventId'] ?? ''}';
+      final original = store.events[originalId];
+      originPayload = store.eventCommandPayloads[originalId] ?? const {};
+      if (original == null ||
+          original.economicType != ZarSettlementEconomicType.checkReceive) {
+        throw const FormatException('رویداد اصلی چک یافت نشد.');
+      }
+      final payloadCheck = '${payload['checkId'] ?? ''}'.trim();
+      if (payloadCheck.isNotEmpty &&
+          payloadCheck != '${originPayload['checkId'] ?? ''}'.trim()) {
+        throw const FormatException('لغو یا برگشت چک با اصل هم‌خوان نیست.');
+      }
+    }
+    final amount = BigInt.parse('${originPayload['amountToman'] ?? 0}');
+    if (qty != amount) {
+      throw const FormatException('تحقق طلب چک با مبلغ رویداد هم‌خوان نیست.');
+    }
+    if ('${originPayload['obligationId'] ?? ''}'.trim() !=
+            obligation.obligationId ||
+        '${originPayload['personId'] ?? ''}'.trim() != obligation.personId) {
+      throw const FormatException(
+        'تحقق طلب چک با شخص یا طلب هدف هم‌خوان نیست.',
+      );
+    }
+    final notes = store.requireRole(ZarAccountSystemRole.notesReceivable);
+    final ar = store.requireRole(ZarAccountSystemRole.arControl);
+    final restore =
+        event.economicType != ZarSettlementEconomicType.checkReceive;
+    _assertExactRoleJournal(
+      store: store,
+      event: event,
+      expected: restore
+          ? [
+              (
+                accountId: ar.accountId,
+                debit: amount,
+                credit: BigInt.zero,
+                personId: obligation.personId,
+              ),
+              (
+                accountId: notes.accountId,
+                debit: BigInt.zero,
+                credit: amount,
+                personId: obligation.personId,
+              ),
+            ]
+          : [
+              (
+                accountId: notes.accountId,
+                debit: amount,
+                credit: BigInt.zero,
+                personId: obligation.personId,
+              ),
+              (
+                accountId: ar.accountId,
+                debit: BigInt.zero,
+                credit: amount,
+                personId: obligation.personId,
+              ),
+            ],
+      message: 'سند چک با تخصیص طلب هم‌خوان نیست.',
+    );
+    final journals = store.journals.values
+        .where((j) => j.eventId == event.eventId)
+        .length;
+    if (!restore && journals != 1) {
+      throw const FormatException('سند چک با تخصیص طلب هم‌خوان نیست.');
+    }
+    if (restore && journals != 1 && journals != 2) {
+      throw const FormatException('سند چک با تخصیص طلب هم‌خوان نیست.');
+    }
+    if (store.movements.values.any((m) => m.eventId == event.eventId)) {
+      throw const FormatException('گردش نقد اضافه برای چک مجاز نیست.');
     }
   }
 
@@ -1015,6 +1363,10 @@ abstract final class ZarTx16Conversion {
       obligationId: obligationId,
     );
     if (touched) {
+      _assertCompleteAllocationLineage(
+        store: store,
+        obligation: obligation,
+      );
       for (final fulfilment in store.obligationFulfilments) {
         if (fulfilment.obligationId != obligationId) continue;
         _assertLinkedFulfilmentLineage(
@@ -1042,8 +1394,7 @@ abstract final class ZarTx16Conversion {
           priorEvent.createdAt.toUtc().isAfter(before.createdAt.toUtc())) {
         continue;
       }
-      if (priorEvent.economicType ==
-          ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+      if (_fulfilmentRestores(event: priorEvent, fulfilment: prior)) {
         remaining += BigInt.parse(prior.quantity);
       } else {
         remaining -= BigInt.parse(prior.quantity);

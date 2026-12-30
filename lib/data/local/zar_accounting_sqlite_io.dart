@@ -595,10 +595,7 @@ class ZarAccountingSqlite {
         final fulfilled = original.add(
           ZarExactDecimal.parseSigned('-${after.toString()}'),
         );
-        final reverseRestore =
-            receipt.event.economicType ==
-                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
-            fulfilled.unscaled < BigInt.zero;
+        final reverseRestore = fulfilled.unscaled < BigInt.zero;
         if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
           final quantity = reverseRestore
               ? after.add(
@@ -639,10 +636,7 @@ class ZarAccountingSqlite {
           ZarExactDecimal.parseSigned('-${after.toString()}'),
         );
         _upsertObligation(o);
-        final reverseRestore =
-            receipt.event.economicType ==
-                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
-            fulfilled.unscaled < BigInt.zero;
+        final reverseRestore = fulfilled.unscaled < BigInt.zero;
         if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
           final quantity = reverseRestore
               ? after.add(ZarExactDecimal.parseSigned('-${before.toString()}'))

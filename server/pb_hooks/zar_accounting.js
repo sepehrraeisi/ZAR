@@ -4417,7 +4417,10 @@ function post(e) {
     }
     if (
       String(storedReplay.economicType || '') === 'collection' ||
-      zarAcctTx16.zarTx16IsType(String(storedReplay.economicType || ''))
+      zarAcctTx16.zarTx16IsType(String(storedReplay.economicType || '')) ||
+      zarAcctTx16.zarTx16IsArAllocationType(
+        String(storedReplay.economicType || ''),
+      )
     ) {
       zarAcctTx16.zarTx16AssertSnapshotIntegrity(
         app,
@@ -4617,7 +4620,10 @@ function post(e) {
           }
           if (
             String(storedRace.economicType || '') === 'collection' ||
-            zarAcctTx16.zarTx16IsType(String(storedRace.economicType || ''))
+            zarAcctTx16.zarTx16IsType(String(storedRace.economicType || '')) ||
+            zarAcctTx16.zarTx16IsArAllocationType(
+              String(storedRace.economicType || ''),
+            )
           ) {
             zarAcctTx16.zarTx16AssertSnapshotIntegrity(
               app,

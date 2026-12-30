@@ -872,10 +872,9 @@ function zarTx16OrderLinkedFulfilments(items, openedRaw, helpers) {
         'fulfilment',
       );
       const after = helpers.math.zarAcctNormalizeIntString(chosen.data.after, 'after');
-      const expected =
-        chosen.prior.data.economicType === 'fxArConversionReceiptReversal'
-          ? helpers.math.zarAcctAddIntString(current, qty)
-          : helpers.math.zarAcctSubIntString(current, qty);
+      const expected = zarTx16FulfilmentRestores(chosen, helpers)
+        ? helpers.math.zarAcctAddIntString(current, qty)
+        : helpers.math.zarAcctSubIntString(current, qty);
       if (after !== expected) {
         throw new BadRequestError('conversion fulfilment before/after mismatch.');
       }
@@ -901,6 +900,146 @@ function zarTx16OrderLinkedFulfilments(items, openedRaw, helpers) {
     }
   }
   return ordered;
+}
+
+function zarTx16IsRestoreType(type) {
+  return (
+    type === 'fxArConversionReceiptReversal' ||
+    type === 'posCancel' ||
+    type === 'checkCancel' ||
+    type === 'checkReturn'
+  );
+}
+
+function zarTx16IsArAllocationType(type) {
+  return (
+    type === 'collection' ||
+    type === 'fxArConversionReceipt' ||
+    type === 'posCapture' ||
+    type === 'checkReceive' ||
+    zarTx16IsRestoreType(type)
+  );
+}
+
+function zarTx16FulfilmentRestores(item, helpers) {
+  const type = String(item.prior.data.economicType || '');
+  if (!zarTx16IsArAllocationType(type)) {
+    throw new BadRequestError('unsupported fulfilment type on conversion receivable.');
+  }
+  const before = String(item.data.before == null ? '' : item.data.before).trim();
+  const after = String(item.data.after == null ? '' : item.data.after).trim();
+  const restores = zarTx16IsRestoreType(type);
+  if (before && after) {
+    const beforeQty = helpers.math.zarAcctNormalizeIntString(before, 'before');
+    const afterQty = helpers.math.zarAcctNormalizeIntString(after, 'after');
+    const cmp = helpers.math.zarAcctCmpIntString(afterQty, beforeQty);
+    if (cmp === 0) {
+      throw new BadRequestError('conversion fulfilment before/after mismatch.');
+    }
+    if ((cmp > 0) !== restores) {
+      throw new BadRequestError('linked fulfilment direction mismatch.');
+    }
+  }
+  return restores;
+}
+
+function zarTx16EventTargetObligationId(app, workspaceId, helpers, data) {
+  const type = String(data.economicType || '');
+  const payload = data.payload || {};
+  if (
+    type === 'collection' ||
+    type === 'fxArConversionReceipt' ||
+    type === 'posCapture' ||
+    type === 'checkReceive'
+  ) {
+    return String(payload.obligationId || '').trim();
+  }
+  if (
+    type === 'fxArConversionReceiptReversal' ||
+    type === 'posCancel' ||
+    type === 'checkCancel' ||
+    type === 'checkReturn'
+  ) {
+    const original = zarTx16FindEvent(
+      app,
+      workspaceId,
+      String(payload.originalEventId || ''),
+      helpers.plain,
+    );
+    if (!original) {
+      throw new BadRequestError('linked original allocation missing.');
+    }
+    return String((original.data.payload || {}).obligationId || '').trim();
+  }
+  return '';
+}
+
+function zarTx16RequireExactJournalLines(
+  app,
+  workspaceId,
+  helpers,
+  eventId,
+  eventAt,
+  expectedLines,
+  missingMessage,
+) {
+  const journals = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_journals',
+    eventId,
+  );
+  if (journals.length < 1) {
+    throw new BadRequestError(missingMessage);
+  }
+  let matched = null;
+  for (const row of journals) {
+    const journal = helpers.plain(row.data || row);
+    const lines = journal.lines || [];
+    if (lines.length !== expectedLines.length) continue;
+    let ok = true;
+    const used = {};
+    for (const expected of expectedLines) {
+      let found = false;
+      for (let i = 0; i < lines.length; i++) {
+        if (used[i]) continue;
+        const line = lines[i];
+        const role = String(line.accountRole || '');
+        const debit = helpers.math.zarAcctNormalizeIntString(line.debitToman || 0, 'debit');
+        const credit = helpers.math.zarAcctNormalizeIntString(line.creditToman || 0, 'credit');
+        if (role !== expected.role) continue;
+        if (debit !== expected.debit || credit !== expected.credit) continue;
+        if (
+          expected.personId &&
+          String(line.personId || '').trim() !== String(expected.personId)
+        ) {
+          continue;
+        }
+        zarTx16RequirePersistedLineAccount(line, role, helpers);
+        used[i] = true;
+        found = true;
+        break;
+      }
+      if (!found) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) {
+      zarTx16RequirePersistedInstant(
+        journal.effectiveAt,
+        eventAt,
+        missingMessage,
+      );
+      matched = journal;
+      break;
+    }
+  }
+  if (!matched) {
+    throw new BadRequestError(missingMessage);
+  }
+  return journals;
 }
 
 function zarTx16RequireLinkedFulfilmentLineage(
@@ -961,6 +1100,32 @@ function zarTx16RequireLinkedFulfilmentLineage(
     }
     return;
   }
+  if (type === 'posCapture' || type === 'posCancel') {
+    zarTx16RequirePosFulfilmentLineage(
+      app,
+      workspaceId,
+      helpers,
+      item,
+      obligationId,
+      personId,
+      type,
+      qty,
+    );
+    return;
+  }
+  if (type === 'checkReceive' || type === 'checkCancel' || type === 'checkReturn') {
+    zarTx16RequireCheckFulfilmentLineage(
+      app,
+      workspaceId,
+      helpers,
+      item,
+      obligationId,
+      personId,
+      type,
+      qty,
+    );
+    return;
+  }
   if (type !== 'collection') {
     throw new BadRequestError('unsupported fulfilment type on conversion receivable.');
   }
@@ -975,7 +1140,7 @@ function zarTx16RequireLinkedFulfilmentLineage(
     throw new BadRequestError('ordinary collection person mismatch.');
   }
   const payloadObligation = String(payload.obligationId || '').trim();
-  if (payloadObligation && payloadObligation !== String(obligationId)) {
+  if (!payloadObligation || payloadObligation !== String(obligationId)) {
     throw new BadRequestError('ordinary collection obligation mismatch.');
   }
   const cashboxId = String(payload.cashboxId || '').trim();
@@ -1026,12 +1191,14 @@ function zarTx16RequireLinkedFulfilmentLineage(
       if (debit !== amount || credit !== '0') {
         throw new BadRequestError('ordinary collection journal direction mismatch.');
       }
+      zarTx16RequirePersistedLineAccount(line, role, helpers);
       cashDebit = debit;
     } else if (role === 'ar_control') {
       arLines += 1;
       if (credit !== amount || debit !== '0') {
         throw new BadRequestError('ordinary collection journal direction mismatch.');
       }
+      zarTx16RequirePersistedLineAccount(line, role, helpers);
       arCredit = credit;
     } else {
       throw new BadRequestError('ordinary collection journal role mismatch.');
@@ -1059,6 +1226,192 @@ function zarTx16RequireLinkedFulfilmentLineage(
   );
 }
 
+function zarTx16RequirePosFulfilmentLineage(
+  app,
+  workspaceId,
+  helpers,
+  item,
+  obligationId,
+  personId,
+  type,
+  qty,
+) {
+  const payload = item.prior.data.payload || {};
+  const captureId = String(payload.captureId || '').trim();
+  if (!captureId) {
+    throw new BadRequestError('POS capture identity missing.');
+  }
+  let origin = item.prior;
+  if (type === 'posCancel') {
+    origin = zarTx16FindEvent(
+      app,
+      workspaceId,
+      String(payload.originalEventId || ''),
+      helpers.plain,
+    );
+    if (!origin || origin.data.economicType !== 'posCapture') {
+      throw new BadRequestError('linked POS capture original missing.');
+    }
+    if (String((origin.data.payload || {}).captureId || '').trim() !== captureId) {
+      throw new BadRequestError('linked POS cancel capture mismatch.');
+    }
+  }
+  const originPayload = origin.data.payload || {};
+  const gross = helpers.math.zarAcctNormalizeIntString(
+    originPayload.grossToman || originPayload.amountToman || 0,
+    'grossToman',
+  );
+  if (qty !== gross) {
+    throw new BadRequestError('linked POS fulfilment quantity mismatch.');
+  }
+  if (String(originPayload.obligationId || '') !== String(obligationId)) {
+    throw new BadRequestError('linked POS obligation mismatch.');
+  }
+  if (String(originPayload.personId || '') !== String(personId)) {
+    throw new BadRequestError('linked POS person mismatch.');
+  }
+  const expected =
+    type === 'posCapture'
+      ? [
+          { role: 'pos_clearing', debit: gross, credit: '0', personId: personId },
+          { role: 'ar_control', debit: '0', credit: gross, personId: personId },
+        ]
+      : [
+          { role: 'ar_control', debit: gross, credit: '0', personId: personId },
+          { role: 'pos_clearing', debit: '0', credit: gross, personId: personId },
+        ];
+  const journals = zarTx16RequireExactJournalLines(
+    app,
+    workspaceId,
+    helpers,
+    String(item.data.eventId || ''),
+    item.prior.data.effectiveAt,
+    expected,
+    'linked POS journal mismatch.',
+  );
+  if (journals.length !== 1) {
+    throw new BadRequestError('linked POS journal mismatch.');
+  }
+  const movements = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_movements',
+    String(item.data.eventId || ''),
+  );
+  if (movements.length !== 0) {
+    throw new BadRequestError('linked POS cash movement mismatch.');
+  }
+}
+
+function zarTx16RequireCheckFulfilmentLineage(
+  app,
+  workspaceId,
+  helpers,
+  item,
+  obligationId,
+  personId,
+  type,
+  qty,
+) {
+  const payload = item.prior.data.payload || {};
+  let origin = item.prior;
+  if (type !== 'checkReceive') {
+    origin = zarTx16FindEvent(
+      app,
+      workspaceId,
+      String(payload.originalEventId || ''),
+      helpers.plain,
+    );
+    if (!origin || origin.data.economicType !== 'checkReceive') {
+      throw new BadRequestError('linked check original missing.');
+    }
+    if (
+      String(payload.checkId || '').trim() &&
+      String((origin.data.payload || {}).checkId || '').trim() !==
+        String(payload.checkId || '').trim()
+    ) {
+      throw new BadRequestError('linked check identity mismatch.');
+    }
+  }
+  const originPayload = origin.data.payload || {};
+  const amount = helpers.math.zarAcctNormalizeIntString(
+    originPayload.amountToman || 0,
+    'amountToman',
+  );
+  if (qty !== amount) {
+    throw new BadRequestError('linked check fulfilment quantity mismatch.');
+  }
+  if (String(originPayload.obligationId || '') !== String(obligationId)) {
+    throw new BadRequestError('linked check obligation mismatch.');
+  }
+  if (String(originPayload.personId || '') !== String(personId)) {
+    throw new BadRequestError('linked check person mismatch.');
+  }
+  const restoreLines = [
+    { role: 'ar_control', debit: amount, credit: '0', personId: personId },
+    { role: 'notes_receivable', debit: '0', credit: amount, personId: personId },
+  ];
+  const receiveLines = [
+    { role: 'notes_receivable', debit: amount, credit: '0', personId: personId },
+    { role: 'ar_control', debit: '0', credit: amount, personId: personId },
+  ];
+  const journals = zarTx16RequireExactJournalLines(
+    app,
+    workspaceId,
+    helpers,
+    String(item.data.eventId || ''),
+    item.prior.data.effectiveAt,
+    type === 'checkReceive' ? receiveLines : restoreLines,
+    'linked check journal mismatch.',
+  );
+  if (type === 'checkReceive' && journals.length !== 1) {
+    throw new BadRequestError('linked check journal mismatch.');
+  }
+  if (type !== 'checkReceive' && journals.length !== 1 && journals.length !== 2) {
+    throw new BadRequestError('linked check journal mismatch.');
+  }
+  const movements = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_movements',
+    String(item.data.eventId || ''),
+  );
+  if (movements.length !== 0) {
+    throw new BadRequestError('linked check cash movement mismatch.');
+  }
+}
+
+function zarTx16RequireCompleteAllocationLineage(
+  app,
+  workspaceId,
+  helpers,
+  obligationId,
+  linked,
+) {
+  const byEvent = {};
+  for (const item of linked) {
+    const eventId = String(item.eventId || '');
+    byEvent[eventId] = (byEvent[eventId] || 0) + 1;
+  }
+  const events = zarTx16RequireCompleteList(
+    helpers.list(app, 'zar_accounting_events', workspaceId),
+    'event',
+  );
+  for (const row of events) {
+    const data = helpers.plain(row.data || row);
+    const type = String(data.economicType || '');
+    if (!zarTx16IsArAllocationType(type)) continue;
+    const target = zarTx16EventTargetObligationId(app, workspaceId, helpers, data);
+    if (target !== String(obligationId)) continue;
+    const eventId = String(row.id || data.eventId || '');
+    if (byEvent[eventId] !== 1) {
+      throw new BadRequestError('linked fulfilment missing for conversion receivable.');
+    }
+  }
+}
+
 function zarTx16RequireLineAccount(line, role, helpers) {
   const expected =
     typeof helpers.roleToAccountId === 'function'
@@ -1066,6 +1419,17 @@ function zarTx16RequireLineAccount(line, role, helpers) {
       : '';
   const actual = String(line.accountId || line.account_id || '').trim();
   if (expected && actual && actual !== expected) {
+    throw new BadRequestError('conversion journal account mismatch.');
+  }
+}
+
+function zarTx16RequirePersistedLineAccount(line, role, helpers) {
+  const expected =
+    typeof helpers.roleToAccountId === 'function'
+      ? String(helpers.roleToAccountId(role) || '')
+      : '';
+  const actual = String(line.accountId || line.account_id || '').trim();
+  if (!expected || !actual || actual !== expected) {
     throw new BadRequestError('conversion journal account mismatch.');
   }
 }
@@ -1125,6 +1489,13 @@ function zarTx16ApplyObligationHistory(
   );
   if (touched) {
     const personId = String(obl.personId || '');
+    zarTx16RequireCompleteAllocationLineage(
+      app,
+      workspaceId,
+      helpers,
+      obligationId,
+      linked,
+    );
     for (const item of linked) {
       zarTx16RequireLinkedFulfilmentLineage(
         app,
@@ -1140,7 +1511,7 @@ function zarTx16ApplyObligationHistory(
   for (const item of ordered) {
     if (beforeEventId && item.eventId === String(beforeEventId)) break;
     const qty = helpers.math.zarAcctNormalizeIntString(item.data.quantity || 0, 'fulfilment');
-    if (item.prior.data.economicType === 'fxArConversionReceiptReversal') {
+    if (zarTx16FulfilmentRestores(item, helpers)) {
       remaining = helpers.math.zarAcctAddIntString(remaining, qty);
     } else {
       remaining = helpers.math.zarAcctSubIntString(remaining, qty);
@@ -1656,4 +2027,5 @@ module.exports = {
   zarTx16AssertSnapshotIntegrity,
   zarTx16ObligationTouchedByConversion,
   zarTx16AssertCurrentObligationState,
+  zarTx16IsArAllocationType,
 };

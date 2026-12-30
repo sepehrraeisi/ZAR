@@ -109,6 +109,10 @@ class ZarPostAccountingEvent {
             obligationId: replayObligation,
           )) {
         ZarTx16Conversion.assertSnapshotIntegrity(store);
+      } else if (ZarTx16Conversion.workspaceHasConversionLineage(store) &&
+          ZarTx16Conversion.isArAllocationType(event.economicType) &&
+          event.economicType != ZarSettlementEconomicType.collection) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
       }
       return ZarPostingReceipt(
         event: event,
@@ -202,10 +206,7 @@ class ZarPostAccountingEvent {
         final fulfilled = original.add(
           ZarExactDecimal.parseSigned('-${remaining.toString()}'),
         );
-        final reverseRestore =
-            event.economicType ==
-                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
-            fulfilled.unscaled < BigInt.zero;
+        final reverseRestore = fulfilled.unscaled < BigInt.zero;
         if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
           store.obligationFulfilments.add(
             ZarObligationFulfilment(
@@ -234,10 +235,7 @@ class ZarPostAccountingEvent {
           final fulfilled = before.add(
             ZarExactDecimal.parseSigned('-${after.toString()}'),
           );
-          final reverseRestore =
-              event.economicType ==
-                  ZarSettlementEconomicType.fxArConversionReceiptReversal &&
-              fulfilled.unscaled < BigInt.zero;
+          final reverseRestore = fulfilled.unscaled < BigInt.zero;
           if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
             store.obligationFulfilments.add(
               ZarObligationFulfilment(
