@@ -434,10 +434,37 @@ class ZarAccountingSqlite {
         if (row['payload_fingerprint'] != receipt.event.payloadFingerprint) {
           throw const FormatException('کلید تکرار با محتوای متفاوت رد شد.');
         }
-        if (ZarTx16Conversion.isType(receipt.event.economicType)) {
+        final storedTypeRows = _db.select(
+          'SELECT economic_type, payload_json FROM zar_acct_events WHERE event_id = ?',
+          ['${row['event_id']}'],
+        );
+        final storedType = storedTypeRows.isEmpty
+            ? ''
+            : '${storedTypeRows.first['economic_type'] ?? ''}';
+        final storedPayloadRaw = storedTypeRows.isEmpty
+            ? '{}'
+            : '${storedTypeRows.first['payload_json'] ?? '{}'}';
+        final storedPayload = Map<String, Object?>.from(
+          jsonDecode(storedPayloadRaw) as Map,
+        );
+        final storedJournals = _db.select(
+          'SELECT document_number FROM zar_acct_journals WHERE event_id = ?',
+          ['${row['event_id']}'],
+        );
+        final conversionJournal = storedJournals.any(
+          (journal) => ZarTx16Conversion.looksLikeConversionJournal(
+            '${journal['document_number'] ?? ''}',
+          ),
+        );
+        if (ZarTx16Conversion.isType(receipt.event.economicType) ||
+            ZarTx16Conversion.isTypeName(storedType) ||
+            ZarTx16Conversion.looksLikeConversionPayload(storedPayload) ||
+            ZarTx16Conversion.looksLikeConversionPayload(commandPayload) ||
+            conversionJournal) {
           _assertPersistedTx16Integrity(
             workspaceId: receipt.event.workspaceId,
             eventId: '${row['event_id']}',
+            expectedType: receipt.event.economicType,
           );
         }
         if (!alreadyInTransaction) {
@@ -4235,11 +4262,17 @@ WHERE obligation_id = ? AND workspace_id = ?
     }
 
     final fulRows = _db.select(
-      '''SELECT fulfilment_id, obligation_id, workspace_id, event_id, quantity, at
+      '''SELECT fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
          FROM zar_acct_obligation_fulfilments WHERE workspace_id = ?''',
       [ws],
     );
     for (final r in fulRows) {
+      final payloadRaw = r['payload_json'];
+      final payload = payloadRaw == null || '$payloadRaw'.trim().isEmpty
+          ? <String, Object?>{}
+          : (payloadRaw is Map
+                ? Map<String, Object?>.from(payloadRaw)
+                : Map<String, Object?>.from(jsonDecode('$payloadRaw') as Map));
       store.obligationFulfilments.add(
         ZarObligationFulfilment(
           fulfilmentId: r['fulfilment_id'] as String,
@@ -4248,6 +4281,8 @@ WHERE obligation_id = ? AND workspace_id = ?
           eventId: r['event_id'] as String,
           quantity: r['quantity'] as String,
           at: DateTime.parse(r['at'] as String).toUtc(),
+          before: payload['before']?.toString(),
+          after: payload['after']?.toString(),
         ),
       );
     }
@@ -12792,7 +12827,9 @@ WHERE workspace_id = ? AND idempotency_key = ?
   void _assertPersistedTx16Integrity({
     required String workspaceId,
     required String eventId,
+    ZarSettlementEconomicType? expectedType,
   }) {
+    _assertRawTx16CanonicalIdentity(workspaceId: workspaceId);
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     hydrateInto(store);
     final event = store.events[eventId];
@@ -12801,11 +12838,17 @@ WHERE workspace_id = ? AND idempotency_key = ?
         'رویداد تبدیل ذخیره‌شده برای بازپخش موجود نیست.',
       );
     }
+    if (expectedType != null && event.economicType != expectedType) {
+      throw const FormatException(
+        'طبقه‌بندی ذخیره‌شده تبدیل ارز با محتوای رویداد هم‌خوان نیست.',
+      );
+    }
     ZarTx16Conversion.requirePersistedIntegrity(store, event);
   }
 
   void _assertDurableTx16Lineage(String workspaceId) {
     if (!_workspaceHasTx16Lineage(workspaceId)) return;
+    _assertRawTx16CanonicalIdentity(workspaceId: workspaceId);
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     hydrateInto(store);
     ZarTx16Conversion.assertSnapshotIntegrity(store);
@@ -12813,26 +12856,139 @@ WHERE workspace_id = ? AND idempotency_key = ?
 
   bool _workspaceHasTx16Lineage(String workspaceId) {
     final events = _db.select(
-      'SELECT economic_type FROM zar_acct_events WHERE workspace_id = ?',
+      'SELECT economic_type, payload_json FROM zar_acct_events WHERE workspace_id = ?',
       [workspaceId],
     );
     for (final row in events) {
       if (ZarTx16Conversion.isTypeName('${row['economic_type'] ?? ''}')) {
         return true;
       }
+      final raw = row['payload_json'];
+      if (raw == null || '$raw'.trim().isEmpty) continue;
+      final payload = raw is Map
+          ? Map<String, Object?>.from(raw)
+          : Map<String, Object?>.from(jsonDecode('$raw') as Map);
+      if (ZarTx16Conversion.looksLikeConversionPayload(payload)) return true;
+    }
+    final journals = _db.select(
+      'SELECT document_number FROM zar_acct_journals WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in journals) {
+      if (ZarTx16Conversion.looksLikeConversionJournal(
+        '${row['document_number'] ?? ''}',
+      )) {
+        return true;
+      }
     }
     return false;
+  }
+
+  void _assertRawTx16CanonicalIdentity({required String workspaceId}) {
+    if (!_workspaceHasTx16Lineage(workspaceId)) return;
+    final events = _db.select(
+      'SELECT event_id, economic_type, payload_json FROM zar_acct_events WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    final tx16Ids = <String>{};
+    for (final row in events) {
+      final raw = row['payload_json'];
+      final payload = raw == null || '$raw'.trim().isEmpty
+          ? <String, Object?>{}
+          : (raw is Map
+                ? Map<String, Object?>.from(raw)
+                : Map<String, Object?>.from(jsonDecode('$raw') as Map));
+      final typeName = '${row['economic_type'] ?? ''}';
+      if (!ZarTx16Conversion.isTypeName(typeName) &&
+          !ZarTx16Conversion.looksLikeConversionPayload(payload)) {
+        continue;
+      }
+      tx16Ids.add('${row['event_id']}');
+      final key = '${payload['assetIdentityKey'] ?? ''}';
+      if (key.isNotEmpty) {
+        ZarTx16Conversion.requireCanonicalFxKey(key);
+      }
+    }
+    if (tx16Ids.isEmpty) return;
+    final moves = _db.select(
+      'SELECT event_id, asset_identity_key FROM zar_acct_movements WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in moves) {
+      if (!tx16Ids.contains('${row['event_id']}')) continue;
+      final key = '${row['asset_identity_key'] ?? ''}';
+      if (key == 'currency:TOMAN') continue;
+      ZarTx16Conversion.requireCanonicalFxKey(key);
+    }
+    final layers = _db.select(
+      'SELECT payload_json FROM zar_acct_cost_basis WHERE workspace_id = ?',
+      [workspaceId],
+    );
+    for (final row in layers) {
+      final raw = row['payload_json'];
+      if (raw == null) continue;
+      final payload = raw is Map
+          ? Map<String, Object?>.from(raw)
+          : Map<String, Object?>.from(jsonDecode('$raw') as Map);
+      final key = '${payload['assetIdentityKey'] ?? ''}';
+      if (key.startsWith('currency:') && key != 'currency:TOMAN') {
+        ZarTx16Conversion.requireCanonicalFxKey(key);
+      }
+    }
   }
 
   void _assertTx16SnapshotIntegrity(
     Map<String, Object?> backup, {
     required String workspaceId,
   }) {
-    final hasTx16 = _backupRows(backup, 'events').any((r) {
+    var hasTx16 = false;
+    for (final r in _backupRows(backup, 'events')) {
       final type = '${r['economic_type'] ?? r['economicType'] ?? ''}';
-      return ZarTx16Conversion.isTypeName(type);
-    });
+      final payloadRaw = r['payload_json'] ?? r['payloadJson'] ?? r['payload'];
+      final payload = payloadRaw is Map
+          ? Map<String, Object?>.from(payloadRaw)
+          : (payloadRaw == null || '$payloadRaw'.trim().isEmpty
+                ? <String, Object?>{}
+                : Map<String, Object?>.from(jsonDecode('$payloadRaw') as Map));
+      if (ZarTx16Conversion.isTypeName(type) ||
+          ZarTx16Conversion.looksLikeConversionPayload(payload)) {
+        hasTx16 = true;
+        final key = '${payload['assetIdentityKey'] ?? ''}';
+        if (key.isNotEmpty) {
+          ZarTx16Conversion.requireCanonicalFxKey(key);
+        }
+      }
+    }
+    if (!hasTx16) {
+      for (final r in _backupRows(backup, 'journals')) {
+        final doc =
+            '${r['document_number'] ?? r['documentNumber'] ?? ''}';
+        if (ZarTx16Conversion.looksLikeConversionJournal(doc)) {
+          hasTx16 = true;
+          break;
+        }
+      }
+    }
     if (!hasTx16) return;
+    for (final r in _backupRows(backup, 'movements')) {
+      final key =
+          '${r['asset_identity_key'] ?? r['assetIdentityKey'] ?? r['assetIdentity'] ?? ''}';
+      if (key.startsWith('currency:') && key != 'currency:TOMAN') {
+        ZarTx16Conversion.requireCanonicalFxKey(key);
+      }
+    }
+    for (final r in _backupRows(backup, 'costBasis')) {
+      final payloadRaw = r['payload_json'] ?? r['payloadJson'] ?? r;
+      final payload = payloadRaw is Map
+          ? Map<String, Object?>.from(payloadRaw)
+          : (payloadRaw is String
+                ? Map<String, Object?>.from(jsonDecode(payloadRaw) as Map)
+                : Map<String, Object?>.from(r));
+      final key = '${payload['assetIdentityKey'] ?? r['asset_identity_key'] ?? ''}';
+      if (key.startsWith('currency:') && key != 'currency:TOMAN') {
+        ZarTx16Conversion.requireCanonicalFxKey(key);
+      }
+    }
     final store = ZarAccountingLedgerStore(workspaceId: workspaceId);
     _hydrateBackupMapsIntoStore(store, backup);
     ZarTx16Conversion.assertSnapshotIntegrity(store);
@@ -13001,14 +13157,26 @@ WHERE workspace_id = ? AND idempotency_key = ?
       store.obligations[obligation.obligationId] = obligation;
     }
     for (final r in _backupRows(backup, 'fulfilments')) {
+      final payloadRaw = r['payload_json'] ?? r['payloadJson'] ?? r['data'];
+      final payload = payloadRaw == null
+          ? <String, Object?>{}
+          : (payloadRaw is Map
+                ? Map<String, Object?>.from(payloadRaw)
+                : Map<String, Object?>.from(jsonDecode('$payloadRaw') as Map));
       store.obligationFulfilments.add(
         ZarObligationFulfilment(
           fulfilmentId: '${r['fulfilment_id'] ?? r['fulfilmentId'] ?? ''}',
           obligationId: '${r['obligation_id'] ?? r['obligationId'] ?? ''}',
           workspaceId: '${r['workspace_id'] ?? r['workspaceId'] ?? ws}',
           eventId: '${r['event_id'] ?? r['eventId'] ?? ''}',
-          quantity: '${r['quantity'] ?? ''}',
-          at: DateTime.parse('${r['at'] ?? r['effectiveAt']}').toUtc(),
+          quantity: '${r['quantity'] ?? payload['quantity'] ?? ''}',
+          at: DateTime.parse('${r['at'] ?? r['effectiveAt'] ?? payload['at']}').toUtc(),
+          before: '${payload['before'] ?? r['before'] ?? ''}'.trim().isEmpty
+              ? null
+              : '${payload['before'] ?? r['before']}',
+          after: '${payload['after'] ?? r['after'] ?? ''}'.trim().isEmpty
+              ? null
+              : '${payload['after'] ?? r['after']}',
         ),
       );
     }

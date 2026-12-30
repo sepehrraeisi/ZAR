@@ -65,13 +65,17 @@ class ZarTx16FivePathQueries {
       return store.eventCommandPayloads[event.eventId] ?? const {};
     }
 
-    bool reversedAsOf(String receiptEventId) {
+    bool reversedAsOf(
+      String receiptEventId, {
+      required ZarAccountingEffectScope scope,
+    }) {
       for (final event in store.events.values) {
         if (event.economicType !=
             ZarSettlementEconomicType.fxArConversionReceiptReversal) {
           continue;
         }
         if (!inCutoff(event)) continue;
+        if (!store.includesEvent(event.eventId, scope)) continue;
         final original =
             store.eventOriginalEventIds[event.eventId] ??
             '${store.eventCommandPayloads[event.eventId]?['originalEventId'] ?? ''}';
@@ -80,27 +84,24 @@ class ZarTx16FivePathQueries {
       return false;
     }
 
-    bool agreementFulfilledAsOf(String agreementEventId) {
+    String? agreementReceiptIdAsOf(
+      String agreementEventId, {
+      required ZarAccountingEffectScope scope,
+    }) {
       for (final event in store.events.values) {
         if (event.economicType !=
             ZarSettlementEconomicType.fxArConversionReceipt) {
           continue;
         }
         if (!inCutoff(event)) continue;
-        if (!store.includesEvent(
-          event.eventId,
-          ZarAccountingEffectScope.operational,
-        )) {
-          continue;
-        }
+        if (!store.includesEvent(event.eventId, scope)) continue;
         final payload = store.eventCommandPayloads[event.eventId] ?? const {};
         if ('${payload['agreementEventId'] ?? ''}'.trim() != agreementEventId) {
           continue;
         }
-        if (reversedAsOf(event.eventId)) continue;
-        return true;
+        return event.eventId;
       }
-      return false;
+      return null;
     }
 
     final personFilter = (personId ?? '').trim();
@@ -130,13 +131,42 @@ class ZarTx16FivePathQueries {
       final String kindFa;
       if (event.economicType ==
           ZarSettlementEconomicType.fxArConversionAgreement) {
-        kindFa = agreementFulfilledAsOf(event.eventId)
-            ? 'توافق دریافت‌شده'
-            : 'توافق در انتظار';
+        final confirmedReceipt = agreementReceiptIdAsOf(
+          event.eventId,
+          scope: ZarAccountingEffectScope.confirmed,
+        );
+        final operationalReceipt = agreementReceiptIdAsOf(
+          event.eventId,
+          scope: ZarAccountingEffectScope.operational,
+        );
+        if (confirmedReceipt != null &&
+            reversedAsOf(
+              confirmedReceipt,
+              scope: ZarAccountingEffectScope.confirmed,
+            )) {
+          kindFa = 'توافق مصرف‌شده برگشت‌شده';
+        } else if (confirmedReceipt != null) {
+          kindFa = 'توافق دریافت‌شده';
+        } else if (operationalReceipt != null &&
+            reversedAsOf(
+              operationalReceipt,
+              scope: ZarAccountingEffectScope.operational,
+            )) {
+          kindFa = 'توافق مصرف‌شده برگشت‌شده';
+        } else if (operationalReceipt != null) {
+          kindFa = 'توافق دریافت‌شده';
+        } else {
+          kindFa = 'توافق در انتظار';
+        }
       } else if (event.economicType ==
           ZarSettlementEconomicType.fxArConversionReceiptReversal) {
         kindFa = 'برگشت دریافت';
-      } else if (reversedAsOf(event.eventId)) {
+      } else if (reversedAsOf(
+        event.eventId,
+        scope: confirmed
+            ? ZarAccountingEffectScope.confirmed
+            : ZarAccountingEffectScope.operational,
+      )) {
         kindFa = 'دریافت تأییدشده برگشت‌شده';
       } else {
         kindFa = 'دریافت تأییدشده';
@@ -161,75 +191,78 @@ class ZarTx16FivePathQueries {
       parts.add(line.toString());
     }
 
-    if (personFilter.isNotEmpty) {
-      var original = BigInt.zero;
+    BigInt remainingAsOf(ZarAccountingEffectScope scope) {
       var remaining = BigInt.zero;
       for (final o in store.obligations.values) {
         if (o.personId != personFilter) continue;
         if (o.assetIdentity.key != 'currency:TOMAN') continue;
         if (!o.isRecognizedReceivable) continue;
         if (asOfUtc != null && o.openedAt.toUtc().isAfter(asOfUtc)) continue;
-        original += BigInt.parse(o.originalQuantity);
-        if (asOfUtc == null) {
-          remaining += BigInt.parse(o.remainingQuantity);
-        } else {
-          var rem = BigInt.parse(o.originalQuantity);
-          for (final f in store.obligationFulfilments) {
-            if (f.obligationId != o.obligationId) continue;
-            if (f.at.toUtc().isAfter(asOfUtc)) continue;
-            if (!store.includesEvent(
-              f.eventId,
-              ZarAccountingEffectScope.confirmed,
-            )) {
-              continue;
-            }
-            final fulfilmentEvent = store.events[f.eventId];
-            if (fulfilmentEvent?.economicType ==
-                ZarSettlementEconomicType.fxArConversionReceiptReversal) {
-              rem += BigInt.parse(f.quantity);
-            } else {
-              rem -= BigInt.parse(f.quantity);
-            }
+        var rem = BigInt.parse(o.originalQuantity);
+        for (final f in store.obligationFulfilments) {
+          if (f.obligationId != o.obligationId) continue;
+          if (asOfUtc != null && f.at.toUtc().isAfter(asOfUtc)) continue;
+          if (!store.includesEvent(f.eventId, scope)) continue;
+          final fulfilmentEvent = store.events[f.eventId];
+          if (fulfilmentEvent?.economicType ==
+              ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+            rem += BigInt.parse(f.quantity);
+          } else {
+            rem -= BigInt.parse(f.quantity);
           }
-          for (final event in store.events.values) {
-            if (event.economicType !=
-                ZarSettlementEconomicType.fxArConversionReceiptReversal) {
-              continue;
-            }
-            if (!inCutoff(event)) continue;
-            if (!store.includesEvent(
-              event.eventId,
-              ZarAccountingEffectScope.confirmed,
-            )) {
-              continue;
-            }
-            final hasRestoreRow = store.obligationFulfilments.any(
-              (f) => f.eventId == event.eventId && f.obligationId == o.obligationId,
-            );
-            if (hasRestoreRow) continue;
-            final originalId =
-                store.eventOriginalEventIds[event.eventId] ??
-                '${store.eventCommandPayloads[event.eventId]?['originalEventId'] ?? ''}';
-            final originalPayload = store.eventCommandPayloads[originalId];
-            if (originalPayload == null) continue;
-            if ('${originalPayload['obligationId'] ?? ''}' != o.obligationId) {
-              continue;
-            }
-            rem += BigInt.parse('${originalPayload['equivalentToman'] ?? 0}') +
-                ZarTx16Conversion.optionalTomanCash(
-                  originalPayload['tomanCashAmount'],
-                );
-          }
-          remaining += rem;
         }
+        for (final event in store.events.values) {
+          if (event.economicType !=
+              ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+            continue;
+          }
+          if (!inCutoff(event)) continue;
+          if (!store.includesEvent(event.eventId, scope)) continue;
+          final hasRestoreRow = store.obligationFulfilments.any(
+            (f) => f.eventId == event.eventId && f.obligationId == o.obligationId,
+          );
+          if (hasRestoreRow) continue;
+          final originalId =
+              store.eventOriginalEventIds[event.eventId] ??
+              '${store.eventCommandPayloads[event.eventId]?['originalEventId'] ?? ''}';
+          final originalPayload = store.eventCommandPayloads[originalId];
+          if (originalPayload == null) continue;
+          if ('${originalPayload['obligationId'] ?? ''}' != o.obligationId) {
+            continue;
+          }
+          rem += BigInt.parse('${originalPayload['equivalentToman'] ?? 0}') +
+              ZarTx16Conversion.optionalTomanCash(
+                originalPayload['tomanCashAmount'],
+              );
+        }
+        remaining += rem;
       }
+      return remaining;
+    }
+
+    if (personFilter.isNotEmpty) {
+      var original = BigInt.zero;
+      for (final o in store.obligations.values) {
+        if (o.personId != personFilter) continue;
+        if (o.assetIdentity.key != 'currency:TOMAN') continue;
+        if (!o.isRecognizedReceivable) continue;
+        if (asOfUtc != null && o.openedAt.toUtc().isAfter(asOfUtc)) continue;
+        original += BigInt.parse(o.originalQuantity);
+      }
+      final confirmedRemaining = remainingAsOf(ZarAccountingEffectScope.confirmed);
+      final operationalRemaining = remainingAsOf(
+        ZarAccountingEffectScope.operational,
+      );
       if (sensitive) {
-        parts.insert(
-          0,
-          'طلب تومانی اصلی $original · تسویه‌شده ${original - remaining} · مانده $remaining',
+        final line = StringBuffer(
+          'طلب تومانی اصلی $original · تسویه‌شده ${original - confirmedRemaining} · مانده قطعی $confirmedRemaining',
         );
+        if (operationalRemaining != confirmedRemaining) {
+          line.write(' · مانده عملیاتی $operationalRemaining');
+        }
+        parts.insert(0, line.toString());
       } else {
-        parts.insert(0, 'مانده طلب تومانی $remaining');
+        parts.insert(0, 'مانده طلب تومانی $confirmedRemaining');
       }
     }
 
@@ -306,15 +339,28 @@ class ZarTx16FivePathQueries {
         if (quote == null ||
             ZarExactDecimal.parse(qty).unscaled == BigInt.zero) {
           label.write(' · ارزش بازار ناموجود');
+        } else if (boxFilter.isNotEmpty) {
+          try {
+            final market = ZarTx16Conversion.exactEquivalentToman(
+              quantity: qty,
+              agreedRateToman: quote.unitPriceToman.toString(),
+            );
+            label.write(' · ارزش بازار صندوق $market');
+          } on FormatException {
+            label.write(' · ارزش بازار ناموجود');
+          }
+          if (row.marketValueToman != null) {
+            label.write(' · ارزش بازار فضای کاری ${row.marketValueToman}');
+          }
         } else if (row.marketValueToman != null) {
-          label.write(' · ارزش بازار ${row.marketValueToman}');
+          label.write(' · ارزش بازار فضای کاری ${row.marketValueToman}');
         } else {
           try {
             final market = ZarTx16Conversion.exactEquivalentToman(
               quantity: qty,
               agreedRateToman: quote.unitPriceToman.toString(),
             );
-            label.write(' · ارزش بازار $market');
+            label.write(' · ارزش بازار فضای کاری $market');
           } on FormatException {
             label.write(' · ارزش بازار ناموجود');
           }

@@ -1012,4 +1012,49 @@ void main() {
     expect(serverIdentity(s), before);
     expect(carryingUsd(s), '100000000');
   });
+
+  test('HTTP TX16-R1a canonical FX identity rejects alias pools', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'r1a');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    final before = serverIdentity(s);
+    for (final asset in ['currency:usd', 'currency: USD', 'currency:Usd']) {
+      await expectLater(
+        post(
+          remote,
+          key: 'r1a-$asset',
+          type: 'fxArConversionReceipt',
+          payload: receiptPayload(obligationId: ar, asset: asset),
+          at: tRecv,
+        ),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      s = await snap(remote);
+      expect(serverIdentity(s), before, reason: asset);
+    }
+    await post(
+      remote,
+      key: 'r1a-valid',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '600');
+    expect(qtyNet(s, 'main', 'currency:usd'), '0');
+    expect(carryingUsd(s), '100000000');
+    expect(remainingToman(s, 'C1'), '40000000');
+    final usdPools = <String>{};
+    for (final raw in (s['costBasis'] as List? ?? const [])) {
+      final data = dataOf(raw);
+      final key = '${data['assetIdentityKey'] ?? ''}';
+      if (key.toUpperCase().contains('USD')) usdPools.add(key);
+    }
+    expect(usdPools, {'currency:USD'});
+  });
 }

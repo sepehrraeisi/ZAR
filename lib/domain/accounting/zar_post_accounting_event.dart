@@ -87,7 +87,16 @@ class ZarPostAccountingEvent {
       // Replay of a committed key returns the original receipt even if the
       // covering period was locked afterwards.
       final event = store.events[existingId]!;
-      if (ZarTx16Conversion.isType(event.economicType)) {
+      final storedPayload = store.eventCommandPayloads[existingId] ?? const {};
+      if (ZarTx16Conversion.isType(command.economicType) ||
+          ZarTx16Conversion.isType(event.economicType) ||
+          ZarTx16Conversion.looksLikeConversionPayload(storedPayload) ||
+          ZarTx16Conversion.looksLikeConversionPayload(command.payload)) {
+        if (event.economicType != command.economicType) {
+          throw const FormatException(
+            'طبقه‌بندی ذخیره‌شده تبدیل ارز با محتوای رویداد هم‌خوان نیست.',
+          );
+        }
         ZarTx16Conversion.requirePersistedIntegrity(store, event);
       }
       return ZarPostingReceipt(

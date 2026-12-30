@@ -1149,4 +1149,280 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 4)),
   );
+
+  test(
+    'production pull rejects TX16-R3a classification and exact-effect corruptions',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+
+      Future<void> witness(
+        String label,
+        Future<Map<String, Object?>> Function(
+          dynamic h,
+          Map<String, Object?> snap,
+          String eventId,
+        ) inject, {
+        bool mixed = false,
+        bool reverse = false,
+        bool gateOff = false,
+        bool replay = false,
+      }) async {
+        final h = await boot(label);
+        await drain(h);
+        final recv = h.cmds.postTx16(
+          permissions: h.owner,
+          workspaceId: pb!.workspaceId,
+          actorId: pb!.userId,
+          economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+          payload: receiptPayload(
+            arId(h.repo),
+            cashPart: mixed ? '10000000' : '0',
+          ),
+          effectiveAt: tRecv,
+          idempotencyKey: 'tx16-r3a-recv-$label',
+        );
+        expect(recv.allowed, isTrue, reason: recv.denialFa);
+        await drain(h);
+        if (reverse) {
+          final originalId = h.repo.memoryStore.events.values
+              .singleWhere(
+                (e) => e.idempotencyKey == 'tx16-r3a-recv-$label',
+              )
+              .eventId;
+          final rev = h.cmds.postTx16(
+            permissions: h.owner,
+            workspaceId: pb!.workspaceId,
+            actorId: pb!.userId,
+            economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+            payload: {'originalEventId': originalId},
+            effectiveAt: tLater,
+            idempotencyKey: 'tx16-r3a-rev-$label',
+          );
+          expect(rev.allowed, isTrue, reason: rev.denialFa);
+          await drain(h);
+        }
+        final before = financialIdentity(h.db, pb!.workspaceId);
+        final snap = await h.remote.fetchAccountingSnapshot();
+        String eventId = '';
+        for (final raw in (snap['events'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          final type = '${data['economicType'] ?? ''}';
+          if (reverse && type == 'fxArConversionReceiptReversal') {
+            eventId = '${map['id'] ?? data['eventId'] ?? ''}';
+          } else if (!reverse && type == 'fxArConversionReceipt') {
+            eventId = '${map['id'] ?? data['eventId'] ?? ''}';
+          }
+        }
+        expect(eventId, isNotEmpty, reason: label);
+        if (gateOff) {
+          File(
+            '${pb!.tempRoot.path}${Platform.pathSeparator}pb_data${Platform.pathSeparator}zar_tx16_fx_ar_conversion_dev.disabled',
+          ).writeAsStringSync('1');
+        }
+        final body = await inject(h, snap, eventId);
+        await h.client.requestJson(
+          'POST',
+          '/api/zar/accounting/test/inject-corruption',
+          body: {'workspaceId': pb!.workspaceId, ...body},
+        );
+        await expectLater(
+          h.remote.fetchAccountingSnapshot(),
+          throwsA(isA<ZarPocketBaseException>()),
+        );
+        if (replay) {
+          await expectLater(
+            h.remote.syncAccountingPost({
+              'workspaceId': pb!.workspaceId,
+              'idempotencyKey': 'tx16-r3a-recv-$label',
+              'economicType': 'fxArConversionReceipt',
+              'effectiveAt': tRecv.toIso8601String(),
+              'payload': receiptPayload(arId(h.repo)),
+            }),
+            throwsA(isA<ZarPocketBaseException>()),
+          );
+        }
+        final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+        await cloud.loadCompleteSnapshot();
+        expect(cloud.accountingSyncError.value, isNotNull, reason: label);
+        h.repo.rehydrateFromSqlite();
+        expect(financialIdentity(h.db, pb!.workspaceId), before, reason: label);
+      }
+
+      await witness(
+        'r3a-type',
+        (h, snap, eventId) async => {
+          'kind': 'eventPayload',
+          'eventId': eventId,
+          'economicType': 'collection',
+        },
+        replay: true,
+        gateOff: true,
+      );
+      await witness('r3a-after', (h, snap, eventId) async {
+        String fulfilmentId = '';
+        for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            fulfilmentId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(fulfilmentId, isNotEmpty);
+        return {
+          'kind': 'fulfilment',
+          'fulfilmentId': fulfilmentId,
+          'after': '90000000',
+        };
+      });
+      await witness('r3a-move-date', (h, snap, eventId) async {
+        String moveId = '';
+        for (final raw in (snap['movements'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId &&
+              '${data['assetIdentityKey'] ?? ''}' == 'currency:USD') {
+            moveId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(moveId, isNotEmpty);
+        return {
+          'kind': 'movement',
+          'movementId': moveId,
+          'effectiveAt': openAt.toIso8601String(),
+        };
+      });
+      await witness('r3a-journal-date', (h, snap, eventId) async {
+        String journalId = '';
+        for (final raw in (snap['journals'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            journalId = '${map['id'] ?? ''}';
+          }
+        }
+        expect(journalId, isNotEmpty);
+        return {
+          'kind': 'journalLines',
+          'journalId': journalId,
+          'effectiveAt': openAt.toIso8601String(),
+        };
+      });
+      await witness('r3a-person', (h, snap, eventId) async {
+        String journalId = '';
+        List<Object?> lines = const [];
+        for (final raw in (snap['journals'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            journalId = '${map['id'] ?? ''}';
+            lines = List<Object?>.from(data['lines'] as List? ?? const []);
+          }
+        }
+        expect(journalId, isNotEmpty);
+        final stripped = [
+          for (final raw in lines)
+            () {
+              final line = Map<String, Object?>.from(raw as Map);
+              if ('${line['accountRole'] ?? ''}' == 'ar_control') {
+                line.remove('personId');
+              }
+              return line;
+            }(),
+        ];
+        return {'kind': 'journalLines', 'journalId': journalId, 'lines': stripped};
+      });
+      await witness('r3a-account', (h, snap, eventId) async {
+        String journalId = '';
+        List<Object?> lines = const [];
+        for (final raw in (snap['journals'] as List? ?? const [])) {
+          final map = Map<String, Object?>.from(raw as Map);
+          final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+          if ('${data['eventId'] ?? ''}' == eventId) {
+            journalId = '${map['id'] ?? ''}';
+            lines = List<Object?>.from(data['lines'] as List? ?? const []);
+          }
+        }
+        expect(journalId, isNotEmpty);
+        final swapped = [
+          for (final raw in lines)
+            () {
+              final line = Map<String, Object?>.from(raw as Map);
+              if ('${line['accountRole'] ?? ''}' == 'inventory_fx') {
+                line['accountId'] = 'acct-1100';
+              }
+              return line;
+            }(),
+        ];
+        return {'kind': 'journalLines', 'journalId': journalId, 'lines': swapped};
+      });
+      await witness(
+        'r3a-eur',
+        (h, snap, eventId) async => {
+          'kind': 'movementAdd',
+          'eventId': eventId,
+          'cashboxId': cash,
+          'assetIdentityKey': 'currency:EUR',
+          'quantityDelta': '1',
+          'ownership': 'owned',
+          'effectiveAt': tRecv.toIso8601String(),
+        },
+      );
+      await witness(
+        'r3a-owner',
+        (h, snap, eventId) async {
+          String moveId = '';
+          for (final raw in (snap['movements'] as List? ?? const [])) {
+            final map = Map<String, Object?>.from(raw as Map);
+            final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+            if ('${data['eventId'] ?? ''}' == eventId &&
+                '${data['assetIdentityKey'] ?? ''}' == 'currency:TOMAN') {
+              moveId = '${map['id'] ?? ''}';
+            }
+          }
+          expect(moveId, isNotEmpty);
+          return {
+            'kind': 'movement',
+            'movementId': moveId,
+            'ownership': 'consignment',
+          };
+        },
+        mixed: true,
+      );
+      await witness(
+        'r3a-rev-del',
+        (h, snap, eventId) async {
+          String fulfilmentId = '';
+          for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+            final map = Map<String, Object?>.from(raw as Map);
+            final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+            if ('${data['eventId'] ?? ''}' == eventId) {
+              fulfilmentId = '${map['id'] ?? ''}';
+            }
+          }
+          expect(fulfilmentId, isNotEmpty);
+          return {'kind': 'fulfilmentDelete', 'fulfilmentId': fulfilmentId};
+        },
+        reverse: true,
+      );
+      await witness(
+        'r3a-rev-dup',
+        (h, snap, eventId) async {
+          String fulfilmentId = '';
+          for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+            final map = Map<String, Object?>.from(raw as Map);
+            final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+            if ('${data['eventId'] ?? ''}' == eventId) {
+              fulfilmentId = '${map['id'] ?? ''}';
+            }
+          }
+          expect(fulfilmentId, isNotEmpty);
+          return {'kind': 'fulfilmentDuplicate', 'fulfilmentId': fulfilmentId};
+        },
+        reverse: true,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 25)),
+  );
 }

@@ -172,6 +172,8 @@ class ZarObligationFulfilment {
     required this.eventId,
     required this.quantity,
     required this.at,
+    this.before,
+    this.after,
   });
 
   final String fulfilmentId;
@@ -180,6 +182,8 @@ class ZarObligationFulfilment {
   final String eventId;
   final String quantity;
   final DateTime at;
+  final String? before;
+  final String? after;
 
   Map<String, Object?> toMap() => {
         'fulfilmentId': fulfilmentId,
@@ -188,6 +192,8 @@ class ZarObligationFulfilment {
         'eventId': eventId,
         'quantity': quantity,
         'at': at.toUtc().toIso8601String(),
+        if (before != null) 'before': before,
+        if (after != null) 'after': after,
       };
 
   factory ZarObligationFulfilment.fromMap(Map<String, Object?> map) =>
@@ -198,5 +204,7 @@ class ZarObligationFulfilment {
         eventId: map['eventId']! as String,
         quantity: map['quantity']! as String,
         at: DateTime.parse(map['at']! as String).toUtc(),
+        before: map['before']?.toString(),
+        after: map['after']?.toString(),
       );
 }

@@ -35,20 +35,60 @@ abstract final class ZarTx16Conversion {
   }
 
   static bool isNativeFxKey(String key) {
-    if (!key.startsWith('currency:')) return false;
-    final code = key.substring('currency:'.length).trim().toUpperCase();
-    if (code.isEmpty || code == 'TOMAN' || code == 'IRR') return false;
-    return ZarAmountParser.defaultCurrencyScales.containsKey(code);
+    try {
+      requireCanonicalFxKey(key);
+      return true;
+    } on FormatException {
+      return false;
+    }
   }
 
-  static ZarAssetIdentity requireEligibleFx(String rawKey) {
-    final key = rawKey.trim();
-    if (!isNativeFxKey(key)) {
+  /// E2-D canonical FX identity. Aliases such as `currency:usd` or `currency: USD`
+  /// are rejected; stored non-canonical keys fail closed without repair.
+  static String requireCanonicalFxKey(String rawKey) {
+    if (rawKey != rawKey.trim() || rawKey.isEmpty) {
       throw const FormatException(
         'هویت دارایی برای دریافت تبدیل باید ارز واجد شرایط باشد.',
       );
     }
-    return ZarAssetIdentity.parse(key);
+    if (!rawKey.startsWith('currency:')) {
+      throw const FormatException(
+        'هویت دارایی برای دریافت تبدیل باید ارز واجد شرایط باشد.',
+      );
+    }
+    final code = rawKey.substring('currency:'.length);
+    if (code.isEmpty ||
+        code != code.trim() ||
+        code != code.toUpperCase() ||
+        code.contains(' ') ||
+        code == 'TOMAN' ||
+        code == 'IRR' ||
+        !ZarAmountParser.defaultCurrencyScales.containsKey(code) ||
+        rawKey != 'currency:$code') {
+      throw const FormatException(
+        'هویت دارایی برای دریافت تبدیل باید ارز واجد شرایط باشد.',
+      );
+    }
+    return rawKey;
+  }
+
+  static ZarAssetIdentity requireEligibleFx(String rawKey) {
+    return ZarAssetIdentity.parse(requireCanonicalFxKey(rawKey));
+  }
+
+  static bool looksLikeConversionPayload(Map<String, Object?> payload) {
+    return payload.containsKey('agreedRateToman') ||
+        payload.containsKey('equivalentToman') ||
+        payload.containsKey('agreementEventId') ||
+        payload.containsKey('agreedRateAt');
+  }
+
+  static bool looksLikeConversionJournal(String documentNumber) {
+    final doc = documentNumber.trim();
+    return doc.startsWith('TX16-RCV-') ||
+        doc.startsWith('TX16-REV-') ||
+        doc.startsWith('TX16RCV-') ||
+        doc.startsWith('TX16REV-');
   }
 
   /// Trusted E2-D minor-unit scale. Unsupported codes and over-scale quantity fail closed.
@@ -232,7 +272,9 @@ abstract final class ZarTx16Conversion {
     'personId': '${payload['personId'] ?? ''}'.trim(),
     'obligationId': '${payload['obligationId'] ?? ''}'.trim(),
     'cashboxId': '${payload['cashboxId'] ?? ''}'.trim(),
-    'assetIdentityKey': '${payload['assetIdentityKey'] ?? ''}'.trim(),
+    'assetIdentityKey': requireCanonicalFxKey(
+      '${payload['assetIdentityKey'] ?? ''}',
+    ),
     'quantity': '${payload['quantity'] ?? ''}'.trim(),
     'agreedRateToman': '${payload['agreedRateToman'] ?? ''}'.trim(),
     'agreedRateAt': '${payload['agreedRateAt'] ?? ''}'.trim(),
@@ -263,9 +305,21 @@ abstract final class ZarTx16Conversion {
     ZarAccountingLedgerStore store,
     ZarAccountingEvent event,
   ) {
-    if (!isType(event.economicType)) return;
-    final payload = store.eventCommandPayloads[event.eventId];
-    if (payload == null) {
+    final payload = store.eventCommandPayloads[event.eventId] ?? const {};
+    if (!isType(event.economicType)) {
+      final conversionJournal = store.journals.values.any(
+        (journal) =>
+            journal.eventId == event.eventId &&
+            looksLikeConversionJournal(journal.documentNumber),
+      );
+      if (looksLikeConversionPayload(payload) || conversionJournal) {
+        throw const FormatException(
+          'طبقه‌بندی ذخیره‌شده تبدیل ارز با محتوای رویداد هم‌خوان نیست.',
+        );
+      }
+      return;
+    }
+    if (store.eventCommandPayloads[event.eventId] == null) {
       throw const FormatException(
         'محتوای ذخیره‌شده تبدیل ارز برای بازپخش موجود نیست.',
       );
@@ -279,7 +333,6 @@ abstract final class ZarTx16Conversion {
 
   static void assertSnapshotIntegrity(ZarAccountingLedgerStore store) {
     for (final event in store.events.values) {
-      if (!isType(event.economicType)) continue;
       requirePersistedIntegrity(store, event);
     }
   }
@@ -474,6 +527,9 @@ abstract final class ZarTx16Conversion {
     if (journal.workspaceId != event.workspaceId) {
       throw const FormatException('سند دریافت تبدیل متعلق به فضای کاری دیگری است.');
     }
+    if (journal.effectiveAt.toUtc() != event.effectiveAt.toUtc()) {
+      throw const FormatException('تاریخ سند دریافت تبدیل با رویداد هم‌خوان نیست.');
+    }
     if (journal.totalDebit != journal.totalCredit) {
       throw const FormatException('سند دریافت تبدیل نامتوازن است.');
     }
@@ -504,7 +560,9 @@ abstract final class ZarTx16Conversion {
     if (fxMove.quantityDelta != qty ||
         fxMove.cashboxId != cashboxId ||
         fxMove.ownership != ZarOwnershipKind.owned ||
-        fxMove.workspaceId != event.workspaceId) {
+        fxMove.workspaceId != event.workspaceId ||
+        fxMove.effectiveAt.toUtc() != event.effectiveAt.toUtc() ||
+        fxMove.assetIdentity.key != requireCanonicalFxKey(asset.key)) {
       throw const FormatException('گردش ارز دریافت تبدیل با اصل هم‌خوان نیست.');
     }
     final tomanMoves = eventMoves.where(
@@ -514,7 +572,8 @@ abstract final class ZarTx16Conversion {
       if (tomanMoves.length != 1 ||
           tomanMoves.single.quantityDelta != cash.toString() ||
           tomanMoves.single.cashboxId != cashboxId ||
-          tomanMoves.single.ownership != ZarOwnershipKind.owned) {
+          tomanMoves.single.ownership != ZarOwnershipKind.owned ||
+          tomanMoves.single.effectiveAt.toUtc() != event.effectiveAt.toUtc()) {
         throw const FormatException('گردش نقد ترکیبی با اصل هم‌خوان نیست.');
       }
     } else if (tomanMoves.isNotEmpty) {
@@ -546,6 +605,94 @@ abstract final class ZarTx16Conversion {
         'تحقق طلب با معادل توافقی دریافت هم‌خوان نیست.',
       );
     }
+    _assertFulfilmentBeforeAfter(
+      store: store,
+      event: event,
+      fulfilment: fulfilment,
+      restore: false,
+    );
+  }
+
+  static void _assertFulfilmentBeforeAfter({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+    required ZarObligationFulfilment fulfilment,
+    required bool restore,
+  }) {
+    final beforeText = (fulfilment.before ?? '').trim();
+    final afterText = (fulfilment.after ?? '').trim();
+    if (beforeText.isEmpty && afterText.isEmpty) return;
+    if (beforeText.isEmpty || afterText.isEmpty) {
+      throw const FormatException('تبار قبل/بعد تحقق طلب ناقص است.');
+    }
+    final before = BigInt.parse(beforeText);
+    final after = BigInt.parse(afterText);
+    final qty = BigInt.parse(fulfilment.quantity);
+    if (restore) {
+      if (after != before + qty) {
+        throw const FormatException('قبل/بعد تحقق بازگشایی طلب هم‌خوان نیست.');
+      }
+    } else if (after != before - qty) {
+      throw const FormatException('قبل/بعد تحقق طلب با مقدار وصول هم‌خوان نیست.');
+    }
+    final reconstructed = _reconstructRemainingBefore(
+      store: store,
+      obligationId: fulfilment.obligationId,
+      event: event,
+    );
+    if (reconstructed != before) {
+      throw const FormatException(
+        'مانده قبل از تحقق طلب با تبار ثبت‌شده هم‌خوان نیست.',
+      );
+    }
+  }
+
+  static BigInt _reconstructRemainingBefore({
+    required ZarAccountingLedgerStore store,
+    required String obligationId,
+    required ZarAccountingEvent event,
+  }) {
+    final obligation = store.obligations[obligationId];
+    if (obligation == null) {
+      throw const FormatException('تعهد هدف یافت نشد.');
+    }
+    var remaining = BigInt.parse(obligation.originalQuantity);
+    for (final prior in store.obligationFulfilments) {
+      if (prior.obligationId != obligationId) continue;
+      if (prior.eventId == event.eventId) continue;
+      if (prior.at.toUtc().isAfter(event.effectiveAt.toUtc())) continue;
+      final priorEvent = store.events[prior.eventId];
+      if (priorEvent?.economicType ==
+          ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+        remaining += BigInt.parse(prior.quantity);
+      } else {
+        remaining -= BigInt.parse(prior.quantity);
+      }
+    }
+    for (final reverse in store.events.values) {
+      if (reverse.economicType !=
+          ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+        continue;
+      }
+      if (reverse.eventId == event.eventId) continue;
+      if (reverse.effectiveAt.toUtc().isAfter(event.effectiveAt.toUtc())) {
+        continue;
+      }
+      final hasRestore = store.obligationFulfilments.any(
+        (f) => f.eventId == reverse.eventId && f.obligationId == obligationId,
+      );
+      if (hasRestore) continue;
+      final originalId =
+          store.eventOriginalEventIds[reverse.eventId] ??
+          '${store.eventCommandPayloads[reverse.eventId]?['originalEventId'] ?? ''}';
+      final originalPayload = store.eventCommandPayloads[originalId];
+      if (originalPayload == null) continue;
+      if ('${originalPayload['obligationId'] ?? ''}' != obligationId) continue;
+      remaining +=
+          BigInt.parse('${originalPayload['equivalentToman'] ?? 0}') +
+          optionalTomanCash(originalPayload['tomanCashAmount']);
+    }
+    return remaining;
   }
 
   static void _assertExactReceiptJournal({
@@ -577,7 +724,7 @@ abstract final class ZarTx16Conversion {
         other = true;
       }
       final linePerson = (line.personId ?? '').trim();
-      if (linePerson.isNotEmpty && linePerson != personId) other = true;
+      if (linePerson != personId) other = true;
     }
     if (other ||
         fxDebit != equivalent ||
@@ -631,6 +778,9 @@ abstract final class ZarTx16Conversion {
       throw const FormatException('سند برگشت تبدیل موجود نیست.');
     }
     final journal = journals.single;
+    if (journal.effectiveAt.toUtc() != event.effectiveAt.toUtc()) {
+      throw const FormatException('تاریخ سند برگشت تبدیل با رویداد هم‌خوان نیست.');
+    }
     if (journal.totalDebit != journal.totalCredit) {
       throw const FormatException('سند برگشت تبدیل نامتوازن است.');
     }
@@ -650,14 +800,16 @@ abstract final class ZarTx16Conversion {
         other = true;
       }
       final linePerson = (line.personId ?? '').trim();
-      if (linePerson.isNotEmpty && linePerson != personId) other = true;
+      if (linePerson != personId) other = true;
     }
     if (other || arDebit != equivalent || fxCredit != equivalent) {
       throw const FormatException(
         'برگشت باید بهای توافقی اصلی را حفظ کند.',
       );
     }
-    final assetKey = '${originalPayload['assetIdentityKey'] ?? ''}';
+    final assetKey = requireCanonicalFxKey(
+      '${originalPayload['assetIdentityKey'] ?? ''}',
+    );
     final moves = store.movements.values
         .where((m) => m.eventId == event.eventId)
         .toList();
@@ -665,7 +817,8 @@ abstract final class ZarTx16Conversion {
         moves.single.assetIdentity.key != assetKey ||
         moves.single.quantityDelta != '-$qty' ||
         moves.single.cashboxId != cashboxId ||
-        moves.single.ownership != ZarOwnershipKind.owned) {
+        moves.single.ownership != ZarOwnershipKind.owned ||
+        moves.single.effectiveAt.toUtc() != event.effectiveAt.toUtc()) {
       throw const FormatException('گردش برگشت تبدیل با مقدار اصلی هم‌خوان نیست.');
     }
     final originalFulfilments = store.obligationFulfilments
@@ -681,8 +834,14 @@ abstract final class ZarTx16Conversion {
         .where((f) => f.eventId == event.eventId)
         .toList();
     // Local Dart reverse reopens AR without a fulfilment row. PocketBase
-    // persists the restore as one immutable fulfilment/history row. Either
-    // proven shape is authorized; duplicates or unrelated fulfilments fail.
+    // always persists one immutable restore fulfilment. A PB reverse journal
+    // prefix must not inherit the Dart omission.
+    final pbReverse = journal.documentNumber.startsWith('TX16REV-');
+    if (pbReverse && reversalFulfilments.length != 1) {
+      throw const FormatException(
+        'برگشت سرور باید تحقق بازگشایی طلب یکتا داشته باشد.',
+      );
+    }
     if (reversalFulfilments.length > 1) {
       throw const FormatException('برگشت نباید تحقق طلب تکراری بسازد.');
     }
@@ -696,6 +855,12 @@ abstract final class ZarTx16Conversion {
           'تحقق بازگشایی طلب برگشت با اصل هم‌خوان نیست.',
         );
       }
+      _assertFulfilmentBeforeAfter(
+        store: store,
+        event: event,
+        fulfilment: restore,
+        restore: true,
+      );
     }
   }
 
