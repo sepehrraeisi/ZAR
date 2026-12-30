@@ -592,7 +592,16 @@ class ZarAccountingSqlite {
         final fulfilled = original.add(
           ZarExactDecimal.parseSigned('-${after.toString()}'),
         );
-        if (fulfilled.unscaled > BigInt.zero) {
+        final reverseRestore =
+            receipt.event.economicType ==
+                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
+            fulfilled.unscaled < BigInt.zero;
+        if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
+          final quantity = reverseRestore
+              ? after.add(
+                  ZarExactDecimal.parseSigned('-${original.toString()}'),
+                )
+              : fulfilled;
           _db.execute(
             '''INSERT INTO zar_acct_obligation_fulfilments(
               fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
@@ -602,7 +611,7 @@ class ZarAccountingSqlite {
               o.obligationId,
               o.workspaceId,
               receipt.event.eventId,
-              fulfilled.toString(),
+              quantity.toString(),
               receipt.event.effectiveAt.toUtc().toIso8601String(),
               jsonEncode({
                 'before': original.toString(),
@@ -627,7 +636,14 @@ class ZarAccountingSqlite {
           ZarExactDecimal.parseSigned('-${after.toString()}'),
         );
         _upsertObligation(o);
-        if (fulfilled.unscaled > BigInt.zero) {
+        final reverseRestore =
+            receipt.event.economicType ==
+                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
+            fulfilled.unscaled < BigInt.zero;
+        if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
+          final quantity = reverseRestore
+              ? after.add(ZarExactDecimal.parseSigned('-${before.toString()}'))
+              : fulfilled;
           _db.execute(
             '''INSERT INTO zar_acct_obligation_fulfilments(
               fulfilment_id, obligation_id, workspace_id, event_id, quantity, at, payload_json
@@ -637,7 +653,7 @@ class ZarAccountingSqlite {
               o.obligationId,
               o.workspaceId,
               receipt.event.eventId,
-              fulfilled.toString(),
+              quantity.toString(),
               receipt.event.effectiveAt.toUtc().toIso8601String(),
               jsonEncode({
                 'before': before.toString(),
@@ -9332,20 +9348,23 @@ WHERE obligation_id = ? AND workspace_id = ?
         if (pendingEventIds.contains(eventId) && !alreadyOnServer(eventId)) {
           continue;
         }
-        ackFulfilled = ackFulfilled.add(
-          ZarExactDecimal.parse('${ful['quantity'] ?? '0'}'),
-        );
         final economicType = '${ful['economic_type'] ?? ''}'.trim();
+        final qty = ZarExactDecimal.parse('${ful['quantity'] ?? '0'}');
+        if (economicType == 'fxArConversionReceiptReversal') {
+          ackFulfilled = ackFulfilled.add(
+            ZarExactDecimal.parseSigned('-${qty.toString()}'),
+          );
+        } else {
+          ackFulfilled = ackFulfilled.add(qty);
+        }
         if (economicType.isNotEmpty) ackTypes.add(economicType);
       }
 
       String? lastPendingFulfilmentAt;
       var pendingQty = ZarExactDecimal.parse('0');
+      var pendingRestore = ZarExactDecimal.parse('0');
       final pendingTypes = <String>{};
       for (final ful in pendingFulfilments[oid] ?? const []) {
-        pendingQty = pendingQty.add(
-          ZarExactDecimal.parse('${ful['quantity'] ?? '0'}'),
-        );
         final at = '${ful['at'] ?? ''}'.trim();
         if (at.isNotEmpty) lastPendingFulfilmentAt = at;
         final eventId = '${ful['event_id'] ?? ''}'.trim();
@@ -9353,13 +9372,20 @@ WHERE obligation_id = ? AND workspace_id = ?
           'SELECT economic_type FROM zar_acct_events WHERE event_id = ?',
           [eventId],
         );
-        if (ev.isNotEmpty) {
-          final t = '${ev.first['economic_type'] ?? ''}'.trim();
-          if (t.isNotEmpty) pendingTypes.add(t);
+        final t = ev.isEmpty
+            ? ''
+            : '${ev.first['economic_type'] ?? ''}'.trim();
+        if (t.isNotEmpty) pendingTypes.add(t);
+        final qty = ZarExactDecimal.parse('${ful['quantity'] ?? '0'}');
+        if (t == 'fxArConversionReceiptReversal') {
+          pendingRestore = pendingRestore.add(qty);
+        } else {
+          pendingQty = pendingQty.add(qty);
         }
       }
 
-      if (pendingQty.unscaled > BigInt.zero) {
+      if (pendingQty.unscaled > BigInt.zero ||
+          pendingRestore.unscaled > BigInt.zero) {
         bool qtyEq(ZarExactDecimal left, ZarExactDecimal right) =>
             left
                 .add(ZarExactDecimal.parseSigned('-${right.toString()}'))
@@ -9373,9 +9399,9 @@ WHERE obligation_id = ? AND workspace_id = ?
         final afterAck = original.add(
           ZarExactDecimal.parseSigned('-${ackFulfilled.toString()}'),
         );
-        final afterPending = afterAck.add(
-          ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
-        );
+        final afterPending = afterAck
+            .add(ZarExactDecimal.parseSigned('-${pendingQty.toString()}'))
+            .add(pendingRestore);
         final mixedReturnAndSettlement =
             (ackTypes.contains('saleReturn') ||
                 ackTypes.contains('purchaseReturn')) &&
@@ -9407,10 +9433,14 @@ WHERE obligation_id = ? AND workspace_id = ?
         if (alreadyApplied) {
           // Snapshot/keep already carries remaining after these pending rows.
         } else if (pendingNotYetApplied) {
-          final next = remaining.add(
-            ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
-          );
-          if (next.unscaled < BigInt.zero) {
+          final next = remaining
+              .add(ZarExactDecimal.parseSigned('-${pendingQty.toString()}'))
+              .add(pendingRestore);
+          if (next.unscaled < BigInt.zero ||
+              original
+                      .add(ZarExactDecimal.parseSigned('-${next.toString()}'))
+                      .unscaled <
+                  BigInt.zero) {
             if (!mixedReturnAndSettlement ||
                 !remainingClosed ||
                 !currentValid) {
@@ -9427,13 +9457,29 @@ WHERE obligation_id = ? AND workspace_id = ?
           // Accepted C5: return can close remaining before pending collection.
         } else if (currentValid &&
             afterPending.unscaled >= BigInt.zero &&
-            qtyLte(remaining, afterPending)) {
+            qtyLte(remaining, afterPending) &&
+            pendingRestore.unscaled == BigInt.zero) {
           // Snapshot remaining already reflects pending effects even when
           // acknowledged fulfilment rows are absent from the snapshot.
-        } else if (currentValid && qtyLte(pendingQty, remaining)) {
+        } else if (currentValid &&
+            pendingRestore.unscaled == BigInt.zero &&
+            qtyLte(pendingQty, remaining)) {
           remaining = remaining.add(
             ZarExactDecimal.parseSigned('-${pendingQty.toString()}'),
           );
+        } else if (currentValid &&
+            pendingQty.unscaled == BigInt.zero &&
+            pendingRestore.unscaled > BigInt.zero) {
+          final next = remaining.add(pendingRestore);
+          if (original
+                  .add(ZarExactDecimal.parseSigned('-${next.toString()}'))
+                  .unscaled <
+              BigInt.zero) {
+            throw const FormatException(
+              'اثر معلق ایفا با مانده معتبر تعهد سازگار نیست؛ ادغام رد شد.',
+            );
+          }
+          remaining = next;
         } else {
           throw const FormatException(
             'اثر معلق ایفا با مانده معتبر تعهد سازگار نیست؛ ادغام رد شد.',
@@ -9486,12 +9532,17 @@ WHERE obligation_id = ? AND workspace_id = ?
         payload['closedAt'] ??=
             lastPendingFulfilmentAt ?? restoredClosedAt ?? payload['openedAt'];
       } else {
-        if (!restoredOpen && remaining.unscaled > BigInt.zero) {
+        final pendingReverseReopen =
+            pendingRestore.unscaled > BigInt.zero &&
+            remaining.unscaled > BigInt.zero;
+        if (!pendingReverseReopen &&
+            !restoredOpen &&
+            remaining.unscaled > BigInt.zero) {
           throw const FormatException(
             'تعهد بسته‌شده سرور با مانده باز محلی ناسازگار است.',
           );
         }
-        payload['closedAt'] = restoredClosedAt;
+        payload['closedAt'] = pendingReverseReopen ? null : restoredClosedAt;
       }
 
       payload['remainingQuantity'] = remaining.toString();

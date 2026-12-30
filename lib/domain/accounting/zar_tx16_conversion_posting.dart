@@ -296,6 +296,10 @@ class ZarTx16ConversionPosting {
     if (layer.carryingCostToman < BigInt.zero) {
       throw const FormatException('بهای منفی موجودی ارز مجاز نیست.');
     }
+    ZarTx16Conversion.assertCurrentObligationState(
+      store: store,
+      obligationId: obligationId,
+    );
     final remaining = BigInt.parse(target.remainingQuantity) + equivalent;
     if (remaining > BigInt.parse(target.originalQuantity)) {
       throw const FormatException('بازگشایی طلب از مقدار اصلی بیشتر است.');

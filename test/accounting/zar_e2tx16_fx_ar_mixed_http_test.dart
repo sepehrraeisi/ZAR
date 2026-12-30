@@ -1057,4 +1057,303 @@ void main() {
     }
     expect(usdPools, {'currency:USD'});
   });
+
+  test('HTTP TX16-R3a-final-1 equal effectiveAt receipts remain valid', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'r3a1');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'r3a1-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '40000000');
+    var firstBefore = '';
+    var firstAfter = '';
+    for (final raw in (s['fulfilments'] as List? ?? const [])) {
+      final data = dataOf(raw);
+      if ('${data['quantity'] ?? ''}' == '60000000') {
+        firstBefore = '${data['before'] ?? ''}';
+        firstAfter = '${data['after'] ?? ''}';
+      }
+    }
+    expect(firstBefore, '100000000');
+    expect(firstAfter, '40000000');
+    await post(
+      remote,
+      key: 'r3a1-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '700');
+    expect(carryingUsd(s), '130000000');
+    expect(remainingToman(s, 'C1'), '10000000');
+    var secondBefore = '';
+    var secondAfter = '';
+    for (final raw in (s['fulfilments'] as List? ?? const [])) {
+      final data = dataOf(raw);
+      if ('${data['quantity'] ?? ''}' == '30000000') {
+        secondBefore = '${data['before'] ?? ''}';
+        secondAfter = '${data['after'] ?? ''}';
+      }
+    }
+    expect(secondBefore, '40000000');
+    expect(secondAfter, '10000000');
+    final replay1 = await post(
+      remote,
+      key: 'r3a1-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    expect(replay1['replayed'] == true || replay1['eventId'] != null, isTrue);
+    final replay2 = await post(
+      remote,
+      key: 'r3a1-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    expect(replay2['replayed'] == true || replay2['eventId'] != null, isTrue);
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '700');
+    expect(remainingToman(s, 'C1'), '10000000');
+    await post(
+      remote,
+      key: 'r3a1-rev-src',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '10',
+        equivalent: '3000000',
+      ),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    String reverseSrc = '';
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${map['idempotencyKey'] ?? dataOf(raw)['idempotencyKey'] ?? ''}' ==
+          'r3a1-rev-src') {
+        reverseSrc = '${map['id'] ?? dataOf(raw)['eventId'] ?? ''}';
+      }
+    }
+    expect(reverseSrc, isNotEmpty);
+    await post(
+      remote,
+      key: 'r3a1-rev',
+      type: 'fxArConversionReceiptReversal',
+      payload: {'originalEventId': reverseSrc},
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '10000000');
+    await post(
+      remote,
+      key: 'r3a1-collect',
+      type: 'collection',
+      payload: {
+        'personId': 'C1',
+        'cashboxId': 'main',
+        'amountToman': '10000000',
+        'obligationId': ar,
+      },
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '0');
+  });
+
+  test('HTTP TX16-R3a-final-2 extra journal lines and remaining mutation fail closed', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await seedOpening(remote, 'r3a2');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'r3a2-recv',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '40000000');
+    String journalId = '';
+    List<Object?> lines = const [];
+    String movementId = '';
+    String eventId = '';
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+        eventId = '${map['id'] ?? ''}';
+      }
+    }
+    for (final raw in (s['journals'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['eventId'] ?? ''}' == eventId) {
+        journalId = '${map['id'] ?? ''}';
+        lines = List<Object?>.from(data['lines'] as List? ?? const []);
+      }
+    }
+    for (final raw in (s['movements'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['eventId'] ?? ''}' == eventId) {
+        movementId = '${map['id'] ?? ''}';
+      }
+    }
+    expect(journalId, isNotEmpty);
+    expect(movementId, isNotEmpty);
+    final extraLines = [
+      ...lines,
+      {
+        'accountRole': 'ar_control',
+        'debitToman': '10000000',
+        'creditToman': '0',
+        'personId': 'C1',
+      },
+      {
+        'accountRole': 'inventory_fx',
+        'debitToman': '0',
+        'creditToman': '10000000',
+        'personId': 'C1',
+      },
+    ];
+    await client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'journalLines',
+        'journalId': journalId,
+        'lines': extraLines,
+      },
+    );
+    await expectLater(snap(remote), throwsA(isA<ZarPocketBaseException>()));
+    await expectLater(
+      post(
+        remote,
+        key: 'r3a2-recv',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(obligationId: ar),
+        at: tRecv,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    await startLab();
+    final remoteRem = remoteFor();
+    final clientRem =
+        ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+          ..authToken = pb!.token;
+    await seedOpening(remoteRem, 'r3a2-rem');
+    s = await snap(remoteRem);
+    final arRem = tomanArId(s, 'C1');
+    await post(
+      remoteRem,
+      key: 'r3a2-rem-recv',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: arRem),
+      at: tRecv,
+    );
+    s = await snap(remoteRem);
+    expect(remainingToman(s, 'C1'), '40000000');
+    final beforeRem = serverIdentity(s);
+    await clientRem.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'obligation',
+        'obligationId': arRem,
+        'remainingQuantity': '90000000',
+      },
+    );
+    await expectLater(snap(remoteRem), throwsA(isA<ZarPocketBaseException>()));
+    await expectLater(
+      post(
+        remoteRem,
+        key: 'r3a2-new',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(obligationId: arRem),
+        at: tCollect,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    await expectLater(
+      post(
+        remoteRem,
+        key: 'r3a2-rem-recv',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(obligationId: arRem),
+        at: tRecv,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    expect(beforeRem, isNotEmpty);
+
+    await startLab();
+    final remote2 = remoteFor();
+    final client2 = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await seedOpening(remote2, 'r3a2b');
+    s = await snap(remote2);
+    final ar2 = tomanArId(s, 'C1');
+    await post(
+      remote2,
+      key: 'r3a2b-recv',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar2),
+      at: tRecv,
+    );
+    s = await snap(remote2);
+    eventId = '';
+    movementId = '';
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+        eventId = '${map['id'] ?? ''}';
+      }
+    }
+    for (final raw in (s['movements'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['eventId'] ?? ''}' == eventId) {
+        movementId = '${map['id'] ?? ''}';
+      }
+    }
+    await client2.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'movement',
+        'movementId': movementId,
+        'effectiveAt': '',
+      },
+    );
+    await expectLater(snap(remote2), throwsA(isA<ZarPocketBaseException>()));
+  });
 }

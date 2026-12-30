@@ -265,6 +265,7 @@ abstract final class ZarTx16Conversion {
     if (effectiveAt.toUtc().isBefore(found.openedAt.toUtc())) {
       throw const FormatException('تاریخ وصول قبل از ایجاد تعهد است.');
     }
+    assertCurrentObligationState(store: store, obligationId: obligationId);
     return found;
   }
 
@@ -335,6 +336,69 @@ abstract final class ZarTx16Conversion {
     for (final event in store.events.values) {
       requirePersistedIntegrity(store, event);
     }
+    final obligationIds = <String>{};
+    for (final event in store.events.values) {
+      if (!isType(event.economicType)) continue;
+      final payload = store.eventCommandPayloads[event.eventId] ?? const {};
+      final obligationId = '${payload['obligationId'] ?? ''}'.trim();
+      if (obligationId.isNotEmpty) obligationIds.add(obligationId);
+      if (event.economicType ==
+          ZarSettlementEconomicType.fxArConversionReceiptReversal) {
+        final originalId =
+            store.eventOriginalEventIds[event.eventId] ??
+            '${payload['originalEventId'] ?? ''}';
+        final originalPayload = store.eventCommandPayloads[originalId];
+        final originalObligation =
+            '${originalPayload?['obligationId'] ?? ''}'.trim();
+        if (originalObligation.isNotEmpty) {
+          obligationIds.add(originalObligation);
+        }
+      }
+    }
+    for (final obligationId in obligationIds) {
+      assertCurrentObligationState(store: store, obligationId: obligationId);
+    }
+  }
+
+  static void assertCurrentObligationState({
+    required ZarAccountingLedgerStore store,
+    required String obligationId,
+  }) {
+    final obligation = store.obligations[obligationId];
+    if (obligation == null) {
+      throw const FormatException('تعهد هدف یافت نشد.');
+    }
+    final reconstructed = reconstructCurrentRemaining(
+      store: store,
+      obligationId: obligationId,
+    );
+    if (BigInt.parse(obligation.remainingQuantity) != reconstructed) {
+      throw const FormatException(
+        'مانده جاری طلب با تاریخچه معتبر هم‌خوان نیست.',
+      );
+    }
+    // PocketBase historically persists remainingQuantity without closedAt.
+    // Remaining proven from complete obligation history is the closed-status
+    // authority. A persisted closedAt that disagrees with that remaining fails.
+    if (obligation.closedAt != null && reconstructed != BigInt.zero) {
+      throw const FormatException(
+        'وضعیت بسته‌شدن طلب با تاریخچه معتبر هم‌خوان نیست.',
+      );
+    }
+  }
+
+  static bool _appliedBefore({
+    required ZarAccountingEvent prior,
+    required ZarAccountingEvent target,
+  }) {
+    if (prior.eventId == target.eventId) return false;
+    final priorCreated = prior.createdAt.toUtc();
+    final targetCreated = target.createdAt.toUtc();
+    if (priorCreated.isBefore(targetCreated)) return true;
+    if (priorCreated.isAfter(targetCreated)) return false;
+    throw const FormatException(
+      'ترتیب علّی رویدادهای هم‌زمان قابل اثبات نیست.',
+    );
   }
 
   static void assertPersistedEvent({
@@ -453,6 +517,7 @@ abstract final class ZarTx16Conversion {
     if (effectiveAt.toUtc().isBefore(found.openedAt.toUtc())) {
       throw const FormatException('تاریخ وصول قبل از ایجاد تعهد است.');
     }
+    assertCurrentObligationState(store: store, obligationId: obligationId);
     return found;
   }
 
@@ -656,13 +721,49 @@ abstract final class ZarTx16Conversion {
     if (obligation == null) {
       throw const FormatException('تعهد هدف یافت نشد.');
     }
+    return _applyObligationHistory(
+      store: store,
+      obligation: obligation,
+      obligationId: obligationId,
+      before: event,
+    );
+  }
+
+  static BigInt reconstructCurrentRemaining({
+    required ZarAccountingLedgerStore store,
+    required String obligationId,
+  }) {
+    final obligation = store.obligations[obligationId];
+    if (obligation == null) {
+      throw const FormatException('تعهد هدف یافت نشد.');
+    }
+    return _applyObligationHistory(
+      store: store,
+      obligation: obligation,
+      obligationId: obligationId,
+    );
+  }
+
+  static BigInt _applyObligationHistory({
+    required ZarAccountingLedgerStore store,
+    required ZarTradeObligation obligation,
+    required String obligationId,
+    ZarAccountingEvent? before,
+  }) {
     var remaining = BigInt.parse(obligation.originalQuantity);
     for (final prior in store.obligationFulfilments) {
       if (prior.obligationId != obligationId) continue;
-      if (prior.eventId == event.eventId) continue;
-      if (prior.at.toUtc().isAfter(event.effectiveAt.toUtc())) continue;
+      if (before != null && prior.eventId == before.eventId) continue;
       final priorEvent = store.events[prior.eventId];
-      if (priorEvent?.economicType ==
+      if (priorEvent == null) {
+        throw const FormatException(
+          'رویداد تحقق طلب برای بازسازی مانده یافت نشد.',
+        );
+      }
+      if (before != null && !_appliedBefore(prior: priorEvent, target: before)) {
+        continue;
+      }
+      if (priorEvent.economicType ==
           ZarSettlementEconomicType.fxArConversionReceiptReversal) {
         remaining += BigInt.parse(prior.quantity);
       } else {
@@ -674,8 +775,8 @@ abstract final class ZarTx16Conversion {
           ZarSettlementEconomicType.fxArConversionReceiptReversal) {
         continue;
       }
-      if (reverse.eventId == event.eventId) continue;
-      if (reverse.effectiveAt.toUtc().isAfter(event.effectiveAt.toUtc())) {
+      if (before != null && reverse.eventId == before.eventId) continue;
+      if (before != null && !_appliedBefore(prior: reverse, target: before)) {
         continue;
       }
       final hasRestore = store.obligationFulfilments.any(
@@ -705,6 +806,12 @@ abstract final class ZarTx16Conversion {
     required BigInt equivalent,
     required BigInt cash,
   }) {
+    final expectedLines = cash > BigInt.zero ? 3 : 2;
+    if (journal.lines.length != expectedLines) {
+      throw const FormatException(
+        'تعداد سطرهای سند دریافت تبدیل با مجموعه مجاز هم‌خوان نیست.',
+      );
+    }
     var fxDebit = BigInt.zero;
     var arCredit = BigInt.zero;
     var cashDebit = BigInt.zero;
@@ -786,6 +893,11 @@ abstract final class ZarTx16Conversion {
     }
     final fxAccount = store.requireRole(ZarAccountSystemRole.inventoryFx);
     final arAccount = store.requireRole(ZarAccountSystemRole.arControl);
+    if (journal.lines.length != 2) {
+      throw const FormatException(
+        'تعداد سطرهای سند برگشت تبدیل با مجموعه مجاز هم‌خوان نیست.',
+      );
+    }
     var arDebit = BigInt.zero;
     var fxCredit = BigInt.zero;
     var other = false;

@@ -128,7 +128,7 @@ class ZarTx16FivePathQueries {
           '${payload['cashboxId'] ?? ''}' != boxFilter) {
         continue;
       }
-      final String kindFa;
+      String kindFa;
       if (event.economicType ==
           ZarSettlementEconomicType.fxArConversionAgreement) {
         final confirmedReceipt = agreementReceiptIdAsOf(
@@ -147,29 +147,45 @@ class ZarTx16FivePathQueries {
           kindFa = 'توافق مصرف‌شده برگشت‌شده';
         } else if (confirmedReceipt != null) {
           kindFa = 'توافق دریافت‌شده';
+          if (operationalReceipt != null &&
+              operationalReceipt != confirmedReceipt) {
+            kindFa = '$kindFa · مصرف عملیاتی در انتظار تأیید';
+          } else if (operationalReceipt != null &&
+              reversedAsOf(
+                operationalReceipt,
+                scope: ZarAccountingEffectScope.operational,
+              ) &&
+              !reversedAsOf(
+                confirmedReceipt,
+                scope: ZarAccountingEffectScope.confirmed,
+              )) {
+            kindFa = '$kindFa · برگشت عملیاتی در انتظار تأیید';
+          }
         } else if (operationalReceipt != null &&
             reversedAsOf(
               operationalReceipt,
               scope: ZarAccountingEffectScope.operational,
             )) {
-          kindFa = 'توافق مصرف‌شده برگشت‌شده';
+          kindFa = 'توافق در انتظار · برگشت عملیاتی در انتظار تأیید';
         } else if (operationalReceipt != null) {
-          kindFa = 'توافق دریافت‌شده';
+          kindFa = 'توافق در انتظار · مصرف عملیاتی در انتظار تأیید';
         } else {
           kindFa = 'توافق در انتظار';
         }
       } else if (event.economicType ==
           ZarSettlementEconomicType.fxArConversionReceiptReversal) {
-        kindFa = 'برگشت دریافت';
+        kindFa = confirmed ? 'برگشت دریافت قطعی' : 'برگشت دریافت عملیاتی';
       } else if (reversedAsOf(
         event.eventId,
         scope: confirmed
             ? ZarAccountingEffectScope.confirmed
             : ZarAccountingEffectScope.operational,
       )) {
-        kindFa = 'دریافت تأییدشده برگشت‌شده';
+        kindFa = confirmed
+            ? 'دریافت تأییدشده برگشت‌شده'
+            : 'دریافت عملیاتی برگشت‌شده';
       } else {
-        kindFa = 'دریافت تأییدشده';
+        kindFa = confirmed ? 'دریافت تأییدشده' : 'دریافت عملیاتی';
       }
       final line = StringBuffer()
         ..write(kindFa)
@@ -198,6 +214,7 @@ class ZarTx16FivePathQueries {
         if (o.assetIdentity.key != 'currency:TOMAN') continue;
         if (!o.isRecognizedReceivable) continue;
         if (asOfUtc != null && o.openedAt.toUtc().isAfter(asOfUtc)) continue;
+        if (!store.includesEvent(o.eventId, scope)) continue;
         var rem = BigInt.parse(o.originalQuantity);
         for (final f in store.obligationFulfilments) {
           if (f.obligationId != o.obligationId) continue;
@@ -247,6 +264,12 @@ class ZarTx16FivePathQueries {
         if (o.assetIdentity.key != 'currency:TOMAN') continue;
         if (!o.isRecognizedReceivable) continue;
         if (asOfUtc != null && o.openedAt.toUtc().isAfter(asOfUtc)) continue;
+        if (!store.includesEvent(
+          o.eventId,
+          ZarAccountingEffectScope.confirmed,
+        )) {
+          continue;
+        }
         original += BigInt.parse(o.originalQuantity);
       }
       final confirmedRemaining = remainingAsOf(ZarAccountingEffectScope.confirmed);
@@ -276,42 +299,64 @@ class ZarTx16FivePathQueries {
     final operationalValuation = operationalEngine.inventoryValuation(
       asOf: asOfUtc,
     );
+    final fxKeys = <String>{};
     for (final row in confirmedValuation.rows) {
-      if (!ZarTx16Conversion.isNativeFxKey(row.asset.key)) continue;
-      var qty = row.ownedQuantity;
-      var custody = row.custodyQuantity;
+      if (ZarTx16Conversion.isNativeFxKey(row.asset.key)) {
+        fxKeys.add(row.asset.key);
+      }
+    }
+    for (final row in operationalValuation.rows) {
+      if (ZarTx16Conversion.isNativeFxKey(row.asset.key)) {
+        fxKeys.add(row.asset.key);
+      }
+    }
+    for (final key in fxKeys) {
+      ZarInventoryValuationRow? confirmedRow;
+      ZarInventoryValuationRow? operationalRow;
+      for (final row in confirmedValuation.rows) {
+        if (row.asset.key == key) {
+          confirmedRow = row;
+          break;
+        }
+      }
+      for (final row in operationalValuation.rows) {
+        if (row.asset.key == key) {
+          operationalRow = row;
+          break;
+        }
+      }
+      final asset = confirmedRow?.asset ?? operationalRow!.asset;
+      var qty = confirmedRow?.ownedQuantity ?? '0';
+      var custody = confirmedRow?.custodyQuantity ?? '0';
       if (boxFilter.isNotEmpty) {
         qty = store.cashboxQuantity(
           cashboxId: boxFilter,
-          identity: row.asset,
+          identity: asset,
           ownershipFilter: ZarOwnershipKind.owned,
           asOf: asOfUtc,
           scope: ZarAccountingEffectScope.confirmed,
         );
         custody = store.cashboxQuantity(
           cashboxId: boxFilter,
-          identity: row.asset,
+          identity: asset,
           ownershipFilter: ZarOwnershipKind.consignment,
           asOf: asOfUtc,
           scope: ZarAccountingEffectScope.confirmed,
         );
       }
-      String operationalQty = qty;
-      for (final op in operationalValuation.rows) {
-        if (op.asset.key == row.asset.key) {
-          operationalQty = boxFilter.isEmpty
-              ? op.ownedQuantity
-              : store.cashboxQuantity(
-                  cashboxId: boxFilter,
-                  identity: row.asset,
-                  ownershipFilter: ZarOwnershipKind.owned,
-                  asOf: asOfUtc,
-                  scope: ZarAccountingEffectScope.operational,
-                );
-          break;
-        }
+      var operationalQty = operationalRow?.ownedQuantity ?? qty;
+      if (boxFilter.isNotEmpty) {
+        operationalQty = store.cashboxQuantity(
+          cashboxId: boxFilter,
+          identity: asset,
+          ownershipFilter: ZarOwnershipKind.owned,
+          asOf: asOfUtc,
+          scope: ZarAccountingEffectScope.operational,
+        );
+      } else if (operationalRow != null) {
+        operationalQty = operationalRow.ownedQuantity;
       }
-      final label = StringBuffer('${row.asset.key} $qty');
+      final label = StringBuffer('$key $qty');
       if (operationalQty != qty) {
         label.write(' · عملیاتی $operationalQty');
       } else {
@@ -321,8 +366,9 @@ class ZarTx16FivePathQueries {
         label.write(' · امانی $custody');
       }
       if (sensitive) {
-        if (row.carryingAvailable) {
-          label.write(' · بهای تاریخی ${row.carryingCostToman}');
+        final carryingRow = confirmedRow ?? operationalRow;
+        if (carryingRow != null && carryingRow.carryingAvailable) {
+          label.write(' · بهای تاریخی ${carryingRow.carryingCostToman}');
         } else {
           label.write(' · بهای تاریخی ناموجود');
         }
@@ -331,7 +377,7 @@ class ZarTx16FivePathQueries {
         }
         ZarMarketRateQuote? quote;
         for (final q in quotes) {
-          if (q.assetIdentity.key == row.asset.key) {
+          if (q.assetIdentity.key == key) {
             quote = q;
             break;
           }
@@ -349,11 +395,15 @@ class ZarTx16FivePathQueries {
           } on FormatException {
             label.write(' · ارزش بازار ناموجود');
           }
-          if (row.marketValueToman != null) {
-            label.write(' · ارزش بازار فضای کاری ${row.marketValueToman}');
+          if (confirmedRow?.marketValueToman != null) {
+            label.write(
+              ' · ارزش بازار فضای کاری ${confirmedRow!.marketValueToman}',
+            );
           }
-        } else if (row.marketValueToman != null) {
-          label.write(' · ارزش بازار فضای کاری ${row.marketValueToman}');
+        } else if (confirmedRow?.marketValueToman != null) {
+          label.write(
+            ' · ارزش بازار فضای کاری ${confirmedRow!.marketValueToman}',
+          );
         } else {
           try {
             final market = ZarTx16Conversion.exactEquivalentToman(

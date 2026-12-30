@@ -191,15 +191,26 @@ class ZarPostAccountingEvent {
         final fulfilled = original.add(
           ZarExactDecimal.parseSigned('-${remaining.toString()}'),
         );
-        if (fulfilled.unscaled > BigInt.zero) {
+        final reverseRestore =
+            event.economicType ==
+                ZarSettlementEconomicType.fxArConversionReceiptReversal &&
+            fulfilled.unscaled < BigInt.zero;
+        if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
           store.obligationFulfilments.add(
             ZarObligationFulfilment(
               fulfilmentId: zarNewId('ful'),
               obligationId: o.obligationId,
               workspaceId: o.workspaceId,
               eventId: event.eventId,
-              quantity: fulfilled.toString(),
+              quantity: (reverseRestore
+                      ? remaining.add(
+                          ZarExactDecimal.parseSigned('-${original.toString()}'),
+                        )
+                      : fulfilled)
+                  .toString(),
               at: event.effectiveAt,
+              before: original.toString(),
+              after: remaining.toString(),
             ),
           );
         }
@@ -212,15 +223,26 @@ class ZarPostAccountingEvent {
           final fulfilled = before.add(
             ZarExactDecimal.parseSigned('-${after.toString()}'),
           );
-          if (fulfilled.unscaled > BigInt.zero) {
+          final reverseRestore =
+              event.economicType ==
+                  ZarSettlementEconomicType.fxArConversionReceiptReversal &&
+              fulfilled.unscaled < BigInt.zero;
+          if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
             store.obligationFulfilments.add(
               ZarObligationFulfilment(
                 fulfilmentId: zarNewId('ful'),
                 obligationId: o.obligationId,
                 workspaceId: o.workspaceId,
                 eventId: event.eventId,
-                quantity: fulfilled.toString(),
+                quantity: (reverseRestore
+                        ? after.add(
+                            ZarExactDecimal.parseSigned('-${before.toString()}'),
+                          )
+                        : fulfilled)
+                    .toString(),
                 at: event.effectiveAt,
+                before: before.toString(),
+                after: after.toString(),
               ),
             );
           }

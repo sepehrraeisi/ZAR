@@ -1425,4 +1425,204 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 25)),
   );
+
+  test(
+    'equal effectiveAt receipts survive production pull remap and reopen',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r3a1');
+      await drain(h);
+      final ar = arId(h.repo);
+      final first = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: receiptPayload(ar),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a1-recv-1',
+      );
+      expect(first.allowed, isTrue, reason: first.denialFa);
+      await drain(h);
+      final second = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: {
+          ...receiptPayload(ar),
+          'quantity': '100',
+          'equivalentToman': '30000000',
+        },
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a1-recv-2',
+      );
+      expect(second.allowed, isTrue, reason: second.denialFa);
+      await drain(h);
+      expect(h.repo.memoryStore.personReceivableToman(person), BigInt.from(10000000));
+      expect(
+        h.repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        '700',
+      );
+      h.db.close();
+      final reopened = await ZarAccountingSqlite.openUnifiedFile(h.path);
+      final repo = ZarPersistentAccountingRepository(
+        db: reopened,
+        workspaceId: pb!.workspaceId,
+        enqueueOutbox: true,
+      );
+      repo.bootstrapLab(cashboxIds: const [cash], actorId: pb!.userId);
+      repo.rehydrateFromSqlite();
+      expect(repo.memoryStore.personReceivableToman(person), BigInt.from(10000000));
+      final cloud = cloudFor(db: reopened, repo: repo, remote: h.remote);
+      await cloud.loadCompleteSnapshot();
+      expect(cloud.accountingSyncError.value, isNull);
+      repo.rehydrateFromSqlite();
+      expect(repo.memoryStore.personReceivableToman(person), BigInt.from(10000000));
+      expect(
+        repo.memoryStore.cashboxQuantity(
+          cashboxId: cash,
+          identity: ZarAssetIdentity.currency('USD'),
+        ),
+        '700',
+      );
+      reopened.close();
+    },
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+
+  test(
+    'production pull rejects extra conversion journal lines and mutated remaining',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r3a2');
+      await drain(h);
+      final recv = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: receiptPayload(arId(h.repo)),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a2-recv',
+      );
+      expect(recv.allowed, isTrue, reason: recv.denialFa);
+      await drain(h);
+      final before = financialIdentity(h.db, pb!.workspaceId);
+      final snap = await h.remote.fetchAccountingSnapshot();
+      String eventId = '';
+      String journalId = '';
+      List<Object?> lines = const [];
+      for (final raw in (snap['events'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+          eventId = '${map['id'] ?? ''}';
+        }
+      }
+      for (final raw in (snap['journals'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['eventId'] ?? ''}' == eventId) {
+          journalId = '${map['id'] ?? ''}';
+          lines = List<Object?>.from(data['lines'] as List? ?? const []);
+        }
+      }
+      expect(journalId, isNotEmpty);
+      await h.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'journalLines',
+          'journalId': journalId,
+          'lines': [
+            ...lines,
+            {
+              'accountRole': 'ar_control',
+              'debitToman': '10000000',
+              'creditToman': '0',
+              'personId': person,
+            },
+            {
+              'accountRole': 'inventory_fx',
+              'debitToman': '0',
+              'creditToman': '10000000',
+              'personId': person,
+            },
+          ],
+        },
+      );
+      await expectLater(
+        h.remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-r3a2-recv',
+          'economicType': 'fxArConversionReceipt',
+          'effectiveAt': tRecv.toIso8601String(),
+          'payload': receiptPayload(arId(h.repo)),
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await cloud.loadCompleteSnapshot();
+      expect(cloud.accountingSyncError.value, isNotNull);
+      h.repo.rehydrateFromSqlite();
+      expect(financialIdentity(h.db, pb!.workspaceId), before);
+
+      final h2 = await boot('r3a2-rem');
+      await drain(h2);
+      final recv2 = h2.cmds.postTx16(
+        permissions: h2.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: receiptPayload(arId(h2.repo)),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a2-rem-recv',
+      );
+      expect(recv2.allowed, isTrue, reason: recv2.denialFa);
+      await drain(h2);
+      final before2 = financialIdentity(h2.db, pb!.workspaceId);
+      final ar = arId(h2.repo);
+      await h2.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'obligation',
+          'obligationId': ar,
+          'remainingQuantity': '90000000',
+        },
+      );
+      await expectLater(
+        h2.remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h2.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-r3a2-rem-new',
+          'economicType': 'fxArConversionReceipt',
+          'effectiveAt': tLater.toIso8601String(),
+          'payload': receiptPayload(ar),
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final cloud2 = cloudFor(db: h2.db, repo: h2.repo, remote: h2.remote);
+      await cloud2.loadCompleteSnapshot();
+      expect(cloud2.accountingSyncError.value, isNotNull);
+      h2.repo.rehydrateFromSqlite();
+      expect(financialIdentity(h2.db, pb!.workspaceId), before2);
+    },
+    timeout: const Timeout(Duration(minutes: 6)),
+  );
 }
