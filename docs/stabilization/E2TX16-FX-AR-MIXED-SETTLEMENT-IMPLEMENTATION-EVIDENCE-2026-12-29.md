@@ -305,7 +305,7 @@ GitGuardian success was verified independently of the other checks. CI success i
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** pending independent review. Does not complete TX-16. |
+| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction engineering `1798a5c…` is **NOT ACCEPTED** pending independent closure review. Does not complete TX-16. |
 | FX-01 / FX-02 / FX-03 | PARTIAL preserved | E2-D same-identity FX unchanged; TX-16 does not complete FX product IDs |
 | FX-04 | DECISION preserved | Market remains display-only; official FX open |
 | ACC-20 / ACC-21 | DECISION preserved | No official revaluation or recognition-policy change |
@@ -329,7 +329,7 @@ No invented requirement IDs. InitialStatus values unchanged.
 - Live v11 backup drain SKIP is not PASS.
 - PocketBase dedicated TX16-C market-display HTTP witness was **NOT EXECUTED** on original snapshot `4a17180…`. The later correction SHA executed a TX16-C HTTP market books witness. Historical NOT EXECUTED is not rewritten as PASS.
 - Exact-SHA full Flutter previously recorded **1500 PASS / 1 SKIP / 1 FAIL** on C3-R3a; isolated C3 later passed; original required suite **1501 PASS / 1 SKIP**. Historical FAIL is not erased.
-- Independent review `6550810224` found original engineering `4a17180…` **NOT ACCEPTED**. Independent review `6558510101` found R1–R5 correction engineering `1582f10…` **NOT ACCEPTED**. The residual R1a/R3a/R5a correction remains pending independent review. Cursor cannot self-accept.
+- Independent review `6550810224` found original engineering `4a17180…` **NOT ACCEPTED**. Independent review `6558510101` found R1–R5 correction engineering `1582f10…` **NOT ACCEPTED**. Independent review `6559850263` found residual correction engineering `b106ae8…` **NOT ACCEPTED**. The R3a-final / R5a-final correction remains pending independent closure review. Cursor cannot self-accept.
 - C4-D6 / C4-D7 / C4-D8 remain unresolved.
 - E3 remains **NOT STARTED / NOT AUTHORIZED**.
 - GATE-06 remains **OPEN**.
