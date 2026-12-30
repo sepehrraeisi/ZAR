@@ -127,6 +127,10 @@ class ZarCanonicalHomeObligationsProjector {
           decimalAmount: bucket.amount,
           movements: [movement],
         );
+      case ZarAssetType.jewelry:
+        throw const FormatException(
+          'تعهد جواهر در پروژکتور موجودی قدیمی پشتیبانی نشده.',
+        );
     }
   }
 }

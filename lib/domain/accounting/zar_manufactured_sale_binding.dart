@@ -4,6 +4,7 @@ import 'zar_accounting_types.dart';
 import 'zar_asset_identity.dart';
 import 'zar_manufactured_piece.dart';
 import 'zar_manufactured_pricing.dart';
+import 'zar_manufactured_tx14_posting.dart';
 
 /// E2-B4 sale-line binding: sealed catalog + B2 snapshot + owned SID inventory.
 ///
@@ -88,6 +89,14 @@ abstract final class ZarManufacturedSaleBinding {
         preview.taxInclusivePreviewToman != preview.preTaxCommercialToman) {
       throw const FormatException(
         'ملاحظهٔ فروش نمی‌تواند برابر پیش‌نمایش مالیات‌شمول غیرقراردادی باشد.',
+      );
+    }
+    if (ZarManufacturedTx14Posting.enabled) {
+      ZarManufacturedTx14Posting.assertWageAccountReady(store);
+      ZarManufacturedTx14Posting.assertAgreedEqualsSealed(
+        snapshot: pricingSnapshot,
+        postedAmountToman: saleConsiderationToman,
+        sale: true,
       );
     }
 
