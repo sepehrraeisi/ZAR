@@ -81,7 +81,7 @@ This authorization does **not** include AP payment with FX/gold/other assets, di
 | Historical Draft #250 | Draft/unmerged; preserved at `199fe01…` |
 | Historical pins #251–#255 | preserved on their exact existing SHAs |
 
-Historical evidence documentation SHA `af48994d4ef08c6755e2b9becd989ac3987cb94f` and pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f` remain docs-only versus original engineering `4a17180…`. They are not rewritten. The later correction evidence documentation SHA and pointer are docs-only versus correction engineering `1582f10…`. Those documentation SHAs are not recursive engineering CI pins.
+Historical evidence documentation SHA `af48994d4ef08c6755e2b9becd989ac3987cb94f` and pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f` remain docs-only versus original engineering `4a17180…`. They are not rewritten. Correction evidence documentation SHA `d57ab5c81c46edd2695f0f689fa476043ea6716a` is docs-only versus correction engineering `1582f10…`. The later documentation pointer records that evidence SHA. Those documentation SHAs are not recursive engineering CI pins.
 
 ---
 
