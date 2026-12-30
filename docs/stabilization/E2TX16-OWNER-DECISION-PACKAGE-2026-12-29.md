@@ -1,7 +1,7 @@
 # E2-TX-16 — Owner Decision Package (receive-only Toman AR conversion settlement)
 
 **Date:** 2026-12-29  
-**Package status:** **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1–R5 CORRECTIONS.**  
+**Package status:** **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.**  
 **Owner authorization:** TX16-D1=A, D2=A, D3=A, D4=A, D5=B, D6=C + residual rule A, D7=A, D8=A, D9=A, D10=A, D11=A, D12=B, D13=A, D14=A. Historical prepared-only blob `fff9a78e74b22dc04e5e4dc812d69ed3a89c32a8` is preserved as the pre-authorization snapshot.  
 **This document:** owner decision record for TX16-D1 through TX16-D14. It reuses the independently accepted corrected E2-TX-core scope. The owner later approved the recorded selections and authorized bounded DEV implementation only. This remains **not** independent implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
 **Accepted E2-TX-core scope:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`. Independent scope acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
@@ -10,13 +10,13 @@
 **Registry:** 153 IDs; blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` unchanged. TX-16 remains **PLANNED**. FX-01/02/03 remain **PARTIAL**. FX-04 and ACC-20/21 remain **DECISION**. GATE-06 remains **OPEN**.  
 **ECC:** FALLBACK.
 
-The owner approved TX16-D1 through TX16-D14 and authorized bounded DEV implementation of E2-TX-16 only. Original implementation engineering SHA `4a171808fb8020771ba1f76b577dfecc04aa9e2c` remains **NOT ACCEPTED** by independent review `6550810224`. R1–R5 correction engineering SHA `1582f109544187847662034a9df846a9c5c806d1` remains **NOT ACCEPTED** pending independent review of those corrections. E2-H Toman bank/POS/check rails remain unchanged. This is not product acceptance.
+The owner approved TX16-D1 through TX16-D14 and authorized bounded DEV implementation of E2-TX-16 only. Original implementation engineering SHA `4a171808fb8020771ba1f76b577dfecc04aa9e2c` remains **NOT ACCEPTED** by independent review `6550810224`. R1–R5 correction engineering SHA `1582f109544187847662034a9df846a9c5c806d1` remains **NOT ACCEPTED** by independent review `6558510101`. Residual correction engineering SHA `b106ae83a3112d00f536eacc4965842f043928f9` remains **NOT ACCEPTED** pending independent review of residual corrections. E2-H Toman bank/POS/check rails remain unchanged. This is not product acceptance.
 
 ---
 
 ## 1. Real existing behavior in Dart / SQLite / PocketBase
 
-Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce515adcd` shows the following starting behavior. These facts are source observations of the pre-implementation snapshot. Original bounded DEV implementation `4a171808fb8020771ba1f76b577dfecc04aa9e2c` is recorded separately and remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f109544187847662034a9df846a9c5c806d1` is recorded separately and remains **NOT ACCEPTED** pending independent review.
+Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce515adcd` shows the following starting behavior. These facts are source observations of the pre-implementation snapshot. Original bounded DEV implementation `4a171808fb8020771ba1f76b577dfecc04aa9e2c` is recorded separately and remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f109544187847662034a9df846a9c5c806d1` is recorded separately and remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae83a3112d00f536eacc4965842f043928f9` is recorded separately and remains **NOT ACCEPTED** pending independent review.
 
 | Surface | Current behavior |
 | --- | --- |
@@ -27,8 +27,8 @@ Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce51
 | Same-identity native settlement | Accepted C3/D/E/F/G paths receive or deliver the original native identity. Implicit conversion of a native gold/USD obligation into Toman collection is rejected. |
 | E2-D FX buy/sell | Same-identity FX purchase/sale, Toman consideration, exact agreed trade ratio, independent currency cost pools, and display-only market quotes exist. Those are **not** TX-16 conversion settlement. |
 | FX-to-FX | Cross-currency fulfilment is rejected. Direct USD→EUR conversion poster is absent. |
-| Conversion settlement poster | Absent on accepted E2-TX-15 tree `963185a…`. Original bounded DEV implementation `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** pending independent review. |
-| Mixed Toman + USD receipt | Non-operational on the accepted E2-TX-15 tree. Original bounded DEV atomic mixed receipt on `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** pending independent review. |
+| Conversion settlement poster | Absent on accepted E2-TX-15 tree `963185a…`. Original bounded DEV implementation `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae8…` remains **NOT ACCEPTED** pending independent review. |
+| Mixed Toman + USD receipt | Non-operational on the accepted E2-TX-15 tree. Original bounded DEV atomic mixed receipt on `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae8…` remains **NOT ACCEPTED** pending independent review. |
 | Native FX advance / recognized native AR | Blocked. Advances remain Toman-only. |
 | E2-H rails | Toman bank/POS/whole-check posting is independently accepted bounded DEV. FX/gold bank remains deferred (H-D15). |
 | Journals | Toman financial lines exist. Conversion-settlement lineage of agreed rate/time was absent on the accepted E2-TX-15 tree. |
@@ -283,7 +283,7 @@ A later authorized package must prove:
 
 | ID | Register InitialStatus | Current coverage note | This package |
 | --- | --- | --- | --- |
-| TX-16 | PLANNED | Original `4a17180…` NOT ACCEPTED by `6550810224`; R1–R5 correction `1582f10…` NOT ACCEPTED | Still PLANNED; independent review of R1–R5 corrections pending |
+| TX-16 | PLANNED | Original `4a17180…` NOT ACCEPTED by `6550810224`; R1–R5 correction `1582f10…` NOT ACCEPTED by `6558510101`; residual correction `b106ae8…` NOT ACCEPTED | Still PLANNED; independent review of residual corrections pending |
 | TX-15 | PLANNED | Capture-only bounded DEV independently accepted by `6542358749`; shortage unimplemented | Unchanged PLANNED |
 | TX-14 | PLANNED | Bounded DEV independently accepted by `6530202273` | Unchanged PLANNED |
 | FX-01 / FX-02 / FX-03 | PARTIAL | E2-D same-identity FX accepted bounded DEV | Unchanged PARTIAL |
@@ -300,7 +300,7 @@ No product-status upgrade is made from this documentation package.
 ## 9. Remaining limitations and open decisions
 
 - Owner selections TX16-D1…D14 are recorded.
-- Original bounded DEV implementation remains NOT ACCEPTED by review `6550810224`. R1–R5 correction remains NOT ACCEPTED pending independent review.
+- Original bounded DEV implementation remains NOT ACCEPTED by review `6550810224`. R1–R5 correction remains NOT ACCEPTED by review `6558510101`. Residual correction remains NOT ACCEPTED pending independent review.
 - AP payment with FX/gold/other assets remains deferred and not approvable here.
 - FX-to-FX, native advances, native recognized FX AR/AP, FX bank, coin/silver/jewelry conversion remain deferred.
 - FX-04 and ACC-20/21 remain DECISION.
@@ -317,10 +317,10 @@ No product-status upgrade is made from this documentation package.
 
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF R1–R5 CORRECTIONS.**  
+**STOP: E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT REVIEW OF RESIDUAL CORRECTIONS.**  
 **STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next permitted action: independent review of exact E2-TX-16 R1–R5 correction engineering SHA `1582f109544187847662034a9df846a9c5c806d1` and evidence. Original review `6550810224` remains NOT ACCEPTED for `4a17180…`. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent review of exact E2-TX-16 residual correction engineering SHA `b106ae83a3112d00f536eacc4965842f043928f9` and evidence. Original review `6550810224` remains NOT ACCEPTED for `4a17180…`. R1–R5 review `6558510101` remains NOT ACCEPTED for `1582f10…`. Do not merge. Do not claim production readiness. Do not self-accept.
