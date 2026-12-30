@@ -298,6 +298,30 @@ class QuickAddDraft {
     this.deliveredQuantity,
     this.settledToman,
     this.operationIdentity,
+    this.meltedLotId,
+    this.silverFinenessConfirmed = false,
+    this.silverConfirmedFineness,
+    this.jewelryPieceId,
+    this.jewelryMetalNetGrams,
+    this.jewelryStoneCarats,
+    this.jewelryMetalFineness,
+    this.jewelrySerial,
+    this.jewelryCertificate,
+    this.jewelrySku,
+    this.jewelryCustody = false,
+    this.manufacturedPieceId,
+    this.manufacturedPricingSnapshotId,
+    this.manufacturedSnapshotFingerprint,
+    this.manufacturedIdentityKey,
+    this.manufacturedWorkspaceId,
+    this.manufacturedAgreedConsiderationToman,
+    this.tx16ObligationId,
+    this.tx16AgreedRateToman,
+    this.tx16AgreedRateAt,
+    this.tx16EquivalentToman,
+    this.tx16TomanCashAmount,
+    this.tx16AgreementEventId,
+    this.tx16ConfirmReceipt = false,
   });
 
   final String operation;
@@ -330,6 +354,49 @@ class QuickAddDraft {
 
   /// Stable identity for retry after a failed/ambiguous compound post.
   final String? operationIdentity;
+
+  /// Explicit verified melted lot for sale delivery. Never inferred.
+  final String? meltedLotId;
+
+  /// Visible 925 prefill is allowed; posting requires explicit confirmation.
+  final bool silverFinenessConfirmed;
+
+  /// Exact fineness identity that was confirmed. A later edit must reconfirm.
+  final String? silverConfirmedFineness;
+
+  final String? jewelryPieceId;
+  final String? jewelryMetalNetGrams;
+  final String? jewelryStoneCarats;
+  final String? jewelryMetalFineness;
+  final String? jewelrySerial;
+  final String? jewelryCertificate;
+  final String? jewelrySku;
+  final bool jewelryCustody;
+
+  /// Exact manufactured piece confirmed by the user.
+  final String? manufacturedPieceId;
+
+  /// Exact B2 snapshot ID shown and confirmed before posting.
+  final String? manufacturedPricingSnapshotId;
+
+  /// Immutable commercial fingerprint of the confirmed snapshot.
+  final String? manufacturedSnapshotFingerprint;
+
+  /// Bound `mgold:piece:` identity confirmed with the snapshot.
+  final String? manufacturedIdentityKey;
+
+  /// Workspace confirmed with the snapshot.
+  final String? manufacturedWorkspaceId;
+
+  /// Integer Toman consideration confirmed by the user.
+  final String? manufacturedAgreedConsiderationToman;
+  final String? tx16ObligationId;
+  final String? tx16AgreedRateToman;
+  final String? tx16AgreedRateAt;
+  final String? tx16EquivalentToman;
+  final String? tx16TomanCashAmount;
+  final String? tx16AgreementEventId;
+  final bool tx16ConfirmReceipt;
 }
 
 String formatJalaliDate(Jalali date) =>
@@ -1393,6 +1460,11 @@ class PersonDetailScreen extends StatelessWidget {
     this.onQuickEntry,
     this.financialUnavailable = false,
     this.clock,
+    this.fxPersonFa,
+    this.coinPersonFa,
+    this.silverPersonFa,
+    this.jewelryPersonFa,
+    this.bankPosCheckFa,
   });
 
   final AppPerson person;
@@ -1409,6 +1481,11 @@ class PersonDetailScreen extends StatelessWidget {
   final VoidCallback? onQuickEntry;
   final bool financialUnavailable;
   final DateTime Function()? clock;
+  final String? fxPersonFa;
+  final String? coinPersonFa;
+  final String? silverPersonFa;
+  final String? jewelryPersonFa;
+  final String? bankPosCheckFa;
 
   DateTime get _now => clock?.call() ?? DateTime.now();
 
@@ -1454,6 +1531,76 @@ class PersonDetailScreen extends StatelessWidget {
               onTapBucket: ledger == null
                   ? null
                   : (bucket) => _showBalanceProvenance(context, bucket),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((fxPersonFa ?? '').trim().isNotEmpty &&
+              fxPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده ارزی شخص',
+              children: [
+                Text(
+                  fxPersonFa!,
+                  key: const ValueKey('person-fx-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((coinPersonFa ?? '').trim().isNotEmpty &&
+              coinPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده سکه شخص',
+              children: [
+                Text(
+                  coinPersonFa!,
+                  key: const ValueKey('person-coin-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((silverPersonFa ?? '').trim().isNotEmpty &&
+              silverPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده نقره شخص',
+              children: [
+                Text(
+                  silverPersonFa!,
+                  key: const ValueKey('person-silver-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((jewelryPersonFa ?? '').trim().isNotEmpty &&
+              jewelryPersonFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'مانده جواهر شخص',
+              children: [
+                Text(
+                  jewelryPersonFa!,
+                  key: const ValueKey('person-jewelry-canonical'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
+          if ((bankPosCheckFa ?? '').trim().isNotEmpty &&
+              bankPosCheckFa!.trim() != 'ناموجود') ...[
+            _customerCard(
+              context,
+              title: 'طلب و چک شخص',
+              children: [
+                Text(
+                  bankPosCheckFa!,
+                  key: const ValueKey('person-bank-pos-check'),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
           ],
@@ -1716,6 +1863,7 @@ class PersonDetailScreen extends StatelessWidget {
       ),
       ZarAssetType.silver => (amount: formatted, unit: 'گرم نقره'),
       ZarAssetType.coin => (amount: formatted, unit: 'عدد'),
+      ZarAssetType.jewelry => (amount: formatted, unit: 'قطعه'),
     };
   }
 
@@ -1733,6 +1881,8 @@ class PersonDetailScreen extends StatelessWidget {
             ? 'نقره عیار نامشخص'
             : 'نقره عیار ${toPersianNumberText(bucket.silverFineness ?? zarDefaultSilverFineness)}',
       ZarAssetType.coin => bucket.displayName ?? 'سکه',
+      ZarAssetType.jewelry =>
+        'جواهر ${bucket.displayName ?? ''}'.trim(),
     };
   }
 
@@ -4269,6 +4419,7 @@ String _shareBucketLine(ZarCustomerBalanceAssetBucket bucket) {
     ZarAssetType.silver =>
       'گرم نقره $amount — عیار ${toPersianNumberText(bucket.silverFineness ?? zarDefaultSilverFineness)}',
     ZarAssetType.coin => 'عدد $amount — ${bucket.displayName ?? 'سکه'}',
+    ZarAssetType.jewelry => 'قطعه $amount — ${bucket.displayName ?? 'جواهر'}',
   };
 }
 
