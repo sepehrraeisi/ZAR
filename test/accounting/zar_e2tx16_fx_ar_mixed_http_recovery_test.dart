@@ -1625,4 +1625,196 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 6)),
   );
+
+  test(
+    'production pull rejects mutated ordinary fulfilment and mixed cashbox identity',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('r3a2c');
+      await drain(h);
+      final ar = arId(h.repo);
+      final first = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: receiptPayload(ar),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a2c-recv-1',
+      );
+      expect(first.allowed, isTrue, reason: first.denialFa);
+      final second = h.cmds.postTx16(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: {
+          ...receiptPayload(ar),
+          'quantity': '100',
+          'equivalentToman': '30000000',
+        },
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a2c-recv-2',
+      );
+      expect(second.allowed, isTrue, reason: second.denialFa);
+      final collect = h.cmds.postCollection(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        personId: person,
+        cashboxId: cash,
+        amountToman: BigInt.from(5000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater,
+        obligationId: ar,
+        idempotencyKey: 'tx16-r3a2c-collect',
+      );
+      expect(collect.allowed, isTrue, reason: collect.denialFa);
+      await drain(h);
+      final before = financialIdentity(h.db, pb!.workspaceId);
+      final snap = await h.remote.fetchAccountingSnapshot();
+      String fulfilmentId = '';
+      for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['quantity'] ?? ''}' == '5000000') {
+          fulfilmentId = '${map['id'] ?? ''}';
+        }
+      }
+      expect(fulfilmentId, isNotEmpty);
+      await h.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'fulfilment',
+          'fulfilmentId': fulfilmentId,
+          'quantity': '1000000',
+          'after': '9000000',
+        },
+      );
+      await h.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'obligation',
+          'obligationId': ar,
+          'remainingQuantity': '9000000',
+        },
+      );
+      await expectLater(
+        h.remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-r3a2c-collect',
+          'economicType': 'collection',
+          'effectiveAt': tLater.toIso8601String(),
+          'payload': {
+            'personId': person,
+            'cashboxId': cash,
+            'amountToman': '5000000',
+            'obligationId': ar,
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-r3a2c-overcollect',
+          'economicType': 'fxArConversionReceipt',
+          'effectiveAt': tLater.add(const Duration(minutes: 1)).toIso8601String(),
+          'payload': {
+            ...receiptPayload(ar),
+            'quantity': '30',
+            'equivalentToman': '9000000',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final cloud = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await cloud.loadCompleteSnapshot();
+      expect(cloud.accountingSyncError.value, isNotNull);
+      h.repo.rehydrateFromSqlite();
+      expect(financialIdentity(h.db, pb!.workspaceId), before);
+
+      final h2 = await boot('r3a2c-mixed');
+      await drain(h2);
+      final mixed = h2.cmds.postTx16(
+        permissions: h2.owner,
+        workspaceId: pb!.workspaceId,
+        actorId: pb!.userId,
+        economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+        payload: receiptPayload(arId(h2.repo), cashPart: '10000000'),
+        effectiveAt: tRecv,
+        idempotencyKey: 'tx16-r3a2c-mixed',
+      );
+      expect(mixed.allowed, isTrue, reason: mixed.denialFa);
+      await drain(h2);
+      final beforeMixed = financialIdentity(h2.db, pb!.workspaceId);
+      final mixedSnap = await h2.remote.fetchAccountingSnapshot();
+      String eventId = '';
+      String journalId = '';
+      List<Object?> lines = const [];
+      for (final raw in (mixedSnap['events'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+          eventId = '${map['id'] ?? ''}';
+        }
+      }
+      for (final raw in (mixedSnap['journals'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['eventId'] ?? ''}' == eventId) {
+          journalId = '${map['id'] ?? ''}';
+          lines = List<Object?>.from(data['lines'] as List? ?? const []);
+        }
+      }
+      expect(journalId, isNotEmpty);
+      await h2.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'journalLines',
+          'journalId': journalId,
+          'lines': [
+            for (final raw in lines)
+              () {
+                final line = Map<String, Object?>.from(raw as Map);
+                if ('${line['accountRole'] ?? ''}'.startsWith('cashbox:')) {
+                  line['cashboxId'] = 'vault';
+                }
+                return line;
+              }(),
+          ],
+        },
+      );
+      await expectLater(
+        h2.remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        h2.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-r3a2c-mixed',
+          'economicType': 'fxArConversionReceipt',
+          'effectiveAt': tRecv.toIso8601String(),
+          'payload': receiptPayload(arId(h2.repo), cashPart: '10000000'),
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final cloud2 = cloudFor(db: h2.db, repo: h2.repo, remote: h2.remote);
+      await cloud2.loadCompleteSnapshot();
+      expect(cloud2.accountingSyncError.value, isNotNull);
+      h2.repo.rehydrateFromSqlite();
+      expect(financialIdentity(h2.db, pb!.workspaceId), beforeMixed);
+    },
+    timeout: const Timeout(Duration(minutes: 8)),
+  );
 }

@@ -371,6 +371,14 @@ class ZarPersistentAccountingRepository {
       }
       if (receipts.any((r) => !r.replayed)) {
         _c3Binder().assertPostCommitInvariants(store: store);
+        final tx16Touched = store.events.values.any(
+          (event) => ZarTx16Conversion.isType(event.economicType),
+        );
+        if (tx16Touched) {
+          final durable = ZarAccountingLedgerStore(workspaceId: workspaceId);
+          db.hydrateInto(durable);
+          ZarTx16Conversion.assertSnapshotIntegrity(durable);
+        }
       }
       db.rawDatabase.execute('COMMIT');
       return receipts;

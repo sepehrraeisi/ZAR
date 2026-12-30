@@ -1478,6 +1478,24 @@ function zarAccountingBuildCollection(
       );
     }
   }
+  if (targetId) {
+    const helpers = zarAccountingTx16Helpers();
+    if (
+      zarAcctTx16.zarTx16ObligationTouchedByConversion(
+        app,
+        workspaceId,
+        helpers,
+        targetId,
+      )
+    ) {
+      zarAcctTx16.zarTx16AssertCurrentObligationState(
+        app,
+        workspaceId,
+        helpers,
+        targetId,
+      );
+    }
+  }
   return {
     journals: [
       {
@@ -4397,6 +4415,16 @@ function post(e) {
         zarAccountingTx16Helpers(),
       );
     }
+    if (
+      String(storedReplay.economicType || '') === 'collection' ||
+      zarAcctTx16.zarTx16IsType(String(storedReplay.economicType || ''))
+    ) {
+      zarAcctTx16.zarTx16AssertSnapshotIntegrity(
+        app,
+        workspaceId,
+        zarAccountingTx16Helpers(),
+      );
+    }
     return e.json(200, {
       replayed: true,
       eventId: existing.id,
@@ -4555,6 +4583,11 @@ function post(e) {
       });
       receipt.set('revision', 1);
       txApp.save(receipt);
+      zarAcctTx16.zarTx16AssertSnapshotIntegrity(
+        txApp,
+        workspaceId,
+        zarAccountingTx16Helpers(),
+      );
     });
   } catch (err) {
     // Concurrent insert / unique race / retry after commit: resolve via key lookup.
@@ -4579,6 +4612,16 @@ function post(e) {
               app,
               workspaceId,
               { row: prior, data: storedRace },
+              zarAccountingTx16Helpers(),
+            );
+          }
+          if (
+            String(storedRace.economicType || '') === 'collection' ||
+            zarAcctTx16.zarTx16IsType(String(storedRace.economicType || ''))
+          ) {
+            zarAcctTx16.zarTx16AssertSnapshotIntegrity(
+              app,
+              workspaceId,
               zarAccountingTx16Helpers(),
             );
           }
@@ -5635,6 +5678,29 @@ function injectCorruption(e) {
       throw new BadRequestError('lines required.');
     }
     row.set('data', data);
+    e.app.save(row);
+    return e.json(200, { injected: true, kind: kind, id: row.id });
+  }
+  if (kind === 'eventCreatedAt') {
+    const eventId = String(body.eventId || '').trim();
+    const createdAt = String(body.createdAt || '').trim();
+    if (!eventId || !createdAt) {
+      throw new BadRequestError('eventId and createdAt required.');
+    }
+    let row;
+    try {
+      row = e.app.findRecordById('zar_accounting_events', eventId);
+    } catch (_) {
+      row = null;
+    }
+    if (!row || row.get('workspace') !== workspaceId) {
+      throw new BadRequestError('event not found in workspace.');
+    }
+    const data = zarAccountingPlainData(row.get('data'));
+    data.createdAt = createdAt;
+    row.set('data', data);
+    const rev = Number(row.get('revision') || 1);
+    row.set('revision', rev + 1);
     e.app.save(row);
     return e.json(200, { injected: true, kind: kind, id: row.id });
   }

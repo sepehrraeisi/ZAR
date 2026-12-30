@@ -99,6 +99,17 @@ class ZarPostAccountingEvent {
         }
         ZarTx16Conversion.requirePersistedIntegrity(store, event);
       }
+      final replayObligation =
+          '${storedPayload['obligationId'] ?? command.payload['obligationId'] ?? ''}'
+              .trim();
+      if (event.economicType == ZarSettlementEconomicType.collection &&
+          replayObligation.isNotEmpty &&
+          ZarTx16Conversion.obligationTouchedByConversion(
+            store: store,
+            obligationId: replayObligation,
+          )) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
+      }
       return ZarPostingReceipt(
         event: event,
         journals: store.journals.values
@@ -1068,6 +1079,15 @@ class ZarPostAccountingEvent {
     if (!target.isRecognizedReceivable) {
       throw const FormatException(
         'وصول فقط روی حساب دریافتنی شناسایی‌شده مجاز است.',
+      );
+    }
+    if (ZarTx16Conversion.obligationTouchedByConversion(
+      store: store,
+      obligationId: target.obligationId,
+    )) {
+      ZarTx16Conversion.assertCurrentObligationState(
+        store: store,
+        obligationId: target.obligationId,
       );
     }
     final remaining = BigInt.parse(target.remainingQuantity);

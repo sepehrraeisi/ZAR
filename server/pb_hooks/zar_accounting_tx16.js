@@ -784,12 +784,279 @@ function zarTx16CreatedAt(data, message) {
   return created;
 }
 
-function zarTx16AppliedBefore(priorData, targetData) {
-  const priorCreated = new Date(zarTx16CreatedAt(priorData)).getTime();
-  const targetCreated = new Date(zarTx16CreatedAt(targetData)).getTime();
-  if (priorCreated < targetCreated) return true;
-  if (priorCreated > targetCreated) return false;
-  throw new BadRequestError('conversion causal order cannot be proven.');
+function zarTx16CreatedAtMillis(data, message) {
+  return new Date(zarTx16CreatedAt(data, message)).getTime();
+}
+
+function zarTx16ObligationTouchedByConversion(app, workspaceId, helpers, obligationId) {
+  const events = zarTx16RequireCompleteList(
+    helpers.list(app, 'zar_accounting_events', workspaceId),
+    'event',
+  );
+  for (const row of events) {
+    const data = helpers.plain(row.data || row);
+    const type = String(data.economicType || '');
+    if (!zarTx16IsType(type)) continue;
+    const payload = data.payload || {};
+    if (String(payload.obligationId || '').trim() === String(obligationId)) {
+      return true;
+    }
+    if (type === 'fxArConversionReceiptReversal') {
+      const original = zarTx16FindEvent(
+        app,
+        workspaceId,
+        String(payload.originalEventId || ''),
+        helpers.plain,
+      );
+      const originalObligation = original
+        ? String((original.data.payload || {}).obligationId || '').trim()
+        : '';
+      if (originalObligation === String(obligationId)) return true;
+    }
+  }
+  return false;
+}
+
+function zarTx16OrderLinkedFulfilments(items, openedRaw, helpers) {
+  const seenEvents = {};
+  for (const item of items) {
+    const eventId = String(item.data.eventId || '');
+    if (!eventId || seenEvents[eventId]) {
+      throw new BadRequestError('conversion fulfilment event uniqueness mismatch.');
+    }
+    seenEvents[eventId] = true;
+  }
+  let chainComplete = items.length > 0;
+  for (const item of items) {
+    const before = String(item.data.before == null ? '' : item.data.before).trim();
+    const after = String(item.data.after == null ? '' : item.data.after).trim();
+    if (!before || !after) chainComplete = false;
+  }
+  if (chainComplete) {
+    const unused = items.slice();
+    const ordered = [];
+    let current = helpers.math.zarAcctNormalizeIntString(openedRaw, 'original');
+    while (unused.length) {
+      const matches = [];
+      for (let i = 0; i < unused.length; i++) {
+        const before = helpers.math.zarAcctNormalizeIntString(
+          unused[i].data.before,
+          'before',
+        );
+        if (before === current) matches.push(i);
+      }
+      if (matches.length === 0) {
+        throw new BadRequestError('conversion causal order cannot be proven.');
+      }
+      let chosenIndex = matches[0];
+      if (matches.length > 1) {
+        let bestCreated = zarTx16CreatedAtMillis(unused[matches[0]].prior.data);
+        let tied = false;
+        for (let m = 1; m < matches.length; m++) {
+          const created = zarTx16CreatedAtMillis(unused[matches[m]].prior.data);
+          if (created < bestCreated) {
+            bestCreated = created;
+            chosenIndex = matches[m];
+            tied = false;
+          } else if (created === bestCreated) {
+            tied = true;
+          }
+        }
+        if (tied) {
+          throw new BadRequestError('conversion causal order cannot be proven.');
+        }
+      }
+      const chosen = unused.splice(chosenIndex, 1)[0];
+      const qty = helpers.math.zarAcctNormalizeIntString(
+        chosen.data.quantity || 0,
+        'fulfilment',
+      );
+      const after = helpers.math.zarAcctNormalizeIntString(chosen.data.after, 'after');
+      const expected =
+        chosen.prior.data.economicType === 'fxArConversionReceiptReversal'
+          ? helpers.math.zarAcctAddIntString(current, qty)
+          : helpers.math.zarAcctSubIntString(current, qty);
+      if (after !== expected) {
+        throw new BadRequestError('conversion fulfilment before/after mismatch.');
+      }
+      current = after;
+      ordered.push(chosen);
+    }
+    return ordered;
+  }
+  const ordered = items.slice();
+  ordered.sort((left, right) => {
+    const leftCreated = zarTx16CreatedAtMillis(left.prior.data);
+    const rightCreated = zarTx16CreatedAtMillis(right.prior.data);
+    if (leftCreated < rightCreated) return -1;
+    if (leftCreated > rightCreated) return 1;
+    return 0;
+  });
+  for (let i = 1; i < ordered.length; i++) {
+    if (
+      zarTx16CreatedAtMillis(ordered[i - 1].prior.data) ===
+      zarTx16CreatedAtMillis(ordered[i].prior.data)
+    ) {
+      throw new BadRequestError('conversion causal order cannot be proven.');
+    }
+  }
+  return ordered;
+}
+
+function zarTx16RequireLinkedFulfilmentLineage(
+  app,
+  workspaceId,
+  helpers,
+  item,
+  obligationId,
+  personId,
+) {
+  const data = item.data;
+  const prior = item.prior;
+  const type = String(prior.data.economicType || '');
+  const payload = prior.data.payload || {};
+  const qty = helpers.math.zarAcctNormalizeIntString(data.quantity || 0, 'fulfilment');
+  if (String(data.obligationId || '') !== String(obligationId)) {
+    throw new BadRequestError('linked fulfilment obligation mismatch.');
+  }
+  if (String(data.eventId || '') !== String(item.eventId || '')) {
+    throw new BadRequestError('linked fulfilment event mismatch.');
+  }
+  zarTx16RequirePersistedInstant(
+    data.at,
+    prior.data.effectiveAt,
+    'linked fulfilment time mismatch.',
+  );
+  if (type === 'fxArConversionReceipt') {
+    const equivalent = zarTx16MatchingEquivalent(helpers.math, payload);
+    const cash = zarTx16OptionalCash(helpers.math, payload.tomanCashAmount);
+    if (qty !== helpers.math.zarAcctAddIntString(equivalent, cash)) {
+      throw new BadRequestError('linked conversion receipt fulfilment quantity mismatch.');
+    }
+    if (String(payload.obligationId || '') !== String(obligationId)) {
+      throw new BadRequestError('linked conversion receipt obligation mismatch.');
+    }
+    if (String(payload.personId || '') !== String(personId)) {
+      throw new BadRequestError('linked conversion receipt person mismatch.');
+    }
+    return;
+  }
+  if (type === 'fxArConversionReceiptReversal') {
+    const original = zarTx16FindEvent(
+      app,
+      workspaceId,
+      String(payload.originalEventId || ''),
+      helpers.plain,
+    );
+    if (!original || original.data.economicType !== 'fxArConversionReceipt') {
+      throw new BadRequestError('linked conversion reverse original missing.');
+    }
+    const originalPayload = original.data.payload || {};
+    const equivalent = zarTx16MatchingEquivalent(helpers.math, originalPayload);
+    if (qty !== equivalent) {
+      throw new BadRequestError('linked conversion reverse fulfilment quantity mismatch.');
+    }
+    if (String(originalPayload.obligationId || '') !== String(obligationId)) {
+      throw new BadRequestError('linked conversion reverse obligation mismatch.');
+    }
+    return;
+  }
+  if (type !== 'collection') {
+    throw new BadRequestError('unsupported fulfilment type on conversion receivable.');
+  }
+  const amount = helpers.math.zarAcctNormalizeIntString(
+    payload.amountToman || 0,
+    'collection',
+  );
+  if (qty !== amount) {
+    throw new BadRequestError('ordinary collection fulfilment quantity mismatch.');
+  }
+  if (String(payload.personId || '') !== String(personId)) {
+    throw new BadRequestError('ordinary collection person mismatch.');
+  }
+  const payloadObligation = String(payload.obligationId || '').trim();
+  if (payloadObligation && payloadObligation !== String(obligationId)) {
+    throw new BadRequestError('ordinary collection obligation mismatch.');
+  }
+  const cashboxId = String(payload.cashboxId || '').trim();
+  if (!cashboxId) {
+    throw new BadRequestError('ordinary collection cashbox missing.');
+  }
+  const eventId = String(data.eventId || '');
+  const journals = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_journals',
+    eventId,
+  );
+  const movements = zarTx16RowsForEvent(
+    app,
+    workspaceId,
+    helpers,
+    'zar_accounting_movements',
+    eventId,
+  );
+  if (journals.length !== 1) {
+    throw new BadRequestError('ordinary collection journal missing.');
+  }
+  const journal = helpers.plain(journals[0].data || journals[0]);
+  zarTx16RequirePersistedInstant(
+    journal.effectiveAt,
+    prior.data.effectiveAt,
+    'ordinary collection journal date mismatch.',
+  );
+  const lines = journal.lines || [];
+  if (lines.length !== 2) {
+    throw new BadRequestError('ordinary collection journal line count mismatch.');
+  }
+  let cashDebit = '0';
+  let arCredit = '0';
+  let cashLines = 0;
+  let arLines = 0;
+  for (const line of lines) {
+    const role = String(line.accountRole || '');
+    const debit = helpers.math.zarAcctNormalizeIntString(line.debitToman || 0, 'debit');
+    const credit = helpers.math.zarAcctNormalizeIntString(line.creditToman || 0, 'credit');
+    if (role === 'cashbox:' + cashboxId) {
+      cashLines += 1;
+      if (String(line.cashboxId || line.cashbox_id || '').trim() !== cashboxId) {
+        throw new BadRequestError('ordinary collection journal cashbox mismatch.');
+      }
+      if (debit !== amount || credit !== '0') {
+        throw new BadRequestError('ordinary collection journal direction mismatch.');
+      }
+      cashDebit = debit;
+    } else if (role === 'ar_control') {
+      arLines += 1;
+      if (credit !== amount || debit !== '0') {
+        throw new BadRequestError('ordinary collection journal direction mismatch.');
+      }
+      arCredit = credit;
+    } else {
+      throw new BadRequestError('ordinary collection journal role mismatch.');
+    }
+    if (String(line.personId || '').trim() !== String(personId)) {
+      throw new BadRequestError('ordinary collection journal person mismatch.');
+    }
+  }
+  if (cashLines !== 1 || arLines !== 1 || cashDebit !== amount || arCredit !== amount) {
+    throw new BadRequestError('ordinary collection journal mismatch.');
+  }
+  if (
+    movements.length !== 1 ||
+    String((movements[0].data || movements[0]).assetIdentityKey || '') !== 'currency:TOMAN' ||
+    String((movements[0].data || movements[0]).quantityDelta || '') !== amount ||
+    String((movements[0].data || movements[0]).cashboxId || '') !== cashboxId ||
+    String((movements[0].data || movements[0]).ownership || '') !== 'owned'
+  ) {
+    throw new BadRequestError('ordinary collection cash movement mismatch.');
+  }
+  zarTx16RequirePersistedInstant(
+    (movements[0].data || movements[0]).effectiveAt,
+    prior.data.effectiveAt,
+    'ordinary collection movement date mismatch.',
+  );
 }
 
 function zarTx16RequireLineAccount(line, role, helpers) {
@@ -831,23 +1098,49 @@ function zarTx16ApplyObligationHistory(
     if (!target) {
       throw new BadRequestError('conversion target event missing for remaining reconstruction.');
     }
-    zarTx16CreatedAt(target.data);
   }
   const rows = zarTx16RequireCompleteList(
     helpers.list(app, 'zar_accounting_fulfilments', workspaceId),
     'fulfilment',
   );
+  const linked = [];
   for (const row of rows) {
     const data = helpers.plain(row.data || row);
     if (String(data.obligationId || '') !== String(obligationId)) continue;
-    if (beforeEventId && String(data.eventId || '') === String(beforeEventId)) continue;
     const prior = zarTx16FindEvent(app, workspaceId, String(data.eventId || ''), helpers.plain);
     if (!prior) {
       throw new BadRequestError('fulfilment event missing for remaining reconstruction.');
     }
-    if (target && !zarTx16AppliedBefore(prior.data, target.data)) continue;
-    const qty = helpers.math.zarAcctNormalizeIntString(data.quantity || 0, 'fulfilment');
-    if (prior.data.economicType === 'fxArConversionReceiptReversal') {
+    linked.push({
+      data: data,
+      prior: prior,
+      eventId: String(data.eventId || ''),
+    });
+  }
+  const touched = zarTx16ObligationTouchedByConversion(
+    app,
+    workspaceId,
+    helpers,
+    obligationId,
+  );
+  if (touched) {
+    const personId = String(obl.personId || '');
+    for (const item of linked) {
+      zarTx16RequireLinkedFulfilmentLineage(
+        app,
+        workspaceId,
+        helpers,
+        item,
+        obligationId,
+        personId,
+      );
+    }
+  }
+  const ordered = zarTx16OrderLinkedFulfilments(linked, openedRaw, helpers);
+  for (const item of ordered) {
+    if (beforeEventId && item.eventId === String(beforeEventId)) break;
+    const qty = helpers.math.zarAcctNormalizeIntString(item.data.quantity || 0, 'fulfilment');
+    if (item.prior.data.economicType === 'fxArConversionReceiptReversal') {
       remaining = helpers.math.zarAcctAddIntString(remaining, qty);
     } else {
       remaining = helpers.math.zarAcctSubIntString(remaining, qty);
@@ -1060,6 +1353,9 @@ function zarTx16RequirePersistedConversionIntegrity(
         arCredit = credit;
       } else if (role === 'cashbox:' + cashboxId) {
         cashLines += 1;
+        if (String(line.cashboxId || line.cashbox_id || '').trim() !== cashboxId) {
+          throw new BadRequestError('conversion receipt journal cashbox mismatch.');
+        }
         if (cash === '0' || debit === '0' || credit !== '0' || debit !== cash) {
           throw new BadRequestError('conversion receipt journal direction mismatch.');
         }
@@ -1285,11 +1581,31 @@ function zarTx16RequirePersistedConversionIntegrity(
   }
 }
 
+function zarTx16WorkspaceHasConversionLineage(app, workspaceId, helpers, events) {
+  for (const row of events) {
+    const data = helpers.plain(row.data || row);
+    if (zarTx16IsType(String(data.economicType || ''))) return true;
+    if (zarTx16LooksLikeConversion(data)) return true;
+  }
+  const journals = zarTx16RequireCompleteList(
+    helpers.list(app, 'zar_accounting_journals', workspaceId),
+    'journal',
+  );
+  for (const row of journals) {
+    const data = helpers.plain(row.data || row);
+    if (zarTx16LooksLikeConversionJournal(data.documentNumber)) return true;
+  }
+  return false;
+}
+
 function zarTx16AssertSnapshotIntegrity(app, workspaceId, helpers) {
   const events = zarTx16RequireCompleteList(
     helpers.list(app, 'zar_accounting_events', workspaceId),
     'event',
   );
+  if (!zarTx16WorkspaceHasConversionLineage(app, workspaceId, helpers, events)) {
+    return;
+  }
   for (const row of events) {
     const data = helpers.plain(row.data || row);
     zarTx16RequirePersistedConversionIntegrity(
@@ -1338,4 +1654,6 @@ module.exports = {
   zarTx16BuildEffects,
   zarTx16RequirePersistedConversionIntegrity,
   zarTx16AssertSnapshotIntegrity,
+  zarTx16ObligationTouchedByConversion,
+  zarTx16AssertCurrentObligationState,
 };

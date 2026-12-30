@@ -3396,4 +3396,521 @@ void main() {
     expect(restrictedSnap.textFa.contains('بهای تاریخی'), isFalse);
     expect(restrictedSnap.textFa.contains('ارزش بازار'), isFalse);
   });
+
+  test('TX16-R3a-final-c1 equal createdAt reconstructs causal remaining', () async {
+    final dir = await Directory.systemTemp.createTemp('tx16-r3a1c-');
+    addTearDown(() {
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // Windows may keep the SQLite handle until process teardown.
+      }
+    });
+    final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+    var h = await boot(path: path);
+    await seedOpening(h);
+    final obligationId = arId(h.repo);
+    final first = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: obligationId),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-recv-1',
+    );
+    expect(first.allowed, isTrue, reason: first.denialFa);
+    final second = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: obligationId,
+          qty: '100',
+          equivalent: '30000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-recv-2',
+    );
+    expect(second.allowed, isTrue, reason: second.denialFa);
+    const tied = '2026-12-29T10:00:00.000Z';
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET created_at = ? WHERE event_id IN (?, ?)',
+      [tied, first.value!.event.eventId, second.value!.event.eventId],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(ar(h.repo), BigInt.from(10000000));
+    expect(usdQty(h.repo), '700');
+    expect(carrying(h.repo), BigInt.from(130000000));
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+    final replay1 = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: obligationId),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-recv-1',
+    );
+    expect(replay1.allowed, isTrue, reason: replay1.denialFa);
+    expect(replay1.value!.replayed, isTrue);
+    final replay2 = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: obligationId,
+          qty: '100',
+          equivalent: '30000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-recv-2',
+    );
+    expect(replay2.allowed, isTrue, reason: replay2.denialFa);
+    expect(replay2.value!.replayed, isTrue);
+    h.db.close();
+    h = await boot(path: path);
+    h.repo.rehydrateFromSqlite();
+    expect(ar(h.repo), BigInt.from(10000000));
+    expect(usdQty(h.repo), '700');
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+    h.db.restoreBackup(h.db.exportBackup(ws), targetWorkspaceId: ws);
+    h.repo.rehydrateFromSqlite();
+    expect(ar(h.repo), BigInt.from(10000000));
+    final collect = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(10000000),
+      actorId: actor,
+      effectiveAt: tRecv,
+      obligationId: obligationId,
+      idempotencyKey: 'r3a1c-collect',
+    );
+    expect(collect.allowed, isTrue, reason: collect.denialFa);
+    expect(ar(h.repo), BigInt.zero);
+    h.db.close();
+
+    final reverseCase = await boot();
+    await seedOpening(reverseCase);
+    final recv = reverseCase.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: arId(reverseCase.repo)),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-rev-src',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    reverseCase.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET created_at = ? WHERE event_id = ?',
+      [tied, recv.value!.event.eventId],
+    );
+    reverseCase.repo.rehydrateFromSqlite();
+    final rev = reverseCase.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': recv.value!.event.eventId},
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a1c-rev',
+    );
+    expect(rev.allowed, isTrue, reason: rev.denialFa);
+    reverseCase.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET created_at = ? WHERE event_id IN (?, ?)',
+      [tied, recv.value!.event.eventId, rev.value!.event.eventId],
+    );
+    reverseCase.repo.rehydrateFromSqlite();
+    expect(
+      BigInt.parse(
+        reverseCase.repo.memoryStore.obligations[arId(reverseCase.repo)]!
+            .remainingQuantity,
+      ),
+      BigInt.from(100000000),
+    );
+    ZarTx16Conversion.assertSnapshotIntegrity(reverseCase.repo.memoryStore);
+  });
+
+  test('TX16-R3a-final-c2 ordinary fulfilment and mixed cashbox identity', () async {
+    final h = await boot();
+    await seedOpening(h);
+    final obligationId = arId(h.repo);
+    final first = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: obligationId),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a2c-recv-1',
+    );
+    expect(first.allowed, isTrue, reason: first.denialFa);
+    final second = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: obligationId,
+          qty: '100',
+          equivalent: '30000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a2c-recv-2',
+    );
+    expect(second.allowed, isTrue, reason: second.denialFa);
+    final collect = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      obligationId: obligationId,
+      idempotencyKey: 'r3a2c-collect',
+    );
+    expect(collect.allowed, isTrue, reason: collect.denialFa);
+    expect(ar(h.repo), BigInt.from(5000000));
+    final beforeBooks = financialIdentity(h.db);
+    final collectEvent = collect.value!.event.eventId;
+    final fulfilmentRows = h.db.rawDatabase.select(
+      '''SELECT fulfilment_id, quantity, payload_json
+         FROM zar_acct_obligation_fulfilments
+         WHERE event_id = ?''',
+      [collectEvent],
+    );
+    expect(fulfilmentRows, hasLength(1));
+    expect('${fulfilmentRows.first['quantity']}', '5000000');
+    final payload = Map<String, Object?>.from(
+      jsonDecode('${fulfilmentRows.first['payload_json']}') as Map,
+    );
+    payload['after'] = '9000000';
+    h.db.rawDatabase.execute(
+      '''UPDATE zar_acct_obligation_fulfilments
+         SET quantity = ?, payload_json = ?
+         WHERE fulfilment_id = ?''',
+      ['1000000', jsonEncode(payload), fulfilmentRows.first['fulfilment_id']],
+    );
+    final obligationPayloadRow = h.db.rawDatabase.select(
+      'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ?',
+      [obligationId],
+    );
+    final obligationPayload = Map<String, Object?>.from(
+      jsonDecode('${obligationPayloadRow.first['payload_json']}') as Map,
+    );
+    obligationPayload['remainingQuantity'] = '9000000';
+    h.db.rawDatabase.execute(
+      '''UPDATE zar_acct_obligations
+         SET remaining_quantity = ?, payload_json = ?, is_open = 1
+         WHERE obligation_id = ?''',
+      ['9000000', jsonEncode(obligationPayload), obligationId],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(
+      () => ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore),
+      throwsFormatException,
+    );
+    expect(
+      () => h.db.restoreBackup(h.db.exportBackup(ws), targetWorkspaceId: ws),
+      throwsFormatException,
+    );
+    h.repo.rehydrateFromSqlite();
+    final afterMutation = financialIdentity(h.db);
+    expect(afterMutation, isNot(beforeBooks));
+    final replayCollect = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      obligationId: obligationId,
+      idempotencyKey: 'r3a2c-collect',
+    );
+    expect(replayCollect.allowed, isFalse);
+    expect(financialIdentity(h.db), afterMutation);
+    final extra = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: obligationId,
+          qty: '30',
+          equivalent: '9000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tCollect.add(const Duration(minutes: 1)),
+      idempotencyKey: 'r3a2c-overcollect',
+    );
+    expect(extra.allowed, isFalse);
+    expect(financialIdentity(h.db), afterMutation);
+
+    final mixed = await boot();
+    await seedOpening(mixed);
+    final mixedRecv = mixed.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: arId(mixed.repo),
+          cashPart: '10000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a2c-mixed',
+    );
+    expect(mixedRecv.allowed, isTrue, reason: mixedRecv.denialFa);
+    final mixedJournal = mixed.repo.memoryStore.journals.values.singleWhere(
+      (j) => j.eventId == mixedRecv.value!.event.eventId,
+    );
+    mixed.db.rawDatabase.execute(
+      '''UPDATE zar_acct_journal_lines
+         SET cashbox_id = ?
+         WHERE journal_id = ? AND cashbox_id = ?''',
+      ['vault', mixedJournal.journalId, cash],
+    );
+    mixed.repo.rehydrateFromSqlite();
+    expect(
+      () => ZarTx16Conversion.assertSnapshotIntegrity(mixed.repo.memoryStore),
+      throwsFormatException,
+    );
+    final mixedReplay = mixed.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: arId(mixed.repo),
+          cashPart: '10000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r3a2c-mixed',
+    );
+    expect(mixedReplay.allowed, isFalse);
+  });
+
+  test('TX16-R5a-final-c operational zero after full reverse', () async {
+    final h = await boot();
+    h.writer.postContribution(
+      cashboxId: cash,
+      amountToman: BigInt.from(50000000),
+      actorId: actor,
+      effectiveAt: openAt,
+      idempotencyKey: 'r5c-cash',
+    );
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: openAt.add(const Duration(minutes: 2)),
+      idempotencyKey: 'r5c-ar',
+    );
+    expect(usdQty(h.repo), '0');
+    expect(ar(h.repo), BigInt.from(100000000));
+    final recv = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(obligationId: arId(h.repo)),
+        'confirmed': true,
+      },
+      effectiveAt: tRecv,
+      idempotencyKey: 'r5c-recv',
+    );
+    expect(recv.allowed, isTrue, reason: recv.denialFa);
+    expect(usdQty(h.repo), '200');
+    expect(carrying(h.repo), BigInt.from(60000000));
+    expect(ar(h.repo), BigInt.from(40000000));
+    final afterReceipt = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+    );
+    expect(afterReceipt.textFa.contains('بهای تاریخی 60000000'), isTrue);
+    final rev = h.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceiptReversal,
+      payload: {'originalEventId': recv.value!.event.eventId},
+      effectiveAt: tCollect,
+      idempotencyKey: 'r5c-rev',
+    );
+    expect(rev.allowed, isTrue, reason: rev.denialFa);
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+      ['provisional', rev.value!.event.eventId],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('USD'),
+        scope: ZarAccountingEffectScope.confirmed,
+      ),
+      '200',
+    );
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('USD'),
+        scope: ZarAccountingEffectScope.operational,
+      ),
+      '0',
+    );
+    for (final snap in [
+      ZarTx16ProductionConsumers.home(
+        accountingRepo: h.repo,
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+      ),
+      ZarTx16ProductionConsumers.cashbox(
+        accountingRepo: h.repo,
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+        cashboxId: cash,
+      ),
+      ZarTx16ProductionConsumers.person(
+        accountingRepo: h.repo,
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+        personId: person,
+      ),
+      ZarTx16ProductionConsumers.reports(
+        accountingRepo: h.repo,
+        permissions: owner(),
+        workspaceId: ws,
+        actorId: actor,
+      ),
+    ]) {
+      expect(snap.textFa.contains('currency:USD 200'), isTrue, reason: snap.textFa);
+      expect(snap.textFa.contains('عملیاتی 0'), isTrue, reason: snap.textFa);
+      expect(snap.textFa.contains('عملیاتی 200'), isFalse, reason: snap.textFa);
+      expect(snap.textFa.contains('بهای تاریخی'), isTrue, reason: snap.textFa);
+      expect(snap.textFa.contains('بهای تاریخی 0'), isFalse, reason: snap.textFa);
+      if (!snap.textFa.contains('بهای تاریخی 60000000')) {
+        expect(
+          snap.textFa.contains('بهای تاریخی ناموجود'),
+          isTrue,
+          reason: snap.textFa,
+        );
+      }
+    }
+    final personProv = ZarTx16ProductionConsumers.person(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      personId: person,
+    );
+    expect(personProv.textFa.contains('مانده قطعی 40000000'), isTrue);
+    expect(personProv.textFa.contains('مانده عملیاتی 100000000'), isTrue);
+    final cutoff = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      asOf: tRecv,
+    );
+    expect(cutoff.textFa.contains('currency:USD 200'), isTrue, reason: cutoff.textFa);
+    expect(cutoff.textFa.contains('عملیاتی 0'), isFalse, reason: cutoff.textFa);
+    final restrictedSnap = ZarTx16ProductionConsumers.reports(
+      accountingRepo: h.repo,
+      permissions: restricted(),
+      workspaceId: ws,
+      actorId: actor,
+    );
+    expect(restrictedSnap.textFa.contains('بهای تاریخی'), isFalse);
+    expect(restrictedSnap.textFa.contains('ارزش بازار'), isFalse);
+    expect(restrictedSnap.textFa.contains('عملیاتی 0'), isTrue);
+
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+      ['rejected', rev.value!.event.eventId],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('USD'),
+        scope: ZarAccountingEffectScope.confirmed,
+      ),
+      '200',
+    );
+    final rejectedPerson = ZarTx16ProductionConsumers.person(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      personId: person,
+    );
+    expect(rejectedPerson.textFa.contains('مانده قطعی 40000000'), isTrue);
+
+    h.db.rawDatabase.execute(
+      'UPDATE zar_acct_events SET sync_status = ? WHERE event_id = ?',
+      ['acknowledged', rev.value!.event.eventId],
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(usdQty(h.repo), '0');
+    expect(
+      h.repo.memoryStore.cashboxQuantity(
+        cashboxId: cash,
+        identity: ZarAssetIdentity.currency('USD'),
+        scope: ZarAccountingEffectScope.operational,
+      ),
+      '0',
+    );
+    expect(ar(h.repo), BigInt.from(100000000));
+    final personAck = ZarTx16ProductionConsumers.person(
+      accountingRepo: h.repo,
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      personId: person,
+    );
+    expect(personAck.textFa.contains('مانده قطعی 100000000'), isTrue);
+  });
 }

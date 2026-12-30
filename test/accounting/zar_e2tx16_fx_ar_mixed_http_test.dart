@@ -1356,4 +1356,269 @@ void main() {
     );
     await expectLater(snap(remote2), throwsA(isA<ZarPocketBaseException>()));
   });
+
+  test('HTTP TX16-R3a-final-c1 equal createdAt remains reconstructable', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await seedOpening(remote, 'r3a1c');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'r3a1c-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    await post(
+      remote,
+      key: 'r3a1c-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '700');
+    expect(carryingUsd(s), '130000000');
+    expect(remainingToman(s, 'C1'), '10000000');
+    final receiptIds = <String>[];
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+        receiptIds.add('${map['id'] ?? ''}');
+      }
+    }
+    expect(receiptIds, hasLength(2));
+    const tied = '2026-12-29T10:00:00.000Z';
+    for (final eventId in receiptIds) {
+      await client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'eventCreatedAt',
+          'eventId': eventId,
+          'createdAt': tied,
+        },
+      );
+    }
+    s = await snap(remote);
+    expect(qtyNet(s, 'main', 'currency:USD'), '700');
+    expect(remainingToman(s, 'C1'), '10000000');
+    final replay1 = await post(
+      remote,
+      key: 'r3a1c-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    expect(replay1['replayed'] == true || replay1['eventId'] != null, isTrue);
+    final replay2 = await post(
+      remote,
+      key: 'r3a1c-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    expect(replay2['replayed'] == true || replay2['eventId'] != null, isTrue);
+    await post(
+      remote,
+      key: 'r3a1c-collect',
+      type: 'collection',
+      payload: {
+        'personId': 'C1',
+        'cashboxId': 'main',
+        'amountToman': '10000000',
+        'obligationId': ar,
+      },
+      at: tCollect,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '0');
+  });
+
+  test('HTTP TX16-R3a-final-c2 fulfilment lineage and mixed cashbox fail closed', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    final client = ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+      ..authToken = pb!.token;
+    await seedOpening(remote, 'r3a2c');
+    var s = await snap(remote);
+    final ar = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'r3a2c-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar),
+      at: tRecv,
+    );
+    await post(
+      remote,
+      key: 'r3a2c-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    await post(
+      remote,
+      key: 'r3a2c-collect',
+      type: 'collection',
+      payload: {
+        'personId': 'C1',
+        'cashboxId': 'main',
+        'amountToman': '5000000',
+        'obligationId': ar,
+      },
+      at: tCollect,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '5000000');
+    String fulfilmentId = '';
+    for (final raw in (s['fulfilments'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['quantity'] ?? ''}' == '5000000') {
+        fulfilmentId = '${map['id'] ?? data['fulfilmentId'] ?? ''}';
+      }
+    }
+    expect(fulfilmentId, isNotEmpty);
+    await client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'fulfilment',
+        'fulfilmentId': fulfilmentId,
+        'quantity': '1000000',
+        'after': '9000000',
+      },
+    );
+    await client.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'obligation',
+        'obligationId': ar,
+        'remainingQuantity': '9000000',
+      },
+    );
+    await expectLater(snap(remote), throwsA(isA<ZarPocketBaseException>()));
+    await expectLater(
+      post(
+        remote,
+        key: 'r3a2c-collect',
+        type: 'collection',
+        payload: {
+          'personId': 'C1',
+          'cashboxId': 'main',
+          'amountToman': '5000000',
+          'obligationId': ar,
+        },
+        at: tCollect,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    await expectLater(
+      post(
+        remote,
+        key: 'r3a2c-overcollect',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(
+          obligationId: ar,
+          qty: '30',
+          equivalent: '9000000',
+        ),
+        at: tCollect.add(const Duration(minutes: 1)),
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+
+    await startLab();
+    final remoteMixed = remoteFor();
+    final clientMixed =
+        ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+          ..authToken = pb!.token;
+    await seedOpening(remoteMixed, 'r3a2c-mixed');
+    s = await snap(remoteMixed);
+    final arMixed = tomanArId(s, 'C1');
+    await post(
+      remoteMixed,
+      key: 'r3a2c-mixed',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: arMixed, cashPart: '10000000'),
+      at: tRecv,
+    );
+    s = await snap(remoteMixed);
+    String journalId = '';
+    List<Object?> lines = const [];
+    String eventId = '';
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      if ('${dataOf(raw)['economicType'] ?? ''}' == 'fxArConversionReceipt') {
+        eventId = '${map['id'] ?? ''}';
+      }
+    }
+    for (final raw in (s['journals'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['eventId'] ?? ''}' == eventId) {
+        journalId = '${map['id'] ?? ''}';
+        lines = List<Object?>.from(data['lines'] as List? ?? const []);
+      }
+    }
+    expect(journalId, isNotEmpty);
+    final mutatedLines = [
+      for (final raw in lines)
+        () {
+          final line = Map<String, Object?>.from(raw as Map);
+          final role = '${line['accountRole'] ?? ''}';
+          if (role.startsWith('cashbox:')) {
+            line['cashboxId'] = 'vault';
+          }
+          return line;
+        }(),
+    ];
+    await clientMixed.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'journalLines',
+        'journalId': journalId,
+        'lines': mutatedLines,
+      },
+    );
+    await expectLater(snap(remoteMixed), throwsA(isA<ZarPocketBaseException>()));
+    await expectLater(
+      post(
+        remoteMixed,
+        key: 'r3a2c-mixed',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(obligationId: arMixed, cashPart: '10000000'),
+        at: tRecv,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+  });
 }

@@ -344,7 +344,7 @@ class ZarTx16FivePathQueries {
           scope: ZarAccountingEffectScope.confirmed,
         );
       }
-      var operationalQty = operationalRow?.ownedQuantity ?? qty;
+      var operationalQty = '0';
       if (boxFilter.isNotEmpty) {
         operationalQty = store.cashboxQuantity(
           cashboxId: boxFilter,
@@ -366,9 +366,11 @@ class ZarTx16FivePathQueries {
         label.write(' · امانی $custody');
       }
       if (sensitive) {
-        final carryingRow = confirmedRow ?? operationalRow;
-        if (carryingRow != null && carryingRow.carryingAvailable) {
-          label.write(' · بهای تاریخی ${carryingRow.carryingCostToman}');
+        if (confirmedRow != null && confirmedRow.carryingAvailable) {
+          label.write(' · بهای تاریخی ${confirmedRow.carryingCostToman}');
+        } else if (confirmedRow == null &&
+            ZarExactDecimal.parse(qty).unscaled == BigInt.zero) {
+          label.write(' · بهای تاریخی 0');
         } else {
           label.write(' · بهای تاریخی ناموجود');
         }

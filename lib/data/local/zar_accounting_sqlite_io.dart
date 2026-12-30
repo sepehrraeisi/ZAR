@@ -467,6 +467,9 @@ class ZarAccountingSqlite {
             expectedType: receipt.event.economicType,
           );
         }
+        if (_workspaceHasTx16Lineage(receipt.event.workspaceId)) {
+          _assertDurableTx16Lineage(receipt.event.workspaceId);
+        }
         if (!alreadyInTransaction) {
           _db.execute('COMMIT');
         }
@@ -717,6 +720,8 @@ class ZarAccountingSqlite {
           receipt.event.economicType.name,
         ],
       );
+
+      _assertDurableTx16Lineage(receipt.event.workspaceId);
 
       if (!alreadyInTransaction) {
         _db.execute('COMMIT');
