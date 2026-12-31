@@ -305,7 +305,7 @@ No product-status upgrade is made from this documentation package.
 - FX-to-FX, native advances, native recognized FX AR/AP, FX bank, coin/silver/jewelry conversion remain deferred.
 - FX-04 and ACC-20/21 remain DECISION.
 - C4-D6 / C4-D7 / C4-D8 remain unresolved and are unrelated to TX16 identifiers.
-- E3 remains **CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW**. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot. E3 ENGINEERING remains **NOT STARTED / NOT AUTHORIZED**.
+- E3 umbrella design/scope is **ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY** by independent review `6576447458`. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot. Proposal A is **OWNER SELECTED**. E3-F0 design/scope is prepared only and pending independent F0 scope review. E3-F0 and E3-A–E ENGINEERING remain **NOT STARTED / NOT AUTHORIZED**.
 - GATE-06 remains **OPEN**.
 - ECC remains FALLBACK.
 - Device QA and production are not claimed.
@@ -318,10 +318,12 @@ No product-status upgrade is made from this documentation package.
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.** Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.** Independent acceptance `6576447458`. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next permitted action: independent review of the proposed E3 design/scope. Do not start E3 engineering without independent scope review and explicit owner authorization. Historical TX-16 NOT ACCEPTED reviews remain recorded for their original snapshots. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent review of the exact proposed E3-F0 design/scope. Do not start F0 or E3 engineering without independent F0 scope review, explicit applicable owner policy decisions, and explicit engineering authorization. Historical TX-16 NOT ACCEPTED reviews remain recorded for their original snapshots. Do not merge. Do not claim production readiness. Do not self-accept.

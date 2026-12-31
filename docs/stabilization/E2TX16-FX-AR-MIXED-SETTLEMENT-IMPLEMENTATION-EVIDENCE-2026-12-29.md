@@ -951,11 +951,13 @@ Documentation-only formal closure mission: engineering tests **NOT EXECUTED** fo
 **STOP: E2-TX-15 — ACCEPTED — BOUNDED CAPTURE-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-TX-16 DESIGN/SCOPE — ACCEPTED UNDER E2-TX-CORE.**  
 **STOP: E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.** Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.** Independent acceptance `6576447458`. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: FX-04 / ACC-20 / ACC-21 — OPEN.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next permitted action: independent review of the proposed E3 design/scope. Do not start E3 engineering without independent scope review and explicit owner authorization. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent review of the exact proposed E3-F0 design/scope. Do not start F0 or E3 engineering without independent F0 scope review, explicit applicable owner policy decisions, and explicit engineering authorization. Do not merge. Do not claim production readiness. Do not self-accept.

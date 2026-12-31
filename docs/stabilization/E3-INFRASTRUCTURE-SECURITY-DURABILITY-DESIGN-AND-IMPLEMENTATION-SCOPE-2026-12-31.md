@@ -1,9 +1,11 @@
 # E3 — Infrastructure, Security and Data Durability Proposed Design and Implementation Scope
 
-**Package status:** **E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**Package status:** **E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.**  
 **Engineering status:** **E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **Date:** 2026-12-31  
-**Correction:** This document is the narrow residual docs-only correction of **E3-S4a / E3-S5a / E3-S6a** after independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578). Review `6575994578` remains **NOT ACCEPTED YET** for the prior corrected snapshot: reviewed docs tip `70948ee6466c9e26cd76a5330c161e7405eca383`, corrected scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`, owner-decision package blob `972498ad58d5130e37fa64705e3928f4b9384f71`, correction-matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for its original snapshot: reviewed docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a`, original scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Valid E3-S1 / E3-S2 / E3-S3 corrections are preserved and are **not** reopened. This residual correction is **not** independent scope acceptance, **not** owner policy approval, **not** owner authorization to implement E3, **not** product acceptance, and **not** a merge/production authorization.  
+**Acceptance:** Independent review [`6576447458`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6576447458) accepted this umbrella E3 design/scope on reviewed docs tip `615e6a578f40991bcf5d932826ade507800b8e0a` / accepted scope blob `3b095afe525ce3e7b66374161ed3d99144e1e088` / owner-decision package blob `4ccfe6ae78d07ff7f9ed00d6683c7363d07e4c5e` / correction-matrix blob `b9a8f5ec68bd7e9a42aa0c7d0564f8169493a083`. Findings E3-S1, E3-S2, E3-S3, E3-S4a, E3-S5a and E3-S6a are closed at design level. This is umbrella design/scope acceptance only. It is **not** E3-F0 implementation acceptance, **not** E3 implementation acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**Owner path selection:** Proposal A (narrow E3-F0 shared durability and session foundation) is **OWNER SELECTED**. That selection is **not** implementation authorization and is **not** approval of session, permission, offline, disposal, or authentication policies. Proposed F0 scope: `docs/stabilization/E3F0-SHARED-DURABILITY-AND-SESSION-FOUNDATION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`. Proposed F0 decisions: `docs/stabilization/E3F0-OWNER-DECISION-PACKAGE-2026-12-31.md`.  
+**Historical reviews preserved:** [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578) remains **NOT ACCEPTED YET** for the prior corrected snapshot: reviewed docs tip `70948ee6466c9e26cd76a5330c161e7405eca383`, corrected scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`, owner-decision package blob `972498ad58d5130e37fa64705e3928f4b9384f71`, correction-matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for its original snapshot: reviewed docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a`, original scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Valid E3-S1 / E3-S2 / E3-S3 / E3-S4a / E3-S5a / E3-S6a corrections are preserved and are **not** reopened without a concrete material regression.  
 **Predecessor:** E2-TX-16 **ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY**. Independent acceptance [`6575372436`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575372436). Accepted engineering `3044125bd6c31baec608a4ec5b8c9a42fff205f6` / tree `a566f99d4a9c7fc96844a2b8c6ebf1045f200181`. Reviewed evidence `8478ef1981c24bb5a735168f60464c235228b9d6`. Reviewed pointer `dd2457b234be565fe080543d481cfd45c7e39e1b`. Reviewed docs tip `08978e5e51007041b9c01cf271abf4dc0f9ecec8`. TX-16 remains product **PLANNED**.  
 **Accepted E2-TX-core scope pointer:** `c2655aefa2b104d7040b5c95cb98d93bca949011`. Independent scope acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453).  
 **Roadmap authority:** `docs/product/TITAN-GOLD-OWNER-ROADMAP.md` §5 and `docs/product/TITAN-GOLD-ENGINEERING-FIRST-ADR.md` E-3. This proposal does **not** invent a replacement roadmap.  
@@ -18,7 +20,7 @@
 **Directly applicable dependencies (registry IDs only):** **SYS-01/02/03/04/05/06/07/08/11/12**, **SYS-17** (DECISION; not approved here), **PRD-03/04/08/09/10/11**, **MIX-01**, **UX-17/18**, **GATE-03/04/05/07/08**.  
 **Remain product-incomplete / open:** SYS-09/13/14/15/16 remain PARTIAL. UX-16 remains DESIGN. SYS-10/11/12 remain BASELINE. SYS-17 remains DECISION. PRD-09 and MIX-01 remain DESIGN. TX-14/15/16/17/18 remain PLANNED. FX-04 and ACC-20/21 remain DECISION. C4-D6/D7/D8 remain UNRESOLVED. GATE-06 remains OPEN.
 
-No recommendation in this document is owner-approved. Independent review and explicit owner authorization are required before any E3 engineering.
+No recommendation in this document is owner-approved, except the separately recorded owner selection of Proposal A as the F0 path. That selection is not engineering authorization and is not approval of session, permission, offline, disposal, or authentication policies. Independent F0 scope review and explicit owner authorization are required before any F0 or E3 engineering.
 
 This documentation mission did **not** execute E3 implementation tests, actual device tests, live backup drain, or production access. Proposed acceptance oracles below are **NOT EXECUTED** and must not be labeled PASS.
 
@@ -294,7 +296,7 @@ Acceptance oracles (compare financial identity **and** full durable queue identi
 
 **E.** Account logout, process restart, or expired session. No silent loss or reassignment of pending data. After restart in the original authorized context, `K`/`P`/`F` are unchanged until a successful authorized drain.
 
-This remains an explicit **closure condition**. E3-A, E3-B, or E3-C cannot close while switch/logout/expiry/revoke still silently deletes or reassigns pending operations. E3-A must **not** be accepted while reachable context transitions can still silently destroy unsettled operations. The executable sequence that makes this condition closable without a circular A/B/C wait is recorded in §10–§11 (E3-S6a). Those sequences are proposals only and are **not** authorized here.
+This remains an explicit **closure condition**. E3-A, E3-B, or E3-C cannot close while switch/logout/expiry/revoke still silently deletes or reassigns pending operations. E3-A must **not** be accepted while reachable context transitions can still silently destroy unsettled operations. The executable sequence that makes this condition closable without a circular A/B/C wait is recorded in §10–§11 (E3-S6a). Proposal A is **OWNER SELECTED**. F0 design preparation is owner-authorized. F0 engineering is **not** authorized. E3-A must not start until F0 is independently accepted.
 
 Any new manual discard, reassignment, administrative recovery, or irreversible disposal policy requires **separate explicit owner authorization** (E3-D7). This correction does not authorize disposal.
 
@@ -496,7 +498,7 @@ Device scheduling and Windows priority may remain owner decisions (E3-D8). Neith
 
 ## 10. Proposed bounded E3 subpackages (preserved A–E decomposition) and E3-S6a executable sequence
 
-E3-A through E3-E remain the roadmap structure. No subpackage, shared foundation, or jointly authorized slice is authorized by this proposal.
+E3-A through E3-E remain the roadmap structure. Proposal A is **OWNER SELECTED**. No F0, E3-A–E3-E, or jointly authorized engineering slice is authorized by this umbrella acceptance or by that path selection.
 
 ### 10.1 Gate classes that must not be collapsed
 
@@ -526,9 +528,9 @@ Acceptance sequence that applies to every later authorized slice, with no automa
 
 The prior matrix sequenced A then B then C, while also requiring A/B/C each to remain unclosed until the common durable outbox/switch/revoke invariant is implemented. A listed E3-B membership refresh as a dependency; B listed E3-A session validity; C listed A/B and E3-S3. If prior-package independent acceptance is required before the next START, and S3 remains a cross-package close condition, the graph can wait on itself. That circular acceptance dependency is not an executable path.
 
-Two bounded proposals follow. **Neither is authorized.**
+Two bounded proposals were recorded. Proposal A is now **OWNER SELECTED**. Proposal B was not selected. Neither proposal authorizes engineering.
 
-### 10.3 Proposal A — narrow shared durability and session foundation (recommended)
+### 10.3 Proposal A — narrow shared durability and session foundation (OWNER SELECTED; engineering not authorized)
 
 Define a narrowly scoped prerequisite **E3-F0 — shared durability and session foundation**. E3-F0 is **not** a replacement of E3-A–E3-E. It is the minimum shared work required so later packages can START and CLOSE without waiting on each other.
 
@@ -544,7 +546,7 @@ E3-F0 explicitly excludes: full E3-A linking/SMS/biometric E2E; full E3-B role m
 
 Any START of E3-F0 still requires: independent scope acceptance of E3-F0; explicit owner approval of applicable policies (at least E3-D1/D2/D7 where claimed); explicit owner engineering authorization of E3-F0 only; exact source and requirement boundaries; mandatory independent durability oracles; later independent implementation acceptance.
 
-**Recommended sequence (not authorized):** E3-F0 independently accepted → E3-A → E3-B → E3-C → E3-D → E3-E → full E3 closure review.
+**Selected sequence (engineering not authorized):** E3-F0 independently accepted → E3-A → E3-B → E3-C → E3-D → E3-E → full E3 closure review. Exact F0 scope is prepared separately and is pending independent F0 scope review.
 
 Tradeoff versus Proposal B: smaller authorization surface; E3-A cannot start until destructive context transitions are independently accepted as closed in the foundation; A-only authorization cannot silently implement B or C. The foundation must still not be accepted while reachable transitions can destroy unsettled operations.
 
@@ -559,7 +561,7 @@ Tradeoff: one authorization can land the coupled S3 work together, but the surfa
 - Do not accept E3-A while reachable context transitions can still silently destroy unsettled operations.
 - Do not silently implement E3-B or E3-C under an E3-A-only authorization.
 - Do not treat a shared foundation as full E3-A, E3-B, E3-C, E3-D, E3-E, or full E3 acceptance.
-- Do not authorize either proposal in this documentation mission.
+- Proposal A path selection does not authorize F0 engineering.
 
 ### E3-A — Authentication and session lifecycle
 
@@ -786,12 +788,14 @@ No product-status upgrade is made from this documentation package. InitialStatus
 
 **STOP: E1/E2 — ACCEPTED IN THEIR EXISTING BOUNDED DEV SCOPES.**  
 **STOP: E2-TX-16 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.**  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: SYS-17 — DECISION.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Historical review `6575732042` remains **NOT ACCEPTED YET** for snapshot `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Historical review `6575994578` remains **NOT ACCEPTED YET** for snapshot `70948ee6466c9e26cd76a5330c161e7405eca383` / blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`.
+Historical review `6575732042` remains **NOT ACCEPTED YET** for snapshot `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Historical review `6575994578` remains **NOT ACCEPTED YET** for snapshot `70948ee6466c9e26cd76a5330c161e7405eca383` / blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`. Independent acceptance `6576447458` accepts this umbrella design/scope only.
 
-Next permitted action: independent closure review of this residual-corrected E3 design/scope. Do not start E3 engineering without independent scope/closure review and explicit owner authorization. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent review of the exact proposed E3-F0 design/scope. Do not start F0 or E3-A–E engineering without independent F0 scope acceptance, explicit applicable owner policy decisions, and explicit engineering authorization. Do not merge. Do not claim production readiness. Do not self-accept.

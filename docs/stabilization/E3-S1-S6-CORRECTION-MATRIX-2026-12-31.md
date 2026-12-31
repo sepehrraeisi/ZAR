@@ -1,6 +1,6 @@
 # E3-S1 through E3-S6 — Consolidated correction matrix
 
-**Status:** Documentation-only residual correction of E3-S4a / E3-S5a / E3-S6a after independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578). Review `6575994578` remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / owner-package blob `972498ad58d5130e37fa64705e3928f4b9384f71` / this matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. E3-S1, E3-S2 and E3-S3 are preserved and not reopened. This matrix is **not** independent acceptance.  
+**Status:** Umbrella E3 design/scope **ACCEPTED** by independent review [`6576447458`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6576447458) on docs tip `615e6a578f40991bcf5d932826ade507800b8e0a` / scope blob `3b095afe525ce3e7b66374161ed3d99144e1e088` / owner-package blob `4ccfe6ae78d07ff7f9ed00d6683c7363d07e4c5e` / this matrix blob at that snapshot `b9a8f5ec68bd7e9a42aa0c7d0564f8169493a083`. Findings E3-S1, E3-S2, E3-S3, E3-S4a, E3-S5a and E3-S6a are closed at design level. Review `6575994578` remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / owner-package blob `972498ad58d5130e37fa64705e3928f4b9384f71` / prior matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Closed findings are not reopened without a concrete material regression. This matrix records historical corrections; it is **not** F0 scope acceptance and **not** engineering authorization. Proposal A is **OWNER SELECTED**.  
 **Date:** 2026-12-31  
 **Corrected scope:** `docs/stabilization/E3-INFRASTRUCTURE-SECURITY-DURABILITY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`  
 **Owner decisions (unapproved):** `docs/stabilization/E3-OWNER-DECISION-PACKAGE-2026-12-31.md`  
@@ -192,6 +192,9 @@
 | Proposed oracles | NOT EXECUTED; not PASS |
 | Review 6575732042 on original snapshot | NOT ACCEPTED YET — preserved |
 | Review 6575994578 on corrected snapshot | NOT ACCEPTED YET — preserved |
+| Review 6576447458 on residual-corrected snapshot | ACCEPTED — UMBRELLA E3 DESIGN/SCOPE ONLY |
 
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.**  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**

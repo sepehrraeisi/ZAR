@@ -783,4 +783,12 @@ E3-S4a قرارداد SYS-12 را حفظ می‌کند: بازیابی نیاز�
 
 SHA مستندات اصلاح باقیمانده E3-S4a / E3-S5a / E3-S6a: `7bf976ae7289a86f2e3a2a806d31f6110bed5763`. pointer مستندات: `7cb0bb191529f94e3e347dc1d3d81360be9a1bcf`. blob دامنه اصلاح‌شده باقیمانده: `3b095afe525ce3e7b66374161ed3d99144e1e088`. blob بسته تصمیم مالک: `4ccfe6ae78d07ff7f9ed00d6683c7363d07e4c5e`. blob ماتریس: `b9a8f5ec68bd7e9a42aa0c7d0564f8169493a083`. این SHAها فقط مستنداتی‌اند و CI مهندسی بازگشتی نیستند.
 
-وضعیت جاری: **E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.** **E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.** آزمون مهندسی E3، آزمون دستگاه واقعی، تخلیه زنده بکاپ و production در این مأموریت اجرا نشدند. اوراکل‌های پیشنهادی PASS نیستند. SKIP تخلیه زنده بکاپ PASS نیست. رجیستر ۱۵۳ شناسه و InitialStatus تغییر نکرد. مهندسی پذیرفته E2-TX-16 `3044125…` / درخت `a566f99…` حفظ شد. خودپذیرشی ممنوع است.
+وضعیت آن snapshot پیش از پذیرش: **E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.** آن دامنه بعداً با بازبینی `6576447458` در محدوده طراحی/دامنه چتری پذیرفته شد.
+
+## پیوست پذیرش دامنه چتری E3 و تهیه طراحی E3-F0 — ۲۰۲۶-۱۲-۳۱
+
+بازبینی مستقل [`6576447458`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6576447458) دامنه چتری E3 را روی docs tip `615e6a578f40991bcf5d932826ade507800b8e0a` و blob دامنه `3b095afe525ce3e7b66374161ed3d99144e1e088` **ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY** دانست. یافته‌های E3-S1 / E3-S2 / E3-S3 / E3-S4a / E3-S5a / E3-S6a در سطح طراحی بسته شدند. این پذیرش، پذیرش پیاده‌سازی F0 یا E3 یا محصول نیست. بازبینی `6575994578` برای snapshot `70948ee…` و بازبینی `6575732042` برای snapshot `defba49…` همچنان NOT ACCEPTED YET می‌مانند.
+
+مالک پیشنهاد A را انتخاب کرد: بنیاد مشترک و محدود E3-F0. این انتخاب مجوز مهندسی نیست و سیاست نشست، مجوز، آفلاین، امحا یا احراز هویت را تصویب نمی‌کند. دامنه پیشنهادی F0: `docs/stabilization/E3F0-SHARED-DURABILITY-AND-SESSION-FOUNDATION-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`. بسته تصمیم مالک F0: `docs/stabilization/E3F0-OWNER-DECISION-PACKAGE-2026-12-31.md` (تصویب‌نشده).
+
+وضعیت جاری: **E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.** **PROPOSAL A — OWNER SELECTED.** **E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.** **E3-F0 ENGINEERING — NOT STARTED / NOT AUTHORIZED.** **E3-A THROUGH E3-E ENGINEERING — NOT STARTED / NOT AUTHORIZED.** آزمون مهندسی F0، آزمون دستگاه واقعی، تخلیه زنده بکاپ و production اجرا نشدند. اوراکل‌های پیشنهادی F0 PASS نیستند. SKIP تخلیه زنده بکاپ PASS نیست. رجیستر ۱۵۳ شناسه و InitialStatus تغییر نکرد. مهندسی پذیرفته E2-TX-16 `3044125…` / درخت `a566f99…` حفظ شد. خودپذیرشی ممنوع است.

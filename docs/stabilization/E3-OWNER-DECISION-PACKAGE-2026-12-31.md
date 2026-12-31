@@ -1,8 +1,8 @@
 # E3 — Owner Decision Package (proposals only)
 
-**Status:** **NOT APPROVED.** Documentation of open owner decisions for residual-corrected E3 design/scope.  
+**Status:** **NOT APPROVED**, except the separately recorded owner selection of Proposal A as the F0 path. Documentation of open owner decisions for accepted umbrella E3 design/scope.  
 **Date:** 2026-12-31  
-**Correction context:** Independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578) remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / this package blob `972498ad58d5130e37fa64705e3928f4b9384f71`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This package does **not** approve policy, authorize E3 engineering, or accept E3 scope.  
+**Acceptance context:** Independent review [`6576447458`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6576447458) accepted the umbrella E3 design/scope on docs tip `615e6a578f40991bcf5d932826ade507800b8e0a` / this package blob at that snapshot `4ccfe6ae78d07ff7f9ed00d6683c7363d07e4c5e`. The owner then selected Proposal A. That selection is not approval of E3-D1…E3-D13. Historical review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578) remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / prior package blob `972498ad58d5130e37fa64705e3928f4b9384f71`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This package does **not** approve detailed security policy, authorize E3 or F0 engineering, or accept F0 scope. F0-relevant decisions are restated in `docs/stabilization/E3F0-OWNER-DECISION-PACKAGE-2026-12-31.md` without superseding these identifiers.  
 **Scope file:** `docs/stabilization/E3-INFRASTRUCTURE-SECURITY-DURABILITY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`  
 **Traceability:** `docs/stabilization/E3-S1-S6-CORRECTION-MATRIX-2026-12-31.md`  
 **Registry blob:** `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs; InitialStatus unchanged.  
@@ -199,12 +199,14 @@ No duration, grace period, reauthentication window, role matrix, disposal policy
 - GATE-06 remains OPEN.
 - E1-C5 fulfilment `at` vs event `effectiveAt` remains open.
 - Phone-only restore remains blocked if the owner-password contract cannot be satisfied.
-- Shared foundation Proposal A and jointly authorized Proposal B remain unapproved and unauthorized.
+- Proposal A is **OWNER SELECTED** as the F0 path. That selection is not F0 engineering authorization and is not approval of E3-D1…E3-D13. Proposal B was not selected.
 - ECC remains FALLBACK.
 
 No decision in this package is owner-approved.
 
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.**  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: SYS-17 — DECISION.**  
 **STOP: GATE-06 — OPEN.**  
