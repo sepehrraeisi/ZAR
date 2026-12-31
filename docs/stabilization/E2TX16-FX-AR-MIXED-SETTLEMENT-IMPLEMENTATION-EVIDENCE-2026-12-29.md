@@ -1,8 +1,8 @@
 # E2-TX-16 — FX Receipt Against Toman AR / Atomic Mixed Receipt Implementation Evidence (DEV)
 
-**Package status:** **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
+**Package status:** **E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.** Independent acceptance [`6575372436`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575372436).  
 **Date:** 2026-12-29 / consolidated R1–R5 correction 2026-12-30 / residual R1a–R3a–R5a correction 2026-12-30 / R3a-final–R5a-final correction 2026-12-30 / R3a-final-c1–c2–R5a-final-c correction 2026-12-30 / complete AR lineage and accepted E2-H interop correction 2026-12-30 / implicit ordinary collection lineage correction 2026-12-31 / historical implicit target causality correction 2026-12-31  
-**This document:** bounded DEV implementation evidence for receive-only FX settlement against recognized Toman AR, including atomic mixed Toman cash + FX receipt, after the historical implicit target causality correction. It is **not** independent acceptance, **not** product acceptance, and **not** a merge/production authorization.  
+**This document:** bounded DEV implementation evidence for receive-only FX settlement against recognized Toman AR, including atomic mixed Toman cash + FX receipt, after the historical implicit target causality correction. Independent review `6575372436` later accepted the exact engineering snapshot. This remains **not** product acceptance and **not** a merge/production authorization.  
 **Independent corrected-scope acceptance:** [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **Independent implementation review of original snapshot:** [`6550810224`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6550810224) — **NOT ACCEPTED — PENDING CONSOLIDATED TX16 CORRECTIONS (R1–R5)** for engineering `4a171808fb8020771ba1f76b577dfecc04aa9e2c` / tree `8115baf1b11967b71eada37fbf9189fef11785bc`, evidence `af48994d4ef08c6755e2b9becd989ac3987cb94f`, pointer `ac1187e214081f2e0c410b61c79c0d9a7846c19f`, docs tip `fa71a38629277dbc274f08958339dcf1b2861cb8`. That verdict is preserved for the original snapshot and is not rewritten.  
 **Independent implementation review of R1–R5 correction snapshot:** [`6558510101`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6558510101) — **NOT ACCEPTED — PENDING NARROW TX16 R1a / R3a / R5a CORRECTIONS** for engineering `1582f109544187847662034a9df846a9c5c806d1` / tree `e12cadab337206863afc5b40fa8b89bad70f4c6f`, evidence `d57ab5c81c46edd2695f0f689fa476043ea6716a`, pointer `188ceacaf346689895134f9e8be71d5484e7ca07`, docs tip `6799a8657fa7cb1e9d1a22b85b5b84b6012f5b03`. That verdict is preserved for the R1–R5 snapshot and is not rewritten.  
@@ -10,6 +10,7 @@
 **Independent implementation review of R3a-final / R5a-final snapshot:** [`6561535923`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6561535923) — **NOT ACCEPTED — PENDING NARROW CAUSAL / FINANCIAL LINEAGE AND SCOPE CORRECTIONS** for engineering `1798a5c13051e0d9de248d52066d9ede20421e66` / tree `c929377fa0e2f7f9beee3f2a20695bd252e8ab43`, evidence `83b835088288db9ae17c097a821cf368afcb5f77`, pointer `d30be6c0a1375394f83d852714a47729a3824b3d`, docs tip `b52c6cb9d73e6f404800b84d96bb9682faf2bc2d`. That verdict is preserved for the R3a-final / R5a-final snapshot and is not rewritten.  
 **Independent implementation review of R3a-final-c1 / R3a-final-c2 / R5a-final-c snapshot:** [`6564141689`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6564141689) — **NOT ACCEPTED — PENDING NARROW COMPLETE AR LINEAGE / ACCEPTED E2-H INTEROP CORRECTION** for engineering `b0a125443b296847d94b4c215da0ee440ceedcc0` / tree `7f1018d7f26342f184e6456f357d2921959ebe72`, evidence `22497e54a7c301c9f2edb14907b229fa9f034e43`, pointer `4836850e4e87e0610d2f3e13675d1b59f619a75d`, docs tip `58167a31ae6b3f5683d8a7945c9f84f7e8c3f694`. That verdict is preserved for the R3a-final-c1 / R3a-final-c2 / R5a-final-c snapshot and is not rewritten.  
 **Independent implementation review of complete AR lineage / accepted E2-H interop snapshot:** [`6566914322`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6566914322) — **NOT ACCEPTED — PENDING NARROW IMPLICIT COLLECTION LINEAGE CORRECTION** for engineering `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` / tree `32521881fa185242bc7d3cb22ee694782a941867`, evidence `38eea6c6ec635c7860f63338b07180b47283179d`, pointer `c84260652600abbaa65d1ce5b271a99a004ce497`, docs tip `06471105af9c600a65644830cf47b3bfb9e6e0f0`. That verdict is preserved for the complete AR lineage snapshot and is not rewritten.  
+**Independent implementation acceptance:** [`6575372436`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575372436) — **E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY** for engineering `3044125bd6c31baec608a4ec5b8c9a42fff205f6` / tree `a566f99d4a9c7fc96844a2b8c6ebf1045f200181`, reviewed evidence `8478ef1981c24bb5a735168f60464c235228b9d6`, reviewed pointer `dd2457b234be565fe080543d481cfd45c7e39e1b`, reviewed docs tip `08978e5e51007041b9c01cf271abf4dc0f9ecec8`. The historical implicit collection opening causality and candidate-cardinality finding from review `6574395156` is CLOSED on this snapshot. Review `6574395156` remains **NOT ACCEPTED** for snapshot `d2adb2a…`. Independent review did not claim repetition of the full Flutter suite.
 **Independent implementation review of implicit ordinary collection lineage snapshot:** [`6574395156`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6574395156) — **NOT ACCEPTED — PENDING NARROW HISTORICAL IMPLICIT TARGET CAUSALITY CORRECTION** for engineering `d2adb2aa8fe20daad442c2006c2f961db209b7bd` / tree `b0e39c6abfc252a1a57db43dc67404db0bbf1260`, evidence `6e2122ffae97dd4a834dc2a57a77e6daa7f3b620`, pointer `6cca9d692152b9bb76923b62f6ac974b86d6e4e9`, docs tip `c25f248eb578dacecf30ec956a918578570e4fca`. That verdict is preserved for the implicit ordinary collection lineage snapshot and is not rewritten.  
 **Accepted E2-TX-15 engineering:** `963185aae8c25cf6ebdce624d88d1d7ce515adcd` / tree `f1b96dbd487c07944cdf45eeba8529b1c82b1dcf`; independent acceptance [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749).  
 **Accepted scope document:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`.  
@@ -56,7 +57,7 @@ Preserved distinction:
 - E2-TX-16 IMPLEMENTATION R3a-final / R5a-final correction — **NOT ACCEPTED** by independent review `6561535923`
 - E2-TX-16 IMPLEMENTATION R3a-final-c1 / R3a-final-c2 / R5a-final-c correction — **NOT ACCEPTED** by independent review `6564141689`
 - E2-TX-16 IMPLEMENTATION complete AR lineage / accepted E2-H interop correction — **NOT ACCEPTED** by independent review `6566914322`
-- E2-TX-16 IMPLEMENTATION implicit ordinary collection lineage correction — **E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW**
+- E2-TX-16 IMPLEMENTATION implicit ordinary collection lineage correction — **E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY**
 
 This authorization does **not** include AP payment with FX/gold/other assets, direct FX-to-FX, native FX advances, native recognized FX AR/AP, FX bank, gold/coin/silver/jewelry conversion, FX-04, ACC-20/21, official revaluation, tax/translation, Rial migration, C4 shortage/surplus/process-loss, C4-D6/D7/D8, E3 or GATE-06.
 
@@ -109,8 +110,8 @@ This authorization does **not** include AP payment with FX/gold/other assets, di
 | Implicit ordinary collection lineage correction engineering SHA | `d2adb2aa8fe20daad442c2006c2f961db209b7bd` |
 | Implicit ordinary collection lineage correction engineering tree | `b0e39c6abfc252a1a57db43dc67404db0bbf1260` |
 | Exact-engineering CI pin for implicit ordinary collection lineage correction | Draft [#264](https://github.com/sepehrraeisi/ZAR/pull/264) @ `d2adb2a…` do-not-merge; base `feature/e2c2-exact-weight-quotation`; preserved |
-| Historical implicit target causality correction engineering SHA | `3044125bd6c31baec608a4ec5b8c9a42fff205f6` |
-| Historical implicit target causality correction engineering tree | `a566f99d4a9c7fc96844a2b8c6ebf1045f200181` |
+| Historical implicit target causality correction engineering SHA | `3044125bd6c31baec608a4ec5b8c9a42fff205f6` — independently accepted by `6575372436` |
+| Historical implicit target causality correction engineering tree | `a566f99d4a9c7fc96844a2b8c6ebf1045f200181` — independently accepted by `6575372436` |
 | Exact-engineering CI pin for historical implicit target causality correction | Draft [#265](https://github.com/sepehrraeisi/ZAR/pull/265) @ `3044125…` do-not-merge; base `feature/e2c2-exact-weight-quotation` |
 | Historical Draft #250 | Draft/unmerged; preserved at `199fe01…` |
 | Historical pins #251–#255 | preserved on their exact existing SHAs |
@@ -327,7 +328,7 @@ GitGuardian success was verified independently of the other checks. CI success i
 
 | ID | Product status | Bounded DEV evidence |
 | --- | --- | --- |
-| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction engineering `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering `b0a1254…` remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction engineering `638c149…` remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction engineering `d2adb2a…` remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction engineering `3044125…` is **NOT ACCEPTED** pending independent closure review. Does not complete TX-16. |
+| TX-16 | PLANNED | Original engineering `4a17180…` remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction engineering `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction engineering `b106ae8…` is **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction engineering `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering `b0a1254…` remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction engineering `638c149…` remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction engineering `d2adb2a…` remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction engineering `3044125…` is independently accepted by review `6575372436` as bounded FX receipt against Toman AR / atomic mixed receipt DEV only. Does not complete TX-16. |
 | FX-01 / FX-02 / FX-03 | PARTIAL preserved | E2-D same-identity FX unchanged; TX-16 does not complete FX product IDs |
 | FX-04 | DECISION preserved | Market remains display-only; official FX open |
 | ACC-20 / ACC-21 | DECISION preserved | No official revaluation or recognition-policy change |
@@ -929,17 +930,30 @@ All five required checks SUCCESS on exact engineering SHA `3044125bd6c31baec608a
 
 Historical original-implementation CI on `4a17180…`, historical R1–R5 CI on `1582f10…`, historical residual CI on `b106ae8…`, historical R3a-final / R5a-final CI on `1798a5c…`, historical R3a-final-c1 / R3a-final-c2 / R5a-final-c CI on `b0a1254…`, historical complete AR lineage / accepted E2-H interop CI on `638c149…`, and historical implicit ordinary collection lineage CI on `d2adb2a…` remain SUCCESS for those snapshots and are not rewritten. CI success is not independent acceptance. Workflows were not modified.
 
-## 30. STOP
+## 30. Formal closure
+
+Independent review [`6575372436`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575372436) is the binding acceptance of the exact engineering snapshot `3044125bd6c31baec608a4ec5b8c9a42fff205f6` / tree `a566f99d4a9c7fc96844a2b8c6ebf1045f200181`.
+
+The final historical implicit collection opening causality and candidate-cardinality finding from review `6574395156` is CLOSED on this accepted snapshot. Review `6574395156` remains **NOT ACCEPTED** for snapshot `d2adb2a…`. All earlier TX-16 NOT ACCEPTED verdicts remain recorded for their original snapshots.
+
+Accepted TX16-D1 through D14 decisions and all recorded deferrals are preserved. Mixed receipt reversal remains fail-closed. This closure does not authorize AP settlement using FX, gold or other assets; FX-to-FX conversion; native FX advance; foreign-currency bank accounts; FX-04; ACC-20 / ACC-21; or policy expansion.
+
+Recorded implementer evidence: focused **75 PASS**; related **347 PASS / 0 SKIP**; full Flutter **1544 PASS / 1 SKIP**. The live v11 backup drain SKIP is not PASS. Device QA and Production remain **NOT EXECUTED**. Independent review did not claim repetition of the full Flutter suite. TX-16 remains **PLANNED** at product level.
+
+Documentation-only formal closure mission: engineering tests **NOT EXECUTED** for this docs-only change. Prior reported 1544 PASS / 1 SKIP is retained as prior evidence. SKIP is not PASS. No new engineering CI pin was created for documentation-only changes.
+
+## 31. STOP
 
 **STOP: E2-A THROUGH E2-H — ACCEPTED IN THEIR EXISTING BOUNDED DEV SCOPES.**  
 **STOP: E2-TX-14 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E2-TX-15 — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
+**STOP: E2-TX-15 — ACCEPTED — BOUNDED CAPTURE-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-TX-16 DESIGN/SCOPE — ACCEPTED UNDER E2-TX-CORE.**  
-**STOP: E2-TX-16 IMPLEMENTATION — NOT ACCEPTED — PENDING INDEPENDENT CLOSURE REVIEW.**  
-**STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
+**STOP: E3 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: FX-04 / ACC-20 / ACC-21 — OPEN.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next permitted action: independent closure review of the exact E2-TX-16 historical implicit target causality correction engineering SHA `3044125bd6c31baec608a4ec5b8c9a42fff205f6` and this evidence. Implicit ordinary collection lineage review `6574395156` remains **NOT ACCEPTED** for snapshot `d2adb2a…`. Original review `6550810224` remains **NOT ACCEPTED** for snapshot `4a17180…`. R1–R5 review `6558510101` remains **NOT ACCEPTED** for snapshot `1582f10…`. Residual review `6559850263` remains **NOT ACCEPTED** for snapshot `b106ae8…`. R3a-final / R5a-final review `6561535923` remains **NOT ACCEPTED** for snapshot `1798a5c…`. R3a-final-c1 / R3a-final-c2 / R5a-final-c review `6564141689` remains **NOT ACCEPTED** for snapshot `b0a1254…`. Complete AR lineage / accepted E2-H interop review `6566914322` remains **NOT ACCEPTED** for snapshot `638c149…`. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent review of the proposed E3 design/scope. Do not start E3 engineering without independent scope review and explicit owner authorization. Do not merge. Do not claim production readiness. Do not self-accept.
