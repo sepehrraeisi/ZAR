@@ -2365,4 +2365,286 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 10)),
   );
+
+  test(
+    'historical implicit collection survives later AR with same effectiveAt',
+    () async {
+      await skipOrFailIfNoPb();
+      if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+      final h = await boot('aicausal-a');
+      await drain(h);
+      final ar1 = arId(h.repo);
+      expect(
+        h.cmds
+            .postTx16(
+              permissions: h.owner,
+              workspaceId: pb!.workspaceId,
+              actorId: pb!.userId,
+              economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+              payload: receiptPayload(ar1),
+              effectiveAt: tRecv,
+              idempotencyKey: 'tx16-aicausal-a-recv-1',
+            )
+            .allowed,
+        isTrue,
+      );
+      expect(
+        h.cmds
+            .postTx16(
+              permissions: h.owner,
+              workspaceId: pb!.workspaceId,
+              actorId: pb!.userId,
+              economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+              payload: {
+                ...receiptPayload(ar1),
+                'quantity': '100',
+                'equivalentToman': '30000000',
+              },
+              effectiveAt: tRecv,
+              idempotencyKey: 'tx16-aicausal-a-recv-2',
+            )
+            .allowed,
+        isTrue,
+      );
+      final collect = h.cmds.postCollection(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        personId: person,
+        cashboxId: cash,
+        amountToman: BigInt.from(5000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater,
+        idempotencyKey: 'tx16-aicausal-a-collect',
+      );
+      expect(collect.allowed, isTrue, reason: collect.denialFa);
+      await drain(h);
+      expect(
+        payloadForIdempotency(h.repo, 'tx16-aicausal-a-collect')
+            .containsKey('obligationId'),
+        isFalse,
+      );
+      final collectEvent = h.repo.memoryStore.events.values.singleWhere(
+        (e) => e.idempotencyKey == 'tx16-aicausal-a-collect',
+      );
+      final collectFulfilment = h.repo.memoryStore.obligationFulfilments
+          .singleWhere((f) => f.eventId == collectEvent.eventId);
+      expect(collectFulfilment.obligationId, ar1);
+      expect(collectFulfilment.quantity, '5000000');
+      final storedFingerprint = collectEvent.payloadFingerprint;
+      h.writer.postOpeningReceivable(
+        personId: person,
+        amountToman: BigInt.from(100000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater,
+        idempotencyKey: 'tx16-aicausal-a-ar2',
+      );
+      await drain(h);
+      final ars = h.repo.memoryStore.obligations.values
+          .where(
+            (o) =>
+                o.personId == person &&
+                o.isRecognizedReceivable &&
+                o.assetIdentity.key == 'currency:TOMAN',
+          )
+          .toList();
+      expect(ars, hasLength(2));
+      expect(
+        h.repo.memoryStore.obligations[ar1]!.remainingQuantity,
+        '5000000',
+      );
+      expect(
+        ars.singleWhere((o) => o.obligationId != ar1).remainingQuantity,
+        '100000000',
+      );
+      expect(
+        payloadForIdempotency(h.repo, 'tx16-aicausal-a-collect')
+            .containsKey('obligationId'),
+        isFalse,
+      );
+      expect(
+        h.repo.memoryStore.events[collectEvent.eventId]!.payloadFingerprint,
+        storedFingerprint,
+      );
+      expect(
+        h.repo.memoryStore.obligationFulfilments
+            .singleWhere((f) => f.eventId == collectEvent.eventId)
+            .obligationId,
+        ar1,
+      );
+      ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+      final cloudValid = cloudFor(db: h.db, repo: h.repo, remote: h.remote);
+      await cloudValid.loadCompleteSnapshot();
+      expect(cloudValid.accountingSyncError.value, isNull);
+      h.repo.rehydrateFromSqlite();
+      expect(
+        h.repo.memoryStore.obligations[ar1]!.remainingQuantity,
+        '5000000',
+      );
+      expect(
+        h.repo.memoryStore.obligations.values
+            .singleWhere(
+              (o) =>
+                  o.personId == person &&
+                  o.isRecognizedReceivable &&
+                  o.assetIdentity.key == 'currency:TOMAN' &&
+                  o.obligationId != ar1,
+            )
+            .remainingQuantity,
+        '100000000',
+      );
+      expect(
+        payloadForIdempotency(h.repo, 'tx16-aicausal-a-collect')
+            .containsKey('obligationId'),
+        isFalse,
+      );
+
+      final beforeB = financialIdentity(h.db, pb!.workspaceId);
+      final ar2 = h.repo.memoryStore.obligations.values
+          .singleWhere((o) => o.obligationId != ar1 && o.personId == person)
+          .obligationId;
+      final missing = h.cmds.postCollection(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        personId: person,
+        cashboxId: cash,
+        amountToman: BigInt.from(50000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater.add(const Duration(minutes: 1)),
+        idempotencyKey: 'tx16-aicausal-b-missing',
+      );
+      expect(missing.allowed, isFalse);
+      expect(financialIdentity(h.db, pb!.workspaceId), beforeB);
+      final explicit = h.cmds.postCollection(
+        permissions: h.owner,
+        workspaceId: pb!.workspaceId,
+        personId: person,
+        cashboxId: cash,
+        amountToman: BigInt.from(50000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater.add(const Duration(minutes: 1)),
+        obligationId: ar2,
+        idempotencyKey: 'tx16-aicausal-b-explicit',
+      );
+      expect(explicit.allowed, isTrue, reason: explicit.denialFa);
+      await drain(h);
+      expect(h.repo.memoryStore.obligations[ar1]!.remainingQuantity, '5000000');
+      expect(h.repo.memoryStore.obligations[ar2]!.remainingQuantity, '50000000');
+
+      final hC = await boot('aicausal-c');
+      await drain(hC);
+      final arC = arId(hC.repo);
+      expect(
+        hC.cmds
+            .postTx16(
+              permissions: hC.owner,
+              workspaceId: pb!.workspaceId,
+              actorId: pb!.userId,
+              economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+              payload: receiptPayload(arC),
+              effectiveAt: tRecv,
+              idempotencyKey: 'tx16-aicausal-c-recv-1',
+            )
+            .allowed,
+        isTrue,
+      );
+      expect(
+        hC.cmds
+            .postTx16(
+              permissions: hC.owner,
+              workspaceId: pb!.workspaceId,
+              actorId: pb!.userId,
+              economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+              payload: {
+                ...receiptPayload(arC),
+                'quantity': '100',
+                'equivalentToman': '30000000',
+              },
+              effectiveAt: tRecv,
+              idempotencyKey: 'tx16-aicausal-c-recv-2',
+            )
+            .allowed,
+        isTrue,
+      );
+      final collectC = hC.cmds.postCollection(
+        permissions: hC.owner,
+        workspaceId: pb!.workspaceId,
+        personId: person,
+        cashboxId: cash,
+        amountToman: BigInt.from(5000000),
+        actorId: pb!.userId,
+        effectiveAt: tLater,
+        idempotencyKey: 'tx16-aicausal-c-collect',
+      );
+      expect(collectC.allowed, isTrue, reason: collectC.denialFa);
+      await drain(hC);
+      final before = financialIdentity(hC.db, pb!.workspaceId);
+      final snap = await hC.remote.fetchAccountingSnapshot();
+      String fulfilmentId = '';
+      for (final raw in (snap['fulfilments'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = Map<String, Object?>.from((map['data'] as Map?) ?? map);
+        if ('${data['quantity'] ?? ''}' == '5000000') {
+          fulfilmentId = '${map['id'] ?? ''}';
+        }
+      }
+      expect(fulfilmentId, isNotEmpty);
+      await hC.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'fulfilmentDelete',
+          'fulfilmentId': fulfilmentId,
+        },
+      );
+      await hC.client.requestJson(
+        'POST',
+        '/api/zar/accounting/test/inject-corruption',
+        body: {
+          'workspaceId': pb!.workspaceId,
+          'kind': 'obligation',
+          'obligationId': arC,
+          'remainingQuantity': '10000000',
+        },
+      );
+      await expectLater(
+        hC.remote.fetchAccountingSnapshot(),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        hC.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-aicausal-c-collect',
+          'economicType': 'collection',
+          'effectiveAt': tLater.toIso8601String(),
+          'payload': {
+            'personId': person,
+            'cashboxId': cash,
+            'amountToman': '5000000',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      await expectLater(
+        hC.remote.syncAccountingPost({
+          'workspaceId': pb!.workspaceId,
+          'idempotencyKey': 'tx16-aicausal-c-overcollect',
+          'economicType': 'fxArConversionReceipt',
+          'effectiveAt': tLater.add(const Duration(minutes: 1)).toIso8601String(),
+          'payload': {
+            ...receiptPayload(arC),
+            'quantity': '30',
+            'equivalentToman': '9000000',
+          },
+        }),
+        throwsA(isA<ZarPocketBaseException>()),
+      );
+      final cloud = cloudFor(db: hC.db, repo: hC.repo, remote: hC.remote);
+      await cloud.loadCompleteSnapshot();
+      expect(cloud.accountingSyncError.value, isNotNull);
+      hC.repo.rehydrateFromSqlite();
+      expect(financialIdentity(hC.db, pb!.workspaceId), before);
+    },
+    timeout: const Timeout(Duration(minutes: 10)),
+  );
 }

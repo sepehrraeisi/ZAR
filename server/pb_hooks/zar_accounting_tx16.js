@@ -964,7 +964,12 @@ function zarTx16ImplicitCollectionTargetObligationId(
     'obligation',
   );
   const eligible = [];
+  let uniqueRemaining = '';
   const eventAt = String(data.effectiveAt || '');
+  const collectionCreated = zarTx16CreatedAtMillis(
+    data,
+    'implicit ordinary collection createdAt missing.',
+  );
   for (const row of obligations) {
     const obl = helpers.plain(row.data || row);
     const obligationId = String(row.id || obl.obligationId || '');
@@ -978,6 +983,27 @@ function zarTx16ImplicitCollectionTargetObligationId(
       const eff = new Date(eventAt).getTime();
       if (!isNaN(opened) && !isNaN(eff) && eff < opened) continue;
     }
+    const openingEventId = String(obl.eventId || '').trim();
+    if (!openingEventId) {
+      throw new BadRequestError('implicit ordinary collection lineage incomplete.');
+    }
+    const openingEvent = zarTx16FindEvent(
+      app,
+      workspaceId,
+      openingEventId,
+      helpers.plain,
+    );
+    if (!openingEvent) {
+      throw new BadRequestError('implicit ordinary collection lineage incomplete.');
+    }
+    const openingCreated = zarTx16CreatedAtMillis(
+      openingEvent.data,
+      'obligation opening event createdAt missing.',
+    );
+    if (openingCreated === collectionCreated) {
+      throw new BadRequestError('causal order of simultaneous events unprovable.');
+    }
+    if (openingCreated > collectionCreated) continue;
     const remaining = zarTx16ApplyObligationHistory(
       app,
       workspaceId,
@@ -987,14 +1013,17 @@ function zarTx16ImplicitCollectionTargetObligationId(
       true,
     );
     if (helpers.math.zarAcctCmpIntString(remaining, '0') <= 0) continue;
-    if (helpers.math.zarAcctCmpIntString(amount, remaining) > 0) continue;
     eligible.push(obligationId);
+    uniqueRemaining = remaining;
   }
   if (eligible.length === 0) {
     throw new BadRequestError('implicit ordinary collection target missing.');
   }
   if (eligible.length !== 1) {
     throw new BadRequestError('implicit ordinary collection target ambiguous.');
+  }
+  if (helpers.math.zarAcctCmpIntString(amount, uniqueRemaining) > 0) {
+    throw new BadRequestError('implicit ordinary collection target missing.');
   }
   return eligible[0];
 }

@@ -4799,4 +4799,367 @@ void main() {
     );
     ZarTx16Conversion.assertSnapshotIntegrity(multi.repo.memoryStore);
   });
+
+  test('TX16 A-implicit-causal-opening later AR same effectiveAt', () async {
+    final dir = await Directory.systemTemp.createTemp('tx16-aicausal-');
+    addTearDown(() async {
+      try {
+        await dir.delete(recursive: true);
+      } catch (_) {}
+    });
+    final path = '${dir.path}${Platform.pathSeparator}acct.sqlite';
+    var h = await boot(path: path);
+    await seedOpening(h);
+    final ar1 = arId(h.repo);
+    expect(
+      h.cmds
+          .postTx16(
+            permissions: owner(),
+            workspaceId: ws,
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+            payload: {
+              ...agreementPayload(obligationId: ar1),
+              'confirmed': true,
+            },
+            effectiveAt: tRecv,
+            idempotencyKey: 'aicausal-a-recv-1',
+          )
+          .allowed,
+      isTrue,
+    );
+    expect(
+      h.cmds
+          .postTx16(
+            permissions: owner(),
+            workspaceId: ws,
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+            payload: {
+              ...agreementPayload(
+                obligationId: ar1,
+                qty: '100',
+                equivalent: '30000000',
+              ),
+              'confirmed': true,
+            },
+            effectiveAt: tRecv,
+            idempotencyKey: 'aicausal-a-recv-2',
+          )
+          .allowed,
+      isTrue,
+    );
+    final collect = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      idempotencyKey: 'aicausal-a-collect',
+    );
+    expect(collect.allowed, isTrue, reason: collect.denialFa);
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar1]!.remainingQuantity),
+      BigInt.from(5000000),
+    );
+    final collectEvent = collect.value!.event.eventId;
+    final storedPayload =
+        h.repo.memoryStore.eventCommandPayloads[collectEvent] ?? const {};
+    expect(storedPayload.containsKey('obligationId'), isFalse);
+    final storedFingerprint = collect.value!.event.payloadFingerprint;
+    expect(storedFingerprint, isNotEmpty);
+    final collectFulfilment = h.repo.memoryStore.obligationFulfilments
+        .singleWhere((f) => f.eventId == collectEvent);
+    expect(collectFulfilment.obligationId, ar1);
+    expect(collectFulfilment.quantity, '5000000');
+    final collectCreated = h.repo.memoryStore.events[collectEvent]!.createdAt
+        .toUtc();
+    h.writer.postOpeningReceivable(
+      personId: person,
+      amountToman: BigInt.from(100000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      idempotencyKey: 'aicausal-a-ar2',
+    );
+    final ars = h.repo.memoryStore.obligations.values
+        .where(
+          (o) =>
+              o.personId == person &&
+              o.isRecognizedReceivable &&
+              o.assetIdentity.key == 'currency:TOMAN',
+        )
+        .toList();
+    expect(ars, hasLength(2));
+    final ar2 = ars.singleWhere((o) => o.obligationId != ar1);
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar1]!.remainingQuantity),
+      BigInt.from(5000000),
+    );
+    expect(BigInt.parse(ar2.remainingQuantity), BigInt.from(100000000));
+    expect(ar2.openedAt.toUtc(), tCollect);
+    expect(h.repo.memoryStore.obligations[ar1]!.openedAt.toUtc().isBefore(tCollect), isTrue);
+    final ar2Event = h.repo.memoryStore.events[ar2.eventId]!;
+    expect(ar2Event.createdAt.toUtc().isAfter(collectCreated), isTrue);
+    expect(
+      h.repo.memoryStore.events[collectEvent]!.effectiveAt.toUtc(),
+      tCollect,
+    );
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+    final afterOpen = financialIdentity(h.db);
+    final replay = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      idempotencyKey: 'aicausal-a-collect',
+    );
+    expect(replay.allowed, isTrue, reason: replay.denialFa);
+    expect(replay.value!.replayed, isTrue);
+    expect(financialIdentity(h.db), afterOpen);
+    expect(
+      h.repo.memoryStore.events[collectEvent]!.payloadFingerprint,
+      storedFingerprint,
+    );
+    expect(
+      (h.repo.memoryStore.eventCommandPayloads[collectEvent] ?? const {})
+          .containsKey('obligationId'),
+      isFalse,
+    );
+    expect(
+      h.repo.memoryStore.obligationFulfilments
+          .singleWhere((f) => f.eventId == collectEvent)
+          .obligationId,
+      ar1,
+    );
+    h.repo.rehydrateFromSqlite();
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar1]!.remainingQuantity),
+      BigInt.from(5000000),
+    );
+    expect(
+      BigInt.parse(
+        h.repo.memoryStore.obligations.values
+            .singleWhere((o) => o.obligationId != ar1 && o.personId == person)
+            .remainingQuantity,
+      ),
+      BigInt.from(100000000),
+    );
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+    h.db.close();
+    h = await boot(path: path);
+    h.repo.rehydrateFromSqlite();
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar1]!.remainingQuantity),
+      BigInt.from(5000000),
+    );
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+    expect(
+      (h.repo.memoryStore.eventCommandPayloads[collectEvent] ?? const {})
+          .containsKey('obligationId'),
+      isFalse,
+    );
+
+    final beforeMulti = financialIdentity(h.db);
+    final missingWhenOnlyOneCovers = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(50000000),
+      actorId: actor,
+      effectiveAt: tCollect.add(const Duration(minutes: 1)),
+      idempotencyKey: 'aicausal-b-missing',
+    );
+    expect(missingWhenOnlyOneCovers.allowed, isFalse);
+    expect(financialIdentity(h.db), beforeMulti);
+    final explicitAr2 = h.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(50000000),
+      actorId: actor,
+      effectiveAt: tCollect.add(const Duration(minutes: 1)),
+      obligationId: ar2.obligationId,
+      idempotencyKey: 'aicausal-b-explicit',
+    );
+    expect(explicitAr2.allowed, isTrue, reason: explicitAr2.denialFa);
+    expect(
+      BigInt.parse(h.repo.memoryStore.obligations[ar1]!.remainingQuantity),
+      BigInt.from(5000000),
+    );
+    expect(
+      BigInt.parse(
+        h.repo.memoryStore.obligations[ar2.obligationId]!.remainingQuantity,
+      ),
+      BigInt.from(50000000),
+    );
+    ZarTx16Conversion.assertSnapshotIntegrity(h.repo.memoryStore);
+
+    final corrupt = await boot();
+    await seedOpening(corrupt);
+    final corruptAr = arId(corrupt.repo);
+    expect(
+      corrupt.cmds
+          .postTx16(
+            permissions: owner(),
+            workspaceId: ws,
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+            payload: {
+              ...agreementPayload(obligationId: corruptAr),
+              'confirmed': true,
+            },
+            effectiveAt: tRecv,
+            idempotencyKey: 'aicausal-c-recv-1',
+          )
+          .allowed,
+      isTrue,
+    );
+    expect(
+      corrupt.cmds
+          .postTx16(
+            permissions: owner(),
+            workspaceId: ws,
+            actorId: actor,
+            economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+            payload: {
+              ...agreementPayload(
+                obligationId: corruptAr,
+                qty: '100',
+                equivalent: '30000000',
+              ),
+              'confirmed': true,
+            },
+            effectiveAt: tRecv,
+            idempotencyKey: 'aicausal-c-recv-2',
+          )
+          .allowed,
+      isTrue,
+    );
+    final corruptCollect = corrupt.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      idempotencyKey: 'aicausal-c-collect',
+    );
+    expect(corruptCollect.allowed, isTrue, reason: corruptCollect.denialFa);
+    final corruptEvent = corruptCollect.value!.event.eventId;
+    final originalPayload = Map<String, Object?>.from(
+      corrupt.repo.memoryStore.eventCommandPayloads[corruptEvent] ?? const {},
+    );
+    final originalFingerprint =
+        corrupt.repo.memoryStore.events[corruptEvent]!.payloadFingerprint;
+    final originalJournal = jsonEncode(
+      corrupt.repo.memoryStore.journals.values
+          .where((j) => j.eventId == corruptEvent)
+          .map((j) => j.toMap())
+          .toList(),
+    );
+    final originalMovement = jsonEncode(
+      corrupt.repo.memoryStore.movements.values
+          .where((m) => m.eventId == corruptEvent)
+          .map((m) => m.toMap())
+          .toList(),
+    );
+    final beforeBooks = financialIdentity(corrupt.db);
+    corrupt.db.rawDatabase.execute(
+      'DELETE FROM zar_acct_obligation_fulfilments WHERE event_id = ?',
+      [corruptEvent],
+    );
+    final obligationPayloadRow = corrupt.db.rawDatabase.select(
+      'SELECT payload_json FROM zar_acct_obligations WHERE obligation_id = ?',
+      [corruptAr],
+    );
+    final obligationPayload = Map<String, Object?>.from(
+      jsonDecode('${obligationPayloadRow.first['payload_json']}') as Map,
+    );
+    obligationPayload['remainingQuantity'] = '10000000';
+    corrupt.db.rawDatabase.execute(
+      '''UPDATE zar_acct_obligations
+         SET remaining_quantity = ?, payload_json = ?, is_open = 1
+         WHERE obligation_id = ?''',
+      ['10000000', jsonEncode(obligationPayload), corruptAr],
+    );
+    corrupt.repo.rehydrateFromSqlite();
+    expect(
+      corrupt.repo.memoryStore.eventCommandPayloads[corruptEvent],
+      originalPayload,
+    );
+    expect(
+      corrupt.repo.memoryStore.events[corruptEvent]!.payloadFingerprint,
+      originalFingerprint,
+    );
+    expect(
+      jsonEncode(
+        corrupt.repo.memoryStore.journals.values
+            .where((j) => j.eventId == corruptEvent)
+            .map((j) => j.toMap())
+            .toList(),
+      ),
+      originalJournal,
+    );
+    expect(
+      jsonEncode(
+        corrupt.repo.memoryStore.movements.values
+            .where((m) => m.eventId == corruptEvent)
+            .map((m) => m.toMap())
+            .toList(),
+      ),
+      originalMovement,
+    );
+    expect(
+      () => ZarTx16Conversion.assertSnapshotIntegrity(corrupt.repo.memoryStore),
+      throwsFormatException,
+    );
+    expect(
+      () => corrupt.db.restoreBackup(
+        corrupt.db.exportBackup(ws),
+        targetWorkspaceId: ws,
+      ),
+      throwsFormatException,
+    );
+    corrupt.repo.rehydrateFromSqlite();
+    final afterMutation = financialIdentity(corrupt.db);
+    expect(afterMutation, isNot(beforeBooks));
+    final corruptReplay = corrupt.cmds.postCollection(
+      permissions: owner(),
+      workspaceId: ws,
+      personId: person,
+      cashboxId: cash,
+      amountToman: BigInt.from(5000000),
+      actorId: actor,
+      effectiveAt: tCollect,
+      idempotencyKey: 'aicausal-c-collect',
+    );
+    expect(corruptReplay.allowed, isFalse);
+    expect(financialIdentity(corrupt.db), afterMutation);
+    final extra = corrupt.cmds.postTx16(
+      permissions: owner(),
+      workspaceId: ws,
+      actorId: actor,
+      economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+      payload: {
+        ...agreementPayload(
+          obligationId: corruptAr,
+          qty: '30',
+          equivalent: '9000000',
+        ),
+        'confirmed': true,
+      },
+      effectiveAt: tCollect.add(const Duration(minutes: 1)),
+      idempotencyKey: 'aicausal-c-overcollect',
+    );
+    expect(extra.allowed, isFalse);
+    expect(financialIdentity(corrupt.db), afterMutation);
+  });
 }

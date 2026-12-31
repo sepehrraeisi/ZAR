@@ -2365,5 +2365,293 @@ void main() {
 
     expect(remainingOf(arIds.first), '35000000');
     expect(remainingOf(arIds.last), '100000000');
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('HTTP TX16 A-implicit-causal-opening later AR same effectiveAt', () async {
+    await skipOrFailIfNoPb();
+    if (ZarE2c5DisposablePocketBase.findBinary() == null) return;
+    await startLab();
+    addTearDown(() async => pb?.close());
+    final remote = remoteFor();
+    await seedOpening(remote, 'aicausal-a');
+    var s = await snap(remote);
+    final ar1 = tomanArId(s, 'C1');
+    await post(
+      remote,
+      key: 'aicausal-a-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: ar1),
+      at: tRecv,
+    );
+    await post(
+      remote,
+      key: 'aicausal-a-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: ar1,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    final collectPayload = {
+      'personId': 'C1',
+      'cashboxId': 'main',
+      'amountToman': '5000000',
+    };
+    await post(
+      remote,
+      key: 'aicausal-a-collect',
+      type: 'collection',
+      payload: collectPayload,
+      at: tCollect,
+    );
+    s = await snap(remote);
+    expect(remainingToman(s, 'C1'), '5000000');
+    String collectEventId = '';
+    String collectFingerprint = '';
+    String collectCreatedAt = '';
+    Map<String, Object?> storedCollectPayload = const {};
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['economicType'] ?? ''}' == 'collection' &&
+          '${data['idempotencyKey'] ?? map['idempotencyKey'] ?? ''}' ==
+              'aicausal-a-collect') {
+        collectEventId = '${map['id'] ?? data['eventId'] ?? ''}';
+        collectFingerprint =
+            '${map['payloadFingerprint'] ?? data['payloadFingerprint'] ?? ''}';
+        collectCreatedAt = '${data['createdAt'] ?? ''}';
+        storedCollectPayload = Map<String, Object?>.from(
+          (data['payload'] as Map?) ?? const {},
+        );
+      }
+    }
+    expect(collectEventId, isNotEmpty);
+    expect(storedCollectPayload.containsKey('obligationId'), isFalse);
+    expect(collectFingerprint, isNotEmpty);
+    expect(collectCreatedAt, isNotEmpty);
+    await post(
+      remote,
+      key: 'aicausal-a-ar2',
+      type: 'openingReceivable',
+      payload: {'personId': 'C1', 'amountToman': '100000000'},
+      at: tCollect,
+    );
+    s = await snap(remote);
+    String remainingOf(String id) {
+      for (final raw in (s['obligations'] as List? ?? const [])) {
+        final map = Map<String, Object?>.from(raw as Map);
+        final data = dataOf(raw);
+        if ('${map['id'] ?? data['obligationId'] ?? ''}' == id) {
+          return '${data['remainingQuantity'] ?? 0}';
+        }
+      }
+      fail('obligation $id missing');
+    }
+
+    final arIds = <String>[];
+    String ar2 = '';
+    String ar2CreatedAt = '';
+    for (final raw in (s['obligations'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['personId'] ?? ''}' == 'C1' &&
+          '${data['assetIdentityKey'] ?? ''}' == 'currency:TOMAN' &&
+          '${data['economicKind'] ?? ''}' == 'recognizedReceivable') {
+        final id = '${map['id'] ?? data['obligationId'] ?? ''}';
+        arIds.add(id);
+        if (id != ar1) {
+          ar2 = id;
+          expect('${data['openedAt'] ?? ''}', tCollect.toIso8601String());
+        }
+      }
+    }
+    expect(arIds, hasLength(2));
+    expect(ar2, isNotEmpty);
+    expect(remainingOf(ar1), '5000000');
+    expect(remainingOf(ar2), '100000000');
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['economicType'] ?? ''}' == 'openingReceivable' &&
+          '${data['idempotencyKey'] ?? map['idempotencyKey'] ?? ''}' ==
+              'aicausal-a-ar2') {
+        ar2CreatedAt = '${data['createdAt'] ?? ''}';
+      }
+    }
+    expect(ar2CreatedAt, isNotEmpty);
+    expect(
+      DateTime.parse(ar2CreatedAt).toUtc().isAfter(
+        DateTime.parse(collectCreatedAt).toUtc(),
+      ),
+      isTrue,
+    );
+    var fulfilmentCount = 0;
+    for (final raw in (s['fulfilments'] as List? ?? const [])) {
+      final data = dataOf(raw);
+      if ('${data['eventId'] ?? ''}' == collectEventId) {
+        fulfilmentCount += 1;
+        expect('${data['obligationId'] ?? ''}', ar1);
+        expect('${data['quantity'] ?? ''}', '5000000');
+      }
+    }
+    expect(fulfilmentCount, 1);
+    final replay = await post(
+      remote,
+      key: 'aicausal-a-collect',
+      type: 'collection',
+      payload: collectPayload,
+      at: tCollect,
+    );
+    expect(replay['replayed'], isTrue);
+    s = await snap(remote);
+    expect(remainingOf(ar1), '5000000');
+    expect(remainingOf(ar2), '100000000');
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${map['id'] ?? ''}' == collectEventId) {
+        expect(
+          '${map['payloadFingerprint'] ?? data['payloadFingerprint'] ?? ''}',
+          collectFingerprint,
+        );
+        expect(
+          Map<String, Object?>.from((data['payload'] as Map?) ?? const {})
+              .containsKey('obligationId'),
+          isFalse,
+        );
+      }
+    }
+
+    final beforeB = serverIdentity(s);
+    await expectLater(
+      post(
+        remote,
+        key: 'aicausal-b-missing',
+        type: 'collection',
+        payload: {
+          'personId': 'C1',
+          'cashboxId': 'main',
+          'amountToman': '50000000',
+        },
+        at: tCollect.add(const Duration(minutes: 1)),
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    s = await snap(remote);
+    expect(serverIdentity(s), beforeB);
+    await post(
+      remote,
+      key: 'aicausal-b-explicit',
+      type: 'collection',
+      payload: {
+        'personId': 'C1',
+        'cashboxId': 'main',
+        'amountToman': '50000000',
+        'obligationId': ar2,
+      },
+      at: tCollect.add(const Duration(minutes: 1)),
+    );
+    s = await snap(remote);
+    expect(remainingOf(ar1), '5000000');
+    expect(remainingOf(ar2), '50000000');
+
+    await startLab();
+    final remoteC = remoteFor();
+    final clientC =
+        ZarPocketBaseClient(baseUrl: pb!.baseUrl, requireHttps: false)
+          ..authToken = pb!.token;
+    await seedOpening(remoteC, 'aicausal-c');
+    s = await snap(remoteC);
+    final arC = tomanArId(s, 'C1');
+    await post(
+      remoteC,
+      key: 'aicausal-c-recv-1',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(obligationId: arC),
+      at: tRecv,
+    );
+    await post(
+      remoteC,
+      key: 'aicausal-c-recv-2',
+      type: 'fxArConversionReceipt',
+      payload: receiptPayload(
+        obligationId: arC,
+        qty: '100',
+        equivalent: '30000000',
+      ),
+      at: tRecv,
+    );
+    await post(
+      remoteC,
+      key: 'aicausal-c-collect',
+      type: 'collection',
+      payload: collectPayload,
+      at: tCollect,
+    );
+    s = await snap(remoteC);
+    expect(remainingToman(s, 'C1'), '5000000');
+    String fulfilmentId = '';
+    String cEventId = '';
+    for (final raw in (s['events'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['economicType'] ?? ''}' == 'collection') {
+        cEventId = '${map['id'] ?? ''}';
+      }
+    }
+    for (final raw in (s['fulfilments'] as List? ?? const [])) {
+      final map = Map<String, Object?>.from(raw as Map);
+      final data = dataOf(raw);
+      if ('${data['eventId'] ?? ''}' == cEventId) {
+        fulfilmentId = '${map['id'] ?? data['fulfilmentId'] ?? ''}';
+      }
+    }
+    expect(fulfilmentId, isNotEmpty);
+    await clientC.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'fulfilmentDelete',
+        'fulfilmentId': fulfilmentId,
+      },
+    );
+    await clientC.requestJson(
+      'POST',
+      '/api/zar/accounting/test/inject-corruption',
+      body: {
+        'workspaceId': pb!.workspaceId,
+        'kind': 'obligation',
+        'obligationId': arC,
+        'remainingQuantity': '10000000',
+      },
+    );
+    await expectLater(snap(remoteC), throwsA(isA<ZarPocketBaseException>()));
+    await expectLater(
+      post(
+        remoteC,
+        key: 'aicausal-c-collect',
+        type: 'collection',
+        payload: collectPayload,
+        at: tCollect,
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+    await expectLater(
+      post(
+        remoteC,
+        key: 'aicausal-c-overcollect',
+        type: 'fxArConversionReceipt',
+        payload: receiptPayload(
+          obligationId: arC,
+          qty: '30',
+          equivalent: '9000000',
+        ),
+        at: tCollect.add(const Duration(minutes: 1)),
+      ),
+      throwsA(isA<ZarPocketBaseException>()),
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

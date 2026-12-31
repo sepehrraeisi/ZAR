@@ -773,6 +773,7 @@ abstract final class ZarTx16Conversion {
       throw const FormatException('تبار وصول عادی ضمنی ناقص است.');
     }
     final eligible = <String>[];
+    BigInt? uniqueRemaining;
     for (final obligation in store.obligations.values) {
       if (obligation.workspaceId != event.workspaceId) continue;
       if (obligation.personId != personId) continue;
@@ -782,19 +783,37 @@ abstract final class ZarTx16Conversion {
       if (event.effectiveAt.toUtc().isBefore(obligation.openedAt.toUtc())) {
         continue;
       }
+      final openingEvent = store.events[obligation.eventId];
+      if (openingEvent == null) {
+        throw const FormatException('تبار وصول عادی ضمنی ناقص است.');
+      }
+      final openingCreated = openingEvent.createdAt.toUtc();
+      final collectionCreated = event.createdAt.toUtc();
+      if (openingCreated == collectionCreated) {
+        throw const FormatException(
+          'ترتیب علّی رویدادهای هم‌زمان قابل اثبات نیست.',
+        );
+      }
+      if (openingCreated.isAfter(collectionCreated)) {
+        continue;
+      }
       final remaining = _reconstructRemainingBeforeUnchecked(
         store: store,
         obligationId: obligation.obligationId,
         event: event,
       );
-      if (remaining <= BigInt.zero || amount > remaining) continue;
+      if (remaining <= BigInt.zero) continue;
       eligible.add(obligation.obligationId);
+      uniqueRemaining = remaining;
     }
     if (eligible.isEmpty) {
       throw const FormatException('تبار هدف وصول عادی ضمنی یافت نشد.');
     }
     if (eligible.length != 1) {
       throw const FormatException('تبار هدف وصول عادی ضمنی مبهم است.');
+    }
+    if (amount > uniqueRemaining!) {
+      throw const FormatException('تبار هدف وصول عادی ضمنی یافت نشد.');
     }
     return eligible.single;
   }
