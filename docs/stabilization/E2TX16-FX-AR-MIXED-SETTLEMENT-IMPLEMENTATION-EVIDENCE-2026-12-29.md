@@ -76,7 +76,7 @@ This authorization does **not** include AP payment with FX/gold/other assets, di
 | E2-TX-15 formal closure documentation SHA | `1ee6cab05cda6c437f5105737699ce6f073bc57e` |
 | E2-TX-15 formal closure documentation pointer | `507f81935e8dd0fcbd489b51845153be0525feef` |
 | E2-TX-16 formal closure documentation SHA | `2a1c1e23654edd426c52b91ef1106b51d93473f2` — docs-only vs reviewed pointer `dd2457b…`; not a recursive CI pin |
-| E2-TX-16 formal closure documentation pointer | Recorded by the following docs-only tip after the pointer commit; not a recursive CI pin |
+| E2-TX-16 formal closure documentation pointer | `7a9dfa9cfad902a1ecb1b5a906fcd72cba6cf2c7` — records closure SHA `2a1c1e2…`; docs-only; not a recursive CI pin |
 | Starting docs tip | `199fe01bc98e444eab5019205f3277f01ff4949d` |
 | Historical owner-decision package blob | `fff9a78e74b22dc04e5e4dc812d69ed3a89c32a8` |
 | Requirements registry blob | `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` |
