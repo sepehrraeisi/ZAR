@@ -8083,7 +8083,8 @@ WHERE obligation_id = ? AND workspace_id = ?
       }
       final payload = Map<String, Object?>.from(command['payload'] as Map);
       final prior = (payload['obligationId'] as String?)?.trim() ?? '';
-      if (local == sid && prior == sid) {
+      final implicitCollection = economicType == 'collection' && prior.isEmpty;
+      if (local == sid && (prior == sid || implicitCollection)) {
         _db.execute('COMMIT');
         return;
       }
@@ -8092,8 +8093,11 @@ WHERE obligation_id = ? AND workspace_id = ?
           'obligationId outbox با شناسه محلی مورد انتظار هم‌خوان نیست: $prior',
         );
       }
-      // Transport command payload stays fingerprint-identical to server shape.
-      payload['obligationId'] = sid;
+      // Implicit ordinary collection keeps the original omitted obligationId.
+      // Fulfilment FK remap remains the allocation authority.
+      if (!implicitCollection) {
+        payload['obligationId'] = sid;
+      }
       payload.remove('localObligationIdPrior');
       command['payload'] = payload;
       envelope['command'] = command;
@@ -8138,7 +8142,14 @@ WHERE obligation_id = ? AND workspace_id = ?
         jsonDecode(ev['payload_json'] as String) as Map,
       );
       // Event payload mirrors transport command (no local-only keys).
-      evPayload['obligationId'] = sid;
+      // Implicit ordinary collection keeps omitted obligationId and original
+      // fingerprint; fulfilment FK remap remains the allocation authority.
+      if (eventType == 'collection' && prior.isEmpty) {
+        evPayload.remove('obligationId');
+      } else if (!(eventType == 'collection' &&
+          '${evPayload['obligationId'] ?? ''}'.trim().isEmpty)) {
+        evPayload['obligationId'] = sid;
+      }
       final rewrittenBooking = _rewriteTx14BookingIfProvenRemap(
         booking: evPayload['tx14Booking'],
         eventId: eid,
@@ -8149,11 +8160,23 @@ WHERE obligation_id = ? AND workspace_id = ?
         evPayload['tx14Booking'] = rewrittenBooking;
       }
       evPayload.remove('localObligationIdPrior');
+      final storedFingerprint =
+          (eventType == 'collection' &&
+              '${evPayload['obligationId'] ?? ''}'.trim().isEmpty)
+          ? ZarCanonicalAccountingCommand.fingerprint(
+              workspaceId: '${command['workspaceId'] ?? ''}',
+              economicType: ZarSettlementEconomicType.collection,
+              effectiveAt: DateTime.parse(
+                '${command['effectiveAt'] ?? ''}',
+              ).toUtc(),
+              payload: evPayload,
+            )
+          : fp;
       _db.execute(
         '''UPDATE zar_acct_events
            SET payload_json = ?, payload_fingerprint = ?
            WHERE event_id = ?''',
-        [jsonEncode(evPayload), fp, eid],
+        [jsonEncode(evPayload), storedFingerprint, eid],
       );
       // Fulfilment FK can only move onto an already-present obligation row
       // (authoritative snapshot / agreement apply). Otherwise leave the local
@@ -9020,9 +9043,15 @@ WHERE obligation_id = ? AND workspace_id = ?
               jsonDecode('${eventRow['payload_json'] ?? '{}'}') as Map,
             );
             final prior = '${eventPayload['obligationId'] ?? ''}'.trim();
+            final eventType = '${eventRow['economic_type'] ?? ''}'.trim();
+            // Implicit ordinary collection keeps omitted obligationId.
+            // Fulfilment FK remint remains the allocation authority.
+            final implicitCollection =
+                eventType == 'collection' && prior.isEmpty;
             // Native delivery obligation only. Sibling recognized AR/AP
             // fulfilments on the same event must not rewrite TX-14 booking.
-            final nativeDelivery = prior == oid || prior.isEmpty;
+            final nativeDelivery =
+                !implicitCollection && (prior == oid || prior.isEmpty);
             if (nativeDelivery) {
               eventPayload['obligationId'] = reminted;
             }

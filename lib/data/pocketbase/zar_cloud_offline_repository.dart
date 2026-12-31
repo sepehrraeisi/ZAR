@@ -1811,9 +1811,11 @@ class ZarCloudOfflineRepository
       if (opening != null) {
         final currentObl = (payload['obligationId'] as String?)?.trim() ?? '';
         if (currentObl == opening) return true;
-        final remappedPayload = Map<String, Object?>.from(payload)
-          ..['obligationId'] = opening
-          ..remove('localObligationIdPrior');
+        final remappedPayload = _settlementRemapPayload(
+          type: type,
+          payload: payload,
+          targetObligationId: opening,
+        );
         final fp = ZarCanonicalAccountingCommand.fingerprint(
           workspaceId: ws,
           economicType: ZarSettlementEconomicType.values.byName(type),
@@ -1855,9 +1857,11 @@ class ZarCloudOfflineRepository
           envelope: retryEnvelope,
         );
         if (retry != null) {
-          final remappedPayload = Map<String, Object?>.from(payload)
-            ..['obligationId'] = retry
-            ..remove('localObligationIdPrior');
+          final remappedPayload = _settlementRemapPayload(
+            type: type,
+            payload: payload,
+            targetObligationId: retry,
+          );
           final fp = ZarCanonicalAccountingCommand.fingerprint(
             workspaceId: ws,
             economicType: ZarSettlementEconomicType.values.byName(type),
@@ -1951,9 +1955,11 @@ class ZarCloudOfflineRepository
       await _clearRemapCorrelation(outboxId);
       return true;
     }
-    final remappedPayload = Map<String, Object?>.from(payload)
-      ..['obligationId'] = target
-      ..remove('localObligationIdPrior');
+    final remappedPayload = _settlementRemapPayload(
+      type: type,
+      payload: payload,
+      targetObligationId: target,
+    );
     final fp = ZarCanonicalAccountingCommand.fingerprint(
       workspaceId: ws,
       economicType: ZarSettlementEconomicType.values.byName(type),
@@ -3748,6 +3754,22 @@ class ZarCloudOfflineRepository
     }
     return false;
   }
+}
+
+Map<String, Object?> _settlementRemapPayload({
+  required String type,
+  required Map<String, Object?> payload,
+  required String targetObligationId,
+}) {
+  final remapped = Map<String, Object?>.from(payload)
+    ..remove('localObligationIdPrior');
+  final implicitCollection =
+      type == 'collection' &&
+      '${payload['obligationId'] ?? ''}'.trim().isEmpty;
+  if (!implicitCollection) {
+    remapped['obligationId'] = targetObligationId;
+  }
+  return remapped;
 }
 
 bool _isObligationLinkedSettlement(String type) =>

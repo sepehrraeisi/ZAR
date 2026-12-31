@@ -633,8 +633,10 @@ abstract final class ZarTx16Conversion {
       throw const FormatException('وصول عادی متعلق به شخص دیگری است.');
     }
     final payloadObligation = '${payload['obligationId'] ?? ''}'.trim();
-    if (payloadObligation.isEmpty ||
-        payloadObligation != obligation.obligationId) {
+    final resolvedObligation = payloadObligation.isNotEmpty
+        ? payloadObligation
+        : _implicitCollectionTargetObligationId(store: store, event: event);
+    if (resolvedObligation != obligation.obligationId) {
       throw const FormatException('وصول عادی متعلق به طلب دیگری است.');
     }
     final cashboxId = '${payload['cashboxId'] ?? ''}'.trim();
@@ -734,13 +736,80 @@ abstract final class ZarTx16Conversion {
     return restores;
   }
 
+  /// Reconstruct remaining from fulfilment history only. Completeness is not
+  /// re-entered here, so implicit collection targeting cannot recurse.
+  static BigInt _reconstructRemainingBeforeUnchecked({
+    required ZarAccountingLedgerStore store,
+    required String obligationId,
+    required ZarAccountingEvent event,
+  }) {
+    final obligation = store.obligations[obligationId];
+    if (obligation == null) {
+      throw const FormatException('تعهد هدف یافت نشد.');
+    }
+    return _applyObligationHistory(
+      store: store,
+      obligation: obligation,
+      obligationId: obligationId,
+      before: event,
+      proveLineage: false,
+    );
+  }
+
+  /// Prove the unique eligible Toman AR at this collection's causal point.
+  /// Current remaining and person/amount matching alone are not authority.
+  static String _implicitCollectionTargetObligationId({
+    required ZarAccountingLedgerStore store,
+    required ZarAccountingEvent event,
+  }) {
+    final payload = store.eventCommandPayloads[event.eventId] ?? const {};
+    final personId = '${payload['personId'] ?? ''}'.trim();
+    final amountText = '${payload['amountToman'] ?? ''}'.trim();
+    if (personId.isEmpty || amountText.isEmpty) {
+      throw const FormatException('تبار وصول عادی ضمنی ناقص است.');
+    }
+    final amount = BigInt.parse(amountText);
+    if (amount <= BigInt.zero) {
+      throw const FormatException('تبار وصول عادی ضمنی ناقص است.');
+    }
+    final eligible = <String>[];
+    for (final obligation in store.obligations.values) {
+      if (obligation.workspaceId != event.workspaceId) continue;
+      if (obligation.personId != personId) continue;
+      if (obligation.direction != ZarObligationDirection.receive) continue;
+      if (obligation.assetIdentity.key != 'currency:TOMAN') continue;
+      if (!obligation.isRecognizedReceivable) continue;
+      if (event.effectiveAt.toUtc().isBefore(obligation.openedAt.toUtc())) {
+        continue;
+      }
+      final remaining = _reconstructRemainingBeforeUnchecked(
+        store: store,
+        obligationId: obligation.obligationId,
+        event: event,
+      );
+      if (remaining <= BigInt.zero || amount > remaining) continue;
+      eligible.add(obligation.obligationId);
+    }
+    if (eligible.isEmpty) {
+      throw const FormatException('تبار هدف وصول عادی ضمنی یافت نشد.');
+    }
+    if (eligible.length != 1) {
+      throw const FormatException('تبار هدف وصول عادی ضمنی مبهم است.');
+    }
+    return eligible.single;
+  }
+
   static String _eventTargetObligationId({
     required ZarAccountingLedgerStore store,
     required ZarAccountingEvent event,
   }) {
     final payload = store.eventCommandPayloads[event.eventId] ?? const {};
-    if (event.economicType == ZarSettlementEconomicType.collection ||
-        event.economicType == ZarSettlementEconomicType.fxArConversionReceipt ||
+    if (event.economicType == ZarSettlementEconomicType.collection) {
+      final explicit = '${payload['obligationId'] ?? ''}'.trim();
+      if (explicit.isNotEmpty) return explicit;
+      return _implicitCollectionTargetObligationId(store: store, event: event);
+    }
+    if (event.economicType == ZarSettlementEconomicType.fxArConversionReceipt ||
         event.economicType == ZarSettlementEconomicType.posCapture ||
         event.economicType == ZarSettlementEconomicType.checkReceive) {
       return '${payload['obligationId'] ?? ''}'.trim();
@@ -1356,13 +1425,14 @@ abstract final class ZarTx16Conversion {
     required ZarTradeObligation obligation,
     required String obligationId,
     ZarAccountingEvent? before,
+    bool proveLineage = true,
   }) {
     var remaining = BigInt.parse(obligation.originalQuantity);
     final touched = obligationTouchedByConversion(
       store: store,
       obligationId: obligationId,
     );
-    if (touched) {
+    if (touched && proveLineage) {
       _assertCompleteAllocationLineage(
         store: store,
         obligation: obligation,

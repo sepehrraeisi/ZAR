@@ -103,6 +103,9 @@ class ZarPostAccountingEvent {
           '${storedPayload['obligationId'] ?? command.payload['obligationId'] ?? ''}'
               .trim();
       if (event.economicType == ZarSettlementEconomicType.collection &&
+          ZarTx16Conversion.workspaceHasConversionLineage(store)) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
+      } else if (event.economicType == ZarSettlementEconomicType.collection &&
           replayObligation.isNotEmpty &&
           ZarTx16Conversion.obligationTouchedByConversion(
             store: store,
