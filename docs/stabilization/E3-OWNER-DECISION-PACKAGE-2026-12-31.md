@@ -1,8 +1,8 @@
 # E3 — Owner Decision Package (proposals only)
 
-**Status:** **NOT APPROVED.** Documentation of open owner decisions for corrected E3 design/scope.  
+**Status:** **NOT APPROVED.** Documentation of open owner decisions for residual-corrected E3 design/scope.  
 **Date:** 2026-12-31  
-**Correction context:** Independent review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This package does **not** approve policy, authorize E3 engineering, or accept E3 scope.  
+**Correction context:** Independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578) remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / this package blob `972498ad58d5130e37fa64705e3928f4b9384f71`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This package does **not** approve policy, authorize E3 engineering, or accept E3 scope.  
 **Scope file:** `docs/stabilization/E3-INFRASTRUCTURE-SECURITY-DURABILITY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`  
 **Traceability:** `docs/stabilization/E3-S1-S6-CORRECTION-MATRIX-2026-12-31.md`  
 **Registry blob:** `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` — 153 unique IDs; InitialStatus unchanged.  
@@ -60,13 +60,14 @@ No duration, grace period, reauthentication window, role matrix, disposal policy
 
 - **Existing behavior (C):** Local backup restore currently accepts a nonempty confirmation secret. Cloud restore requires confirmation password. Local unlock does not satisfy SYS-12. Widget test uses a mocked confirmPassword callback.
 - **Applicable requirements:** SYS-12, UX-17, SYS-14, SYS-13.
-- **Options:** (A) Fresh owner password (or OTP for phone-only) required immediately before each sensitive operation. (B) Owner-defined short recent-auth window after a successful reauth. (C) Local unlock sufficient — **rejected as incompatible** with AUTH/P6/SYS-12.
-- **Recommended option (not approved):** A. B only if the owner later states the window. C is not recommended.
-- **Reason:** SYS-12 requires owner reauth even for v11. A nonempty string or mock callback is not authoritative proof.
+- **Options:** (A) Fresh **owner password** required immediately before each sensitive restore/security operation. OTP is not interchangeable proof. Local biometric unlock is not restore reauthentication. (B) Owner-defined short recent-auth window **after a successful owner-password reauth**. A window must not replace or weaken owner-password proof. (C) Local unlock sufficient — **rejected as incompatible** with AUTH/P6/SYS-12.
+- **Recommended option (not approved):** A. B only if the owner later states the window **and** the window still requires a prior real owner-password reauth. C is not recommended.
+- **Reason:** Registry SYS-12 requires owner password reauth even for v11 (“Restore owner password”; “مالک reauth حتی v11”). A nonempty string or mock callback is not authoritative proof. OTP for phone-only accounts is not established by SYS-12 and is not approved here.
+- **Phone-only limitation:** If a phone-only account cannot satisfy the existing owner-password contract, restore remains blocked. Any alternative proof requires a separate compatible design, requirement/policy decision, independent review, and explicit owner authorization. This package does not approve such an alternative.
 - **Security and accounting consequences:** Weak reauth can replace books. Failed reauth must leave prior identity intact.
-- **Dependencies:** E3-D1, E3-D, E3-S4.
-- **Oracle:** Wrong owner / missing reauth / expired window: restore denied; remote effect count unchanged. NOT EXECUTED.
-- **Blocking:** Blocks full E3-D / SYS-12 if restore is claimed.
+- **Dependencies:** E3-D1, E3-D, E3-S4, E3-S4a.
+- **Oracle:** Wrong owner / missing owner-password reauth / OTP or biometric offered as restore reauth / phone-only account without owner password: restore denied; remote effect count unchanged. NOT EXECUTED.
+- **Blocking:** Blocks full E3-D / SYS-12 if restore is claimed without real owner-password reauthentication.
 
 ## E3-D4 — Local-only onboarding without internet
 
@@ -197,11 +198,13 @@ No duration, grace period, reauthentication window, role matrix, disposal policy
 - C4-D6/D7/D8 remain UNRESOLVED.
 - GATE-06 remains OPEN.
 - E1-C5 fulfilment `at` vs event `effectiveAt` remains open.
+- Phone-only restore remains blocked if the owner-password contract cannot be satisfied.
+- Shared foundation Proposal A and jointly authorized Proposal B remain unapproved and unauthorized.
 - ECC remains FALLBACK.
 
 No decision in this package is owner-approved.
 
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: SYS-17 — DECISION.**  
 **STOP: GATE-06 — OPEN.**  

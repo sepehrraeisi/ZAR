@@ -25,9 +25,9 @@
 
 ## Attention examples (semantic)
 
-- **SYS-10** — historical soak ≠ current Android/Windows acceptance.
+- **SYS-10** — historical soak ≠ current Android/Windows acceptance. Residual E3-S5a requires independent expected numeric oracles; client-to-client equality alone is insufficient. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot.
 - **SYS-11** — partial v11 suite ≠ complete backup requirements.
-- **SYS-12** — live SKIP remaining; SKIP ≠ PASS.
+- **SYS-12** — live SKIP remaining; SKIP ≠ PASS. Residual E3-S4a preserves owner password reauth; OTP is not interchangeable restore proof. Phone-only restore remains blocked if the password contract cannot be satisfied.
 - **ACC-11** — PARTIAL: controlled journal guards DEV-accepted; Pro account UI incomplete (package ≠ full requirement).
 - **TX-13** — C3 returns/corrections bounded; historical policies open.
 - **ACC-14/15/16** — C2 exact/WAC/COGS boundaries (retain C2 PR/SHA); C5 parity support only; historical/zero-COGS policies open.

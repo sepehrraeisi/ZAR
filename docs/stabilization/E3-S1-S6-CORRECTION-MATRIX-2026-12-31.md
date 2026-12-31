@@ -1,6 +1,6 @@
 # E3-S1 through E3-S6 — Consolidated correction matrix
 
-**Status:** Documentation-only correction after independent review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042). Review `6575732042` remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This matrix is **not** independent acceptance.  
+**Status:** Documentation-only residual correction of E3-S4a / E3-S5a / E3-S6a after independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578). Review `6575994578` remains **NOT ACCEPTED YET** for corrected docs tip `70948ee6466c9e26cd76a5330c161e7405eca383` / scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404` / owner-package blob `972498ad58d5130e37fa64705e3928f4b9384f71` / this matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for original docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. E3-S1, E3-S2 and E3-S3 are preserved and not reopened. This matrix is **not** independent acceptance.  
 **Date:** 2026-12-31  
 **Corrected scope:** `docs/stabilization/E3-INFRASTRUCTURE-SECURITY-DURABILITY-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-31.md`  
 **Owner decisions (unapproved):** `docs/stabilization/E3-OWNER-DECISION-PACKAGE-2026-12-31.md`  
@@ -96,8 +96,8 @@
 | Governing requirement IDs | SYS-10, SYS-02, SYS-03, SYS-14, UX-07, GATE-03, GATE-08 |
 | Relevant accepted contract | SYS-10 InitialStatus BASELINE; exact financial parity against actual PB; accepted E1-C5/E2 numeric contracts remain the source of independent numbers |
 | Previous scope deficiency | E3-E said two clients agree on exact balances and left Windows priority/evidence ambiguous |
-| Corrected scope language | Corrected scope §8. Independent persisted stores; same disposable PB workspace; SYS10-P1/G1/FX1/H1/TX16/N1 numeric oracles; both platforms mandatory; scheduling may be owner-decided; unexecuted evidence retains blocker |
-| Expected independent oracle | SYS10-P1: remaining AR 60000000 confirmed and operational; revenue from collection 0. SYS10-G1: cash +1000; gold −1.000 g at 875; equal WAC/SID and managerial profit. SYS10-N1: count equality with unequal financial amounts FAIL. Both devices must report the same observed values |
+| Corrected scope language | Historical S5 correction required independent persisted stores, same disposable PB workspace, both platforms, and SYS10 oracles. Residual E3-S5a later replaced equality-only G1/FX1/H1/TX16 language with independent expected numeric fixtures. Both platforms remain mandatory. Scheduling may be owner-decided. Unexecuted evidence retains blocker |
+| Expected independent oracle | Historical S5 record. Residual E3-S5a now requires each device and the canonical server to match independent expected numbers. Client-to-client equality alone is insufficient. See E3-S5a below. NOT EXECUTED |
 | Required future execution environment | Actual Android and Windows devices; independent persisted stores; same authorized disposable PB; exact engineering SHA/build/device/data/server identities. NOT EXECUTED now |
 | Remaining owner decisions | E3-D8 scheduling/priority only |
 | Remaining limitations | Neither platform may be silently removed. Historical soak is not current acceptance |
@@ -124,6 +124,63 @@
 
 ---
 
+## E3-S4a — Exact owner reauthentication contract
+
+| Field | Record |
+| --- | --- |
+| Independent review requirement | Preserve SYS-12 owner password reauth for restore including v11. Do not treat OTP as interchangeable proof. If phone-only accounts cannot satisfy the password contract, restore remains blocked. Alternative proof requires a separate design, policy decision, independent review and owner authorization. Do not approve that alternative here. Do not weaken password proof by selecting a reauth window |
+| Actual source file and function | Registry SYS-12 acceptance text; `lib/application/zar_backup_manager.dart` restore 198–230; `server/pb_hooks/zar_restore.js` `zarRestoreAuthorize` 304–315; prior E3-D3 option A text “(or OTP for phone-only)” |
+| Relevant source evidence | Local restore currently accepts a nonempty confirmation secret. Widget test mocks `confirmPassword`. Server restore validates password. Phone-first OTP exists for login, not as an approved restore reauth substitute |
+| Governing requirement IDs | SYS-12, UX-17, SYS-14, SYS-13 |
+| Relevant accepted contract | Live 0→1→1 from independent backup; owner password reauth even for v11; no raw credentials |
+| Previous scope deficiency | Owner-decision E3-D3 option A treated OTP for phone-only as interchangeable with owner password |
+| Corrected scope language | Scope §7 and E3-D3: owner password is required; OTP and biometric are not substitutes; nonempty string and mocked callback are not proof; phone-only restore blocked if password contract cannot be satisfied |
+| Expected independent oracle | Restore after real owner-password reauth; 0 then 1 then 1; wrong owner / missing password / OTP-as-reauth / phone-only without password fail closed. NOT EXECUTED |
+| Required future execution environment | Authorized disposable PocketBase; independent persisted stores; lab credentials outside git. Production not accessed |
+| Remaining owner decisions | E3-D3 remains unapproved; any alternative phone-only proof is a separate later decision |
+| Remaining limitations | Live drain remains SKIP/NOT EXECUTED. Alternative phone-only proof is not approved |
+| Closure dependency | Full SYS-12 and E3-D require the live oracle with real owner password reauthentication |
+
+---
+
+## E3-S5a — Exact independent financial oracles
+
+| Field | Record |
+| --- | --- |
+| Independent review requirement | Supply independent expected numerical oracles from accepted E1/E2 fixtures. Two devices agreeing on an incorrect result must FAIL. Each actual device and the canonical server must match the independent oracle. Preserve Android and Windows |
+| Actual source file and function | Prior scope §8 SYS10-G1/FX1/H1/TX16; accepted evidence files listed in corrected scope §8 |
+| Relevant source evidence | Prior G1 stated cash +1000 / gold −1g and “equal” WAC/SID/profit; FX1/H1 required equal values; TX16 required remaining AR = opening minus allocated equivalent. Agreement without independent numbers could pass a wrong shared result |
+| Governing requirement IDs | SYS-10, SYS-02, SYS-03, ACC-12–ACC-17 as witnessed by accepted fixtures |
+| Relevant accepted contract | SYS-10 exact remaining, carrying, revenue/COGS/profit/person/receipt against actual PB, not counts |
+| Previous scope deficiency | Client-to-client equality substituted for independent expected numbers |
+| Corrected scope language | Scope §8 SYS10-GWAC, MSID-P/S, SWAC, JSID, JCST, FX, HBANK, HPOS, HCHK, TX16A/B/OP plus preserved P1 and N1 |
+| Expected independent oracle | Example TX16-A: opening AR 100,000,000; USD 400 / carrying 40,000,000; receipt 200 USD @ 300,000; expected AR 40,000,000; USD 600 / carrying 100,000,000; new revenue/COGS/FX P&L 0. Other fixtures listed in §8. All NOT EXECUTED |
+| Required future execution environment | Actual Android and Windows devices; independent persisted stores; same disposable PB; canonical server observations. NOT EXECUTED now |
+| Remaining owner decisions | E3-D8 scheduling/priority only |
+| Remaining limitations | No proposed oracle is PASS. Accounting policies of accepted E1/E2 packages are reused, not expanded |
+| Closure dependency | E3-E and SYS-10 cannot close unless each device and the canonical server match the independent expected oracles |
+
+---
+
+## E3-S6a — Executable dependency and closure graph
+
+| Field | Record |
+| --- | --- |
+| Independent review requirement | Distinguish START, shared prerequisites, intermediate evidence, independent ACCEPTANCE, full E3 closure, and product/release. Remove circular S3 acceptance dependency. Propose A or B without authorizing either. Do not accept E3-A while destructive transitions remain. Do not silently implement B/C under A-only authorization. Preserve A–E. SKIP/BLOCKED/NOT EXECUTED cannot close a mandatory gate |
+| Actual source file and function | Prior scope §10–§11 staged A then B then C with S3 as cross-package close condition |
+| Relevant source evidence | `_remountActiveWorkspace` still calls `ZarSyncOutbox.clearAll()`. A listed B membership refresh; B listed A; C listed A/B and S3 |
+| Governing requirement IDs | SYS-04/07/08/09/10/12/13/16, UX-16/18, GATE-03/06 |
+| Relevant accepted contract | E3-A–E3-E roadmap structure; S3 durability; independent scope and implementation acceptance; explicit owner authorization |
+| Previous scope deficiency | Circular or unexecutable staged acceptance around S3; START vs CLOSE vs full E3 vs release not fully distinguished |
+| Corrected scope language | Scope §10.1–§10.5 and §11 graph/table. Proposal A recommended; Proposal B recorded; neither authorized |
+| Expected independent oracle | F0 oracles A–E before A START under recommended sequence; A cannot close while destructive transitions remain; B/C not started under A-only authorization. NOT EXECUTED |
+| Required future execution environment | Independent scope review first. Engineering remains unauthorized |
+| Remaining owner decisions | Whether to later authorize Proposal A or B; E3-D1–D13; SYS-17 |
+| Remaining limitations | This correction does not authorize a shared foundation or any E3 engineering |
+| Closure dependency | Independent closure review of this residual-corrected design/scope. No automatic next package |
+
+---
+
 ## Evidence honesty
 
 | Item | Status in this documentation mission |
@@ -134,6 +191,7 @@
 | Production | NOT EXECUTED / not accessed |
 | Proposed oracles | NOT EXECUTED; not PASS |
 | Review 6575732042 on original snapshot | NOT ACCEPTED YET — preserved |
+| Review 6575994578 on corrected snapshot | NOT ACCEPTED YET — preserved |
 
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**

@@ -1,9 +1,9 @@
 # E3 — Infrastructure, Security and Data Durability Proposed Design and Implementation Scope
 
-**Package status:** **E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**Package status:** **E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
 **Engineering status:** **E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **Date:** 2026-12-31  
-**Correction:** This document is the consolidated docs-only correction of E3-S1 through E3-S6 after independent review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042). Review `6575732042` remains **NOT ACCEPTED YET** for its original snapshot: reviewed docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a`, original scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. This correction is **not** independent scope acceptance, **not** owner policy approval, **not** owner authorization to implement E3, **not** product acceptance, and **not** a merge/production authorization.  
+**Correction:** This document is the narrow residual docs-only correction of **E3-S4a / E3-S5a / E3-S6a** after independent review [`6575994578`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575994578). Review `6575994578` remains **NOT ACCEPTED YET** for the prior corrected snapshot: reviewed docs tip `70948ee6466c9e26cd76a5330c161e7405eca383`, corrected scope blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`, owner-decision package blob `972498ad58d5130e37fa64705e3928f4b9384f71`, correction-matrix blob `6521828cdaa17dd54c53b8beee155eea888de044`. Historical review [`6575732042`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575732042) remains **NOT ACCEPTED YET** for its original snapshot: reviewed docs tip `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a`, original scope blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Valid E3-S1 / E3-S2 / E3-S3 corrections are preserved and are **not** reopened. This residual correction is **not** independent scope acceptance, **not** owner policy approval, **not** owner authorization to implement E3, **not** product acceptance, and **not** a merge/production authorization.  
 **Predecessor:** E2-TX-16 **ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY**. Independent acceptance [`6575372436`](https://github.com/sepehrraeisi/ZAR/pull/256#pullrequestreview-6575372436). Accepted engineering `3044125bd6c31baec608a4ec5b8c9a42fff205f6` / tree `a566f99d4a9c7fc96844a2b8c6ebf1045f200181`. Reviewed evidence `8478ef1981c24bb5a735168f60464c235228b9d6`. Reviewed pointer `dd2457b234be565fe080543d481cfd45c7e39e1b`. Reviewed docs tip `08978e5e51007041b9c01cf271abf4dc0f9ecec8`. TX-16 remains product **PLANNED**.  
 **Accepted E2-TX-core scope pointer:** `c2655aefa2b104d7040b5c95cb98d93bca949011`. Independent scope acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453).  
 **Roadmap authority:** `docs/product/TITAN-GOLD-OWNER-ROADMAP.md` §5 and `docs/product/TITAN-GOLD-ENGINEERING-FIRST-ADR.md` E-3. This proposal does **not** invent a replacement roadmap.  
@@ -294,7 +294,7 @@ Acceptance oracles (compare financial identity **and** full durable queue identi
 
 **E.** Account logout, process restart, or expired session. No silent loss or reassignment of pending data. After restart in the original authorized context, `K`/`P`/`F` are unchanged until a successful authorized drain.
 
-This is an explicit **cross-package E3-A/B/C dependency and closure condition**. E3-A, E3-B, or E3-C cannot close while switch/logout/expiry/revoke still silently deletes or reassigns pending operations.
+This remains an explicit **closure condition**. E3-A, E3-B, or E3-C cannot close while switch/logout/expiry/revoke still silently deletes or reassigns pending operations. E3-A must **not** be accepted while reachable context transitions can still silently destroy unsettled operations. The executable sequence that makes this condition closable without a circular A/B/C wait is recorded in §10–§11 (E3-S6a). Those sequences are proposals only and are **not** authorized here.
 
 Any new manual discard, reassignment, administrative recovery, or irreversible disposal policy requires **separate explicit owner authorization** (E3-D7). This correction does not authorize disposal.
 
@@ -309,7 +309,7 @@ Mandatory independent actual live backup recovery and drain oracle (NOT EXECUTED
 1. Authorized source has one valid pending operation with idempotency key `K` and fingerprint `F`.
 2. Export a complete v11 backup.
 3. Restore into an independent persisted destination (file-backed store, not a second in-memory database).
-4. Prove real owner reauthentication through the product path. A nonempty confirmation secret, a mocked UI callback, or an in-memory demonstration does **not** independently prove authoritative owner reauthentication.
+4. Prove real **owner password** reauthentication through the product path, as required by registry SYS-12 (“Restore owner password” and “مالک reauth حتی v11”). A nonempty confirmation secret, a mocked UI callback, an in-memory demonstration, OTP, or local biometric unlock does **not** independently prove authoritative owner reauthentication. Do not treat OTP as interchangeable with owner password.
 5. Before drain: remote effect count for `K` = **0**.
 6. After first drain: remote effect count for `K` = **1**.
 7. After repeated drain/replay: remote effect count for `K` = **1**.
@@ -319,10 +319,14 @@ Mandatory independent actual live backup recovery and drain oracle (NOT EXECUTED
 
 Require the actual authorized disposable PocketBase path and independent persistent stores.
 
+**E3-S4a owner-password contract (SYS-12 / v11):** Restore requires the existing owner-password reauthentication. Owner password is the required proof. OTP is **not** approved as interchangeable restore reauthentication. Local biometric unlock is **not** restore reauthentication. A nonempty string is **not** proof. A mocked callback is **not** proof. Selecting a reauthentication window (E3-D3) must not weaken owner-password proof. If a phone-only account cannot satisfy the existing owner-password contract, restore remains **blocked**. That limitation is recorded here. Any alternative proof requires a separate compatible design, requirement/policy decision, independent review, and explicit owner authorization. This mission does **not** approve such an alternative.
+
 Fail-closed oracles:
 
 - Wrong owner.
-- Missing or expired reauthentication.
+- Missing or expired owner-password reauthentication.
+- OTP or biometric unlock offered as restore reauthentication.
+- Phone-only account without an owner password: restore blocked; financial identity unchanged.
 - Wrong workspace.
 - Tampered backup.
 - Incomplete accounting data.
@@ -333,7 +337,7 @@ Fail-closed oracles:
 
 Absence of authorized lab credentials means **SKIP / BLOCKED / NOT EXECUTED**, never PASS. Do not access production.
 
-**Closure consequence:** full SYS-12 and full E3-D acceptance require the live 0→1→1 independent restore/drain oracle with real owner reauthentication. Narrower interim DEV evidence (codec roundtrip, mocked owner-auth widget, server restore password check) may be recorded honestly but **does not close SYS-12 or E3-D**. Current live drain SKIP remains SKIP.
+**Closure consequence:** full SYS-12 and full E3-D acceptance require the live 0→1→1 independent restore/drain oracle with real owner **password** reauthentication. Narrower interim DEV evidence (codec roundtrip, mocked owner-auth widget, server restore password check) may be recorded honestly but **does not close SYS-12 or E3-D**. Current live drain SKIP remains SKIP. Phone-only restore remains blocked until an independently reviewed, owner-authorized compatible password/reauth contract exists; that alternative is not approved here.
 
 ---
 
@@ -352,31 +356,130 @@ SYS-10 may **not** be weakened into:
 
 Specify independent persistent client stores and the same authorized disposable PocketBase workspace.
 
-Independent numeric oracles, written from accepted contracts rather than future implementation output (NOT EXECUTED; not PASS):
+**E3-S5a acceptance rule.** Two devices agreeing on the same incorrect result **FAIL**. Client-to-client equality alone is insufficient. Each actual Android device, each actual Windows device, **and** the authorized canonical PocketBase result must independently match the expected oracle below. Observed values must not be rewritten from future implementation output. All proposed witnesses remain **NOT EXECUTED** and are **not** PASS.
 
-| Oracle ID | Source of independent numbers | Expected values after the stated operation |
-| --- | --- | --- |
-| SYS10-P1 | AUTH modes §3 / PRD-02 example | Person opening AR **100000000** toman; collection **40000000** toman; remaining AR confirmed **60000000**; remaining AR operational **60000000**; new revenue from the collection **0** |
-| SYS10-G1 | Accepted gold trade fixture used by later live-drain inputs, independent of test outcome | Sell gold fineness **875**, quantity **1.000**, consideration **1000** toman. After fulfilment: cashbox **+1000** toman; owned gold quantity **−1.000** g at fineness 875. WAC/SID carrying amounts equal on both devices. Managerial profit equal on both devices |
-| SYS10-FX1 | Accepted E2-D same-identity FX posting | Per-asset FX quantities, Toman consideration, and person subledger equal on both devices; no silent identity conversion |
-| SYS10-H1 | Accepted E2-H Toman bank/POS/check | Bank/cash/POS/check balances and receipt lineage equal; unsettled POS/check is not counted as settled cash |
-| SYS10-TX16 | Accepted E2-TX-16 mixed receipt | Native FX identity preserved; Toman AR remaining equals opening AR minus allocated Toman equivalent; no implicit netting |
-| SYS10-N1 | Registry SYS-10 | Equal record counts with unequal remaining balance, carrying, revenue, COGS, profit, person, or receipt amounts **FAIL** |
+Independent numeric oracles are copied from previously accepted E1/E2 fixtures. Amounts are integer Toman. Native quantities are exact. No new accounting policy is invented.
 
-Cover applicable: opening and remaining balances; per-asset quantities; WAC and SID carrying amounts; revenue and COGS; managerial profit; AR/AP and person subledger; receipt and fulfilment lineage; cash, gold, FX and other accepted assets; owned versus custody inventory; confirmed versus operational state; historical cutoff; replay and lost acknowledgement; offline/reconnect and restart; revoked or unauthorized context; 404 and invalid hydration; no silent financial mutation.
+### SYS10-P1 — person AR collection (preserved)
+
+Source: AUTH modes §3 / PRD-02 example.  
+Starting financial state: person opening AR **100,000,000**. Transaction: collection **40,000,000**.  
+Expected: remaining AR confirmed **60,000,000**; remaining AR operational **60,000,000**; new revenue from the collection **0**.
+
+### SYS10-GWAC — Gold WAC (E1-C5 fixture B)
+
+Evidence: `docs/stabilization/E1-CORE-C5-CROSS-ENGINE-PARITY-EVIDENCE-2026-12-14.md` § Mandatory fixtures **B. WAC**.  
+Starting: gold **0**; carrying **0**; AP **0**; AR **0**.  
+Transactions: buy **100g / 1,000,000,000**; buy **50g / 600,000,000**; sell **30g / 390,000,000**. Unpaid.  
+Expected remaining: gold **120g**; carrying **1,280,000,000**.  
+Expected revenue **390,000,000**; COGS **320,000,000**; managerial margin **70,000,000**.  
+Expected AP **1,000,000,000** and **600,000,000**; AR **390,000,000**.  
+Cash unchanged by the unpaid sale. Events **6**. Journals **3**.
+
+### SYS10-MSID-P — Manufactured gold SID purchase (E2-B3 fixtures C–D)
+
+Evidence: `docs/stabilization/E2B3-MANUFACTURED-PURCHASE-EVIDENCE-2026-12-15.md` Independent fixture A–D.  
+Starting: cash **50,000,000**; manufactured inventory **0**.  
+C receive `pA`: Inv **+12,800,000**; AP-A **7,800,000**; SID layer **12,800,000**; cash **45,000,000**.  
+D1 receive `pB`: manufactured inventory **32,000,000** (`pA` **12,800,000** + `pB` **19,200,000** SID); AP total **27,000,000**.  
+D2 two payable payments: cash **18,000,000**; AP **0**; melted layer **200,000,000** unchanged; revenue/COGS/GP **0**.  
+SID identities remain distinct. Averaging `pA`/`pB` is not the accepted result.
+
+### SYS10-MSID-S — Manufactured gold SID sale (E2-B4 fixture E)
+
+Evidence: accepted E2-B4 DEV package; independent literals in accepted fixture E (`test/accounting/zar_e2b4_manufactured_sale_test.dart` Fixture E; package evidence `docs/stabilization/E2B4-MANUFACTURED-SALE-RETURNS-EVIDENCE-2026-12-15.md`).  
+Starting after D-like seed: cash **18,000,000**; `pA` SID **12,800,000**; `pB` SID **19,200,000**; `gold:750` carrying **200,000,000**.  
+Transaction: sell `pA` for **12,800,000**, collected.  
+Expected: cash **30,800,000**; `pA` layer gone; `pB` carrying **19,200,000**; `gold:750` carrying **200,000,000**; revenue **12,800,000**; COGS **12,800,000**; managerial margin **0**.  
+Sale of `pA` must not consume `pB` SID cost.
+
+### SYS10-SWAC — Silver WAC (E2-F T04)
+
+Evidence: `docs/stabilization/E2F-SILVER-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-24.md` §5 **E2F-T04 WAC**.  
+Starting pool: **200g** / **12,000,000**. Transaction: sell **40g** for **3,000,000**.  
+Expected remaining **160g** / **9,600,000**; COGS **2,400,000**; margin **600,000**. First-lot COGS **2,000,000** is **not** the result.
+
+### SYS10-JSID — Unique-piece jewelry SID (E2-G T02 / T03)
+
+Evidence: `docs/stabilization/E2G-JEWELRY-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-26.md` §5 **T02** / **T03**.  
+Opening cash **1,000,000,000**. Unique piece quantity **1**.  
+T02 paid A then B: after A owned **1**, carrying **8,000,000**, cash **992,000,000**, AP **0**. After B owned **2**, carrying **19,000,000**, cash **981,000,000**. Average **9,500,000** fails.  
+T03 sell P-B **14,000,000**: remaining P-A **8,000,000**; revenue **14,000,000**; COGS **11,000,000**; margin **3,000,000**; AR **14,000,000**; cash **981,000,000**. After collection: cash **995,000,000**; AR/AP **0**. COGS **8,000,000** and **9,500,000** fail.
+
+### SYS10-JCST — Jewelry custody distinction (E2-G T13)
+
+Evidence: same E2-G file, **T13 custody**.  
+After receive H: physical **3**, owned **2**, consigned **1**, custody **1**, carrying **19,000,000**. After return: physical **2**, owned **2**, custody **0**. Cash/AP/AR/revenue/COGS/margin unchanged. Consigned sale rejected. Isolated HTTP for T13 was historically **NOT EXECUTED** in the accepted jewelry package and remains **NOT EXECUTED** for E3.
+
+### SYS10-FX — FX WAC lifecycle (E2-D T05)
+
+Evidence: `docs/stabilization/E2D-FX-FIVE-PATH-INTEGRATION-EVIDENCE-2026-12-22.md` §5 **T05 — USD lifecycle**.  
+Opening cash **100,000,000**. Buy **1,000 USD** for **100,000,000**. Sell **400 USD** for **44,000,000**. Complete delivery and Toman settlement.  
+Expected: USD remaining **600**; cash **44,000,000**; historical carrying **60,000,000**; allocated COGS **40,000,000**; managerial margin **4,000,000**. No silent identity conversion.
+
+### SYS10-HBANK — Bank transfer (E2-H T-A)
+
+Evidence: `docs/stabilization/E2H-BANK-POS-CHECK-IMPLEMENTATION-EVIDENCE-2026-12-26.md` §5 Transfer opening / **T-A**; accepted scope `docs/stabilization/E2H-BANK-POS-CHECK-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-26.md` common opening.  
+Starting: cash main **100,000,000**; Bank A **50,000,000**; Bank B **20,000,000**; transit **0**.  
+T-A initiate **10,000,000** cash→A: cash **90,000,000**; A **50,000,000**; transit **10,000,000**.  
+T-A confirm: cash **90,000,000**; A **60,000,000**; transit **0**. Unconfirmed transit is not settled bank cash.
+
+### SYS10-HPOS — POS capture and settlement (E2-H T-B)
+
+Evidence: E2-H implementation evidence §5 POS **T-B**; accepted scope Oracle B.  
+Starting: cash **100,000,000**; Bank A **50,000,000**; POS **0**; AR **0**.  
+After delivery: revenue **5,000,000**; COGS **3,200,000**; AR **5,000,000**; POS **0**; Bank unchanged; cash **100,000,000**.  
+After capture: AR **0**; POS **5,000,000**; Bank unchanged; revenue/COGS unchanged.  
+After settlement: Bank A **54,950,000**; fee **50,000**; POS **0**; AR **0**; revenue/COGS still once. Unsettled POS is not settled bank cash.
+
+### SYS10-HCHK — Whole-check (E2-H T-C)
+
+Evidence: E2-H implementation evidence §5 Checks **T-C**; accepted scope Oracle C.  
+Starting: cash **100,000,000**; Bank A **50,000,000**; C1 AR **20,000,000**; notes receivable **0**.  
+Receive check **20,000,000**: AR **0**; notes receivable **20,000,000**; exposure **20,000,000**; Bank A **50,000,000**.  
+Present: no financial change.  
+Collect: notes **0**; exposure **0**; Bank A **70,000,000**; AR not reduced again. Outstanding check is not settled bank cash.
+
+### SYS10-TX16A — FX receipt against Toman AR (accepted TX16-A)
+
+Evidence: `docs/stabilization/E2TX16-OWNER-DECISION-PACKAGE-2026-12-29.md` Oracle TX16-A; `docs/stabilization/E2TX16-FX-AR-MIXED-SETTLEMENT-IMPLEMENTATION-EVIDENCE-2026-12-29.md` TX16-A.  
+Starting: C1 recognized Toman AR **100,000,000**; USD owned **400**; USD carrying **40,000,000**; cash **50,000,000**; Bank A **50,000,000**.  
+T1 agreement only: AR remains **100,000,000**; USD remains **400**; carrying **40,000,000**; no receipt journal. Cutoff after T1: AR **100,000,000**; USD **400**.  
+T2 confirmed receipt **200 USD** @ **300,000**: remaining AR **40,000,000**; USD quantity **600**; USD carrying **100,000,000**; cash **50,000,000**; Bank A **50,000,000**; new sale revenue **0**; new COGS **0**; new FX gain/loss **0**. Lineage: Dr FX inventory **60,000,000** / Cr AR **60,000,000**.  
+T3 collect remaining **40,000,000**: cash **90,000,000**; AR **0**.
+
+### SYS10-TX16B — Atomic mixed Toman + FX receipt (accepted TX16-B)
+
+Evidence: same TX-16 owner package Oracle TX16-B; implementation evidence TX16-B.  
+Starting: C1 AR **100,000,000**; cash **50,000,000**; USD **400**; carrying **40,000,000**.  
+Transaction: one mixed receipt of **40,000,000** Toman cash **and** **200 USD** @ **300,000**, allocating exactly the one C1 AR **100,000,000**.  
+Expected: AR **0**; cash **90,000,000**; USD **600**; carrying **100,000,000**; revenue **0**; COGS **0**; FX P&L **0**; one atomic journal debit = credit = **100,000,000**. If the USD leg is invalid, the cash leg also has zero effect.
+
+### SYS10-TX16-OP — Confirmed vs operational TX-16 receipt
+
+Evidence: E2-TX-16 implementation evidence operational/confirmed witnesses after provisional receipt.  
+Provisional receipt keeps confirmed AR **100,000,000** / USD **400** while operational AR is **40,000,000** / USD **600**. After confirm both scopes agree. After valid reverse: AR **100,000,000** / USD **400** / carrying **40,000,000**.
+
+### SYS10-N1 — count equality is insufficient (preserved)
+
+Equal record counts with unequal remaining balance, carrying, revenue, COGS, profit, person, or receipt amounts **FAIL**. Two devices that agree on a wrong independent expected number also **FAIL**.
+
+Cover applicable: opening and remaining balances; per-asset quantities; WAC and SID carrying amounts; revenue and COGS; managerial profit; AR/AP and person subledger; receipt and fulfilment lineage; cash, bank, POS, check, gold, silver, jewelry, FX and other accepted assets; owned versus custody inventory; confirmed versus operational state; historical cutoff; replay and lost acknowledgement; offline/reconnect and restart; revoked or unauthorized context; 404 and invalid hydration; no silent financial mutation; durable identity / idempotency outcome where the fixture states it.
 
 For each future evidence run, require:
 
 - exact engineering SHA;
 - build identity;
-- device/OS identity;
-- independent persisted data identity;
+- Android device identity **and** Windows device identity;
+- independent persisted data identity for each device;
 - disposable server identity;
-- expected numeric oracle;
-- observed values from **both** devices;
+- independent expected numeric oracle;
+- observed values from the Android device;
+- observed values from the Windows device;
+- observed values from the authorized canonical server;
 - before/after durable identity where applicable.
 
-Device scheduling and Windows priority may remain owner decisions (E3-D8). Neither platform may be silently removed from SYS-10. Unexecuted mandatory evidence retains its blocker.
+Device scheduling and Windows priority may remain owner decisions (E3-D8). Neither platform may be silently removed from SYS-10. Unexecuted mandatory evidence retains its blocker. HTTP-only, widget-only, in-memory, or historical soak evidence cannot close SYS-10.
 
 ---
 
@@ -391,21 +494,72 @@ Device scheduling and Windows priority may remain owner decisions (E3-D8). Neith
 
 ---
 
-## 10. Proposed bounded E3 subpackages (preserved A–E decomposition)
+## 10. Proposed bounded E3 subpackages (preserved A–E decomposition) and E3-S6a executable sequence
 
-Sequence is dependency-driven: session and membership first, then shared settings, then sync/recovery, then backup/durability, then device evidence. No subpackage is authorized by this proposal.
+E3-A through E3-E remain the roadmap structure. No subpackage, shared foundation, or jointly authorized slice is authorized by this proposal.
 
-Acceptance gates that apply to every subpackage, in order, with no automatic next step:
+### 10.1 Gate classes that must not be collapsed
+
+| Gate class | Meaning | Cannot be satisfied by |
+| --- | --- | --- |
+| Conditions required before engineering **START** | Independent scope acceptance of the exact slice; applicable owner policy selections; explicit owner engineering authorization of that slice only; exact source and requirement boundaries | Self-review; unapproved recommendations; an A-only authorization used to start B or C |
+| Shared prerequisites | Common durability and session/workspace binding that later packages consume | Treating S3 as an after-the-fact cross-package close condition that A, B and C each wait on |
+| Intermediate engineering evidence | Bounded interim DEV evidence recorded honestly during an authorized slice | Labeling SKIP / BLOCKED / NOT EXECUTED as PASS or as closure |
+| Conditions required before independent **ACCEPTANCE** | Mandatory subpackage closure evidence; independent implementation review; durability oracles that the slice claims | Interim codec/widget/HTTP-only evidence labeled as full package acceptance |
+| Conditions required for **full E3 closure** | Independently accepted A–E plus mandatory SYS-10/SYS-12 live evidence | Partial subpackage acceptance; historical soak |
+| Product / release requirements | GATE-06, E4, E5, production, commercial activation | E3 bounded DEV evidence |
+
+PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the required harness. SKIP, BLOCKED and NOT EXECUTED cannot close a mandatory acceptance gate. Aggregate CI or self-review cannot accept a subpackage.
+
+Acceptance sequence that applies to every later authorized slice, with no automatic next step:
 
 1. Independent design/scope acceptance.
 2. Explicit owner policy approval where a listed decision is required.
-3. Explicit owner engineering authorization.
-4. Independent implementation acceptance.
-5. Full E3 closure.
-6. Product acceptance.
-7. E4/E5 and release gates.
+3. Explicit owner engineering authorization of that slice only.
+4. Intermediate engineering evidence.
+5. Independent implementation acceptance of that slice.
+6. Full E3 closure.
+7. Product acceptance.
+8. E4/E5 and release gates.
 
-PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the required harness. SKIP and NOT EXECUTED are never PASS. Aggregate CI or self-review cannot accept a subpackage.
+### 10.2 Why the previous staged A then B then C sequence is not executable as written
+
+The prior matrix sequenced A then B then C, while also requiring A/B/C each to remain unclosed until the common durable outbox/switch/revoke invariant is implemented. A listed E3-B membership refresh as a dependency; B listed E3-A session validity; C listed A/B and E3-S3. If prior-package independent acceptance is required before the next START, and S3 remains a cross-package close condition, the graph can wait on itself. That circular acceptance dependency is not an executable path.
+
+Two bounded proposals follow. **Neither is authorized.**
+
+### 10.3 Proposal A — narrow shared durability and session foundation (recommended)
+
+Define a narrowly scoped prerequisite **E3-F0 — shared durability and session foundation**. E3-F0 is **not** a replacement of E3-A–E3-E. It is the minimum shared work required so later packages can START and CLOSE without waiting on each other.
+
+E3-F0 exact source/requirement boundary (proposal only):
+
+- Durable original account/workspace ownership on every pending and parked outbox operation (E3-S3).
+- Isolation and preservation of pending/parked operations across switch, logout, expiry, restart and revoke.
+- Session validity and workspace binding sufficient to tag and reject unauthorized drain, without claiming full E3-A OTP/biometric/linking closure and without claiming full E3-B membership/role/settings closure.
+- Mandatory independent durability oracles §6 A–E.
+- Requirement IDs in this foundation only: SYS-04, SYS-07, SYS-08, SYS-09, SYS-13 (workspace identity binding only), SYS-16 (session validity sufficient for drain authorization only), UX-18.
+
+E3-F0 explicitly excludes: full E3-A linking/SMS/biometric E2E; full E3-B role matrix and shared industry settings; full E3-C reconnect product matrix; E3-D restore; E3-E device parity; SYS-17 invention; disposal policy; production.
+
+Any START of E3-F0 still requires: independent scope acceptance of E3-F0; explicit owner approval of applicable policies (at least E3-D1/D2/D7 where claimed); explicit owner engineering authorization of E3-F0 only; exact source and requirement boundaries; mandatory independent durability oracles; later independent implementation acceptance.
+
+**Recommended sequence (not authorized):** E3-F0 independently accepted → E3-A → E3-B → E3-C → E3-D → E3-E → full E3 closure review.
+
+Tradeoff versus Proposal B: smaller authorization surface; E3-A cannot start until destructive context transitions are independently accepted as closed in the foundation; A-only authorization cannot silently implement B or C. The foundation must still not be accepted while reachable transitions can destroy unsettled operations.
+
+### 10.4 Proposal B — jointly authorized bounded A/B/C foundation (not recommended as first choice; not authorized)
+
+Alternatively, the owner could later jointly authorize a bounded A/B/C foundation covering session validity, workspace isolation of pending operations, and durable outbox ownership in one engineering authorization, with **separate intermediate evidence** and **separate independent acceptance boundaries** for A, B and C.
+
+Tradeoff: one authorization can land the coupled S3 work together, but the surface is wider; independent acceptance of A must still be withheld while destructive reachable transitions remain; A/B/C evidence must stay separable; E3-D and E3-E remain later. This proposal is recorded so reviewers can compare it. It is **not** recommended ahead of Proposal A and is **not** authorized.
+
+### 10.5 Hard prohibitions that apply to both proposals
+
+- Do not accept E3-A while reachable context transitions can still silently destroy unsettled operations.
+- Do not silently implement E3-B or E3-C under an E3-A-only authorization.
+- Do not treat a shared foundation as full E3-A, E3-B, E3-C, E3-D, E3-E, or full E3 acceptance.
+- Do not authorize either proposal in this documentation mission.
 
 ### E3-A — Authentication and session lifecycle
 
@@ -425,8 +579,8 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Mandatory server/HTTP tests | OTP request/verify fail-closed; concurrent verify; collision/ambiguity; membership after login |
 | Actual device evidence requirements | Android biometric E2E if later authorized; Windows Hello/manual fallback; not satisfied by unit/widget alone |
 | Deferred commercial/release evidence | Production SMS login; commercial GATE-06 |
-| Inter-package dependencies | E3-S3 pending-data preservation; E3-B membership refresh before hydrate/drain |
-| Conditions preventing acceptance | Unapproved duration policy treated as default; lab stub as SMS; pending data wiped on logout/expiry; self-acceptance |
+| Inter-package dependencies | Shared durability/session foundation independently accepted before E3-A START (recommended sequence). E3-B membership refresh is an E3-B concern and is not a prerequisite that E3-A wait for E3-B acceptance |
+| Conditions preventing acceptance | Unapproved duration policy treated as default; lab stub as SMS; pending data wiped on logout/expiry; reachable context transitions still destroy unsettled operations; silent implementation of E3-B or E3-C under E3-A-only authorization; self-acceptance |
 
 ### E3-B — Workspace isolation, membership and shared industry settings
 
@@ -446,8 +600,8 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Mandatory server/HTTP tests | `pocketbase_authz_test.py` plus current HTTP negatives; CAS conflict; 404 |
 | Actual device evidence requirements | Current 404/unauthorized hydrate on actual clients; multi-device industry hydrate if later authorized |
 | Deferred commercial/release evidence | SYS-17 product matrix until owner decision |
-| Inter-package dependencies | E3-A session validity; E3-S3 durable pending ownership |
-| Conditions preventing acceptance | SYS-17 assumed approved; switch `clearAll` remaining; 404 claimed closed without evidence |
+| Inter-package dependencies | Shared durability/session foundation independently accepted; E3-A independently accepted before E3-B START under the recommended sequence |
+| Conditions preventing acceptance | SYS-17 assumed approved; switch `clearAll` remaining; 404 claimed closed without evidence; silent E3-B work under an E3-A-only authorization |
 
 ### E3-C — Offline outbox, replay and snapshot integrity
 
@@ -467,8 +621,8 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Mandatory server/HTTP tests | Disposable PB drain/idempotency; 409 conflict; lost-ack |
 | Actual device evidence requirements | Airplane/reconnect on actual Android if later authorized; live drain only with explicit lab credentials |
 | Deferred commercial/release evidence | Production drain soak |
-| Inter-package dependencies | E3-A authorization before drain; E3-B workspace isolation; E3-S3 closure condition |
-| Conditions preventing acceptance | `clearAll` on switch remaining; stale ack mutating new workspace; SKIP labeled PASS |
+| Inter-package dependencies | Shared durability/session foundation independently accepted; E3-A and E3-B independently accepted before E3-C START under the recommended sequence |
+| Conditions preventing acceptance | `clearAll` on switch remaining; stale ack mutating new workspace; SKIP labeled PASS; silent E3-C work under an E3-A-only or E3-B-only authorization |
 
 ### E3-D — Backup v11, encryption, restore and migration durability
 
@@ -480,8 +634,8 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Material gap | Real owner reauth on the product path; independent persisted destination; live 0→1→1 not executed; crash/cutover product proof |
 | Proposed bounded DEV scope | v11 roundtrip; real restore reauth; independent persisted restore and drain; encryption boundaries; crash recovery; honest SKIP handling |
 | Explicit exclusions | Production restore; editing applied migrations; committing DB files or secrets; treating historical APK QA as current acceptance |
-| Owner decisions required | E3-D9 lab credentials; E3-D13 production cutover remains separately gated |
-| Positive acceptance oracles | Mandatory 10-step live oracle in §7 |
+| Owner decisions required | E3-D3 owner-password reauthentication (OTP/biometric are not approved substitutes); E3-D9 lab credentials; E3-D13 production cutover remains separately gated |
+| Positive acceptance oracles | Mandatory 10-step live oracle in §7 with real owner password reauthentication |
 | Negative acceptance oracles | §7 fail-closed list |
 | Numerical and durable-identity oracles | Remote effect 0 then 1 then 1; exact financial and outbox identity; restart/reopen same identity |
 | Mandatory local tests | v11 complete roundtrip; incomplete accounting refused; tamper; missing key; nonempty secret is not by itself authoritative reauth |
@@ -489,7 +643,7 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Actual device evidence requirements | Later authorized device restore; live drain on disposable PB with independent persisted stores |
 | Deferred commercial/release evidence | Production cutover/rollback |
 | Inter-package dependencies | E3-C pending identity in backup; E3-A real reauth |
-| Conditions preventing acceptance | Live drain SKIP; mocked UI as reauth proof; in-memory destination; secret leakage |
+| Conditions preventing acceptance | Live drain SKIP; mocked UI as reauth proof; nonempty secret as proof; OTP or biometric as restore reauth; in-memory destination; secret leakage; phone-only restore claimed while owner-password contract cannot be satisfied |
 
 ### E3-E — Device, hydration and runtime validation
 
@@ -502,31 +656,86 @@ PASS / FAIL / SKIP / NOT EXECUTED / BLOCKED must be recorded against the require
 | Proposed bounded DEV scope | Actual Android and Windows runtime witnesses; 404 and invalid hydration fail-closed; recovery without silent financial mutation |
 | Explicit exclusions | GATE-06 visual acceptance; production deploy; historical soak as current E3 completion; Android-only SYS-10 |
 | Owner decisions required | E3-D8 device matrix and Windows priority/scheduling only; not removal of either platform |
-| Positive acceptance oracles | Both devices report the SYS10-* numeric oracles after sync against the same disposable PB |
-| Negative acceptance oracles | 404 workspace; truncated snapshot; stale session hydrate; cross-device conflict overwrite; count-only comparison |
-| Numerical and durable-identity oracles | SYS10-P1, G1, FX1, H1, TX16, N1; before/after durable identity |
+| Positive acceptance oracles | Android device, Windows device, and authorized canonical server each match the §8 independent numeric oracles after sync against the same disposable PB |
+| Negative acceptance oracles | 404 workspace; truncated snapshot; stale session hydrate; cross-device conflict overwrite; count-only comparison; two devices agreeing on a wrong independent expected number |
+| Numerical and durable-identity oracles | SYS10-P1, GWAC, MSID-P, MSID-S, SWAC, JSID, JCST, FX, HBANK, HPOS, HCHK, TX16A, TX16B, TX16-OP, N1; before/after durable identity |
 | Mandatory local tests | Hydration fail-closed; no silent mutation on invalid snapshot |
 | Mandatory server/HTTP tests | Disposable PB snapshot parity for the same workspace |
 | Actual device evidence requirements | Independent actual Android and Windows devices; persisted stores; recorded SHA/build/device/data/server identities |
 | Deferred commercial/release evidence | Production device matrix |
 | Inter-package dependencies | E3-A/B/C/D contracts must already hold on the witnessed clients |
-| Conditions preventing acceptance | Windows omitted; in-memory or widget/HTTP-only evidence labeled SYS-10 PASS; unexecuted evidence treated as complete |
+| Conditions preventing acceptance | Windows omitted; in-memory or widget/HTTP-only evidence labeled SYS-10 PASS; client-to-client equality without independent expected numbers; unexecuted evidence treated as complete |
 
 ---
 
-## 11. Mandatory dependency and closure matrix
+## 11. Mandatory dependency and closure matrix (E3-S6a)
 
-| Package | Depends on | Blocks | Mandatory vs deferred evidence | Full E3 closure requires |
+Recommended non-circular graph (proposal only; not authorized):
+
+```
+Accepted E1/E2 + independent E3 scope review
+        |
+        v
+Owner policy selections required for the chosen foundation
+        |
+        v
+Independent scope acceptance of E3-F0 (Proposal A)
+        |
+        v
+Explicit owner engineering authorization of E3-F0 only
+        |
+        v
+E3-F0 intermediate evidence → independent E3-F0 implementation acceptance
+  (oracles §6 A–E; pending K/P/F survive switch/logout/expiry/revoke)
+        |
+        v
+E3-A START (A-only authorization; no silent B/C)
+        → E3-A intermediate evidence → independent E3-A acceptance
+        |
+        v
+E3-B START → intermediate evidence → independent E3-B acceptance
+        |
+        v
+E3-C START → intermediate evidence → independent E3-C acceptance
+        |
+        v
+E3-D START → live 0→1→1 with owner-password reauth → independent E3-D acceptance
+        |
+        v
+E3-E START → Android AND Windows AND canonical server vs §8 oracles
+        → independent E3-E acceptance
+        |
+        v
+Independent full E3 closure review
+        |
+        v
+Later product / E4 / E5 / GATE-06 / release gates
+```
+
+| Package or foundation | Prerequisites to START | Intermediate evidence | Prerequisites to CLOSE | Mandatory owner decisions | Required independent review | Evidence blocking full E3 | Evidence legitimately deferred to product/release |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| E3 residual scope (this document) | Reviewed docs tip `70948ee…`; review `6575994578` | Docs-only residual correction | Independent closure review of this corrected design/scope | None selected here | Independent scope/closure review | Unaccepted residual scope | None |
+| E3-F0 shared foundation (Proposal A; unapproved) | Independent E3-F0 scope acceptance; applicable D1/D2/D7 selections; explicit E3-F0 engineering authorization; exact source/requirement boundary | Durability oracles A–E on disposable lab; restart/reopen identity | Independent E3-F0 implementation acceptance; no destructive reachable transition remaining | D1, D2, D7 if claimed; D9 if live drain used | Independent F0 scope review and independent F0 implementation review | Unaccepted or unimplemented F0; SKIP/NOT EXECUTED durability oracles | Production soak |
+| E3-A | Independently accepted E3-F0; A-only authorization; applicable D1–D5/D10/D11 | Session/offline/biometric distinction tests; dual-proof linking negatives; lab OTP recorded as lab | Independent E3-A acceptance; pending data not wiped; biometric not treated as server authority | D1–D5, D10, D11 | Independent A implementation review | Unaccepted A; lab stub labeled SMS; biometric E2E if claimed and unexecuted | Production SMS; GATE-06 visual login |
+| E3-B | Independently accepted F0 and A; B-only authorization | Cross-workspace negatives; 404 hydrate; settings only if authorized | Independent E3-B acceptance; switch does not erase pending; PRD-10 preserved | D6 SYS-17 remains DECISION; D12 if shared settings claimed | Independent B implementation review | Unaccepted B; SYS-17 assumed approved | SYS-17 product matrix until owner decision |
+| E3-C | Independently accepted F0, A and B; C-only authorization | Lost-ack/idempotency; remap; snapshot freeze; restart | Independent E3-C acceptance; stale ack/snapshot rejected; SKIP not labeled PASS | D7 if disposal offered; D9 for live drain | Independent C implementation review | Unaccepted C; live drain SKIP if claimed | Production drain soak |
+| E3-D | Independently accepted A and C; D-only authorization | v11 roundtrip; fail-closed restore negatives | Live 0→1→1 independent persisted restore with real **owner password** reauth; SKIP cannot close | D3 owner password; D9; D13 remains separately gated | Independent D implementation review | Live drain SKIP; OTP/biometric substituted for owner password; phone-only restore claimed without password contract | Production cutover/rollback |
+| E3-E | Independently accepted A/B/C/D holding on witnessed clients; E-only authorization | Hydration fail-closed; snapshot parity | Android **and** Windows **and** canonical server match §8 independent oracles | D8 scheduling only; cannot remove Windows | Independent E implementation review | Unexecuted Android or Windows oracles; client-equality without independent numbers | Production device matrix |
+| Full E3 | Independently accepted F0 (if Proposal A) and A–E | Package evidence preserved | Independent full E3 closure review | All remaining blocking owner decisions recorded | Independent full E3 review | Any mandatory SKIP/BLOCKED/NOT EXECUTED gate | Product acceptance; E4/E5; GATE-06; release |
+
+Evidence class labels:
+
+| Criterion example | Bounded interim DEV evidence | Mandatory subpackage closure evidence | Mandatory full E3 evidence | Deferred commercial/release evidence |
 | --- | --- | --- | --- | --- |
-| E3-A | Accepted E1/E2; AUTH/P6 contracts; E3-D1–D5/D10/D11 if engineering later authorized | E3-B membership use; E3-C authorized drain | Lab OTP ≠ SMS; biometric E2E mandatory for SYS-16 device claim; production SMS may be owner-placed but cannot be silently deferred if claimed | Session/offline/biometric distinction implemented and independently accepted; linking dual proof; pending data not wiped |
-| E3-B | E3-A valid session/membership refresh | E3-C drain isolation; E3-E hydrate | 404 and unauthorized hydrate mandatory; SYS-17 remains DECISION and is not inferred | Cross-workspace deny; switch does not erase pending; shared settings only if authorized; PRD-10 preserved |
-| E3-C | E3-A/B authorization and isolation; E3-S3 | E3-D backup of pending identity; E3-E reconnect parity | Lost-ack/idempotency mandatory; live drain SKIP remains unless executed | Durable ownership; A–E oracles; stale ack/snapshot rejected |
-| E3-D | E3-A real reauth; E3-C pending identity in v11 | SYS-12 / E3-D full acceptance | Live 0→1→1 with independent persisted restore is **mandatory** for SYS-12 and full E3-D; codec/widget tests are interim only | Live oracle executed and independently accepted; SKIP cannot close |
-| E3-E | E3-A/B/C/D holding on witnessed clients | Full E3 closure | SYS-10 Android **and** Windows actual-device evidence mandatory; historical soak deferred as historical only | Both platforms; exact numeric oracles; unexecuted evidence retains blocker |
+| SYS-12 restore | Codec roundtrip; mocked widget; server password check | Live 0→1→1 independent persisted restore with owner-password reauth | Same live oracle independently accepted | Production restore/cutover |
+| SYS-10 parity | HTTP/lab package witnesses already accepted in E1/E2 | Current Android and Windows plus canonical server matching §8 | Same both-platform independent oracles | Production device matrix |
+| S3 durability | Unit persistence of `K`/`P`/`F` | Oracles A–E independently accepted on F0 or equivalent authorized foundation | Same durability holding on witnessed clients | Production multi-device soak |
+| SYS-16 auth | Lab OTP; widget biometric | Distinct session/offline/unlock; dual proof; device biometric if claimed | Independently accepted A holding | Production SMS |
+| SYS-17 | None that invents a matrix | Not inferred | Remains DECISION unless later owner-approved | Product role matrix |
 
-Cross-package closure condition (E3-S3): E3-A, E3-B and E3-C cannot close while workspace switch, logout, expiry, or revoke silently deletes or reassigns pending operations.
+Cross-package closure condition (E3-S3), preserved: E3-A, E3-B and E3-C cannot close while workspace switch, logout, expiry, or revoke silently deletes or reassigns pending operations. Under the recommended sequence that condition is closed first by independently accepted E3-F0, then preserved as a regression gate for A/B/C. E3-A is not accepted while that condition is open.
 
-No package automatically authorizes the next package, full E3, product acceptance, E4, E5, or release.
+No package, foundation, or joint authorization automatically authorizes the next package, full E3, product acceptance, E4, E5, or release.
 
 ---
 
@@ -535,9 +744,9 @@ No package automatically authorizes the next package, full E3, product acceptanc
 | ID | Register InitialStatus | Current coverage note | This correction |
 | --- | --- | --- | --- |
 | SYS-09 | PARTIAL | Reject/conflict/degraded handling incomplete | Remains PARTIAL; E3-C proposed |
-| SYS-10 | BASELINE | Historical soak only; current Android/Windows matrix not claimed | Remains BASELINE; E3-E must keep original exact-parity Android+Windows text |
+| SYS-10 | BASELINE | Historical soak only; current Android/Windows matrix not claimed | Remains BASELINE; E3-E must keep original exact-parity Android+Windows text; each device and canonical server must match independent numeric oracles |
 | SYS-11 | BASELINE | Partial v11 suite | Remains BASELINE; complete roundtrip + secret scrub not closed |
-| SYS-12 | BASELINE | Live SKIP remaining; SKIP ≠ PASS | Remains BASELINE; full closure requires live 0→1→1 with real owner reauth |
+| SYS-12 | BASELINE | Live SKIP remaining; SKIP ≠ PASS | Remains BASELINE; full closure requires live 0→1→1 with real owner **password** reauth; OTP is not interchangeable proof; phone-only restore remains blocked if the password contract cannot be satisfied |
 | SYS-13 | PARTIAL | Workspace membership exists; current 404/role matrix open | Remains PARTIAL; E3-B proposed |
 | SYS-14 | PARTIAL | Encryption/lab segregation incomplete | Remains PARTIAL; E3-D/E proposed |
 | SYS-15 | PARTIAL | Lineage tests exist; cutover/rollback product proof open | Remains PARTIAL; E3-D proposed |
@@ -577,12 +786,12 @@ No product-status upgrade is made from this documentation package. InitialStatus
 
 **STOP: E1/E2 — ACCEPTED IN THEIR EXISTING BOUNDED DEV SCOPES.**  
 **STOP: E2-TX-16 — ACCEPTED — BOUNDED DEV SCOPE ONLY.**  
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.**  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: SYS-17 — DECISION.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Historical review `6575732042` remains **NOT ACCEPTED YET** for snapshot `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`.
+Historical review `6575732042` remains **NOT ACCEPTED YET** for snapshot `defba49312b2a26cdc8ef7b29a94ee3f479f1e2a` / blob `2a334f78bc44672b290659029c5b15f7ce7b9da8`. Historical review `6575994578` remains **NOT ACCEPTED YET** for snapshot `70948ee6466c9e26cd76a5330c161e7405eca383` / blob `251bbe2b5a16f9ae16ab4e3348a7373277a3e404`.
 
-Next permitted action: independent review of this corrected E3 design/scope. Do not start E3 engineering without independent scope review and explicit owner authorization. Do not merge. Do not claim production readiness. Do not self-accept.
+Next permitted action: independent closure review of this residual-corrected E3 design/scope. Do not start E3 engineering without independent scope/closure review and explicit owner authorization. Do not merge. Do not claim production readiness. Do not self-accept.

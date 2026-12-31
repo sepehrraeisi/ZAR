@@ -305,7 +305,7 @@ No product-status upgrade is made from this documentation package.
 - FX-to-FX, native advances, native recognized FX AR/AP, FX bank, coin/silver/jewelry conversion remain deferred.
 - FX-04 and ACC-20/21 remain DECISION.
 - C4-D6 / C4-D7 / C4-D8 remain unresolved and are unrelated to TX16 identifiers.
-- E3 remains **CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW**. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot. E3 ENGINEERING remains **NOT STARTED / NOT AUTHORIZED**.
+- E3 remains **CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW**. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot. E3 ENGINEERING remains **NOT STARTED / NOT AUTHORIZED**.
 - GATE-06 remains **OPEN**.
 - ECC remains FALLBACK.
 - Device QA and production are not claimed.
@@ -318,7 +318,7 @@ No product-status upgrade is made from this documentation package.
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
 **STOP: E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
-**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.** Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: E3 — CORRECTED DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT CLOSURE REVIEW.** Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
 **STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
