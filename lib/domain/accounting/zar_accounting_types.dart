@@ -86,6 +86,12 @@ enum ZarSettlementEconomicType {
   checkCancel,
   /// E2-H bounded DEV: return after clearance with verified bank evidence.
   checkReturn,
+  /// E2-TX-16 bounded DEV: sealed FX-vs-Toman-AR agreement; no journal.
+  fxArConversionAgreement,
+  /// E2-TX-16 bounded DEV: confirmed FX receipt (optional mixed Toman cash).
+  fxArConversionReceipt,
+  /// E2-TX-16 bounded DEV: linked original-cost reverse of an FX receipt.
+  fxArConversionReceiptReversal,
 }
 
 /// Economic origin of an obligation — drives offset accounts (never client bool).

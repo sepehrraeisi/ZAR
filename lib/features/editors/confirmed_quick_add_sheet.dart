@@ -4,7 +4,9 @@ import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app_core.dart';
 import '../../data/zar_domain_repository.dart';
+import '../../domain/accounting/zar_accounting_feature_flags.dart';
 import '../../domain/accounting/zar_manufactured_tx14_posting.dart';
+import '../../domain/accounting/zar_tx16_conversion.dart';
 import 'persian_numeric_input_formatter.dart';
 import '../../domain/zar_amount_formatter.dart';
 import '../../domain/zar_cash_entry.dart';
@@ -35,6 +37,7 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
     this.initialPersonId,
     this.initialDate,
     this.balanceFor,
+    this.tx16ObligationRemainingFor,
     this.deals = const [],
     this.cashboxes = const [],
     this.preferredCashboxId,
@@ -58,6 +61,8 @@ class ConfirmedQuickAddSheet extends StatefulWidget {
   final String? initialPersonId;
   final Jalali? initialDate;
   final ZarCustomerOperationalBalance? Function(String personId)? balanceFor;
+  final String? Function(String personId, String obligationId)?
+  tx16ObligationRemainingFor;
   final List<ZarDeal> deals;
   final List<ZarCashbox> cashboxes;
 
@@ -129,8 +134,18 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
   bool _jewelryCustody = false;
   final _manufacturedPieceId = TextEditingController();
   ZarManufacturedQuickAddConfirmation? _shownManufacturedConfirmation;
+  final _tx16Rate = TextEditingController();
+  final _tx16RateAt = TextEditingController();
+  final _tx16Cash = TextEditingController();
+  final _tx16ObligationId = TextEditingController();
+  bool _tx16ConfirmReceipt = false;
 
   bool get _isSettlement => _operation == 'دریافت' || _operation == 'تحویل';
+  bool get _showTx16ConversionFields =>
+      ZarAccountingFeatureFlags.fxArConversionSettlementEnabled &&
+      _operation == 'دریافت' &&
+      _asset == 'ارز' &&
+      !_isCash;
   bool get _isTrade => _operation == 'خرید' || _operation == 'فروش';
   bool get _isGold => _asset == 'طلا';
   bool get _isSilver => _asset == 'نقره';
@@ -278,6 +293,10 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       _jewelrySerial,
       _jewelryCertificate,
       _manufacturedPieceId,
+      _tx16Rate,
+      _tx16RateAt,
+      _tx16Cash,
+      _tx16ObligationId,
     ]) {
       controller.dispose();
     }
@@ -662,6 +681,16 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       });
       return;
     }
+    if (_showTx16ConversionFields && _tx16Cash.text.trim().isNotEmpty) {
+      final cash = normalizeDecimal(_tx16Cash.text.trim());
+      if (cash.contains('.') &&
+          RegExp(r'[1-9]').hasMatch(cash.split('.').last)) {
+        setState(() {
+          _error = 'جزء نقد تومانی کسری رد شد.';
+        });
+        return;
+      }
+    }
     if ((_isSilver || _isJewelry || _isManufactured) &&
         (_operation == 'خرید' || _operation == 'فروش') &&
         _agreedConsideration.text.trim().isNotEmpty) {
@@ -752,6 +781,19 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       manufacturedAgreedConsiderationToman: _isManufactured
           ? normalizeDecimal(_agreedConsideration.text.trim()).split('.').first
           : null,
+      tx16ObligationId: _tx16ObligationId.text.trim().isEmpty
+          ? null
+          : _tx16ObligationId.text.trim(),
+      tx16AgreedRateToman: _tx16Rate.text.trim().isEmpty
+          ? null
+          : normalizeDecimal(_tx16Rate.text.trim()),
+      tx16AgreedRateAt: _tx16RateAt.text.trim().isEmpty
+          ? null
+          : _tx16RateAt.text.trim(),
+      tx16TomanCashAmount: _tx16Cash.text.trim().isEmpty
+          ? null
+          : normalizeDecimal(_tx16Cash.text.trim()),
+      tx16ConfirmReceipt: _tx16ConfirmReceipt,
       jewelryPieceId: _isJewelry ? _fineness.text.trim() : null,
       jewelryMetalNetGrams: _isJewelry ? _jewelryMetal.text.trim() : null,
       jewelryStoneCarats: _isJewelry ? _jewelryStone.text.trim() : null,
@@ -935,6 +977,55 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
           .trim();
   String _toman(int value) => toPersianNumberText(value.toString());
   String _confirmation(ZarDealPricing? pricing) {
+    if (_showTx16ConversionFields && _tx16ConfirmReceipt) {
+      final qty = normalizeDecimal(_amount.text.trim());
+      final rate = _tx16Rate.text.trim().isEmpty
+          ? ''
+          : normalizeDecimal(_tx16Rate.text.trim());
+      var equivalent = '';
+      var remaining = '';
+      try {
+        if (rate.isNotEmpty) {
+          equivalent = ZarTx16Conversion.exactEquivalentToman(
+            quantity: qty,
+            agreedRateToman: rate,
+          ).toString();
+        }
+      } on FormatException {
+        equivalent = '';
+      }
+      final selectedRemaining = _person == null
+          ? null
+          : widget.tx16ObligationRemainingFor?.call(
+              _person!.id,
+              _tx16ObligationId.text.trim(),
+            );
+      if (selectedRemaining != null &&
+          selectedRemaining.trim().isNotEmpty &&
+          equivalent.isNotEmpty) {
+        var cashPart = BigInt.zero;
+        if (_tx16Cash.text.trim().isNotEmpty) {
+          cashPart = ZarTx16Conversion.optionalTomanCash(
+            normalizeDecimal(_tx16Cash.text.trim()),
+          );
+        }
+        final after =
+            BigInt.parse(selectedRemaining) - BigInt.parse(equivalent) - cashPart;
+        remaining = after < BigInt.zero
+            ? 'ناموجود'
+            : toPersianNumberText(after.toString());
+      }
+      return '${_person!.name}\nطلب تومانی: ${_tx16ObligationId.text.trim()}\n'
+          'مانده طلب انتخاب‌شده: ${selectedRemaining == null || selectedRemaining.trim().isEmpty ? 'ناموجود' : toPersianNumberText(selectedRemaining)}'
+          '\nارز: ${zarCurrencyCodeLabel(_currencyCode)}\n'
+          'مقدار: ${toPersianDigits(qty)}\n'
+          'نرخ توافقی: ${toPersianDigits(rate)}\n'
+          'زمان توافق: ${_tx16RateAt.text.trim()}\n'
+          'معادل توافقی: ${equivalent.isEmpty ? 'ناموجود' : toPersianNumberText(equivalent)} تومان'
+          '${_tx16Cash.text.trim().isEmpty ? '' : '\nنقد تومانی: ${toPersianNumberText(normalizeDecimal(_tx16Cash.text.trim()))}'}'
+          '${remaining.isEmpty ? '' : '\nمانده طلب پس از دریافت: $remaining'}'
+          '\nتأیید دریافت واقعی ارز';
+    }
     final unit = _isWeightMetal
         ? (_weightUnit == ZarGoldUnit.gram ? 'گرم' : 'مثقال')
         : zarCurrencyCodeLabel(_currencyCode);
@@ -1144,6 +1235,7 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
       if (_asset != null) ...[
         const SizedBox(height: 10),
         _transactionFields(),
+        if (_showTx16ConversionFields) _tx16ConversionFields(),
         if (_isSettlement && !_isCash)
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
@@ -1290,6 +1382,42 @@ class _ConfirmedQuickAddSheetState extends State<ConfirmedQuickAddSheet> {
 
   Color _mutedColor(BuildContext context) =>
       Theme.of(context).colorScheme.onSurfaceVariant;
+
+  Widget _tx16ConversionFields() => _card([
+    const Text('دریافت ارز بابت طلب تومانی'),
+    TextField(
+      key: const ValueKey('tx16-obligation-id'),
+      controller: _tx16ObligationId,
+      decoration: const InputDecoration(labelText: 'شناسه طلب تومانی'),
+    ),
+    TextField(
+      key: const ValueKey('tx16-agreed-rate'),
+      controller: _tx16Rate,
+      decoration: const InputDecoration(labelText: 'نرخ توافقی تومان'),
+    ),
+    TextField(
+      key: const ValueKey('tx16-agreed-rate-at'),
+      controller: _tx16RateAt,
+      decoration: const InputDecoration(
+        labelText: 'زمان توافق نرخ (ISO UTC)',
+      ),
+    ),
+    TextField(
+      key: const ValueKey('tx16-toman-cash'),
+      controller: _tx16Cash,
+      decoration: const InputDecoration(
+        labelText: 'جزء نقد تومانی اختیاری',
+      ),
+    ),
+    CheckboxListTile(
+      key: const ValueKey('tx16-confirm-receipt'),
+      contentPadding: EdgeInsets.zero,
+      value: _tx16ConfirmReceipt,
+      onChanged: (v) => setState(() => _tx16ConfirmReceipt = v ?? false),
+      title: const Text('تأیید دریافت واقعی ارز'),
+      subtitle: const Text('توافق به‌تنهایی دریافت مالی نیست.'),
+    ),
+  ]);
 
   Widget _transactionFields() => _card([
     ListTile(

@@ -66,6 +66,13 @@ class ZarQuickAddCanonicalBridge {
     String? jewelryCertificate,
     String? jewelrySku,
     bool jewelryCustody = false,
+    String? tx16ObligationId,
+    String? tx16AgreedRateToman,
+    String? tx16AgreedRateAt,
+    String? tx16EquivalentToman,
+    String? tx16TomanCashAmount,
+    String? tx16AgreementEventId,
+    bool? tx16ConfirmReceipt,
   }) {
     final settled = settledToman ?? BigInt.zero;
     ZarAccountingFeatureFlags.assertWriterConfigurationLegal();
@@ -188,6 +195,128 @@ class ZarQuickAddCanonicalBridge {
         throw FormatException(
           'مسیر $assetLabel در Accounting Core فعلاً غیرفعال است.',
         );
+      }
+      if (isReceive &&
+          ZarAccountingFeatureFlags.fxArConversionSettlementEnabled &&
+          (assetLabel == 'ارز' ||
+              ((currencyCode ?? '').trim().isNotEmpty &&
+                  currencyCode!.trim().toUpperCase() != 'TOMAN'))) {
+        final openAr = writer.repo.memoryStore.obligations.values
+            .where(
+              (o) =>
+                  o.personId == personId &&
+                  o.isOpen &&
+                  o.economicKind ==
+                      ZarObligationEconomicKind.recognizedReceivable &&
+                  o.assetIdentity.key == 'currency:TOMAN',
+            )
+            .toList();
+        final code = (currencyCode ?? '').trim().toUpperCase();
+        final nativeOpen = code.isNotEmpty &&
+            writer.repo.memoryStore.obligations.values.any(
+              (o) =>
+                  o.personId == personId &&
+                  o.isOpen &&
+                  o.direction == ZarObligationDirection.receive &&
+                  o.assetIdentity.key == 'currency:$code' &&
+                  (o.economicKind ==
+                          ZarObligationEconomicKind.executoryTrade ||
+                      o.economicKind == ZarObligationEconomicKind.custody ||
+                      o.economicKind ==
+                          ZarObligationEconomicKind.recognizedReceivable),
+            );
+        final conversionIntent =
+            tx16ConfirmReceipt == true ||
+            (tx16ObligationId ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateToman ?? '').trim().isNotEmpty ||
+            (tx16AgreedRateAt ?? '').trim().isNotEmpty ||
+            (tx16AgreementEventId ?? '').trim().isNotEmpty ||
+            (tx16TomanCashAmount ?? '').trim().isNotEmpty ||
+            (tx16EquivalentToman ?? '').trim().isNotEmpty;
+        if (conversionIntent && nativeOpen && tx16ConfirmReceipt != true) {
+          throw const FormatException(
+            'نیت تبدیل و تسویه ارزی بومی همزمان مبهم است.',
+          );
+        }
+        if (conversionIntent) {
+          if (openAr.isEmpty) {
+            throw const FormatException(
+              'طلب تومانی شناسایی‌شده برای تبدیل موجود نیست.',
+            );
+          }
+          if ((tx16ObligationId ?? '').trim().isEmpty) {
+            throw const FormatException(
+              'طلب تومانی هدف باید صریحاً انتخاب شود.',
+            );
+          }
+          if (tx16ConfirmReceipt != true) {
+            throw const FormatException(
+              'توافق به‌تنهایی دریافت مالی نیست؛ تأیید دریافت الزامی است.',
+            );
+          }
+          if (code.isEmpty || code == 'TOMAN') {
+            throw const FormatException('هویت ارز برای دریافت تبدیل الزامی است.');
+          }
+          if ((tx16AgreedRateToman ?? '').trim().isEmpty ||
+              (tx16AgreedRateAt ?? '').trim().isEmpty) {
+            throw const FormatException(
+              'نرخ توافقی و زمان توافق برای دریافت تبدیل الزامی است.',
+            );
+          }
+          ZarTx16Conversion.requireCanonicalFxQuantity(
+            assetIdentityKey: 'currency:$code',
+            quantity: ZarAmountParser.normalizeExactDecimal(
+              deliveredQuantity.trim().isNotEmpty
+                  ? deliveredQuantity.trim()
+                  : amount,
+            ),
+          );
+          if ((tx16TomanCashAmount ?? '').trim().isNotEmpty) {
+            ZarTx16Conversion.optionalTomanCash(tx16TomanCashAmount);
+          }
+          final obligationId = tx16ObligationId!.trim();
+          final qty = ZarAmountParser.normalizeExactDecimal(
+            deliveredQuantity.trim().isNotEmpty
+                ? deliveredQuantity.trim()
+                : amount,
+          );
+          final receipts = writer.runAtomic(
+            (postOne) {
+              postOne(
+                ZarPostAccountingCommand(
+                  workspaceId: writer.repo.workspaceId,
+                  idempotencyKey: '$root:fxArConversionReceipt',
+                  actorId: actorId,
+                  economicType: ZarSettlementEconomicType.fxArConversionReceipt,
+                  effectiveAt: effectiveAt,
+                  payload: {
+                    'personId': personId,
+                    'cashboxId': cashbox,
+                    'obligationId': obligationId,
+                    'assetIdentityKey': 'currency:$code',
+                    'quantity': qty,
+                    'agreedRateToman': tx16AgreedRateToman,
+                    'agreedRateAt': tx16AgreedRateAt,
+                    if (tx16EquivalentToman != null)
+                      'equivalentToman': tx16EquivalentToman,
+                    if (tx16TomanCashAmount != null)
+                      'tomanCashAmount': tx16TomanCashAmount,
+                    if (tx16AgreementEventId != null)
+                      'agreementEventId': tx16AgreementEventId,
+                    'confirmed': true,
+                  },
+                ),
+              );
+            },
+            opsWriter: opsWriter,
+            debugFailAt: debugFailAt,
+          );
+          return ZarQuickAddPostingSummary(
+            persianLines: _summaryFromReceipts(receipts, isBuy: false),
+            receipts: receipts,
+            idempotencyRoot: root,
+          );
+        }
       }
       final asset = _assetFromDraft(
         assetLabel: assetLabel,
@@ -463,6 +592,12 @@ class ZarQuickAddCanonicalBridge {
           lines.add('وصول طلب ثبت شد.');
         case ZarSettlementEconomicType.payablePayment:
           lines.add('پرداخت بدهی ثبت شد.');
+        case ZarSettlementEconomicType.fxArConversionReceipt:
+          lines.add('دریافت ارز بابت طلب تومانی ثبت شد.');
+        case ZarSettlementEconomicType.fxArConversionAgreement:
+          lines.add('توافق تبدیل ثبت شد؛ دریافت مالی نیست.');
+        case ZarSettlementEconomicType.fxArConversionReceiptReversal:
+          lines.add('برگشت دریافت تبدیل ثبت شد.');
         default:
           lines.add('رویداد مالی ${r.event.economicType.name} ثبت شد.');
       }

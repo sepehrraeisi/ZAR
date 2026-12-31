@@ -21,6 +21,8 @@ import 'zar_manufactured_purchase_binding.dart';
 import 'zar_manufactured_sale_binding.dart';
 import 'zar_manufactured_tx14_posting.dart';
 import 'zar_manufactured_tx14_reconstruct.dart';
+import 'zar_tx16_conversion.dart';
+import 'zar_tx16_conversion_posting.dart';
 import 'zar_physical_movement.dart';
 import 'zar_posting_receipt.dart';
 import 'zar_trade_obligation.dart';
@@ -85,6 +87,36 @@ class ZarPostAccountingEvent {
       // Replay of a committed key returns the original receipt even if the
       // covering period was locked afterwards.
       final event = store.events[existingId]!;
+      final storedPayload = store.eventCommandPayloads[existingId] ?? const {};
+      if (ZarTx16Conversion.isType(command.economicType) ||
+          ZarTx16Conversion.isType(event.economicType) ||
+          ZarTx16Conversion.looksLikeConversionPayload(storedPayload) ||
+          ZarTx16Conversion.looksLikeConversionPayload(command.payload)) {
+        if (event.economicType != command.economicType) {
+          throw const FormatException(
+            'طبقه‌بندی ذخیره‌شده تبدیل ارز با محتوای رویداد هم‌خوان نیست.',
+          );
+        }
+        ZarTx16Conversion.requirePersistedIntegrity(store, event);
+      }
+      final replayObligation =
+          '${storedPayload['obligationId'] ?? command.payload['obligationId'] ?? ''}'
+              .trim();
+      if (event.economicType == ZarSettlementEconomicType.collection &&
+          ZarTx16Conversion.workspaceHasConversionLineage(store)) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
+      } else if (event.economicType == ZarSettlementEconomicType.collection &&
+          replayObligation.isNotEmpty &&
+          ZarTx16Conversion.obligationTouchedByConversion(
+            store: store,
+            obligationId: replayObligation,
+          )) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
+      } else if (ZarTx16Conversion.workspaceHasConversionLineage(store) &&
+          ZarTx16Conversion.isArAllocationType(event.economicType) &&
+          event.economicType != ZarSettlementEconomicType.collection) {
+        ZarTx16Conversion.assertSnapshotIntegrity(store);
+      }
       return ZarPostingReceipt(
         event: event,
         journals: store.journals.values
@@ -177,15 +209,23 @@ class ZarPostAccountingEvent {
         final fulfilled = original.add(
           ZarExactDecimal.parseSigned('-${remaining.toString()}'),
         );
-        if (fulfilled.unscaled > BigInt.zero) {
+        final reverseRestore = fulfilled.unscaled < BigInt.zero;
+        if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
           store.obligationFulfilments.add(
             ZarObligationFulfilment(
               fulfilmentId: zarNewId('ful'),
               obligationId: o.obligationId,
               workspaceId: o.workspaceId,
               eventId: event.eventId,
-              quantity: fulfilled.toString(),
+              quantity: (reverseRestore
+                      ? remaining.add(
+                          ZarExactDecimal.parseSigned('-${original.toString()}'),
+                        )
+                      : fulfilled)
+                  .toString(),
               at: event.effectiveAt,
+              before: original.toString(),
+              after: remaining.toString(),
             ),
           );
         }
@@ -198,15 +238,23 @@ class ZarPostAccountingEvent {
           final fulfilled = before.add(
             ZarExactDecimal.parseSigned('-${after.toString()}'),
           );
-          if (fulfilled.unscaled > BigInt.zero) {
+          final reverseRestore = fulfilled.unscaled < BigInt.zero;
+          if (fulfilled.unscaled > BigInt.zero || reverseRestore) {
             store.obligationFulfilments.add(
               ZarObligationFulfilment(
                 fulfilmentId: zarNewId('ful'),
                 obligationId: o.obligationId,
                 workspaceId: o.workspaceId,
                 eventId: event.eventId,
-                quantity: fulfilled.toString(),
+                quantity: (reverseRestore
+                        ? after.add(
+                            ZarExactDecimal.parseSigned('-${before.toString()}'),
+                          )
+                        : fulfilled)
+                    .toString(),
                 at: event.effectiveAt,
+                before: before.toString(),
+                after: after.toString(),
               ),
             );
           }
@@ -420,6 +468,17 @@ class ZarPostAccountingEvent {
           movements: e2h.movements,
           obligationsCreated: e2h.obligationsCreated,
           obligationsUpdated: e2h.obligationsUpdated,
+        );
+      case ZarSettlementEconomicType.fxArConversionAgreement:
+      case ZarSettlementEconomicType.fxArConversionReceipt:
+      case ZarSettlementEconomicType.fxArConversionReceiptReversal:
+        final tx16 = ZarTx16ConversionPosting(store).build(event, command);
+        return _BuiltEffects(
+          journals: tx16.journals,
+          movements: tx16.movements,
+          obligationsCreated: tx16.obligationsCreated,
+          obligationsUpdated: tx16.obligationsUpdated,
+          costLayersUpserted: tx16.costLayersUpserted,
         );
       default:
         throw FormatException(
@@ -1021,6 +1080,15 @@ class ZarPostAccountingEvent {
     if (!target.isRecognizedReceivable) {
       throw const FormatException(
         'وصول فقط روی حساب دریافتنی شناسایی‌شده مجاز است.',
+      );
+    }
+    if (ZarTx16Conversion.obligationTouchedByConversion(
+      store: store,
+      obligationId: target.obligationId,
+    )) {
+      ZarTx16Conversion.assertCurrentObligationState(
+        store: store,
+        obligationId: target.obligationId,
       );
     }
     final remaining = BigInt.parse(target.remainingQuantity);

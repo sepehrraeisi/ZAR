@@ -61,6 +61,7 @@ class ZarE2c5DisposablePocketBase {
     bool manufacturedDev = false,
     bool tx14Dev = false,
     bool tx15Dev = false,
+    bool tx16Dev = false,
   }) async {
     final binary = findBinary();
     if (binary == null) {
@@ -119,6 +120,11 @@ class ZarE2c5DisposablePocketBase {
         '${dataDir.path}${Platform.pathSeparator}zar_tx15_stocktake_capture_dev.enabled',
       ).writeAsStringSync('1');
     }
+    if (tx16Dev) {
+      File(
+        '${dataDir.path}${Platform.pathSeparator}zar_tx16_fx_ar_conversion_dev.enabled',
+      ).writeAsStringSync('1');
+    }
 
     final superSecret = _disposableLabSecret('Su', _hex(12));
     final upsert = await Process.run(
@@ -159,6 +165,7 @@ class ZarE2c5DisposablePocketBase {
         if (manufacturedDev) 'ZAR_MANUFACTURED_FINANCIAL_DEV': '1',
         if (tx14Dev) 'ZAR_TX14_WAGE_DISCOUNT_DEV': '1',
         if (tx15Dev) 'ZAR_TX15_STOCKTAKE_CAPTURE_DEV': '1',
+        if (tx16Dev) 'ZAR_TX16_FX_AR_CONVERSION_DEV': '1',
       },
     );
     process.stdout.listen(logSink.add);
@@ -192,6 +199,9 @@ class ZarE2c5DisposablePocketBase {
     }
     if (tx15Dev) {
       meta['zarTx15StocktakeCaptureDevEnabled'] = true;
+    }
+    if (tx16Dev) {
+      meta['zarTx16FxArConversionDevEnabled'] = true;
     }
     await _json(
       baseUrl,

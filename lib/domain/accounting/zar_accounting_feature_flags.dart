@@ -52,6 +52,10 @@ abstract final class ZarAccountingFeatureFlags {
   /// Recording a count never posts shortage, surplus, or book rewrite.
   static bool stocktakeCaptureEnabled = false;
 
+  /// E2-TX-16 bounded DEV FX receipt against recognized Toman AR.
+  /// Default fail-closed. Does **not** complete TX-16 / FX-01/02/03 coverage.
+  static bool fxArConversionSettlementEnabled = false;
+
   /// Reject illegal dual financial-writer configuration.
   static void assertWriterConfigurationLegal() {
     if (foundationEnabled && legacyFinancialWritersActive) {
@@ -144,6 +148,12 @@ abstract final class ZarAccountingFeatureFlags {
     stocktakeCaptureEnabled = true;
   }
 
+  /// E2-TX-16 isolated tests: foundation plus FX-vs-Toman-AR conversion.
+  static void enableFxArConversionForIsolatedTests() {
+    enableFoundationForIsolatedTests();
+    fxArConversionSettlementEnabled = true;
+  }
+
   static void enableJewelryForIsolatedTests() {
     enableFoundationForIsolatedTests();
     jewelryFinancialPostingEnabled = true;
@@ -185,5 +195,6 @@ abstract final class ZarAccountingFeatureFlags {
     bankPosCheckFinancialPostingEnabled = false;
     manufacturedWageDiscountPostingEnabled = false;
     stocktakeCaptureEnabled = false;
+    fxArConversionSettlementEnabled = false;
   }
 }

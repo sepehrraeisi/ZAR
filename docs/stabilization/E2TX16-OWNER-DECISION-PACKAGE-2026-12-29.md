@@ -1,21 +1,22 @@
 # E2-TX-16 — Owner Decision Package (receive-only Toman AR conversion settlement)
 
 **Date:** 2026-12-29  
-**Package status:** **E2-TX-16 OWNER DECISION PACKAGE PREPARED ONLY — PENDING EXPLICIT OWNER AUTHORIZATION.**  
-**This document:** owner decision record for TX16-D1 through TX16-D14. It reuses the independently accepted corrected E2-TX-core scope. Recommended selections are **not** owner-approved policy. This is **not** implementation authorization, **not** product acceptance, and **not** a merge/production authorization.  
+**Package status:** **E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
+**Owner authorization:** TX16-D1=A, D2=A, D3=A, D4=A, D5=B, D6=C + residual rule A, D7=A, D8=A, D9=A, D10=A, D11=A, D12=B, D13=A, D14=A. Historical prepared-only blob `fff9a78e74b22dc04e5e4dc812d69ed3a89c32a8` is preserved as the pre-authorization snapshot.  
+**This document:** owner decision record for TX16-D1 through TX16-D14. It reuses the independently accepted corrected E2-TX-core scope. The owner later approved the recorded selections and authorized bounded DEV implementation only. Independent review `6575372436` later accepted the exact engineering snapshot. This remains **not** product acceptance and **not** a merge/production authorization.  
 **Accepted E2-TX-core scope:** `docs/stabilization/E2TX-CORE-DESIGN-AND-IMPLEMENTATION-SCOPE-2026-12-27.md`. Independent scope acceptance [`6521987453`](https://github.com/sepehrraeisi/ZAR/pull/238#pullrequestreview-6521987453) on pointer `c2655aefa2b104d7040b5c95cb98d93bca949011` / blob `5385554b63d7e69329784cf993f23c83733765f8`.  
 **E2-TX-14 bounded DEV closure:** independent acceptance [`6530202273`](https://github.com/sepehrraeisi/ZAR/pull/244#pullrequestreview-6530202273). TX-14/GLD-03 remain product **PLANNED**.  
 **E2-TX-15 bounded DEV closure:** independent acceptance [`6542358749`](https://github.com/sepehrraeisi/ZAR/pull/250#pullrequestreview-6542358749). TX-15/MLT-03 remain product **PLANNED**.  
 **Registry:** 153 IDs; blob `0d75ef3e1e0fb49782445a1cb72bc1b43c47c55f` unchanged. TX-16 remains **PLANNED**. FX-01/02/03 remain **PARTIAL**. FX-04 and ACC-20/21 remain **DECISION**. GATE-06 remains **OPEN**.  
 **ECC:** FALLBACK.
 
-No new accounting policy is approved by preparing this package. No Dart, SQLite, PocketBase, migration, chart-of-accounts, or feature-flag change is made. E2-H Toman bank/POS/check rails remain unchanged. TX-16 engineering remains **NOT STARTED / NOT AUTHORIZED**.
+The owner approved TX16-D1 through TX16-D14 and authorized bounded DEV implementation of E2-TX-16 only. Original implementation engineering SHA `4a171808fb8020771ba1f76b577dfecc04aa9e2c` remains **NOT ACCEPTED** by independent review `6550810224`. R1–R5 correction engineering SHA `1582f109544187847662034a9df846a9c5c806d1` remains **NOT ACCEPTED** by independent review `6558510101`. Residual correction engineering SHA `b106ae83a3112d00f536eacc4965842f043928f9` remains **NOT ACCEPTED** by independent review `6559850263`. R3a-final / R5a-final correction engineering SHA `1798a5c13051e0d9de248d52066d9ede20421e66` remains **NOT ACCEPTED** by independent review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction engineering SHA `b0a125443b296847d94b4c215da0ee440ceedcc0` remains **NOT ACCEPTED** by independent review `6564141689`. Complete AR lineage / accepted E2-H interop correction engineering SHA `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction engineering SHA `d2adb2aa8fe20daad442c2006c2f961db209b7bd` remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction engineering SHA `3044125bd6c31baec608a4ec5b8c9a42fff205f6` is **ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY** by independent review `6575372436`. E2-H Toman bank/POS/check rails remain unchanged. This is not product acceptance.
 
 ---
 
 ## 1. Real existing behavior in Dart / SQLite / PocketBase
 
-Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce515adcd` shows the following current behavior. These facts are source observations, not new tests of this documentation task.
+Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce515adcd` shows the following starting behavior. These facts are source observations of the pre-implementation snapshot. Original bounded DEV implementation `4a171808fb8020771ba1f76b577dfecc04aa9e2c` is recorded separately and remains **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f109544187847662034a9df846a9c5c806d1` is recorded separately and remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae83a3112d00f536eacc4965842f043928f9` is recorded separately and remains **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction `1798a5c13051e0d9de248d52066d9ede20421e66` is recorded separately and remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction `b0a125443b296847d94b4c215da0ee440ceedcc0` is recorded separately and remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction `638c149d5a9d44349c6ca31ac9bb86b8ff6bf43c` is recorded separately and remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction `d2adb2aa8fe20daad442c2006c2f961db209b7bd` is recorded separately and remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction `3044125bd6c31baec608a4ec5b8c9a42fff205f6` is recorded separately and is **ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY** by independent review `6575372436`.
 
 | Surface | Current behavior |
 | --- | --- |
@@ -26,12 +27,12 @@ Inspection of the accepted engineering tree `963185aae8c25cf6ebdce624d88d1d7ce51
 | Same-identity native settlement | Accepted C3/D/E/F/G paths receive or deliver the original native identity. Implicit conversion of a native gold/USD obligation into Toman collection is rejected. |
 | E2-D FX buy/sell | Same-identity FX purchase/sale, Toman consideration, exact agreed trade ratio, independent currency cost pools, and display-only market quotes exist. Those are **not** TX-16 conversion settlement. |
 | FX-to-FX | Cross-currency fulfilment is rejected. Direct USD→EUR conversion poster is absent. |
-| Conversion settlement poster | Absent. Coverage TX-16 remains **MISSING / NOT_IMPLEMENTED**. |
-| Mixed Toman + USD receipt | Non-operational. A P6 design example is not a posting path. |
+| Conversion settlement poster | Absent on accepted E2-TX-15 tree `963185a…`. Original bounded DEV implementation `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae8…` remains **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction `b0a1254…` remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction `638c149…` remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction `d2adb2a…` remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction `3044125…` is independently accepted by review `6575372436` as bounded DEV only. |
+| Mixed Toman + USD receipt | Non-operational on the accepted E2-TX-15 tree. Original bounded DEV atomic mixed receipt on `4a17180…` is **NOT ACCEPTED** by review `6550810224`. R1–R5 correction `1582f10…` remains **NOT ACCEPTED** by review `6558510101`. Residual correction `b106ae8…` remains **NOT ACCEPTED** by review `6559850263`. R3a-final / R5a-final correction `1798a5c…` remains **NOT ACCEPTED** by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction `b0a1254…` remains **NOT ACCEPTED** by review `6564141689`. Complete AR lineage / accepted E2-H interop correction `638c149…` remains **NOT ACCEPTED** by review `6566914322`. Implicit ordinary collection lineage correction `d2adb2a…` remains **NOT ACCEPTED** by review `6574395156`. Historical implicit target causality correction `3044125…` is independently accepted by review `6575372436` as bounded DEV only. |
 | Native FX advance / recognized native AR | Blocked. Advances remain Toman-only. |
 | E2-H rails | Toman bank/POS/whole-check posting is independently accepted bounded DEV. FX/gold bank remains deferred (H-D15). |
-| Journals | Toman financial lines exist. Conversion-settlement lineage of agreed rate/time is absent. |
-| Reversal | TX-13 original-cost returns exist for accepted industry paths. Conversion reverse is absent. |
+| Journals | Toman financial lines exist. Conversion-settlement lineage of agreed rate/time was absent on the accepted E2-TX-15 tree. |
+| Reversal | TX-13 original-cost returns exist for accepted industry paths. Conversion reverse was absent on the accepted E2-TX-15 tree. |
 
 Forbidden current shortcuts remain forbidden: hidden netting, unapproved auto rates, fake identity, fabricated income/loss, and weakening same-identity collection rejects in order to “make conversion work.”
 
@@ -39,7 +40,7 @@ Forbidden current shortcuts remain forbidden: hidden netting, unapproved auto ra
 
 ## 2. Presented TX16-D1 through TX16-D14
 
-Recommended selections below are copied from the independently accepted E2-TX-core scope, aligned with the proposed first-slice direction. They are **presented for owner decision**. They are not approved by this package.
+Recommended selections below were copied from the independently accepted E2-TX-core scope, aligned with the proposed first-slice direction. The table records the later owner-approved selections. This package is not independent implementation acceptance.
 
 | ID | Topic | Current engine | Presented options | Recommended first-slice selection | Why | Accounting / obligation effect if later authorized | Include / defer |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -58,11 +59,13 @@ Recommended selections below are copied from the independently accepted E2-TX-co
 | TX16-D13 | Agreement versus actual receipt | Conversion command absent | A agreement without control transfer posts nothing; pending stays pending; confirmed posts only after receipt | **A** | Agreement is not receipt | No AR reduction or inventory increase before control transfer | Include |
 | TX16-D14 | Reverse after intervening WAC disposition | Absent | A fail-closed/hold if original quantity or original carrying unavailable; B substitute current WAC; C restated market reverse | **A** | Current WAC must not replace original cost; negative carrying forbidden | Immediate valid reverse preserved; later reverse held | Include |
 
+The owner later approved the recommended selections above: TX16-D1=A, D2=A, D3=A, D4=A, D5=B, D6=C + residual rule A, D7=A, D8=A, D9=A, D10=A, D11=A, D12=B, D13=A, D14=A. Historical table wording that said “proposed” or “if later approved” is preserved as the pre-authorization record.
+
 ---
 
 ## 3. Proposed first-slice contract from the accepted scope
 
-If later authorized after explicit owner decisions, the first E2-TX-16 slice is:
+The owner later authorized the first E2-TX-16 slice below. Historical “if later authorized” wording is preserved as the pre-authorization contract:
 
 - Keep same-identity native settlement unchanged.
 - Receive a real **FX** identity against a recognized **Toman AR** at an explicit agreed rate and rate time. Direction is receipt, not payment.
@@ -280,7 +283,7 @@ A later authorized package must prove:
 
 | ID | Register InitialStatus | Current coverage note | This package |
 | --- | --- | --- | --- |
-| TX-16 | PLANNED | MISSING / NOT_IMPLEMENTED; conversion poster absent | Still PLANNED; package prepared only; engineering not authorized |
+| TX-16 | PLANNED | Original `4a17180…` NOT ACCEPTED by `6550810224`; R1–R5 correction `1582f10…` NOT ACCEPTED by `6558510101`; residual correction `b106ae8…` NOT ACCEPTED by `6559850263`; R3a-final / R5a-final correction `1798a5c…` NOT ACCEPTED by `6561535923`; R3a-final-c1 / R3a-final-c2 / R5a-final-c correction `b0a1254…` NOT ACCEPTED by `6564141689`; complete AR lineage / accepted E2-H interop correction `638c149…` NOT ACCEPTED by review `6566914322`; implicit ordinary collection lineage correction `d2adb2a…` NOT ACCEPTED by review `6574395156`; historical implicit target causality correction `3044125…` independently accepted by `6575372436` as bounded DEV only | Still PLANNED at product level |
 | TX-15 | PLANNED | Capture-only bounded DEV independently accepted by `6542358749`; shortage unimplemented | Unchanged PLANNED |
 | TX-14 | PLANNED | Bounded DEV independently accepted by `6530202273` | Unchanged PLANNED |
 | FX-01 / FX-02 / FX-03 | PARTIAL | E2-D same-identity FX accepted bounded DEV | Unchanged PARTIAL |
@@ -296,17 +299,17 @@ No product-status upgrade is made from this documentation package.
 
 ## 9. Remaining limitations and open decisions
 
-- Owner has not selected TX16-D1…D14.
-- This package does not authorize E2-TX-16 engineering.
+- Owner selections TX16-D1…D14 are recorded.
+- Original bounded DEV implementation remains NOT ACCEPTED by review `6550810224`. R1–R5 correction remains NOT ACCEPTED by review `6558510101`. Residual correction remains NOT ACCEPTED by review `6559850263`. R3a-final / R5a-final correction remains NOT ACCEPTED by review `6561535923`. R3a-final-c1 / R3a-final-c2 / R5a-final-c correction remains NOT ACCEPTED by review `6564141689`. Complete AR lineage / accepted E2-H interop correction remains NOT ACCEPTED by review `6566914322`. Implicit ordinary collection lineage correction remains NOT ACCEPTED by review `6574395156`. Historical implicit target causality correction `3044125…` is independently accepted by review `6575372436` as bounded DEV only.
 - AP payment with FX/gold/other assets remains deferred and not approvable here.
 - FX-to-FX, native advances, native recognized FX AR/AP, FX bank, coin/silver/jewelry conversion remain deferred.
 - FX-04 and ACC-20/21 remain DECISION.
 - C4-D6 / C4-D7 / C4-D8 remain unresolved and are unrelated to TX16 identifiers.
-- E3 remains **NOT STARTED / NOT AUTHORIZED**.
+- E3 umbrella design/scope is **ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY** by independent review `6576447458`. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot. Proposal A is **OWNER SELECTED**. E3-F0 design/scope is prepared only and pending independent F0 scope review. E3-F0 and E3-A–E ENGINEERING remain **NOT STARTED / NOT AUTHORIZED**.
 - GATE-06 remains **OPEN**.
 - ECC remains FALLBACK.
 - Device QA and production are not claimed.
-- Documentation-only work of this mission executed **no** new engineering tests.
+- Implementation tests are recorded in `E2TX16-FX-AR-MIXED-SETTLEMENT-IMPLEMENTATION-EVIDENCE-2026-12-29.md`. This documentation update itself is not independent acceptance.
 
 ---
 
@@ -314,11 +317,13 @@ No product-status upgrade is made from this documentation package.
 
 **STOP: E2-TX-14 IMPLEMENTATION — ACCEPTED — BOUNDED MANUFACTURED GOLD WAGE / DISCOUNT DEV SCOPE ONLY.**  
 **STOP: E2-TX-15 IMPLEMENTATION — ACCEPTED — BOUNDED OBSERVATIONAL STOCKTAKE CAPTURE-ONLY DEV SCOPE ONLY.**  
-**STOP: E2-TX-16 OWNER DECISION PACKAGE PREPARED ONLY — PENDING EXPLICIT OWNER AUTHORIZATION.**  
-**STOP: E2-TX-16 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
-**STOP: E3 — NOT STARTED / NOT AUTHORIZED.**  
+**STOP: E2-TX-16 IMPLEMENTATION — ACCEPTED — BOUNDED FX RECEIPT AGAINST TOMAN AR / ATOMIC MIXED RECEIPT DEV SCOPE ONLY.**  
+**STOP: E3 DESIGN/SCOPE — ACCEPTED — BOUNDED INFRASTRUCTURE / SECURITY / DATA DURABILITY DESIGN/SCOPE ONLY.** Independent acceptance `6576447458`. Review `6575994578` remains NOT ACCEPTED YET for the prior corrected E3 snapshot. Historical review `6575732042` remains NOT ACCEPTED YET for the original E3 scope snapshot.  
+**STOP: PROPOSAL A — OWNER SELECTED.**  
+**STOP: E3-F0 — DESIGN/SCOPE PREPARED ONLY — PENDING INDEPENDENT SCOPE REVIEW.**  
+**STOP: E3 ENGINEERING — NOT STARTED / NOT AUTHORIZED.**  
 **STOP: C4-D6 / C4-D7 / C4-D8 — UNRESOLVED.**  
 **STOP: GATE-06 — OPEN.**  
 **STOP: ECC — FALLBACK.**
 
-Next authorized action: owner review of TX16-D1 through TX16-D14. Do not start TX-16 engineering without explicit owner authorization. Do not merge. Do not claim production readiness.
+Next permitted action: independent review of the exact proposed E3-F0 design/scope. Do not start F0 or E3 engineering without independent F0 scope review, explicit applicable owner policy decisions, and explicit engineering authorization. Historical TX-16 NOT ACCEPTED reviews remain recorded for their original snapshots. Do not merge. Do not claim production readiness. Do not self-accept.

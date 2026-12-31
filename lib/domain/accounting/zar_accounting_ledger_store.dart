@@ -87,10 +87,14 @@ class ZarAccountingLedgerStore {
   /// Structured original-event linkage keyed by correction event id.
   final Map<String, String> eventOriginalEventIds = {};
 
+  /// Authoritative command payloads keyed by event id (hydrate + post).
+  final Map<String, Map<String, Object?>> eventCommandPayloads = {};
+
   void rememberEventPayloadAuthority(
     String eventId,
     Map<String, Object?> payload,
   ) {
+    eventCommandPayloads[eventId] = Map<String, Object?>.from(payload);
     final original = '${payload['originalEventId'] ?? ''}'.trim();
     if (original.isNotEmpty) {
       eventOriginalEventIds[eventId] = original;
@@ -792,6 +796,9 @@ class ZarAccountingLedgerStore {
       (k, v) => MapEntry(k, Map<String, Object?>.from(v)),
     ),
     'eventOriginalEventIds': Map<String, String>.from(eventOriginalEventIds),
+    'eventCommandPayloads': eventCommandPayloads.map(
+      (k, v) => MapEntry(k, Map<String, Object?>.from(v)),
+    ),
     'costLayers': costLayers.map((k, v) => MapEntry(k, v.toMap())),
     'audits': audits.map((a) => a.toMap()).toList(growable: false),
     'idempotencyToEventId': Map<String, String>.from(idempotencyToEventId),
@@ -904,6 +911,16 @@ class ZarAccountingLedgerStore {
       ..addAll(
         Map<String, String>.from(
           (snap['eventOriginalEventIds'] as Map?) ?? const {},
+        ),
+      );
+    eventCommandPayloads
+      ..clear()
+      ..addAll(
+        ((snap['eventCommandPayloads'] as Map?) ?? const {}).map(
+          (k, v) => MapEntry(
+            k as String,
+            Map<String, Object?>.from(v as Map),
+          ),
         ),
       );
     costLayers
