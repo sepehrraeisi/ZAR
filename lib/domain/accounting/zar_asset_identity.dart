@@ -6,6 +6,7 @@ class ZarAssetIdentity {
 
   static const manufacturedPiecePrefix = 'mgold:piece:';
   static const manufacturedSkuPrefix = 'mgold:sku:';
+  static const jewelryPiecePrefix = 'jewelry:piece:';
 
   factory ZarAssetIdentity.currency(String code) {
     final c = code.trim().toUpperCase();
@@ -37,6 +38,15 @@ class ZarAssetIdentity {
     );
   }
 
+  /// Unique jewelry piece: `jewelry:piece:<pieceId>` (indivisible count 1).
+  factory ZarAssetIdentity.jewelryPiece(String pieceId) {
+    final id = assertJewelryIdSegment(pieceId, label: 'pieceId');
+    return ZarAssetIdentity._(
+      '$jewelryPiecePrefix$id',
+      ZarAssetType.jewelry,
+    );
+  }
+
   /// Fungible manufactured SKU lot identity: `mgold:sku:<skuId>`.
   ///
   /// SKU-WAC / financial SKU posting remain disabled until later packages.
@@ -53,6 +63,13 @@ class ZarAssetIdentity {
     if (k.isEmpty) {
       throw const FormatException('شناسه دارایی خالی است.');
     }
+    // Raw canonical jewelry identity must not hide unauthorized whitespace.
+    if (key != k &&
+        (key.contains('jewelry:') || k.startsWith('jewelry:'))) {
+      throw FormatException(
+        'شناسه جواهر نباید فاصلهٔ ابتدا/انتها داشته باشد.',
+      );
+    }
     if (k.startsWith(manufacturedPiecePrefix)) {
       final id = k.substring(manufacturedPiecePrefix.length);
       return ZarAssetIdentity.manufacturedPiece(id);
@@ -64,6 +81,15 @@ class ZarAssetIdentity {
     if (k.startsWith('mgold:')) {
       throw FormatException(
         'شناسه طلای ساخته‌شده نامعتبر است (فقط mgold:piece: یا mgold:sku:): $key',
+      );
+    }
+    if (k.startsWith(jewelryPiecePrefix)) {
+      final id = k.substring(jewelryPiecePrefix.length);
+      return ZarAssetIdentity.jewelryPiece(id);
+    }
+    if (k.startsWith('jewelry:')) {
+      throw FormatException(
+        'شناسه جواهر نامعتبر است (فقط jewelry:piece:): $key',
       );
     }
     if (k.startsWith('currency:')) {
@@ -106,6 +132,8 @@ class ZarAssetIdentity {
   bool get isManufacturedPiece => key.startsWith(manufacturedPiecePrefix);
   bool get isManufacturedSku => key.startsWith(manufacturedSkuPrefix);
   bool get isMeltedGold => assetType == ZarAssetType.gold;
+  bool get isJewelryPiece =>
+      assetType == ZarAssetType.jewelry && key.startsWith(jewelryPiecePrefix);
 
   String? get manufacturedId {
     if (isManufacturedPiece) {
@@ -115,6 +143,39 @@ class ZarAssetIdentity {
       return key.substring(manufacturedSkuPrefix.length);
     }
     return null;
+  }
+
+  String? get jewelryPieceId {
+    if (!isJewelryPiece) return null;
+    return key.substring(jewelryPiecePrefix.length);
+  }
+
+  /// Rejects empty / whitespace / colon-bearing jewelry piece id segments.
+  static String assertJewelryIdSegment(
+    String raw, {
+    required String label,
+  }) {
+    final id = raw.trim();
+    if (id.isEmpty) {
+      throw FormatException('$label جواهر الزامی است.');
+    }
+    if (id != raw) {
+      throw FormatException('$label نباید فاصلهٔ ابتدا/انتها داشته باشد.');
+    }
+    if (RegExp(r'\s').hasMatch(id)) {
+      throw FormatException('$label نباید فاصله داشته باشد.');
+    }
+    if (id.contains(':')) {
+      throw FormatException('$label نمی‌تواند شامل جداکننده : باشد.');
+    }
+    if (id.startsWith('gold:') ||
+        id.startsWith('silver:') ||
+        id.startsWith('coin:') ||
+        id.startsWith('currency:') ||
+        id.startsWith('mgold:')) {
+      throw FormatException('$label جواهر نباید به خانواده دارایی دیگری نگاشت شود.');
+    }
+    return id;
   }
 
   @override

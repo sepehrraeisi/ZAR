@@ -253,6 +253,17 @@ class ZarCanonicalCustomerBalance {
         sourceCount: 1,
       );
     }
+    if (key.startsWith('coin:')) {
+      return ZarCustomerBalanceAssetBucket(
+        direction: o.direction == ZarObligationDirection.receive
+            ? ZarSettlementDirection.receive
+            : ZarSettlementDirection.deliver,
+        assetType: ZarAssetType.coin,
+        amount: remaining,
+        coinIdentity: key.substring('coin:'.length),
+        sourceCount: 1,
+      );
+    }
     if (key.startsWith('silver:')) {
       return ZarCustomerBalanceAssetBucket(
         direction: o.direction == ZarObligationDirection.receive
@@ -261,6 +272,17 @@ class ZarCanonicalCustomerBalance {
         assetType: ZarAssetType.silver,
         amount: remaining,
         silverFineness: key.substring('silver:'.length),
+        sourceCount: 1,
+      );
+    }
+    if (key.startsWith('jewelry:piece:')) {
+      return ZarCustomerBalanceAssetBucket(
+        direction: o.direction == ZarObligationDirection.receive
+            ? ZarSettlementDirection.receive
+            : ZarSettlementDirection.deliver,
+        assetType: ZarAssetType.jewelry,
+        amount: remaining,
+        displayName: key.substring('jewelry:piece:'.length),
         sourceCount: 1,
       );
     }
